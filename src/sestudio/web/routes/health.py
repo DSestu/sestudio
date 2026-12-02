@@ -124,10 +124,10 @@ def _disk(output_root: str) -> dict[str, Any]:
 
 def _storages() -> list[dict[str, Any]]:
     """Every folder storage and whether it answers (SPEC-storage S8)."""
+    folders = [s for s in storage.all_storages() if s["kind"] == storage.FOLDER]
     return [
-        {k: s[k] for k in ("id", "label", "path", "download")} | storage.state(s)
-        for s in storage.all_storages()
-        if s["kind"] == storage.FOLDER
+        {k: s[k] for k in ("id", "label", "path", "download")} | st
+        for s, st in zip(folders, storage.state_many(folders))
     ]
 
 

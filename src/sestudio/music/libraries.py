@@ -188,7 +188,8 @@ def folder_roots() -> list[tuple[str, Path]]:
     One that is away is left out rather than touched: a share whose server is
     off can hold a call for a minute (SPEC-storage S13).
     """
-    reachable = {s["id"] for s in storage.all_storages() if storage.online(s)}
+    every = storage.all_storages()
+    reachable = {s["id"] for s, up in zip(every, storage.online_many(every)) if up}
     return [
         (lib["id"], _root(lib))
         for lib in all_libraries()

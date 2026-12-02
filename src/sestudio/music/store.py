@@ -92,6 +92,7 @@ def _set_user(track_id: str, key: str, value: Any) -> bool:
             "UPDATE music_analysis SET extra = ? WHERE track_id = ?",
             (json.dumps(extra), track_id),
         )
+        _bump()
         conn.commit()
     return True
 
@@ -126,6 +127,7 @@ def save(track_id: str, mtime: float, size: int, a: RawAnalysis) -> None:
                 a.loudness.astype(np.float16).tobytes(), json.dumps(extra),
             ),
         )  # fmt: skip
+        _bump()
         conn.commit()
 
 
@@ -185,6 +187,7 @@ def merge_extra(track_id: str, fields: dict[str, Any]) -> None:
             "UPDATE music_analysis SET extra = ? WHERE track_id = ?",
             (json.dumps(json.loads(row["extra"]) | fields), track_id),
         )
+        _bump()
         conn.commit()
 
 
@@ -235,6 +238,7 @@ def set_extra(track_id: str, extra: dict[str, Any]) -> None:
             "UPDATE music_analysis SET extra = ? WHERE track_id = ?",
             (json.dumps(extra), track_id),
         )
+        _bump()
         conn.commit()
 
 
@@ -246,6 +250,7 @@ def forget(ids: list[str]) -> int:
             "UPDATE music_analysis SET mtime = -1 WHERE track_id = ?",
             [(i,) for i in ids],
         ).rowcount
+        _bump()
         conn.commit()
     return n
 
@@ -470,22 +475,39 @@ def partial(ids: list[str]) -> dict[str, dict[str, Any]]:
     return out
 
 
+#: Counts every write to `music_analysis` (made under `library._lock`), so a
+#: reader can tell whether what it computed from the table is still current.
+_generation = 0
+_spellings_cache: tuple[int, Any, dict[str, str]] | None = None
+
+
+def _bump() -> None:
+    global _generation
+    _generation += 1
+
+
 def _spellings() -> dict[str, str]:
     """The genre spelling to show for each grouping key: the one most tracks
-    use, then the one with more words ("Synth Pop" over "Synthpop")."""
+    use, then the one with more words ("Synth Pop" over "Synthpop").
+
+    Scans the whole table, so kept until the next write to it."""
+    global _spellings_cache
     with library._lock:
-        rows = (
-            library._connect()
-            .execute(
-                "SELECT coalesce(json_extract(extra, '$.genre_override'),"
-                " json_extract(extra, '$.genre')) AS g FROM music_analysis"
-            )
-            .fetchall()
-        )
+        conn = library._connect()
+        hit = _spellings_cache
+        if hit and hit[0] == _generation and hit[1] is conn:
+            return hit[2]
+        generation = _generation
+        rows = conn.execute(
+            "SELECT coalesce(json_extract(extra, '$.genre_override'),"
+            " json_extract(extra, '$.genre')) AS g FROM music_analysis"
+        ).fetchall()
     count = Counter(genres.spell(r["g"]) for r in rows if isinstance(r["g"], str))
     best: dict[str, str] = {}
     for name, _ in sorted(
         count.items(), key=lambda kv: (-kv[1], -kv[0].count(" "), kv[0])
     ):
         best.setdefault(genres._key(name), name)
+    with library._lock:
+        _spellings_cache = (generation, conn, best)
     return best
