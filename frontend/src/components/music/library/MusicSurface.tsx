@@ -176,7 +176,7 @@ export default function MusicSurface({ all, libraries, get, v, wide, right, open
         <span className={`min-w-0 flex-1 truncate ${text ? '' : 'text-base-content/60'}`}>{text || 'Search or paste a link'}</span>
       </button>
       <div role="group" aria-label="Quick" className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1">
-        {QUICK_WORDS.map(w => <button key={w} onClick={() => setMusicQuery(w)} className="btn btn-ghost btn-sm shrink-0 rounded-full bg-white/6">“{w}”</button>)}
+        {QUICK_WORDS.map(w => <button key={w} onClick={() => setMusicQuery(w)} className="btn btn-ghost btn-sm shrink-0 rounded-full bg-white/6">{/^\d+$/.test(w) ? `${w} BPM` : w}</button>)}
       </div>
     </>
   )
@@ -207,7 +207,7 @@ export default function MusicSurface({ all, libraries, get, v, wide, right, open
         source={source ? { kind: kindLabel, name: source.name } : undefined} onClearSource={() => setSourceKey('')}
         tracks={inView} grouping={grouping} order={order} onOrder={setOrder} shape={shape} onShape={setShape} colour={colour} facts={facts}
         blendLine={order === 'blend' ? (blend ? `${blend.score} blend · ${blend.rough} rough ${blend.rough === 1 ? 'join' : 'joins'}${inView.length > BLEND_CAP ? ` · first ${BLEND_CAP}` : ''}` : 'ordering…') : undefined}
-        onAddAll={() => h.onAdd(inView, sourceName)}
+        onAddAll={() => h.onAdd(inView, sourceName)} addLabel={openList?.draft ? 'Queue' : openList?.name ?? 'playlist'} wide={wide}
       >
         {picked.size > 1 && (
           <span className="flex h-8 items-center gap-1 rounded-[10px] bg-primary/15 pl-3 pr-1 text-xs text-primary">
