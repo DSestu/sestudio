@@ -92,6 +92,16 @@ def test_corrupt_config_is_set_aside_and_not_overwritten(tmp_path, monkeypatch):
     assert path.read_text(encoding="utf-8").startswith('{"storages"')
 
 
+def test_a_bad_field_in_valid_json_is_not_overwritten(tmp_path, monkeypatch):
+    path = tmp_path / "config.json"
+    monkeypatch.setenv("SESTUDIO_CONFIG", str(path))
+    path.write_text('{"lang": "vo", "station_fps": "x"}', encoding="utf-8")
+    load_config()
+    with pytest.raises(RuntimeError):
+        save_config(AppConfig(lang="vostfr"))
+    assert '"station_fps": "x"' in path.read_text(encoding="utf-8")
+
+
 def test_save_works_again_once_the_file_is_fixed(tmp_path, monkeypatch):
     path = tmp_path / "config.json"
     monkeypatch.setenv("SESTUDIO_CONFIG", str(path))

@@ -352,15 +352,10 @@ def save_config(cfg: AppConfig) -> None:
     path = _config_path()
     with _lock:
         if _unreadable and path.exists():
-            try:
-                json.loads(path.read_text(encoding="utf-8"))
-            except Exception as exc:
-                logger.error(
-                    "Refusing to overwrite unreadable config %s: %s", path, exc
-                )
-                raise RuntimeError(
-                    f"config {path} is unreadable; not overwritten"
-                ) from exc
+            load_config()  # the full parse: valid JSON with one bad field still fails
+            if _unreadable:
+                logger.error("Refusing to overwrite unreadable config %s", path)
+                raise RuntimeError(f"config {path} is unreadable; not overwritten")
         write_json_atomic(path, asdict(cfg), indent=2)
     logger.debug("Config saved to %s", path)
 
