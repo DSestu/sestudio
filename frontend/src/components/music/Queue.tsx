@@ -90,7 +90,7 @@ const Row = memo(function Row({ item, info, playing, source, leaving, tv, range,
       aria-current={playing || undefined}
       className={`group relative overflow-hidden [content-visibility:auto] [contain-intrinsic-height:auto_50px] cursor-pointer select-none touch-pan-y transition-opacity duration-[350ms] data-[played=1]:opacity-[.42] ${leaving ? 'pointer-events-none' : ''}`}
       onClick={go}
-      onKeyDown={e => { if (e.key === 'Enter') go(); else if (e.key === 'Delete' || e.key === 'Backspace') remove?.() }}
+      onKeyDown={e => { if (e.key === 'Enter') go(); else if (e.key === 'Delete') remove?.() }}
       onPointerDown={leaving ? undefined : e => {
         armRowDrag(e, src)
         if (remove) armSwipe(e, { left: { label: 'Remove', tone: 'error', act: remove } })
