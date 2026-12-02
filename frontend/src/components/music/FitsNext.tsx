@@ -42,9 +42,9 @@ function FlowWhy({ join, fit, tempo, energy }: { join: string | null; fit: numbe
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5 truncate text-xs">
       <span className={tone}>{join ? KINDS[join] ?? join : 'Key not known'}</span>
-      <span className="text-base-content/45 tabular-nums">· fit {fit.toFixed(1)}</span>
-      {tempo !== null && Math.abs(tempo) > 3 && <span className="text-base-content/50 tabular-nums">· tempo {tempo > 0 ? '+' : ''}{Math.round(tempo)}</span>}
-      {energy !== null && Math.abs(energy) > 0.2 && <span className="text-base-content/50">· energy {energy > 0 ? 'up' : 'down'}</span>}
+      <span className="text-base-content/65 tabular-nums">· fit {fit.toFixed(1)}</span>
+      {tempo !== null && Math.abs(tempo) > 3 && <span className="text-base-content/65 tabular-nums">· tempo {tempo > 0 ? '+' : ''}{Math.round(tempo)}</span>}
+      {energy !== null && Math.abs(energy) > 0.2 && <span className="text-base-content/65">· energy {energy > 0 ? 'up' : 'down'}</span>}
     </span>
   )
 }
@@ -73,11 +73,11 @@ function Why({ j, then, theory, pair }: { j: Join; then?: Join; theory: boolean;
     <span className="inline-flex min-w-0 items-center gap-1.5 truncate text-xs">
       {pair?.a && pair.b ? <PairSpans a={pair.a} b={pair.b} replay={pair.replay} /> : <i className="inline-block size-2 shrink-0 rounded-full" style={{ background: joinColor(j) }} aria-hidden="true" />}
       <span style={{ color: joinColor(j) }}>{kind(j)}</span>
-      {theory && j.semitones !== null ? <span className="text-base-content/50">· same scale</span> : theory && j.shared != null && <span className="text-base-content/50">· {j.shared} of 7 notes</span>}
+      {theory && j.semitones !== null ? <span className="text-base-content/65">· same scale</span> : theory && j.shared != null && <span className="text-base-content/65">· {j.shared} of 7 notes</span>}
       {then
-        ? <span className="text-base-content/50">· then {kind(then)}</span>
-        : j.energy.step && <span className="text-base-content/50">· {j.energy.step}</span>}
-      {tempo && <span className="text-base-content/50">· tempo jump</span>}
+        ? <span className="text-base-content/65">· then {kind(then)}</span>
+        : j.energy.step && <span className="text-base-content/65">· {j.energy.step}</span>}
+      {tempo && <span className="text-base-content/65">· tempo jump</span>}
     </span>
   )
 }
@@ -172,11 +172,11 @@ export default function FitsNext({ anchor, then, where, library, exclude = [], a
     <>
       <div className={`min-w-0 flex-1 ${dense ? 'flex items-baseline gap-2' : ''}`}>
         <h2 className="shrink-0 text-base font-semibold tracking-tight"><Term k="fits"><span>{b ? 'Fits between' : 'Fits next'}</span></Term></h2>
-        <p className="truncate text-xs text-base-content/60">
+        <p className="truncate text-xs text-base-content/65">
           {b ? <>{anchor.title} → {then!.title}</> : <>after {anchor.title}{where && ` · ${where}`}{flowMode && playing && <> · {playing.name} looks for <b className="font-medium text-primary">{look === 'match' ? 'a match' : KINDS[look]}</b></>}</>}
         </p>
       </div>
-      <button onClick={() => openHarmonyBasics()} className={`btn btn-ghost btn-sm font-normal text-base-content/60 ${dense ? 'h-8' : 'h-11 sm:h-8'}`}>How it works</button>
+      <button onClick={() => openHarmonyBasics()} className={`btn btn-ghost btn-sm font-normal text-base-content/65 ${dense ? 'h-8' : 'h-11 sm:h-8'}`}>How it works</button>
       {onClose && (
         <button onClick={onClose} aria-label="Close" className="btn btn-ghost btn-circle size-11 sm:size-8">
           <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true"><path strokeLinecap="round" d="M6 6l12 12M18 6 6 18" /></svg>
@@ -187,13 +187,13 @@ export default function FitsNext({ anchor, then, where, library, exclude = [], a
   const filters = flowMode ? (
     <div className={`flex flex-wrap items-center gap-1.5 ${dense ? '' : 'px-4 pb-2'}`}>
       <Choice label="Pull" value={pull} options={PULLS} onPick={setPull} />
-      <span className="text-xs text-base-content/50">Look for</span>
+      <span className="text-xs text-base-content/65">Look for</span>
       <select aria-label="Look for" value={look} onChange={e => setLook(e.target.value)} className="select select-xs w-auto">
         {LOOK.map(([k, l]) => <option key={k} value={k}>{l}{wanted && !wanted.realised && wanted.kind === k ? ' · the flow' : ''}</option>)}
       </select>
     </div>
   ) : b ? (
-    onAfter && <p className="px-4 pb-2 text-xs text-base-content/60">Tracks that join both sides. <button onClick={onAfter} className="text-primary hover:underline">Rank after {anchor.title} instead</button></p>
+    onAfter && <p className="px-4 pb-2 text-xs text-base-content/65">Tracks that join both sides. <button onClick={onAfter} className="text-primary hover:underline">Rank after {anchor.title} instead</button></p>
   ) : (
     <div className={`flex flex-wrap items-center gap-1.5 ${dense ? '' : 'px-4 pb-2'}`}>
           <Choice
@@ -210,7 +210,7 @@ export default function FitsNext({ anchor, then, where, library, exclude = [], a
           )}
           {deep && more && MORE.map(m => (
             <span key={m.key} className="inline-flex items-center gap-1.5">
-              <span className="text-xs text-base-content/50">{m.label}</span>
+              <span className="text-xs text-base-content/65">{m.label}</span>
               <Choice label={m.label} value={f[m.key]} options={m.options} onPick={x => setPref({ [m.key]: x })} />
             </span>
           ))}
@@ -240,7 +240,7 @@ export default function FitsNext({ anchor, then, where, library, exclude = [], a
             <li key={r.id} className={rowCls} {...rowProps(t)}>
               <span className="min-w-0 flex-1 leading-tight">
                 <span className="block truncate text-sm font-medium">{t.title}</span>
-                <span className="flex items-center gap-1.5 truncate text-xs text-base-content/60">
+                <span className="flex items-center gap-1.5 truncate text-xs text-base-content/65">
                   <span className="truncate">{t.artist}</span>
                   {k && <span className="shrink-0">· {k.text}</span>}
                 </span>
@@ -261,7 +261,7 @@ export default function FitsNext({ anchor, then, where, library, exclude = [], a
             <li key={r.id} className={rowCls} {...rowProps(t)} onPointerEnter={() => setEnters(e => ({ ...e, [r.id]: (e[r.id] ?? 0) + 1 }))}>
               <span className="min-w-0 flex-1 leading-tight">
                 <span className="block truncate text-sm font-medium">{t.title}</span>
-                <span className="flex items-center gap-1.5 truncate text-xs text-base-content/60">
+                <span className="flex items-center gap-1.5 truncate text-xs text-base-content/65">
                   <span className="truncate">{t.artist}</span>
                   {k && <span className="inline-flex shrink-0 items-center gap-1">· {k.color && <i className="inline-block size-2 rounded-full" style={{ background: k.color }} aria-hidden="true" />}{k.text}</span>}
                   {bpm ? <span className="shrink-0 tabular-nums">· {Math.round(bpm)}</span> : null}
@@ -270,7 +270,7 @@ export default function FitsNext({ anchor, then, where, library, exclude = [], a
                   ? <button onClick={() => openKeyCard(t.id, t.title)} aria-label={`Key card of ${t.title}`} className="mt-0.5 flex max-w-full">{why}</button>
                   : <span className="mt-0.5 flex">{why}</span>}
               </span>
-              {t.duration > 0 && <span className="shrink-0 text-xs tabular-nums text-base-content/50">{formatDuration(t.duration)}</span>}
+              {t.duration > 0 && <span className="shrink-0 text-xs tabular-nums text-base-content/65">{formatDuration(t.duration)}</span>}
               <button onClick={() => action.onPick(t)} aria-label={`${action.label} ${t.title}`} className="btn btn-ghost btn-circle size-11 sm:size-8 text-primary">
                 <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true"><path strokeLinecap="round" d="M12 5v14M5 12h14" /></svg>
               </button>
@@ -278,7 +278,7 @@ export default function FitsNext({ anchor, then, where, library, exclude = [], a
           )
         })}
         {!flowMode && !rows.length && (
-          <li className="flex flex-col items-center gap-3 px-4 py-8 text-center text-sm text-base-content/60">
+          <li className="flex flex-col items-center gap-3 px-4 py-8 text-center text-sm text-base-content/65">
             <p>{empty}</p>
             {known && !b && (
               <p className="flex flex-wrap justify-center gap-1.5">

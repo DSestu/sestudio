@@ -67,7 +67,7 @@ export function Row({ depth, chevron, onChevron, name, icon, label, count, onCli
 }) {
   return (
     <div
-      className={`group flex h-8 items-center gap-1 rounded-lg pr-1 text-[13px] ${active ? 'bg-primary/15 text-primary' : 'hover:bg-white/5'} ${dim ? 'text-base-content/60' : ''}`}
+      className={`group flex h-8 items-center gap-1 rounded-lg pr-1 text-[13px] ${active ? 'bg-primary/15 text-primary' : 'hover:bg-white/5'} ${dim ? 'text-base-content/65' : ''}`}
       style={{ paddingLeft: 4 + depth * 14 }}
       {...drag}
       {...extra}
@@ -75,14 +75,14 @@ export function Row({ depth, chevron, onChevron, name, icon, label, count, onCli
       {chevron === undefined ? <span className="size-5 shrink-0" /> : (
         // out of the Tab order: → and ← on the row fold it (Explorer's arrows)
         <button data-chev onClick={onChevron} tabIndex={-1} aria-expanded={chevron} aria-label={`${chevron ? 'Fold' : 'Unfold'}${name ? ` ${name}` : ''}`}
-          className="grid size-5 shrink-0 place-items-center rounded text-base-content/60 hover:text-base-content">
+          className="grid size-5 shrink-0 place-items-center rounded text-base-content/65 hover:text-base-content">
           <Ic name="right" size={12} width={2.4} className={`transition-transform ${chevron ? 'rotate-90' : ''}`} />
         </button>
       )}
-      <span className="grid size-5 shrink-0 place-items-center text-base-content/60">{icon}</span>
+      <span className="grid size-5 shrink-0 place-items-center text-base-content/65">{icon}</span>
       <button data-row onClick={onClick} onDoubleClick={onDouble} title={title} className="min-w-0 flex-1 truncate text-left leading-tight">{label}</button>
       {tool && <span className="hidden group-hover:contents group-focus-within:contents pointer-coarse:contents">{tool}</span>}
-      {count !== undefined && <span className={`shrink-0 tabular-nums text-[11px] text-base-content/60 ${onAdd ? 'group-hover:hidden group-focus-within:hidden' : ''}`}>{count}</span>}
+      {count !== undefined && <span className={`shrink-0 tabular-nums text-xs text-base-content/65 ${onAdd ? 'group-hover:hidden group-focus-within:hidden' : ''}`}>{count}</span>}
       {onAdd && (
         <button onClick={onAdd} disabled={!addTo} aria-label={addTo ? `Add to ${addTo}` : 'Add: open a playlist first'} title={addTo ? `Add to ${addTo}` : 'Open a playlist first'}
           className="hidden size-6 shrink-0 place-items-center rounded-md text-base-content/70 hover:bg-white/10 hover:text-base-content disabled:opacity-40 disabled:hover:bg-transparent group-hover:grid group-focus-within:grid pointer-coarse:grid">
@@ -105,10 +105,10 @@ export function TrackRow({ t, depth, list, file, h, terms, sub }: { t: MusicTrac
       icon={<span className="size-2.5 rounded-sm" style={{ background: trackColor(f, h.colour) }} />}
       label={<>
         {file ? <FileLabel name={name} /> : <Lit text={name} terms={terms} />}
-        {sub && <i className="ml-1.5 text-[11px] not-italic text-base-content/60">{sub}</i>}
-        {why && <i className="ml-1.5 text-[11px] not-italic text-base-content/60"><Lit text={why} terms={terms} /></i>}
-        {file && t.title !== name.replace(/\.[^.]+$/, '') && <i className="ml-1.5 text-[11px] not-italic text-base-content/60">{t.title}</i>}
-        {f.bpm ? <i className="ml-1.5 text-[11px] not-italic tabular-nums text-base-content/60">{Math.round(f.bpm)}</i> : null}
+        {sub && <i className="ml-1.5 text-xs not-italic text-base-content/65">{sub}</i>}
+        {why && <i className="ml-1.5 text-xs not-italic text-base-content/65"><Lit text={why} terms={terms} /></i>}
+        {file && t.title !== name.replace(/\.[^.]+$/, '') && <i className="ml-1.5 text-xs not-italic text-base-content/65">{t.title}</i>}
+        {f.bpm ? <i className="ml-1.5 text-xs not-italic tabular-nums text-base-content/65">{Math.round(f.bpm)}</i> : null}
       </>}
       count={fmtTime(t.duration)}
       onClick={() => h.onTrack(t, list)}
@@ -126,7 +126,7 @@ export function TrackRow({ t, depth, list, file, h, terms, sub }: { t: MusicTrac
 function FileLabel({ name }: { name: string }) {
   const i = name.lastIndexOf('.')
   const ext = i > 0 ? name.slice(i + 1) : ''
-  return <>{i > 0 ? name.slice(0, i) : name}{ext && <em className="ml-1 rounded bg-white/10 px-1 text-[9px] font-semibold uppercase not-italic text-base-content/60">{ext}</em>}</>
+  return <>{i > 0 ? name.slice(0, i) : name}{ext && <em className="ml-1 rounded bg-white/10 px-1 text-xs font-semibold uppercase not-italic text-base-content/65">{ext}</em>}</>
 }
 
 function More({ depth, n, onClick }: { depth: number; n: number; onClick: () => void }) {

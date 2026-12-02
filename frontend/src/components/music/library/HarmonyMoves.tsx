@@ -43,7 +43,7 @@ export default function HarmonyMoves({ counts }: {
         <Ic name="right" size={12} width={2.4} className={`transition-transform ${open ? 'rotate-90' : ''}`} />
         <b className="font-semibold">Harmony moves</b>
         <span className="text-xs text-primary">{name}</span>
-        <small className="text-[11px] text-base-content/45">how welcome each key move is</small>
+        <small className="text-xs text-base-content/65">how welcome each key move is</small>
       </button>
       {open && (
         <div className="flex flex-col gap-2 px-3 pb-3">
@@ -57,16 +57,16 @@ export default function HarmonyMoves({ counts }: {
             return (
               <label key={k} className="grid grid-cols-[auto_1fr_8rem_2rem_2rem] items-center gap-2 text-xs">
                 <Picture move={k} />
-                <span className="min-w-0 leading-tight"><b className="font-medium">{MOVE_TEXT[k][0]}</b><small className="block truncate text-[11px] text-base-content/45">{MOVE_TEXT[k][1]}</small></span>
+                <span className="min-w-0 leading-tight"><b className="font-medium">{MOVE_TEXT[k][0]}</b><small className="block truncate text-xs text-base-content/65">{MOVE_TEXT[k][1]}</small></span>
                 <input type="range" min={0} max={100} value={v} aria-label={`${MOVE_TEXT[k][0]}: how welcome`}
                   onChange={e => setDraft(d => ({ ...d, [k]: +e.target.value / 100 }))} onPointerUp={() => commit(k)} onKeyUp={() => commit(k)}
                   className="range range-xs range-primary" />
                 <em className="text-right not-italic tabular-nums">{v}</em>
-                <span className="text-right tabular-nums text-base-content/45" title="Joins like this in your playlist">{counts[k] ? `${counts[k]}×` : ''}</span>
+                <span className="text-right tabular-nums text-base-content/65" title="Joins like this in your playlist">{counts[k] ? `${counts[k]}×` : ''}</span>
               </label>
             )
           })}
-          <p className="text-[11px] text-base-content/45">Lift and drop are transpositions: same mode, moved up or down. 0 means avoid, 100 means as good as the same key.</p>
+          <p className="text-xs text-base-content/65">Lift and drop are transpositions: same mode, moved up or down. 0 means avoid, 100 means as good as the same key.</p>
         </div>
       )}
     </section>

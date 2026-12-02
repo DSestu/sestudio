@@ -110,10 +110,10 @@ export default function PlaylistBoard({ node, view, byId, wide, facts, colour, s
     <section ref={box} {...dropProps} className="flex flex-col gap-2 rounded-2xl bg-white/4 p-3" aria-label={node.name}>
       <div className="flex items-center gap-2">
         <h3 className="max-w-[45%] shrink-0 truncate text-sm font-semibold">{node.name}</h3>
-        <span className="min-w-0 flex-1 truncate text-xs text-base-content/55">
+        <span className="min-w-0 flex-1 truncate text-xs text-base-content/65">
           {tracks.length} {tracks.length === 1 ? 'track' : 'tracks'}{tracks.length ? ` · ${totalTime(secs)}` : ''}
           {blend && res && tracks.length > 1 ? <> · {res.score} <Term k="blend"><span>blend</span></Term> · {res.rough} <Term k="roughJoins"><span>rough {res.rough === 1 ? 'join' : 'joins'}</span></Term></> : ''}
-          {run && <span className={`font-medium ${run.playing ? 'text-success' : 'text-base-content/60'}`}> · ● {run.playing ? 'Playing' : 'Paused'} · order locked</span>}
+          {run && <span className={`font-medium ${run.playing ? 'text-success' : 'text-base-content/65'}`}> · ● {run.playing ? 'Playing' : 'Paused'} · order locked</span>}
         </span>
         <button disabled={!tracks.length} onClick={run ? pause : () => void play()} className="btn btn-primary btn-xs sm:btn-sm shrink-0 gap-1 rounded-xl">
           <svg className="size-3.5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d={run?.playing ? 'M6 5h4v14H6zM14 5h4v14h-4z' : 'M8 5v14l11-7z'} /></svg>{run?.playing ? 'Pause' : 'Play'}
@@ -131,7 +131,7 @@ export default function PlaylistBoard({ node, view, byId, wide, facts, colour, s
         {off !== null && <span className="font-medium text-error" role="status">Release to remove {off} {off === 1 ? 'track' : 'tracks'}</span>}
       </div>
       {!tracks.length ? (
-        <div className={`grid h-28 place-items-center rounded-xl border-2 border-dashed px-4 text-center text-xs ${slot !== null ? 'border-primary/70 bg-primary/5 text-base-content' : 'border-white/15 text-base-content/50'}`}>
+        <div className={`grid h-28 place-items-center rounded-xl border-2 border-dashed px-4 text-center text-xs ${slot !== null ? 'border-primary/70 bg-primary/5 text-base-content' : 'border-white/15 text-base-content/65'}`}>
           Drag tracks, albums or a selection here, or press + on a track. {blend ? 'Blend orders them; what you place stays pinned.' : 'They stay in the order you drop them.'}
         </div>
       ) : (
@@ -145,6 +145,7 @@ export default function PlaylistBoard({ node, view, byId, wide, facts, colour, s
                   drag={moveProps(t)} hover={hoverProps?.(t)}
                   onClick={e => { clickSelect('set', t.id, trackIds, { shift: e.shiftKey, toggle: e.ctrlKey || e.metaKey }); onSelect(t); onJoin(null) }}
                   onPin={blend ? () => void togglePin(node, item.item_id) : undefined}
+                  onMove={by => { if (i + by >= 0 && i + by < rows.length) void moveItem(node, item.item_id, i + by) }}
                   onRemove={() => { void removeItems(node, [item.item_id]); clearSelection() }} />
                 {i < rows.length - 1 && (() => {
                   const k = joinKey(t, tracks[i + 1])
@@ -157,9 +158,9 @@ export default function PlaylistBoard({ node, view, byId, wide, facts, colour, s
             {slot === rows.length && <span className="h-0.5 rounded bg-primary" />}
             {added.map((t, k) => (
               <div key={t.id} className="mt-1 flex h-9 items-center gap-2 rounded-lg border border-dashed border-white/20 px-2 text-[13px] text-base-content/70">
-                <span className="w-5 text-right text-[11px] tabular-nums text-base-content/45">{rows.length + k + 1}</span>
-                <span className="min-w-0 flex-1 truncate">{t.title}<span className="text-[11px] text-base-content/50"> · {t.artist}</span></span>
-                <span className="text-[11px] text-base-content/50">New</span>
+                <span className="w-5 text-right text-xs tabular-nums text-base-content/65">{rows.length + k + 1}</span>
+                <span className="min-w-0 flex-1 truncate">{t.title}<span className="text-xs text-base-content/65"> · {t.artist}</span></span>
+                <span className="text-xs text-base-content/65">New</span>
               </div>
             ))}
           </div>
@@ -179,7 +180,7 @@ function Menu({ node, onClose }: { node: PlaylistNode; onClose?: () => void }) {
       </button>
       <ul tabIndex={0} className="dropdown-content menu menu-sm z-30 w-52 rounded-xl bg-base-200 p-1 shadow-lg">
         {node.blend && <li><button onClick={done(() => void reblend(node, true))}>Re-blend all</button></li>}
-        <li className="menu-title pt-2 text-[11px]">Auto-order</li>
+        <li className="menu-title pt-2 text-xs">Auto-order</li>
         {ORDERS.map(([mode, name]) => <li key={mode}><button onClick={done(() => void autoOrderBy(node, mode))}>{name}</button></li>)}
         {onClose && <li><button onClick={done(onClose)}>Close playlist</button></li>}
       </ul>
@@ -196,11 +197,11 @@ function ShapeChip({ node }: { node: PlaylistNode }) {
   return (
     <div className="dropdown">
       <Term k="shape"><button tabIndex={0} aria-label={`Shape: ${shape}`} className="flex h-7 items-center gap-1.5 rounded-xl bg-black/25 px-3 text-xs hover:bg-black/35">
-        <span className="text-base-content/60">Shape</span><b className="max-w-32 truncate font-semibold">{label}</b><Ic name="up" size={11} className="rotate-180" />
+        <span className="text-base-content/65">Shape</span><b className="max-w-32 truncate font-semibold">{label}</b><Ic name="up" size={11} className="rotate-180" />
       </button></Term>
       <ul tabIndex={0} className="dropdown-content menu menu-sm z-30 max-h-72 w-52 flex-nowrap overflow-y-auto rounded-xl bg-base-200 p-1 shadow-lg">
-        {SHAPES.map(s => <li key={s}><button onClick={done(s)} className={s === shape ? 'bg-primary/15 text-primary' : ''}>{s}<span className="text-[11px] text-base-content/50">{SHAPE_HINT[s]}</span></button></li>)}
-        {flows.length > 0 && <li className="menu-title pt-2 text-[11px]">From a flow</li>}
+        {SHAPES.map(s => <li key={s}><button onClick={done(s)} className={s === shape ? 'bg-primary/15 text-primary' : ''}>{s}<span className="text-xs text-base-content/65">{SHAPE_HINT[s]}</span></button></li>)}
+        {flows.length > 0 && <li className="menu-title pt-2 text-xs">From a flow</li>}
         {flows.map(f => { const s = `flow:${f.id}`; return <li key={f.id}><button onClick={done(s)} className={s === shape ? 'bg-primary/15 text-primary' : ''}><span className="truncate">{f.name}</span></button></li> })}
       </ul>
     </div>
@@ -219,7 +220,7 @@ export function JoinFix({ node, view, openJoin, facts, colour, byId, onClose }: 
   const a = tracks[i], b = tracks[i + 1]
   return (
     <section className="p-3">
-      <p className="pb-1.5 text-[11px] uppercase tracking-wider text-base-content/50">Join {i + 1} → {i + 2}</p>
+      <p className="pb-1.5 text-xs uppercase tracking-wider text-base-content/65">Join {i + 1} → {i + 2}</p>
       <FixPanel key={openJoin} a={a} b={b} shown={tracks} problems={joins?.[i]?.problems ?? []} facts={facts} colour={colour} byId={byId} kept={kept} onClose={onClose} className=""
         onInsert={t => void addTo(node, [t], t.title, i + 1)}
         onSpot={order => void moveItem(node, rows[i + 1].item.item_id, order.indexOf(b.id))} />
@@ -261,11 +262,11 @@ export function SwapFor({ node, view, trackId, library, facts, onDone }: { node:
   if (i < 0) return null
   return (
     <section className="flex flex-col border-t border-white/8 px-3 pb-3">
-      <h4 className="pt-3 text-sm font-semibold">Swap for<span className="font-normal text-base-content/60">{prev ? ` · fits ${next ? 'between' : 'after'} ${prev.title}${next ? ` and ${next.title}` : ''}` : ''}</span></h4>
+      <h4 className="pt-3 text-sm font-semibold">Swap for<span className="font-normal text-base-content/65">{prev ? ` · fits ${next ? 'between' : 'after'} ${prev.title}${next ? ` and ${next.title}` : ''}` : ''}</span></h4>
       {!prev ? (
-        <p className="py-2 text-xs text-base-content/60">Nothing comes before the first row, so there is no join to fit. Pick the second row to swap what leads into it.</p>
+        <p className="py-2 text-xs text-base-content/65">Nothing comes before the first row, so there is no join to fit. Pick the second row to swap what leads into it.</p>
       ) : !picks.length ? (
-        <p className="py-2 text-xs text-base-content/60">Nothing in your libraries fits here.</p>
+        <p className="py-2 text-xs text-base-content/65">Nothing in your libraries fits here.</p>
       ) : (
         <ul className="flex flex-col pt-1">
           {picks.map(({ t, score }) => {
@@ -275,7 +276,7 @@ export function SwapFor({ node, view, trackId, library, facts, onDone }: { node:
                 <button onClick={() => { void swapItem(node, rows[i].item.item_id, t); onDone() }} aria-label={`Swap in ${t.title}`} className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-1.5 text-left hover:bg-white/5">
                   <span className="min-w-0 flex-1 leading-tight">
                     <span className="block truncate text-[13px]">{t.title}</span>
-                    <span className="block truncate text-[11px] text-base-content/55">{[f.bpm && Math.round(f.bpm), f.key && `${f.key}${f.camelot ? ` ${f.camelot}` : ''}`].filter(Boolean).join(' · ') || t.artist}</span>
+                    <span className="block truncate text-xs text-base-content/65">{[f.bpm && Math.round(f.bpm), f.key && `${f.key}${f.camelot ? ` ${f.camelot}` : ''}`].filter(Boolean).join(' · ') || t.artist}</span>
                   </span>
                   <span className="shrink-0 text-xs font-medium tabular-nums">{score}</span>
                 </button>

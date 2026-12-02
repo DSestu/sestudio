@@ -204,6 +204,7 @@ export default function MusicView({ params, navigate }: { params: URLSearchParam
         <PageHeader title={node.name} status="Editing · Playlist" onBack={() => go({})} action={{ label: 'Done', onClick: () => setEditing(false), icon: <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" d="M5 12l5 5 9-10" /></svg> }} />
       ) : phoneList ? null : (
         <PageHeader
+          as="h1"
           title="Music"
           status={<><em>{all.length}</em> tracks</>}
           action={{ label: 'New playlist', onClick: () => newPlaylist() }}
@@ -217,7 +218,7 @@ export default function MusicView({ params, navigate }: { params: URLSearchParam
               {([['lib', 'Library'], ['online', 'Online'], ['fits', 'Fits']] as const).map(([v, label]) => (
                 <button key={v} onClick={() => { if (v !== 'fits') setSourceTab(v); setEditSheet(v) }} disabled={v === 'fits' && !!node && !itemsOf(node).length} aria-pressed={focus.sheet === v} className={`btn h-11 min-h-0 border-0 text-sm font-medium disabled:bg-transparent disabled:opacity-40 ${focus.sheet === v ? 'bg-primary/20 text-primary' : 'btn-ghost'}`}>
                   {label}
-                  {v === 'fits' && focus.target?.k === 'track' && <span className="max-w-20 truncate text-[11px] font-normal text-base-content/55">{focus.target.track.title}</span>}
+                  {v === 'fits' && focus.target?.k === 'track' && <span className="max-w-20 truncate text-xs font-normal text-base-content/65">{focus.target.track.title}</span>}
                 </button>
               ))}
             </div>

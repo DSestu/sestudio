@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MusicTrack } from '../../../musicLibrary'
-import type { Facts } from './facts'
+import type { Facts, TrackFacts } from './facts'
 import { silhouette, trackColor, type Colour } from './sigil'
 import { fitTape, HEAD_H, LABEL_H, MARGIN, MARK_COLOR, TAPE_H, TRACK_H, type TapeGroup } from './tapeLayout'
 
@@ -14,6 +14,7 @@ import type { Join } from './blendOrder'
 import { carryProps } from './carry'
 import { clearSelection, clickSelect, getSelection, selectIds } from './selection'
 import type { Laid } from './tapeLayout'
+import { nextTapeIndex, TYPEAHEAD_MS, typeAhead } from './tapeKeys'
 
 
 export default function Tape({ groups, facts, colour, joins, selectedId, playingId, onSelect, onPlay, hoverProps, picked }: {
@@ -66,27 +67,56 @@ export default function Tape({ groups, facts, colour, joins, selectedId, playing
   const box = useBoxSelect(scroller, inner, layout.items, ids)
   // One tab stop on the tape: the selected track, else the first; arrows move along it (§6 keyboard).
   const stop = Math.max(0, layout.items.findIndex(l => l.t.id === selectedId))
+  const typed = useRef({ text: '', at: 0 })
+  const focusAt = (i: number) => {
+    const next = inner.current?.querySelectorAll<HTMLElement>('[data-tape-track]')?.[i]
+    next?.focus()
+    next?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
   const trackKey = (e: React.KeyboardEvent, i: number) => {
     const t = layout.items[i].t
-    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-      e.preventDefault()
-      const els = inner.current?.querySelectorAll<HTMLElement>('[data-tape-track]')
-      const next = els?.[Math.min((els?.length ?? 1) - 1, Math.max(0, i + (e.key === 'ArrowRight' ? 1 : -1)))]
-      next?.focus()
-      next?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    } else if (e.key === 'Enter' || e.key === ' ') {
+    if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
       clickSelect('tape', t.id, ids, { shift: e.shiftKey, toggle: e.ctrlKey || e.metaKey })
       onSelect(t)
+      return
     }
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    const el = scroller.current
+    const page = el ? layout.items.filter(l => l.x + l.w > el.scrollLeft && l.x < el.scrollLeft + el.clientWidth).length : 0
+    const letter = e.key.length === 1
+    // "p" jumps to the playing track unless it continues a prefix being typed.
+    const building = letter && typed.current.text !== '' && e.timeStamp - typed.current.at < TYPEAHEAD_MS
+    if (letter && (building || e.key.toLowerCase() !== 'p')) typed.current = typeAhead(typed.current, e.key, e.timeStamp)
+    const key = building ? '' : e.key
+    const next = nextTapeIndex(key, i, layout.items.map(l => l.t.title), page, layout.items.findIndex(l => l.t.id === playingId), letter ? typed.current.text : '')
+    if (next === null) return
+    e.preventDefault()
+    focusAt(next)
   }
   const MW = 1000
+  const maxLeft = Math.max(0, scroll.inner - width)
   const winX = (scroll.left / scroll.inner) * 100
   const winW = Math.min(100, (width / scroll.inner) * 100)
   return (
     <div className="flex flex-col gap-1.5">
       {/* Minimap: every track in view, height = energy; the window is the visible part. */}
-      <div onClick={jump} className="relative mx-1 h-6.5 cursor-pointer overflow-hidden rounded-md bg-white/4" aria-hidden="true">
+      <div
+        onClick={jump}
+        role="slider"
+        aria-label="Position in the tape"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(maxLeft > 0 ? (scroll.left / maxLeft) * 100 : 0)}
+        tabIndex={0}
+        onKeyDown={e => {
+          const el = scroller.current
+          if (!el || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
+          e.preventDefault()
+          el.scrollLeft += (e.key === 'ArrowRight' ? 1 : -1) * 0.05 * (el.scrollWidth - el.clientWidth)
+        }}
+        className="relative mx-1 h-6.5 cursor-pointer overflow-hidden rounded-md bg-white/4 focus-visible:outline-2 focus-visible:outline-primary"
+      >
         <svg viewBox={`0 0 ${MW} 26`} preserveAspectRatio="none" className="block size-full">
           {layout.items.map(l => {
             const f = facts(l.t.id)
@@ -99,7 +129,7 @@ export default function Tape({ groups, facts, colour, joins, selectedId, playing
       <div ref={scroller} onScroll={onScroll} onPointerEnter={box.enter} onPointerLeave={box.leave} className="relative overflow-x-auto overflow-y-hidden no-scrollbar" style={{ height: TAPE_H }}>
         <div ref={inner} onPointerDown={e => box.down(e, picked)} className="relative select-none" style={{ width: innerW, height: TAPE_H }}>
           {box.rect && <span className="pointer-events-none absolute z-10 rounded border border-primary/60 bg-primary/10" style={box.rect} />}
-          {!layout.items.length && <p className="absolute inset-x-0 top-20 text-center text-sm text-base-content/50">Nothing here.</p>}
+          {!layout.items.length && <p className="absolute inset-x-0 top-20 text-center text-sm text-base-content/65">Nothing here.</p>}
           {layout.heads.map((h, i) => {
             // The header stays pinned at the left edge while its group is in view, then leaves with it.
             const end = h.x + h.maxW - 10
@@ -111,9 +141,9 @@ export default function Tape({ groups, facts, colour, joins, selectedId, playing
               <div key={h.key} className="contents">
                 <span className="absolute w-px bg-white/15" style={{ left: h.x - 12, top: 48, height: 128 }} />
               <div {...carryProps(h.tracks, h.name || h.head)} className={`absolute cursor-grab ${pinned ? 'z-10 rounded-lg bg-base-100/85 pr-2 backdrop-blur-sm' : ''}`} style={{ left, top: 12, maxWidth: end - left + 10 }} title="Drag the group into the open playlist">
-                <span className="block h-7 truncate text-[22px] font-light leading-7 text-base-content/40">{showHead ? h.head : ''}</span>
+                <span className="block h-7 truncate text-[22px] font-semibold tracking-tight leading-7 text-base-content/70">{showHead ? h.head : ''}</span>
                 <b className="block truncate text-[13px] font-semibold">{h.name}</b>
-                <small className="block truncate text-[11px] text-base-content/50">{headLine(h.tracks, facts)}</small>
+                <small className="block truncate text-xs text-base-content/65">{headLine(h.tracks, facts)}</small>
               </div>
               </div>
             )
@@ -133,19 +163,20 @@ export default function Tape({ groups, facts, colour, joins, selectedId, playing
                   onClick={e => { if (box.consumeClick()) return; clickSelect('tape', l.t.id, ids, { shift: e.shiftKey, toggle: e.ctrlKey || e.metaKey }); onSelect(l.t) }}
                   onDoubleClick={() => onPlay(l.t)}
                   role="button"
-                  aria-label={l.t.title}
+                  aria-label={name(l.t, f)}
+                  aria-current={l.t.id === playingId ? 'true' : undefined}
                   aria-pressed={on}
                   tabIndex={i === stop ? 0 : -1}
                   onKeyDown={e => trackKey(e, i)}
                   title={l.t.title}
-                  className={`absolute cursor-pointer rounded-lg hover:bg-white/8 focus-visible:outline-2 focus-visible:outline-primary ${on ? 'bg-primary/12 ring-1 ring-primary/60' : ''} ${sel ? 'outline-1.5 outline-offset-2 outline-base-content' : ''}`}
+                  className={`absolute cursor-pointer rounded-lg hover:bg-white/8 focus-visible:outline-2 focus-visible:outline-primary ${on ? 'bg-primary/12' : ''} ${l.t.id === playingId ? 'ring-2 ring-primary' : on ? 'ring-1 ring-primary/60' : ''} ${sel ? 'outline-1.5 outline-offset-2 outline-base-content' : ''}`}
                   style={{ left: l.x, top: HEAD_H + 12, width: l.w, height: TRACK_H + LABEL_H + 6 }}
                 >
                   {l.t.id === playingId && <span className="absolute -top-2 left-1/2 size-1.5 -translate-x-1/2 rounded-full bg-primary" />}
                   <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-x-0.5 top-0 w-[calc(100%-4px)]" style={{ height: TRACK_H }} aria-hidden="true">
                     <path d={silhouette(f.curve, 0, 100, 96, 50)} fill={c} fillOpacity=".85" />
                   </svg>
-                  <span className={`absolute inset-x-0.5 truncate text-[11px] ${sel ? 'text-base-content' : 'text-base-content/55'}`} style={{ top: TRACK_H + 4 }}>{l.t.title}</span>
+                  <span className={`absolute inset-x-0.5 truncate text-xs ${sel ? 'text-base-content' : 'text-base-content/65'}`} style={{ top: TRACK_H + 4 }}>{l.t.title}</span>
                 </div>
                 {j && i < layout.items.length - 1 && (
                   <i className="absolute size-2.5 rotate-45 rounded-[1px] border border-base-100" style={{ left: l.x + l.w + 3, top: HEAD_H + 12 + TRACK_H / 2, transform: 'translate(-50%,-50%) rotate(45deg)', background: MARK_COLOR[j.mark] }} title={`${Math.round(j.blend * 100)} blend`} />
@@ -157,6 +188,11 @@ export default function Tape({ groups, facts, colour, joins, selectedId, playing
       </div>
     </div>
   )
+}
+
+/** "title, artist, mood, N BPM", the parts that are known. */
+function name(t: MusicTrack, f: TrackFacts): string {
+  return [t.title, t.artist, f.mood?.word, f.bpm ? `${Math.round(f.bpm)} BPM` : ''].filter(Boolean).join(', ')
 }
 
 /** `n · length · bpm range` under a group's name. */

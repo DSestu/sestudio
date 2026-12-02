@@ -70,9 +70,9 @@ export default function Orbit({ focus, all, facts, get, colour, inSet, onFocus, 
             <path d={silhouette(p.curve, 4, 36, 22, 14)} fill={trackColor(p, colour)} />
           </g>
         </svg>
-        <p className="truncate px-3 pb-2 text-[11px] text-base-content/50">Around {focus.title} · click a dot to move there</p>
+        <p className="truncate px-3 pb-2 text-xs text-base-content/65">Around {focus.title} · click a dot to move there</p>
       </div>
-      <h4 className="flex items-baseline gap-1.5 text-[13px] font-semibold">Fits after it <small className="font-normal text-base-content/50">{fitsN} tracks</small></h4>
+      <h4 className="flex items-baseline gap-1.5 text-[13px] font-semibold">Fits after it <small className="font-normal text-base-content/65">{fitsN} tracks</small></h4>
       <ul className="flex flex-col">
         {near.map(({ t, f, d }) => (
           <li key={t.id} className="flex h-11 items-center gap-2.5 rounded-xl px-1.5 hover:bg-white/5">
@@ -83,7 +83,7 @@ export default function Orbit({ focus, all, facts, get, colour, inSet, onFocus, 
               </svg>
               <span className="min-w-0 leading-tight">
                 <b className="block truncate text-[13px] font-medium">{t.title}</b>
-                <small className="block truncate text-[11px] text-base-content/50">{[f.mood?.word, f.bpm && Math.round(f.bpm), `${Math.round((1 - d) * 100)}%`].filter(Boolean).join(' · ')}</small>
+                <small className="block truncate text-xs text-base-content/65">{[f.mood?.word, f.bpm && Math.round(f.bpm), `${Math.round((1 - d) * 100)}%`].filter(Boolean).join(' · ')}</small>
               </span>
             </button>
             <button onClick={() => onAdd(t)} aria-label={`Add ${t.title}`} className="grid size-7 shrink-0 place-items-center rounded-lg bg-white/8 text-base-content/70 hover:text-primary"><Ic name={inSet.has(t.id) ? 'close' : 'plus'} size={14} width={2.2} /></button>

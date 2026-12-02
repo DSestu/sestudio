@@ -32,11 +32,11 @@ function Diamond({ j }: { j?: Join }) {
 /** Score, kind, tempo, Lift / Hold / Ease, genre change. */
 export function JoinChips({ j, problems }: { j?: Join; problems: string[] }) {
   const loading = useAnyLoading()
-  if (!j) return loading ? null : <span className="text-[11px] text-base-content/40">not read yet</span>
-  const chip = (text: string, warn = false) => <span className={`rounded-md px-1.5 text-[11px] leading-5 ${warn ? 'bg-warning/15 text-warning' : 'bg-white/6 text-base-content/65'}`}>{text}</span>
+  if (!j) return loading ? null : <span className="text-xs text-base-content/65">not read yet</span>
+  const chip = (text: string, warn = false) => <span className={`rounded-md px-1.5 text-xs leading-5 ${warn ? 'bg-warning/15 text-warning' : 'bg-white/6 text-base-content/65'}`}>{text}</span>
   return (
     <span className="flex flex-wrap items-center gap-1">
-      <Diamond j={j} /><Term k="joinScore"><b className="text-[11px] font-medium tabular-nums">{Math.round(j.blend * 100)}</b></Term>
+      <Diamond j={j} /><Term k="joinScore"><b className="text-xs font-medium tabular-nums">{Math.round(j.blend * 100)}</b></Term>
       {j.kindLabel && (j.kind === 'clash' ? <Term k="clash">{chip(j.kindLabel, problems.includes('clash'))}</Term> : chip(j.kindLabel, problems.includes('clash')))}
       {j.bpmDelta != null && chip(j.bpmDelta === 0 ? 'same BPM' : `${j.bpmDelta > 0 ? '+' : '−'}${Math.abs(j.bpmDelta)} BPM`, problems.includes('tempo'))}
       <Term k={leanOf(j).toLowerCase() as 'hold' | 'lift' | 'ease'}>{chip(leanOf(j), problems.includes('energy'))}</Term>
@@ -49,7 +49,7 @@ export function JoinLine({ j, problems, kept, onFix, onUnkeep }: { j?: Join; pro
   return (
     <div className={`ml-14 flex items-center gap-2 py-0.5 ${problems.length ? 'rounded-md bg-warning/6 px-1.5' : ''}`}>
       <JoinChips j={j} problems={problems} />
-      {kept && <span className="text-[11px] text-base-content/45">Kept · <button onClick={onUnkeep} className="underline">undo</button></span>}
+      {kept && <span className="text-xs text-base-content/65">Kept · <button onClick={onUnkeep} className="underline">undo</button></span>}
       {problems.length > 0 && <button onClick={onFix} className="btn btn-xs h-5 min-h-0 rounded-md">Fix</button>}
     </div>
   )
@@ -58,35 +58,41 @@ export function JoinLine({ j, problems, kept, onFix, onUnkeep }: { j?: Join; pro
 function Tools({ t, pinned, onPin, onRemove }: { t: MusicTrack; pinned: boolean; /** Absent: nothing to pin (a hand-ordered playlist). */ onPin?: () => void; onRemove: () => void }) {
   return (
     <span className="inline-flex gap-0.5">
-      {onPin && <button onClick={e => { e.stopPropagation(); onPin() }} aria-label={pinned ? `Unpin ${t.title}` : `Pin ${t.title}`} className={`grid size-6 place-items-center rounded-md hover:bg-white/10 ${pinned ? 'text-primary' : 'text-base-content/40'}`}><Ic name="pin" size={12} /></button>}
-      <button onClick={e => { e.stopPropagation(); onRemove() }} aria-label={`Remove ${t.title}`} className="grid size-6 place-items-center rounded-md text-base-content/50 hover:bg-white/10"><Ic name="close" size={12} width={2.2} /></button>
+      {onPin && <button onClick={e => { e.stopPropagation(); onPin() }} aria-label={pinned ? `Unpin ${t.title}` : `Pin ${t.title}`} className={`grid size-6 place-items-center rounded-md hover:bg-white/10 ${pinned ? 'text-primary' : 'text-base-content/65'}`}><Ic name="pin" size={12} /></button>}
+      <button onClick={e => { e.stopPropagation(); onRemove() }} aria-label={`Remove ${t.title}`} className="grid size-6 place-items-center rounded-md text-base-content/65 hover:bg-white/10"><Ic name="close" size={12} width={2.2} /></button>
     </span>
   )
 }
 
-export function Row({ t, i, facts, colour, pinned, picked, focused, moved = false, state, drag, hover, onClick, onPin, onRemove }: {
+export function Row({ t, i, facts, colour, pinned, picked, focused, moved = false, state, drag, hover, onClick, onPin, onRemove, onMove }: {
   t: MusicTrack; i: number; facts: Facts; colour: Colour; pinned: boolean; picked: boolean; focused: boolean
   /** A re-order just moved this row: a dot for a few seconds. */
   moved?: boolean
   /** While the playlist plays: a row already played is dimmed, the playing one tinted. */
   state?: 'played' | 'playing'
   drag: object; hover?: object; onClick: (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => void; onPin?: () => void; onRemove: () => void
+  /** Alt+↑ / Alt+↓: one place earlier or later. */
+  onMove?: (by: -1 | 1) => void
 }) {
   const f = facts(t.id)
   const c = trackColor(f, colour)
   return (
     <div data-set-item {...drag} {...hover} onClick={onClick} tabIndex={0} aria-label={t.title}
-      onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick(e) } }}
+      onKeyDown={e => {
+        if (e.target !== e.currentTarget) return
+        if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); onMove?.(e.key === 'ArrowUp' ? -1 : 1) }
+        else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(e) }
+      }}
       className={`flex h-11 cursor-pointer items-center gap-2 rounded-lg px-1 hover:bg-white/5 ${picked || state === 'playing' ? 'bg-primary/12' : ''} ${state === 'played' ? 'opacity-45' : ''} ${focused ? 'outline-1 outline-base-content/60' : ''}`}>
-      <span className="cursor-grab text-base-content/30" aria-hidden="true">⋮⋮</span>
-      <span className="relative w-5 text-right text-[11px] tabular-nums text-base-content/45">{moved && <i className="absolute -left-1 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-primary" title="Moved" />}{i + 1}</span>
+      <button type="button" tabIndex={-1} aria-label="Drag to reorder" className="grid cursor-grab place-items-center text-base-content/65 pointer-coarse:size-11">⋮⋮</button>
+      <span className="relative w-5 text-right text-xs tabular-nums text-base-content/65">{moved && <i className="absolute -left-1 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-primary" title="Moved" />}{i + 1}</span>
       <svg width="36" height="24" viewBox="0 0 36 24" className="shrink-0" aria-hidden="true"><path d={silhouette(f.curve, 2, 32, 20, 12)} fill={c} /></svg>
       <span className="min-w-0 flex-1 leading-tight">
         <span className="block truncate text-[13px]">{t.title}</span>
-        <span className="block truncate text-[11px] text-base-content/50">{[f.mood?.word, f.key && `${f.key}${f.camelot ? ` ${f.camelot}` : ''}`, f.bpm && Math.round(f.bpm), t.artist].filter(Boolean).join(' · ')}</span>
+        <span className="block truncate text-xs text-base-content/65">{[f.mood?.word, f.key && `${f.key}${f.camelot ? ` ${f.camelot}` : ''}`, f.bpm && Math.round(f.bpm), t.artist].filter(Boolean).join(' · ')}</span>
       </span>
       <span className="h-1.5 w-12 overflow-hidden rounded-full bg-white/8" title={`Energy ${f.energy ?? '?'}`}><span className="block h-full rounded-full" style={{ width: `${f.energy ?? 0}%`, background: c }} /></span>
-      <span className="w-10 text-right text-[11px] tabular-nums text-base-content/50">{fmtTime(t.duration)}</span>
+      <span className="w-10 text-right text-xs tabular-nums text-base-content/65">{fmtTime(t.duration)}</span>
       <Tools t={t} pinned={pinned} onPin={onPin} onRemove={onRemove} />
     </div>
   )
@@ -128,8 +134,8 @@ export function FixPanel({ a, b, shown, problems, facts, colour, byId, kept, onC
   return (
     <div className={`${className} flex flex-col gap-1.5 rounded-xl bg-base-200 p-2.5 text-xs`}>
       <p className="font-medium">{problems.map(p => PROBLEM_TITLE[p]).join(' and ')} between {a.title} and {b.title}</p>
-      <p className="text-[11px] text-base-content/50">Put one of these between</p>
-      {!bridges ? <p className="text-base-content/45">Looking…</p> : !bridges.length ? <p className="text-base-content/45">No track of your libraries fits between them.</p> : bridges.map(x => {
+      <p className="text-xs text-base-content/65">Put one of these between</p>
+      {!bridges ? <p className="text-base-content/65">Looking…</p> : !bridges.length ? <p className="text-base-content/65">No track of your libraries fits between them.</p> : bridges.map(x => {
         const t = byId.get(x.id)!
         const f = facts(t.id)
         return (
@@ -137,9 +143,9 @@ export function FixPanel({ a, b, shown, problems, facts, colour, byId, kept, onC
             <svg width="36" height="24" viewBox="0 0 36 24" className="shrink-0" aria-hidden="true"><path d={silhouette(f.curve, 2, 32, 20, 12)} fill={trackColor(f, colour)} /></svg>
             <span className="min-w-0 flex-1 leading-tight">
               <span className="block truncate">{t.title}</span>
-              <span className="block truncate text-[11px] text-base-content/50">{[f.mood?.word, f.bpm && Math.round(f.bpm), x.before.shared != null && x.after.shared != null && `shares ${x.before.shared} and ${x.after.shared} notes`].filter(Boolean).join(' · ')}</span>
+              <span className="block truncate text-xs text-base-content/65">{[f.mood?.word, f.bpm && Math.round(f.bpm), x.before.shared != null && x.after.shared != null && `shares ${x.before.shared} and ${x.after.shared} notes`].filter(Boolean).join(' · ')}</span>
             </span>
-            <span className={x.left ? 'text-base-content/55' : 'text-success'}>{x.left ? `softer · ${x.left} left` : 'fixes it'}</span>
+            <span className={x.left ? 'text-base-content/65' : 'text-success'}>{x.left ? `softer · ${x.left} left` : 'fixes it'}</span>
             <button onClick={() => insert(t)} className="btn btn-xs rounded-lg">Insert</button>
           </div>
         )

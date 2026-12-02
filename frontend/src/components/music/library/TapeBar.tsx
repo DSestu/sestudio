@@ -26,7 +26,7 @@ export function Seg<T extends string>({ options, value, onPick, label, big, term
   return (
     <div role="group" aria-label={label} className="inline-flex gap-0.5 rounded-xl bg-black/25 p-0.5">
       {options.map(([k, l]) => {
-        const b = <button key={k} onClick={() => onPick(k)} aria-pressed={value === k} className={`${big ? 'h-11' : 'h-8 pointer-coarse:h-11'} rounded-[9px] px-3 text-xs ${value === k ? 'bg-primary/20 text-base-content' : 'text-base-content/60 hover:text-base-content'}`}>{l}</button>
+        const b = <button key={k} onClick={() => onPick(k)} aria-pressed={value === k} className={`${big ? 'h-11' : 'h-8 pointer-coarse:h-11'} rounded-[9px] px-3 text-xs ${value === k ? 'bg-primary/20 text-base-content' : 'text-base-content/65 hover:text-base-content'}`}>{l}</button>
         const t = terms?.[k]
         return t ? <Term key={k} k={t}>{b}</Term> : b
       })}
@@ -74,7 +74,7 @@ export default function TapeBar({ source, onClearSource, tracks, grouping, order
         <>
           <div className="flex flex-wrap items-center gap-2">
             {chip('h-8')}
-            <span className="text-[13px] text-base-content/55"><b className="font-semibold text-base-content">{tracks.length}</b> tracks · {totalTime(secs)}</span>
+            <span className="text-[13px] text-base-content/65"><b className="font-semibold text-base-content">{tracks.length}</b> tracks · {totalTime(secs)}</span>
             <span className="flex-1" />
             {addAll('btn-sm')}
           </div>
@@ -82,8 +82,8 @@ export default function TapeBar({ source, onClearSource, tracks, grouping, order
             <span className="inline-flex items-center"><span className={label}>Order</span><Seg label="Order" options={orders} value={order} onPick={onOrder} terms={BEST} /></span>
             {order === 'blend' && <Term k="shape"><Seg label="Shape" options={SHAPES.map(s => [s, s] as const)} value={shape} onPick={onShape} /></Term>}
             <span className="inline-flex items-center"><span className={label}>Colour</span><Seg label="Colour tracks by" options={colours} value={colour} onPick={setColour} /></span>
-            {order === 'blend' && blendLine && <span className="text-xs text-base-content/55">{blendLine}</span>}
-            {order === 'grouped' && <span className="hidden text-xs text-base-content/45 lg:inline" title="Change grouping and sorting in the explorer">{groupingLabel(grouping)} · {sortLabel(grouping)}</span>}
+            {order === 'blend' && blendLine && <span className="text-xs text-base-content/65">{blendLine}</span>}
+            {order === 'grouped' && <span className="hidden text-xs text-base-content/65 lg:inline" title="Change grouping and sorting in the explorer">{groupingLabel(grouping)} · {sortLabel(grouping)}</span>}
             {children}
           </div>
         </>
@@ -91,7 +91,7 @@ export default function TapeBar({ source, onClearSource, tracks, grouping, order
         <>
           <div className="flex items-center gap-2">
             {chip('h-11')}
-            <span className="text-[13px] text-base-content/55">{tracks.length} · {totalTime(secs)}</span>
+            <span className="text-[13px] text-base-content/65">{tracks.length} · {totalTime(secs)}</span>
             <span className="flex-1" />
             <button onClick={() => setOpen(true)} className="flex h-11 items-center gap-1 rounded-xl bg-white/6 px-3 text-[13px]">{colours.find(c => c[0] === colour)![1]} · {orders.find(o => o[0] === order)![1]} ▾</button>
           </div>
@@ -143,7 +143,7 @@ function Legend({ tracks, colour, facts }: { tracks: MusicTrack[]; colour: Colou
   }
   if (colour === 'energy') {
     return (
-      <div className="flex items-center gap-2 text-[11px] text-base-content/50">
+      <div className="flex items-center gap-2 text-xs text-base-content/65">
         <span>Energy</span>
         <span className="h-2 w-40 rounded-full" style={{ background: `linear-gradient(90deg, ${energyColor(0)}, ${energyColor(40)}, ${energyColor(70)}, ${energyColor(100)})` }} />
         <span>Calm → Intense</span>
@@ -161,7 +161,7 @@ function Legend({ tracks, colour, facts }: { tracks: MusicTrack[]; colour: Colou
     : MOOD_ORDER.filter(w => counts.has(w)).map(w => ({ k: w, n: counts.get(w)!, c: tracks.map(t => facts(t.id).mood).find(m => m?.word === w)?.color ?? UNREAD }))
   const unread = tracks.length - [...counts.values()].reduce((a, b) => a + b, 0)
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-base-content/55">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-base-content/65">
       {items.map(i => <span key={i.k} className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full" style={{ background: i.c }} />{i.k} <b className="font-medium text-base-content/80">{i.n}</b></span>)}
       {unread > 0 && <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full" style={{ background: UNREAD }} /><Term k="unread"><span>Unread</span></Term> <b className="font-medium text-base-content/80">{unread}</b></span>}
     </div>

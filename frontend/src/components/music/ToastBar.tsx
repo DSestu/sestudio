@@ -10,7 +10,6 @@ export default function ToastBar() {
   return (
     <div
       key={n.id}
-      role="status"
       style={{ bottom: crate ? innerHeight - crate.top + 12 : 24 }}
       className="fixed left-1/2 z-90 -translate-x-1/2 flex items-center gap-4 rounded-xl bg-black/80 px-4 h-11 text-[13px] font-medium text-base-content shadow-lg max-w-[calc(100vw-32px)]"
     >

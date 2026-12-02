@@ -8,7 +8,7 @@ import { openUnsure } from './harmony/unsure'
 /** The spinner and word a row shows while its harmony and energy are being worked out. */
 export function Analysing() {
   return (
-    <span className="inline-flex items-center gap-1 text-[11px] text-base-content/50" title="Analysing its notes and energy. Harmony actions turn on when it's done.">
+    <span className="inline-flex items-center gap-1 text-xs text-base-content/65" title="Analysing its notes and energy. Harmony actions turn on when it's done.">
       <span className="loading loading-spinner loading-xs" aria-hidden="true" />
       Analysing…
     </span>
@@ -23,7 +23,7 @@ export function KeyChip({ id, title, s }: { id: string; title: string; s?: Summa
   const k = keyDisplay(theory, s)
   if (!k) return null
   const inner = <>{k.color && <Dot color={k.color} />}{k.text}</>
-  const cls = `inline-flex items-center gap-1.5 rounded bg-white/8 px-1.5 py-0.5 text-[11px] leading-none tabular-nums ${(s?.keyConf ?? 0) >= 0.5 ? 'text-base-content/70' : 'text-base-content/35'}`
+  const cls = `inline-flex items-center gap-1.5 rounded bg-white/8 px-1.5 py-0.5 text-xs leading-none tabular-nums ${(s?.keyConf ?? 0) >= 0.5 ? 'text-base-content/70' : 'text-base-content/65'}`
   // Plain keeps the label a label; the other levels open the key card from it.
   return theory.level === 'plain'
     ? <span className={cls}>{inner}</span>
@@ -38,7 +38,7 @@ export function EnergyLevel({ value, bare }: { value?: number | null; bare?: boo
   return (
     <span role="img" aria-label={`Energy ${v} of 100`} title={`Energy ${v} of 100`} className="inline-flex items-center gap-1 shrink-0 align-middle">
       <i className="relative block h-1.5 w-8 overflow-hidden rounded-full bg-white/10"><b className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${v}%`, background: 'oklch(82% .11 75)' }} /></i>
-      {!bare && <span className="text-[11px] tabular-nums text-base-content/50">{v}</span>}
+      {!bare && <span className="text-xs tabular-nums text-base-content/65">{v}</span>}
     </span>
   )
 }
@@ -55,10 +55,10 @@ export default function TrackMeta({ id, bpm, title }: { id: string; bpm?: number
       {analysing && <Analysing />}
       {!analysing && <KeyChip id={id} title={title} s={s} />}
       {!analysing && unsure && (
-        <button onClick={() => openUnsure(id, title)} aria-label={`Settle the mode of ${title} by ear`} title="Unsure of the mode: listen to both" className="btn btn-ghost btn-xs h-5 min-h-0 px-1.5 text-[11px] text-warning">?</button>
+        <button onClick={() => openUnsure(id, title)} aria-label={`Settle the mode of ${title} by ear`} title="Unsure of the mode: listen to both" className="btn btn-ghost btn-xs h-5 min-h-0 px-1.5 text-xs text-warning">?</button>
       )}
       {!analysing && <EnergyLevel value={s?.energyScale?.track} />}
-      {tempo ? <span className="text-[11px] text-base-content/40 tabular-nums">{Math.round(tempo)} bpm</span> : null}
+      {tempo ? <span className="text-xs text-base-content/65 tabular-nums">{Math.round(tempo)} bpm</span> : null}
     </span>
   )
 }
@@ -70,9 +70,9 @@ export function MetaLine({ id, bpm, title }: { id: string; bpm?: number; title: 
   const theory = useTheory()
   const k = keyDisplay(theory, s)
   const line = metaLine(s && { ...s, genre: undefined, key: undefined, camelot: undefined, harmony: undefined }, bpm)
-  if (analysing) return <span className="sm:hidden text-base-content/40"> · <Analysing /></span>
+  if (analysing) return <span className="sm:hidden text-base-content/65"> · <Analysing /></span>
   return line || k || s?.genre ? (
-    <span className="sm:hidden text-base-content/40 tabular-nums">
+    <span className="sm:hidden text-base-content/65 tabular-nums">
       {s?.energyScale?.track != null && <> · <EnergyLevel value={s.energyScale.track} bare /></>}
       {line && ` · ${line}`}
       {k && <> · {theory.level === 'plain' ? <>{k.color && <Dot color={k.color} />} {k.text}</> : (

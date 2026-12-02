@@ -52,7 +52,7 @@ function Card({ id, title }: { id: string; title: string }) {
         <div className="grid gap-5 sm:grid-cols-2">
           <div className="flex flex-col gap-3">
             <div className="text-3xl font-bold" style={{ color }}>{mood?.word}</div>
-            <div className="text-sm text-base-content/60">
+            <div className="text-sm text-base-content/65">
               {reading.tonic} {reading.mode.toLowerCase()}
               {s?.bpm ? ` · ${fmtBpm(s.bpm)} BPM` : ''}
               {s?.genre && <> · <span style={{ color: genreColor(s.genre) }}>{genreShort(s.genre)}</span></>}
@@ -65,13 +65,13 @@ function Card({ id, title }: { id: string; title: string }) {
           </div>
           <div className="flex flex-col gap-3">
             <div>
-              <div className="mb-1 text-xs font-semibold text-base-content/50">Mood ladder</div>
+              <div className="mb-1 text-xs font-semibold text-base-content/65">Mood ladder</div>
               <div className="flex flex-wrap gap-1.5">
                 {MOOD_LADDER.map(m => (
                   <span
                     key={m.word}
                     aria-current={m.word === mood?.word || undefined}
-                    className={`rounded-full px-2.5 py-1 text-xs ${m.word === mood?.word ? 'font-semibold text-neutral' : 'text-base-content/55 ring-1 ring-white/15'}`}
+                    className={`rounded-full px-2.5 py-1 text-xs ${m.word === mood?.word ? 'font-semibold text-neutral' : 'text-base-content/65 ring-1 ring-white/15'}`}
                     style={m.word === mood?.word ? { background: m.color } : undefined}
                   >
                     {m.word}
@@ -80,27 +80,27 @@ function Card({ id, title }: { id: string; title: string }) {
               </div>
             </div>
             <div>
-              <div className="mb-1 text-xs font-semibold text-base-content/50">Same 7 notes, other centres</div>
+              <div className="mb-1 text-xs font-semibold text-base-content/65">Same 7 notes, other centres</div>
               {mates.length ? (
                 <div className="flex flex-wrap gap-1.5">
                   {mates.map(m => (
                     <span
                       key={m.mode}
                       aria-current={m.tonic === reading.home || undefined}
-                      className={`rounded-full px-2.5 py-1 text-xs ${m.tonic === reading.home ? 'bg-white/15 font-semibold' : 'text-base-content/55 ring-1 ring-white/15'}`}
+                      className={`rounded-full px-2.5 py-1 text-xs ${m.tonic === reading.home ? 'bg-white/15 font-semibold' : 'text-base-content/65 ring-1 ring-white/15'}`}
                     >
                       {NOTE[m.tonic]} {m.mode}
                     </span>
                   ))}
                 </div>
               ) : (
-                <p className="text-sm text-base-content/50">Harmonic minor has no modal family.</p>
+                <p className="text-sm text-base-content/65">Harmonic minor has no modal family.</p>
               )}
             </div>
             <div>
-              <div className="mb-1 text-xs font-semibold text-base-content/50">Energy across the track</div>
-              {curve?.length ? <EnergyShape curve={curve} color={color} /> : <p className="text-sm text-base-content/50">Not analysed yet.</p>}
-              <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-base-content/50">
+              <div className="mb-1 text-xs font-semibold text-base-content/65">Energy across the track</div>
+              {curve?.length ? <EnergyShape curve={curve} color={color} /> : <p className="text-sm text-base-content/65">Not analysed yet.</p>}
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-base-content/65">
                 {s?.energyScale?.track != null && <><EnergyLevel value={s.energyScale.track} /> <span>intro <EnergyLevel value={s.energyScale.intro} /></span> <span>outro <EnergyLevel value={s.energyScale.outro} /></span> ·</>}
                 <span>intro and outro are where mixes overlap</span>
               </p>
@@ -108,7 +108,7 @@ function Card({ id, title }: { id: string; title: string }) {
           </div>
         </div>
       ) : (
-        <p className="text-sm text-base-content/60">This track has no key yet: its analysis is not done.</p>
+        <p className="text-sm text-base-content/65">This track has no key yet: its analysis is not done.</p>
       )}
     </ResponsiveModal>
   )

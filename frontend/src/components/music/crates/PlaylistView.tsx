@@ -69,7 +69,7 @@ function ChipLine({ id, selected, chips = [], children }: { id?: string; selecte
   return (
     <div id={id} className={`flex flex-wrap items-center gap-1.5 pb-1 pl-8 pr-3 ${selected ? 'mx-1 mb-1 rounded-lg bg-primary/10 pt-1 ring-1 ring-primary/40' : ''}`}>
       {chips.map(c => (
-        <span key={c.text} className={`rounded-full px-2 py-0.5 text-[11px] leading-none ${c.tone === 'warn' ? 'bg-warning/15 text-warning' : 'bg-white/5 text-base-content/60'}`}>{c.text}</span>
+        <span key={c.text} className={`rounded-full px-2 py-0.5 text-xs leading-none ${c.tone === 'warn' ? 'bg-warning/15 text-warning' : 'bg-white/5 text-base-content/65'}`}>{c.text}</span>
       ))}
       {children}
     </div>
@@ -128,7 +128,7 @@ interface RowProps {
 }
 
 const Pin = ({ n }: { n: number }) => (
-  <span className={`pointer-events-none absolute -left-1 z-10 grid size-5 -translate-y-1/2 place-items-center rounded-full text-[11px] font-bold ring-3 ring-base-100 ${n ? 'bg-primary/25 text-primary' : 'bg-primary text-primary-content'}`}>{n + 1}</span>
+  <span className={`pointer-events-none absolute -left-1 z-10 grid size-5 -translate-y-1/2 place-items-center rounded-full text-xs font-bold ring-3 ring-base-100 ${n ? 'bg-primary/25 text-primary' : 'bg-primary text-primary-content'}`}>{n + 1}</span>
 )
 const GapLine = () => <span className="pointer-events-none absolute inset-x-2 z-10 h-0.5 -translate-y-1/2 rounded-full bg-primary" />
 
@@ -136,8 +136,8 @@ const GapLine = () => <span className="pointer-events-none absolute inset-x-2 z-
 function AnalyseChip({ id }: { id: string }) {
   const run = useRun(id)
   return run?.state === 'run'
-    ? <span className="inline-flex items-center gap-1.5 text-[11px] text-primary"><span className="loading loading-spinner loading-xs" />{run.bpm ? `Tempo ${Math.round(run.bpm)} · key…` : 'Analysing…'}</span>
-    : <><span className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] leading-none text-base-content/60">Not analysed</span><button onClick={() => void analyseOnline(id)} className="btn btn-ghost btn-xs h-5 min-h-0 px-2 text-primary">Analyse</button></>
+    ? <span className="inline-flex items-center gap-1.5 text-xs text-primary"><span className="loading loading-spinner loading-xs" />{run.bpm ? `Tempo ${Math.round(run.bpm)} · key…` : 'Analysing…'}</span>
+    : <><span className="rounded-full bg-white/5 px-2 py-0.5 text-xs leading-none text-base-content/65">Not analysed</span><button onClick={() => void analyseOnline(id)} className="btn btn-ghost btn-xs h-5 min-h-0 px-2 text-primary">Analyse</button></>
 }
 
 function Row({ item, track, meta, chips, join, onGenre, onPlay, parts, here, last, index, onAim, onDragOverRow, gapBefore, gapAfter, pin, pinAfter, ...ev }: RowProps) {
@@ -157,19 +157,19 @@ function Row({ item, track, meta, chips, join, onGenre, onPlay, parts, here, las
       {pin !== undefined && <span className="absolute left-0 top-0"><Pin n={pin} /></span>}
       <div onPointerEnter={onAim && (e => { if (e.pointerType === 'mouse') onAim(false) })} onPointerLeave={onAim && unhover} className={`flex items-center gap-1 rounded-xl hover:bg-white/5 ${ev.selected ? 'bg-primary/10' : ev.lit ? 'bg-primary/8 shadow-[inset_0_-2px_0_var(--color-primary)]' : ''}`}>
       {ev.onDragStart && (
-        <svg className="ml-1 w-4 h-4 shrink-0 cursor-grab text-base-content/30" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" /></svg>
+        <svg className="ml-1 w-4 h-4 shrink-0 cursor-grab text-base-content/65" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" /></svg>
       )}
       <button onClick={onPlay} className="flex-1 min-w-0 flex items-center gap-3 px-3 h-12 text-left">
         <span className="min-w-0 flex-1 leading-tight">
           <span className="block truncate text-sm font-medium">{title}</span>
-          <span className="block truncate text-xs text-base-content/60">{artist}</span>
+          <span className="block truncate text-xs text-base-content/65">{artist}</span>
         </span>
       </button>
-      {item.library === 'online' && <span className="hidden sm:inline text-[11px] text-base-content/40">{item.source === 'ytmusic' ? 'YT Music' : 'YouTube'}</span>}
+      {item.library === 'online' && <span className="hidden sm:inline text-xs text-base-content/65">{item.source === 'ytmusic' ? 'YT Music' : 'YouTube'}</span>}
       {meta.genre && <span className="hidden sm:block"><GenreTag id={item.track_id} genre={meta.genre} conf={meta.conf} onChange={onGenre} /></span>}
-      {key && <span className="inline-flex items-center gap-1.5 rounded bg-white/8 px-1.5 py-0.5 text-[11px] leading-none tabular-nums text-base-content/70">{key.color && <i className="inline-block size-2 rounded-full" style={{ background: key.color }} />}{key.text}</span>}
-      {meta.bpm !== undefined && <span className="text-[11px] text-base-content/40 tabular-nums">{Math.round(meta.bpm)}<span className="hidden sm:inline"> bpm</span></span>}
-      <span className="w-10 text-right text-xs text-base-content/60 tabular-nums">{formatDuration(duration)}</span>
+      {key && <span className="inline-flex items-center gap-1.5 rounded bg-white/8 px-1.5 py-0.5 text-xs leading-none tabular-nums text-base-content/70">{key.color && <i className="inline-block size-2 rounded-full" style={{ background: key.color }} />}{key.text}</span>}
+      {meta.bpm !== undefined && <span className="text-xs text-base-content/65 tabular-nums">{Math.round(meta.bpm)}<span className="hidden sm:inline"> bpm</span></span>}
+      <span className="w-10 text-right text-xs text-base-content/65 tabular-nums">{formatDuration(duration)}</span>
       {ev.onRemove && (
         <div className="dropdown dropdown-end">
           <button tabIndex={0} aria-label={`Options for ${title}`} className="btn btn-ghost btn-circle btn-sm mr-1">
@@ -368,23 +368,23 @@ export default function PlaylistView({ node, byId, onPlaylist, edit = false, onE
     const btn = 'btn btn-sm h-11 justify-between gap-3 font-normal sm:h-8'
     return (
       <div className="flex flex-col gap-2">
-        <p className="text-xs text-base-content/60">Or fix the clash another way</p>
+        <p className="text-xs text-base-content/65">Or fix the clash another way</p>
         {fixes.map(x => (
           // The pair under the panel changes with the order, so the panel goes back to the last track.
           <button key={x.text} onClick={() => { reorder(x.r, x.text); setBetween(false); setSel(undefined) }} className={btn}>
             <span className="truncate">{x.text}</span>
-            <span className="shrink-0 text-xs text-base-content/60">{x.r.before} → {x.r.after} {x.r.after === 1 ? 'clash' : 'clashes'}</span>
+            <span className="shrink-0 text-xs text-base-content/65">{x.r.before} → {x.r.after} {x.r.after === 1 ? 'clash' : 'clashes'}</span>
           </button>
         ))}
         <button onClick={() => { keep(keptKey(flat[target], flat[target + 1])); toast('Kept: this join is no longer flagged') }} className={btn}>
           <span>Keep this join</span>
-          <span className="text-xs text-base-content/60">stops being flagged</span>
+          <span className="text-xs text-base-content/65">stops being flagged</span>
         </button>
         {/* On phones the sheet covers the header's clash count, so the next clash is reachable here too. */}
         {clashes.length > 1 && (
           <button onClick={nextClash} className={btn}>
             <span>Next clash</span>
-            <span className="text-xs text-base-content/60">{clashes.indexOf(target) + 1} of {clashes.length}</span>
+            <span className="text-xs text-base-content/65">{clashes.indexOf(target) + 1} of {clashes.length}</span>
           </button>
         )}
       </div>
@@ -397,7 +397,7 @@ export default function PlaylistView({ node, byId, onPlaylist, edit = false, onE
       dragRow={edit ? t => dragProps(t) : undefined}
       footer={clashHere ? otherFixes() : undefined}
     />
-  ) : <p className="p-4 text-sm text-base-content/60">Add a track to see what fits next.</p>)
+  ) : <p className="p-4 text-sm text-base-content/65">Add a track to see what fits next.</p>)
   const metaOf = (i: PlaylistItem): Meta => {
     const raw = rawOf(i.track_id)
     return { bpm: raw?.bpm || byId.get(i.track_id)?.bpm, key: raw?.key, camelot: raw?.camelot, harmony: raw?.harmony, genre: raw?.genre, conf: raw?.genreConf ?? 1 }
@@ -491,7 +491,7 @@ export default function PlaylistView({ node, byId, onPlaylist, edit = false, onE
       <div className="flex flex-wrap items-center gap-3 px-1">
         {/* The name is the page header's title. */}
         <div className="flex-1 min-w-40 leading-tight">
-          <p className="text-sm text-base-content/60">
+          <p className="text-sm text-base-content/65">
             {summary(total)}{isSet(node) && ` · ${parts.length} parts`}
             {!smart && joinCounts.clashes + joinCounts.jumps > 0 && (
               <>
@@ -562,7 +562,7 @@ export default function PlaylistView({ node, byId, onPlaylist, edit = false, onE
       ) : !items.length && !parts.length && edit && onSource ? (
         <EmptyEdit wide={wide} drag={focus.drag} byId={byId} onDrop={() => dropAt(0)} onSource={onSource} />
       ) : !items.length && !parts.length ? (
-        <p className="px-3 py-8 text-center text-sm text-base-content/60">
+        <p className="px-3 py-8 text-center text-sm text-base-content/65">
           {smart ? 'No track matches these rules yet.' : 'Empty. Add tracks with the + on any track row.'}
         </p>
       ) : (
@@ -586,7 +586,7 @@ export default function PlaylistView({ node, byId, onPlaylist, edit = false, onE
                   </button>
                   <div className="flex-1 min-w-0 leading-tight">
                     <h3 className="truncate text-sm font-semibold">{part.name}</h3>
-                    <p className="text-xs text-base-content/60">{summary(statsOf(part.items, facts), dominant(part.items.map(i => metaOf(i).genre)))}</p>
+                    <p className="text-xs text-base-content/65">{summary(statsOf(part.items, facts), dominant(part.items.map(i => metaOf(i).genre)))}</p>
                   </div>
                   <button onClick={() => playPart(part.id)} className="btn btn-ghost btn-xs">Play</button>
                   {part.items.length > 1 && orderMenu('Auto-order', part.id)}
@@ -654,7 +654,7 @@ export default function PlaylistView({ node, byId, onPlaylist, edit = false, onE
         <ResponsiveModal onClose={() => setArcs(false)} boxClassName="max-w-3xl max-sm:h-full max-sm:max-h-full max-sm:rounded-none">
           <div className="mb-3 flex items-center gap-2">
             <h3 className="font-semibold">Draw the arcs</h3>
-            <span className="truncate text-xs text-base-content/60">for {node.name}</span>
+            <span className="truncate text-xs text-base-content/65">for {node.name}</span>
             <button onClick={() => setArcs(false)} aria-label="Close" className="btn btn-ghost btn-sm btn-circle relative hit ml-auto">✕</button>
           </div>
           <ArcsWay byId={byId} actions={(ids, again) => <Apply ids={ids} byId={byId} onAnother={again} node={node} onDone={() => setArcs(false)} />} />

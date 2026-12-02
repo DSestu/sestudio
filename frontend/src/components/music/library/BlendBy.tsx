@@ -81,11 +81,11 @@ export default function BlendBy({ joins, score, hasSet, sheet = false, noun = 'p
     <div className="sticky top-[calc(var(--top-card-h,4.25rem)+env(safe-area-inset-top)+0.5rem)] z-20 md:top-0">
       <button ref={opener} onClick={() => setOpen(o => !o)} aria-expanded={open} className={`${bar ? 'flex' : 'hidden'} w-full items-center gap-2 rounded-xl px-3 py-1.5 text-left text-xs backdrop-blur ${open ? 'bg-base-300' : 'bg-base-300/90 hover:bg-base-300'}`}>
         <Bars i={shown} />
-        <span className="text-base-content/60">Blend by</span>
+        <span className="text-base-content/65">Blend by</span>
         <b className="font-semibold">{leadOf(shown)}</b>
-        <span className="hidden text-base-content/55 sm:inline">· Harmony: {welcomeName(welcome)}</span>
+        <span className="hidden text-base-content/65 sm:inline">· Harmony: {welcomeName(welcome)}</span>
         <span className="flex-1" />
-        <span className="truncate text-base-content/55">{short}</span>
+        <span className="truncate text-base-content/65">{short}</span>
         <Ic name="up" size={13} className={`transition-transform ${open ? '' : 'rotate-180'}`} />
       </button>
       {open && sheet && <div onClick={() => setOpen(false)} className="fixed inset-0 z-40 bg-black/50" aria-hidden="true" />}
@@ -94,11 +94,11 @@ export default function BlendBy({ joins, score, hasSet, sheet = false, noun = 'p
           <div className="flex flex-wrap items-center gap-4">
             <Radar value={shown} onDrag={setDraft} onRelease={() => { if (draft) setImportance(draft); setDraft(null) }} />
             <div className="flex min-w-56 flex-1 flex-col gap-2">
-              <p className="text-sm"><b>Blend by</b> <span className="text-base-content/60">what Best blend cares about between two tracks</span></p>
+              <p className="text-sm"><b>Blend by</b> <span className="text-base-content/65">what Best blend cares about between two tracks</span></p>
               <div className="flex flex-wrap gap-3 text-xs">
                 {AXES.map(k => <span key={k} className="flex items-center gap-1"><i className="size-2 rounded-full" style={{ background: AXIS_COLOR[k] }} />{AXIS_LABEL[k]} <b className="tabular-nums">{Math.round(s[k] * 100)}%</b></span>)}
               </div>
-              <p className="text-[11px] text-base-content/45">Drag a dot out to make that axis count more, in to make it count less.</p>
+              <p className="text-xs text-base-content/65">Drag a dot out to make that axis count more, in to make it count less.</p>
               <div className="flex flex-wrap gap-1">
                 {IMPORTANCE_PRESETS.map(([n, v]) => (
                   <button key={n} onClick={() => setImportance(v)} aria-pressed={name === n} className={`rounded-lg px-2 py-1 text-xs ${name === n ? 'bg-primary/20 text-primary' : 'bg-white/6 text-base-content/70 hover:bg-white/10'}`}>{n}</button>
@@ -115,7 +115,7 @@ export default function BlendBy({ joins, score, hasSet, sheet = false, noun = 'p
                 : `Add tracks to your ${noun} to see what this changes.`}
             </p>
             <span className="flex-1" />
-            <span className="text-[11px] text-base-content/45">Tempo is kept close on its own.</span>
+            <span className="text-xs text-base-content/65">Tempo is kept close on its own.</span>
             <button onClick={() => setOpen(false)} className="btn btn-sm rounded-xl">Done</button>
           </div>
         </div>

@@ -56,8 +56,8 @@ function Meta({ s, bpm }: { s?: Summary; bpm?: number }) {
   const b = s?.bpm || bpm
   return (
     <>
-      {k && <span className="inline-flex shrink-0 items-center gap-1.5 rounded bg-white/8 px-1.5 py-0.5 text-[11px] leading-none text-base-content/70">{k.color && <i className="inline-block size-2 rounded-full" style={{ background: k.color }} />}{k.text}</span>}
-      {b ? <span className="w-7 shrink-0 text-right text-[11px] tabular-nums text-base-content/45">{Math.round(b)}</span> : null}
+      {k && <span className="inline-flex shrink-0 items-center gap-1.5 rounded bg-white/8 px-1.5 py-0.5 text-xs leading-none text-base-content/70">{k.color && <i className="inline-block size-2 rounded-full" style={{ background: k.color }} />}{k.text}</span>}
+      {b ? <span className="w-7 shrink-0 text-right text-xs tabular-nums text-base-content/65">{Math.round(b)}</span> : null}
     </>
   )
 }
@@ -85,10 +85,10 @@ function TrackRow({ t, s, inList, onAdd }: { t: MusicTrack; s?: Summary; inList:
     <li {...targetProps(t)} className="group flex min-h-12 cursor-grab items-center gap-2 rounded-xl pl-3 pr-1 hover:bg-white/5">
       <span className="min-w-0 flex-1 leading-tight">
         <span className="block truncate text-sm font-medium">{t.title}</span>
-        <span className="block truncate text-xs text-base-content/55">{t.artist || 'Unknown artist'}{inList && <span className="text-success"> · in playlist</span>}</span>
+        <span className="block truncate text-xs text-base-content/65">{t.artist || 'Unknown artist'}{inList && <span className="text-success"> · in playlist</span>}</span>
       </span>
       <Meta s={s} bpm={t.bpm} />
-      <span className="w-9 shrink-0 text-right text-xs tabular-nums text-base-content/50">{formatDuration(t.duration)}</span>
+      <span className="w-9 shrink-0 text-right text-xs tabular-nums text-base-content/65">{formatDuration(t.duration)}</span>
       <AddButton t={t} onAdd={onAdd} />
     </li>
   )
@@ -101,16 +101,16 @@ function NavRow({ label, line, count, d, onClick }: { label: string; line?: stri
         <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/6 text-base-content/70">{icon(d)}</span>
         <span className="min-w-0 flex-1 leading-tight">
           <span className="block truncate text-sm font-medium">{label}</span>
-          {line && <span className="block truncate text-xs text-base-content/50">{line}</span>}
+          {line && <span className="block truncate text-xs text-base-content/65">{line}</span>}
         </span>
-        <span className="text-xs tabular-nums text-base-content/50">{count}</span>
-        <span className="text-base-content/30">{icon(CHEV)}</span>
+        <span className="text-xs tabular-nums text-base-content/65">{count}</span>
+        <span className="text-base-content/65">{icon(CHEV)}</span>
       </button>
     </li>
   )
 }
 
-const Label = ({ children }: { children: ReactNode }) => <li className="px-2 pb-1 pt-3 text-[11px] font-semibold tracking-wider text-base-content/45">{children}</li>
+const Label = ({ children }: { children: ReactNode }) => <li className="px-2 pb-1 pt-3 text-xs font-semibold tracking-wider text-base-content/65">{children}</li>
 
 function Library({ all, byId, nodeId, inList, onAdd }: Props) {
   const tree = useTree(all)
@@ -144,13 +144,13 @@ function Library({ all, byId, nodeId, inList, onAdd }: Props) {
   return (
     <>
       <nav aria-label="Folder" className="flex flex-wrap items-center gap-1 px-3 text-[12.5px]">
-        {path.length ? <button onClick={() => go([])} className="rounded px-1 text-base-content/60 hover:bg-white/8">Libraries</button> : <span className="px-1 font-semibold">Libraries</span>}
+        {path.length ? <button onClick={() => go([])} className="rounded px-1 text-base-content/65 hover:bg-white/8">Libraries</button> : <span className="px-1 font-semibold">Libraries</span>}
         {crumbs.map((c, i) => (
           <span key={i} className="inline-flex items-center gap-1">
-            <span className="text-base-content/30">›</span>
+            <span className="text-base-content/65">›</span>
             {i === crumbs.length - 1
               ? <span className="px-1 font-semibold">{c}</span>
-              : <button onClick={() => go(path.slice(0, i + 1))} className="rounded px-1 text-base-content/60 hover:bg-white/8">{c}</button>}
+              : <button onClick={() => go(path.slice(0, i + 1))} className="rounded px-1 text-base-content/65 hover:bg-white/8">{c}</button>}
           </span>
         ))}
       </nav>
@@ -172,7 +172,7 @@ function Library({ all, byId, nodeId, inList, onAdd }: Props) {
         {dir && !words.length && [...dir.dirs].map(([name, d]) => <NavRow key={name} label={name} count={countOf(d)} d={FOLDER} onClick={() => go([...path, name])} />)}
         {shown.length > 0 && <Label>{tracks.filter(match).length} TRACKS</Label>}
         {shown.map(t => <TrackRow key={`${t.library}/${t.id}`} t={t} s={get(t.id)} inList={inList.has(songKey(t))} onAdd={onAdd} />)}
-        {(path.length > 0 || words.length > 0) && !shown.length && !dir?.dirs.size && <li className="px-3 py-6 text-center text-sm text-base-content/55">Nothing here{words.length ? ' matches' : ''}.</li>}
+        {(path.length > 0 || words.length > 0) && !shown.length && !dir?.dirs.size && <li className="px-3 py-6 text-center text-sm text-base-content/65">Nothing here{words.length ? ' matches' : ''}.</li>}
       </ul>
     </>
   )
@@ -192,8 +192,8 @@ function OnlineRow({ h, s, inList, onAdd }: { h: OnlineHit; s?: Summary; inList:
       <Thumb h={h} />
       <span className="min-w-0 flex-1 leading-tight">
         <span className="block truncate text-sm font-medium">{h.title}</span>
-        <span className="block truncate text-xs text-base-content/55">{h.artist || 'Unknown artist'}{h.duration ? ` · ${formatDuration(h.duration)}` : ''}{inList && <span className="text-success"> · in playlist</span>}</span>
-        <span className="mt-1 flex items-center gap-1.5 text-[11px]">
+        <span className="block truncate text-xs text-base-content/65">{h.artist || 'Unknown artist'}{h.duration ? ` · ${formatDuration(h.duration)}` : ''}{inList && <span className="text-success"> · in playlist</span>}</span>
+        <span className="mt-1 flex items-center gap-1.5 text-xs">
           {analysed ? <Meta s={s} /> : running ? (
             <span className="inline-flex items-center gap-2 text-primary">
               <span className="loading loading-spinner loading-xs" />
@@ -201,7 +201,7 @@ function OnlineRow({ h, s, inList, onAdd }: { h: OnlineHit; s?: Summary; inList:
             </span>
           ) : (
             <>
-              <span className="text-base-content/45">Not analysed</span>
+              <span className="text-base-content/65">Not analysed</span>
               <button onClick={e => { e.stopPropagation(); void analyseOnline(h.track_id) }} className="relative hit inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 font-medium text-primary hover:bg-primary/25">{icon(WAVE, 'size-3.5')}Analyse</button>
             </>
           )}
@@ -238,13 +238,13 @@ function Online({ byId, inList, onAdd }: Props) {
         ))}
       </div>
       <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-2">
-        {!q && <li className="px-3 py-6 text-center text-sm text-base-content/55">Search for a track you don't have. Analyse it to see where it fits.</li>}
+        {!q && <li className="px-3 py-6 text-center text-sm text-base-content/65">Search for a track you don't have. Analyse it to see where it fits.</li>}
         {pending && <li className="flex justify-center py-6"><span className="loading loading-spinner loading-sm text-primary" /></li>}
         {!pending && error && <li className="px-3 py-4 text-center text-sm text-error">{error}</li>}
         {source === 'library'
           ? local.map(t => <TrackRow key={t.id} t={t} s={get(t.id)} inList={inList.has(songKey(t))} onAdd={onAdd} />)
           : hits.map(h => <OnlineRow key={h.track_id} h={h} s={get(h.track_id)} inList={inList.has(songKey(h))} onAdd={onAdd} />)}
-        {q && !pending && !error && !(source === 'library' ? local : hits).length && <li className="px-3 py-6 text-center text-sm text-base-content/55">No result on this source.</li>}
+        {q && !pending && !error && !(source === 'library' ? local : hits).length && <li className="px-3 py-6 text-center text-sm text-base-content/65">No result on this source.</li>}
         {source !== 'library' && toAnalyse.length > 1 && (
           <li className="px-2 pt-2"><button onClick={() => toAnalyse.forEach(h => void analyseOnline(h.track_id))} className="btn btn-sm btn-soft btn-primary gap-1.5">{icon(WAVE)}Analyse all {toAnalyse.length} shown</button></li>
         )}

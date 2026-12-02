@@ -24,20 +24,20 @@ export default function HoverCard({ hover, facts, colour, place }: { hover: Hove
     <div role="tooltip" className="pointer-events-none fixed z-50 flex flex-col gap-2 rounded-2xl glass p-3 text-sm" style={style}>
       <div>
         <h4 className="font-semibold leading-tight">{t.title}</h4>
-        <p className="truncate text-xs text-base-content/60">{[t.artist, t.album || t.albumName, t.libraryLabel].filter(Boolean).join(' · ')}</p>
+        <p className="truncate text-xs text-base-content/65">{[t.artist, t.album || t.albumName, t.libraryLabel].filter(Boolean).join(' · ')}</p>
       </div>
       <Sections curve={f.curve} sections={a?.structure} colour={c} />
-      <div className="flex flex-wrap gap-1 text-[11px]">
-        {chip(<><i className="mr-1 inline-block size-2 rounded-full align-middle" style={{ background: f.mood?.color ?? c }} />{f.mood?.word ?? 'Unread'}{f.mode && <small className="ml-1 text-base-content/55">{f.mode}</small>}</>)}
-        {f.key && chip(<>{f.key}{f.camelot && <small className="ml-1 text-base-content/55">{f.camelot}</small>}</>)}
+      <div className="flex flex-wrap gap-1 text-xs">
+        {chip(<><i className="mr-1 inline-block size-2 rounded-full align-middle" style={{ background: f.mood?.color ?? c }} />{f.mood?.word ?? 'Unread'}{f.mode && <small className="ml-1 text-base-content/65">{f.mode}</small>}</>)}
+        {f.key && chip(<>{f.key}{f.camelot && <small className="ml-1 text-base-content/65">{f.camelot}</small>}</>)}
         {chip(<span className="tabular-nums">{f.bpm ? Math.round(f.bpm) : '?'} BPM</span>)}
-        {chip(<>{f.level ?? 'Energy'} <small className="tabular-nums text-base-content/55">{f.energy ?? '?'}</small></>)}
+        {chip(<>{f.level ?? 'Energy'} <small className="tabular-nums text-base-content/65">{f.energy ?? '?'}</small></>)}
         {f.genre && chip(f.genre)}
         {chip(<span className="tabular-nums">{fmtTime(t.duration)}</span>)}
       </div>
-      {place && <p className="text-[11px] text-base-content/60">{place}</p>}
-      {lists.length > 0 && <p className="text-[11px] text-base-content/60">In {lists.join(', ')}</p>}
-      <p className="text-[11px] text-base-content/40">Click to select · double-click to play · drag into the open playlist</p>
+      {place && <p className="text-xs text-base-content/65">{place}</p>}
+      {lists.length > 0 && <p className="text-xs text-base-content/65">In {lists.join(', ')}</p>}
+      <p className="text-xs text-base-content/65">Click to select · double-click to play · drag into the open playlist</p>
     </div>,
     document.body,
   )
