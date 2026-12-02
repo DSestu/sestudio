@@ -135,9 +135,9 @@ function Legend({ tracks, colour, facts }: { tracks: MusicTrack[]; colour: Colou
     const [done, of, text] = reading ? [answered, total, "Reading the library's analysis…"] : [status!.done, status!.total, `Analysing ${status!.done} of ${status!.total}`]
     return (
       <div className="flex items-center gap-3 text-xs text-base-content/65" role="status">
-        <span>{text}</span>
-        <span className="h-1 w-40 overflow-hidden rounded-full bg-white/8"><i className="block h-full rounded-full bg-primary" style={{ width: `${(done / of) * 100}%` }} /></span>
-        <span className="tabular-nums">{done} / {of}</span>
+        <span className="min-w-0 truncate">{text}</span>
+        <span className="h-1 min-w-12 max-w-40 flex-1 overflow-hidden rounded-full bg-white/8"><i className="block h-full rounded-full bg-primary" style={{ width: `${(done / of) * 100}%` }} /></span>
+        <span className="shrink-0 whitespace-nowrap tabular-nums">{done} / {of}</span>
       </div>
     )
   }

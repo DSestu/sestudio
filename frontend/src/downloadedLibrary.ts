@@ -45,6 +45,11 @@ export function useDownloadedLibrary(): DownloadedTitle[] {
   return useSyncExternalStore(subscribe, () => titles)
 }
 
+/** Whether the listing has answered once, so an empty list can be told from one still loading. */
+export function useDownloadedLoaded(): boolean {
+  return useSyncExternalStore(subscribe, () => loaded)
+}
+
 /** The listing outside React — for callbacks that run after a render, such as
  *  the cast queue picking the next episode. */
 export function downloadedSnapshot(): DownloadedTitle[] {

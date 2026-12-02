@@ -7,8 +7,8 @@ import PlaylistView from '../components/music/crates/PlaylistView'
 import EmptyState from '../components/EmptyState'
 import PageHeader from '../components/PageHeader'
 import ResponsiveModal from '../components/ResponsiveModal'
-import { useDownloadedLibrary } from '../downloadedLibrary'
-import { useLibraries, useLibraryTracks } from '../musicLibraries'
+import { useDownloadedLibrary, useDownloadedLoaded } from '../downloadedLibrary'
+import { useLibraries, useLibraryTracks, useLibraryTracksLoaded } from '../musicLibraries'
 import { albumsOf, type MusicTrack } from '../musicLibrary'
 import { post, resolveLink, useMusicQueue, type OnlineLink } from '../musicQueue'
 import { addTracks, nextIndex } from '../components/music/adding'
@@ -119,6 +119,9 @@ export default function MusicView({ params, navigate }: { params: URLSearchParam
   useModalBack(editing && !wide && (focus.sheet === 'lib' || focus.sheet === 'online'), () => setEditSheet(null))
 
   const others = useLibraryTracks()
+  const titlesLoaded = useDownloadedLoaded()
+  const othersLoaded = useLibraryTracksLoaded()
+  const loaded = titlesLoaded && othersLoaded
   const libraries = useLibraries()
   const all = useMemo(() => [...albumsOf(titles).flatMap(a => a.tracks), ...others], [titles, others])
   const fitsTrack = fitsFor ? all.find(t => t.id === fitsFor) : undefined
@@ -173,7 +176,11 @@ export default function MusicView({ params, navigate }: { params: URLSearchParam
   )
   const body = flowEdit ? (
     <FlowLanes key={flowEdit} flowId={flowEdit} byId={byId} onOpen={id => go({ fl: id })} />
-  ) : drafting ? null : !all.length ? (
+  ) : drafting ? null : !all.length && !loaded ? (
+    <div className="flex justify-center py-16" aria-busy="true" aria-label="Loading your music">
+      <span className="loading loading-spinner loading-md text-base-content/40" />
+    </div>
+  ) : !all.length ? (
     <EmptyState title="No music yet" message="Audio files in your downloads folder show up here." />
   ) : (
     <MusicSurface
@@ -207,7 +214,7 @@ export default function MusicView({ params, navigate }: { params: URLSearchParam
           as="h1"
           bellDot
           title="Music"
-          status={<><em>{all.length}</em> tracks</>}
+          status={all.length || loaded ? <><em>{all.length}</em> tracks</> : 'Loading…'}
           action={{ label: 'New playlist', onClick: () => newPlaylist() }}
         />
       )}

@@ -81,11 +81,11 @@ export default function BlendBy({ joins, score, hasSet, sheet = false, noun = 'p
     <div className="sticky top-[calc(var(--top-card-h,4.25rem)+env(safe-area-inset-top)+0.5rem)] z-20 md:top-0">
       <button ref={opener} onClick={() => setOpen(o => !o)} aria-expanded={open} className={`${bar ? 'flex' : 'hidden'} w-full items-center gap-2 rounded-xl px-3 py-1.5 text-left text-xs backdrop-blur ${open ? 'bg-base-300' : 'bg-base-300/90 hover:bg-base-300'}`}>
         <Bars i={shown} />
-        <span className="text-base-content/65">Blend by</span>
-        <b className="font-semibold">{leadOf(shown)}</b>
-        <span className="hidden text-base-content/65 sm:inline">· Harmony: {welcomeName(welcome)}</span>
+        <span className="whitespace-nowrap text-base-content/65">Blend by</span>
+        <b className="whitespace-nowrap font-semibold">{leadOf(shown)}</b>
+        <span className="hidden whitespace-nowrap text-base-content/65 xl:inline">· Harmony: {welcomeName(welcome)}</span>
         <span className="flex-1" />
-        <span className="truncate text-base-content/65">{short}</span>
+        <span className="min-w-0 truncate text-base-content/65">{short}</span>
         <Ic name="up" size={13} className={`transition-transform ${open ? '' : 'rotate-180'}`} />
       </button>
       {open && sheet && <div onClick={() => setOpen(false)} className="fixed inset-0 z-40 bg-black/50" aria-hidden="true" />}
