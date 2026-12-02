@@ -91,8 +91,8 @@ def _usage(s: dict[str, Any], state: dict[str, Any]) -> dict[str, int] | None:
     return {"total": du.total, "free": du.free}
 
 
-def _row(s: dict[str, Any]) -> dict[str, Any]:
-    state = storage.state(s)
+def _row(s: dict[str, Any], state: dict[str, Any] | None = None) -> dict[str, Any]:
+    state = state or storage.state(s)
     row = public(s) | state | {"usage": _usage(s, state)}
     if s["kind"] == storage.BRIDGED:
         try:
@@ -112,9 +112,11 @@ def _run(fn, *args):
 @router.get("/storages")
 async def list_storages() -> list[dict[str, Any]]:
     # A share opened here as a bridge belongs to the sestudio that asked for it.
-    return await asyncio.to_thread(
-        lambda: [_row(s) for s in storage.all_storages() if not s.get("temporary")]
-    )
+    def rows() -> list[dict[str, Any]]:
+        mine = [s for s in storage.all_storages() if not s.get("temporary")]
+        return [_row(s, st) for s, st in zip(mine, storage.state_many(mine))]
+
+    return await asyncio.to_thread(rows)
 
 
 def _check(path: str) -> dict[str, Any]:

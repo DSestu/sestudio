@@ -129,6 +129,10 @@ _CACHE_TTL = 10.0
 
 _lock = threading.Lock()
 _cache: dict[str, tuple[float, list["DownloadedFile"]]] = {}
+#: Scans running now, by key: a caller that finds one waits for it, not walks too.
+_flights: dict[str, threading.Event] = {}
+#: Roots whose kept listing already fed the tag cache (see `_seed_tags`).
+_seeded: set[str] = set()
 
 
 @dataclass
@@ -161,6 +165,8 @@ class DownloadedFile:
     artist: str = ""
     album: str = ""
     duration: float | None = None
+    #: The genre tag; None when not read yet (a listing kept by an older build).
+    genre: str | None = None
 
     @property
     def is_film(self) -> bool:
@@ -324,6 +330,7 @@ def _describe_audio(file: Path, root: Path) -> DownloadedFile:
         artist=artist,
         album=album,
         duration=duration,
+        genre=audio_genre(file),
     )
 
 
@@ -418,15 +425,60 @@ def scan(root: str | Path | RemoteFile) -> list[DownloadedFile]:
     """
     base = root if isinstance(root, RemoteFile) else Path(root)
     key = f"{root.storage['id']}:{root}" if isinstance(root, RemoteFile) else str(base)
-    now = time.monotonic()
-    with _lock:
-        hit = _cache.get(key)
-        if hit and now - hit[0] < _CACHE_TTL:
+    while True:
+        now = time.monotonic()
+        with _lock:
+            hit = _cache.get(key)
+            if hit and now - hit[0] < _CACHE_TTL:
+                return hit[1]
+            flight = _flights.get(key)
+            leader = flight is None
+            if leader:
+                flight = _flights[key] = threading.Event()
+        if leader:
+            break
+        # Someone is already walking it: take the previous listing if there is
+        # one, else (first start) wait, so nobody is handed an empty list.
+        if hit:
             return hit[1]
-    files = _scan_uncached(base)
-    with _lock:
-        _cache[key] = (now, files)
+        flight.wait()
+    try:
+        if not isinstance(root, RemoteFile):
+            _seed_tags(base)
+        files = _scan_uncached(base)
+        with _lock:
+            _cache[key] = (now, files)
+    finally:
+        with _lock:
+            _flights.pop(key, None)
+        flight.set()
     return files
+
+
+def _seed_tags(root: Path) -> None:
+    """Feed the tag cache from this root's kept listing, once per process.
+
+    Without it a restart probes every audio file again with ffmpeg. The key is
+    the file's own (path, size, mtime), so a changed file is not matched and is
+    read again.
+    """
+    key = str(root)
+    with _lock:
+        if key in _seeded:
+            return
+        _seeded.add(key)
+    from sestudio import storage
+
+    try:
+        kept = storage.kept_for(key)
+    except Exception:  # a kept listing is a shortcut, never a reason to fail a scan
+        return
+    for f in kept:
+        # genre None: listed by a build that did not keep it, so read it again.
+        if f.kind == "audio" and f.genre is not None:
+            k = (media_input(root / f.path), f.size, f.mtime)
+            _audio_infos[k] = (f.artist, f.title, f.album, f.duration)
+            _audio_genres[k] = f.genre
 
 
 def audio_files(root: str | Path, library: str = LOCAL_LIBRARY) -> list[DownloadedFile]:

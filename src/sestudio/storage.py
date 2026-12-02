@@ -19,6 +19,7 @@ import httpx
 import secrets
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -627,6 +628,22 @@ def online(s: dict[str, Any]) -> bool:
     return state(s)["state"] == "online"
 
 
+#: Most storages checked at once; each check is a thread that can wait on a share.
+MAX_CHECKS = 8
+
+
+def state_many(storages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """`state` of each, asked side by side: a few away shares cost one timeout, not one each."""
+    if len(storages) < 2:
+        return [state(s) for s in storages]
+    with ThreadPoolExecutor(min(len(storages), MAX_CHECKS)) as pool:
+        return list(pool.map(state, storages))
+
+
+def online_many(storages: list[dict[str, Any]]) -> list[bool]:
+    return [st["state"] == "online" for st in state_many(storages)]
+
+
 def _list_file(storage_id: str) -> Path:
     return config_dir() / "storage" / f"{storage_id}.json"
 
@@ -639,6 +656,14 @@ def _kept(storage_id: str) -> list[Any]:
         return [downloaded.DownloadedFile(**r) for r in rows]
     except (OSError, ValueError, TypeError):
         return []
+
+
+def kept_for(root: str) -> list[Any]:
+    """The kept listing of the folder storage whose path is *root* ([] if none)."""
+    for s in all_storages():
+        if s["kind"] == FOLDER and s.get("path") and Path(s["path"]) == Path(root):
+            return _kept(s["id"])
+    return []
 
 
 def _keep(storage_id: str, files: list[Any]) -> None:
