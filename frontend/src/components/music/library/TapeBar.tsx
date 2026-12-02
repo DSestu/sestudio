@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import ResponsiveModal from '../../ResponsiveModal'
+import { useModalBack } from '../../../useModalBack'
 import type { MusicTrack } from '../../../musicLibrary'
 import { librariesApi, type AnalysisStatus } from '../../../musicLibraries'
 import { useSummaryProgress } from '../../../musicMeta'
@@ -16,17 +19,17 @@ import { energyColor, genreColor, UNREAD } from './sigil'
 export type Order = 'grouped' | 'blend'
 export type { Shape }
 
-export function Seg<T extends string>({ options, value, onPick, label }: { options: readonly (readonly [T, string])[]; value: T; onPick: (v: T) => void; label: string }) {
+export function Seg<T extends string>({ options, value, onPick, label, big }: { options: readonly (readonly [T, string])[]; value: T; onPick: (v: T) => void; label: string; big?: boolean }) {
   return (
     <div role="group" aria-label={label} className="inline-flex gap-0.5 rounded-xl bg-black/25 p-0.5">
       {options.map(([k, l]) => (
-        <button key={k} onClick={() => onPick(k)} aria-pressed={value === k} className={`h-7 rounded-[9px] px-3 text-xs ${value === k ? 'bg-primary/20 text-base-content' : 'text-base-content/60 hover:text-base-content'}`}>{l}</button>
+        <button key={k} onClick={() => onPick(k)} aria-pressed={value === k} className={`${big ? 'h-11' : 'h-8 pointer-coarse:h-11'} rounded-[9px] px-3 text-xs ${value === k ? 'bg-primary/20 text-base-content' : 'text-base-content/60 hover:text-base-content'}`}>{l}</button>
       ))}
     </div>
   )
 }
 
-export default function TapeBar({ source, onClearSource, tracks, grouping, order, onOrder, shape, onShape, colour, facts, blendLine, onAddAll, children }: {
+export default function TapeBar({ source, onClearSource, tracks, grouping, order, onOrder, shape, onShape, colour, facts, blendLine, onAddAll, addLabel, wide, children }: {
   source?: { kind: string; name: string }
   onClearSource: () => void
   tracks: MusicTrack[]
@@ -40,25 +43,69 @@ export default function TapeBar({ source, onClearSource, tracks, grouping, order
   /** Best blend's summary, once the server answered. */
   blendLine?: string
   onAddAll: () => void
+  /** Where Add all sends the tracks: "Queue" or the open playlist's name. */
+  addLabel: string
+  wide: boolean
   /** The Blend by chip (PR 9) and the selection chip (PR 7). */
   children?: ReactNode
 }) {
+  const [open, setOpen] = useState(false)
+  useModalBack(open, () => setOpen(false))
+  const orders = [['grouped', 'Grouped'], ['blend', 'Best blend']] as const
+  const colours = [['mood', 'Mood'], ['energy', 'Energy'], ['genre', 'Genre']] as const
+  const chip = (h: string) => (
+    <span className={`flex ${h} items-center gap-1 rounded-[10px] px-3 text-[13px] font-medium ${source ? 'bg-primary/15 text-primary' : 'bg-white/6 text-base-content/80'}`}>
+      {source ? <>{source.kind}: {source.name}<button onClick={onClearSource} aria-label="Back to the whole library" className="ml-1 grid size-5 place-items-center rounded-md hover:bg-white/10"><Ic name="close" size={12} width={2.4} /></button></> : 'Whole library'}
+    </span>
+  )
+  const addAll = (cls: string, close?: boolean) => (
+    <button onClick={() => { if (close) setOpen(false); onAddAll() }} className={`btn gap-1 rounded-xl ${cls}`}><Ic name="plus" size={14} width={2.2} />Add all to {addLabel}</button>
+  )
+  const secs = tracks.reduce((s, t) => s + t.duration, 0)
+  const label = 'mr-1.5 text-xs text-base-content/65'
   return (
     <div className="flex flex-col gap-1 px-1">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className={`flex h-8 items-center gap-1 rounded-[10px] px-3 text-[13px] font-medium ${source ? 'bg-primary/15 text-primary' : 'bg-white/6 text-base-content/80'}`}>
-          {source ? <>{source.kind}: {source.name}<button onClick={onClearSource} aria-label="Back to the whole library" className="ml-1 grid size-5 place-items-center rounded-md hover:bg-white/10"><Ic name="close" size={12} width={2.4} /></button></> : 'Whole library'}
-        </span>
-        <span className="text-[13px] text-base-content/55"><b className="font-semibold text-base-content">{tracks.length}</b> tracks · {totalTime(tracks.reduce((s, t) => s + t.duration, 0))}</span>
-        <span className="flex-1" />
-        <Seg label="Order" options={[['grouped', 'Grouped'], ['blend', 'Best blend']] as const} value={order} onPick={onOrder} />
-        {order === 'blend' && <Seg label="Shape" options={SHAPES.map(s => [s, s] as const)} value={shape} onPick={onShape} />}
-        {order === 'blend' && blendLine && <span className="text-xs text-base-content/55">{blendLine}</span>}
-        {order === 'grouped' && <span className="hidden text-xs text-base-content/45 lg:inline" title="Change grouping and sorting in the explorer">{groupingLabel(grouping)} · {sortLabel(grouping)}</span>}
-        <Seg label="Colour tracks by" options={[['mood', 'Mood'], ['energy', 'Energy'], ['genre', 'Genre']] as const} value={colour} onPick={setColour} />
-        {children}
-        <button onClick={onAddAll} className="btn btn-sm gap-1 rounded-xl"><Ic name="plus" size={14} width={2.2} />Add all to playlist</button>
-      </div>
+      {wide ? (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            {chip('h-8')}
+            <span className="text-[13px] text-base-content/55"><b className="font-semibold text-base-content">{tracks.length}</b> tracks · {totalTime(secs)}</span>
+            <span className="flex-1" />
+            {addAll('btn-sm')}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center"><span className={label}>Order</span><Seg label="Order" options={orders} value={order} onPick={onOrder} /></span>
+            {order === 'blend' && <Seg label="Shape" options={SHAPES.map(s => [s, s] as const)} value={shape} onPick={onShape} />}
+            <span className="inline-flex items-center"><span className={label}>Colour</span><Seg label="Colour tracks by" options={colours} value={colour} onPick={setColour} /></span>
+            {order === 'blend' && blendLine && <span className="text-xs text-base-content/55">{blendLine}</span>}
+            {order === 'grouped' && <span className="hidden text-xs text-base-content/45 lg:inline" title="Change grouping and sorting in the explorer">{groupingLabel(grouping)} · {sortLabel(grouping)}</span>}
+            {children}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="flex items-center gap-2">
+            {chip('h-11')}
+            <span className="text-[13px] text-base-content/55">{tracks.length} · {totalTime(secs)}</span>
+            <span className="flex-1" />
+            <button onClick={() => setOpen(true)} className="flex h-11 items-center gap-1 rounded-xl bg-white/6 px-3 text-[13px]">{colours.find(c => c[0] === colour)![1]} · {orders.find(o => o[0] === order)![1]} ▾</button>
+          </div>
+          {children}
+          {open && createPortal(
+            <ResponsiveModal onClose={() => setOpen(false)} boxClassName="flex flex-col gap-3">
+              <h2 className="text-base font-semibold">View</h2>
+              <h3 className="text-xs font-medium text-base-content/65">Order</h3>
+              <Seg big label="Order" options={orders} value={order} onPick={onOrder} />
+              {order === 'blend' && <Seg big label="Shape" options={SHAPES.map(s => [s, s] as const)} value={shape} onPick={onShape} />}
+              <h3 className="text-xs font-medium text-base-content/65">Colour</h3>
+              <Seg big label="Colour tracks by" options={colours} value={colour} onPick={setColour} />
+              {addAll('h-11 w-full', true)}
+              <button onClick={() => setOpen(false)} className="btn btn-ghost min-h-11">Close</button>
+            </ResponsiveModal>,
+            document.body,
+          )}
+        </>
+      )}
       <Legend tracks={tracks} colour={colour} facts={facts} />
     </div>
   )
