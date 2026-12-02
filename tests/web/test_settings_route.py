@@ -156,3 +156,15 @@ def test_harmony_settings_persist_and_reject_unknown_values(client):
     assert {k: saved[k] for k in body} == body
     bad = {"music_theory_level": "x"}
     assert client.put("/api/settings", json=bad).status_code == 422
+
+
+def test_station_browser_accepts_only_known_channels(client):
+    for ok in ("chrome", "msedge", "chromium", ""):
+        assert (
+            client.put("/api/settings", json={"station_browser": ok}).status_code == 200
+        )
+    for bad in ("/usr/bin/evil", "C:\\evil.exe", "firefox"):
+        assert (
+            client.put("/api/settings", json={"station_browser": bad}).status_code
+            == 422
+        )

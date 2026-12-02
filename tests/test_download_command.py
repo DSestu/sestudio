@@ -124,3 +124,44 @@ def test_a_page_is_downloaded_by_yt_dlp_itself_at_its_best(tmp_path, monkeypatch
     argv = captured[0]
     assert argv[-1] == "https://www.youtube.com/watch?v=x"
     assert argv[argv.index("-f") + 1].startswith("bv*[vcodec^=avc1]")
+
+
+def test_the_url_follows_a_double_dash_so_it_cannot_be_read_as_an_option(
+    tmp_path, monkeypatch
+):
+    argv = _argv_for("https://cdn.example.test/a.m3u8", tmp_path, monkeypatch)
+    assert argv[-2:] == ["--", "https://cdn.example.test/a.m3u8"]
+
+
+def test_a_url_that_is_not_http_is_refused_without_running_anything(
+    tmp_path, monkeypatch
+):
+    ran: list[object] = []
+    monkeypatch.setattr(downloader, "check_yt_dlp", lambda: "yt-dlp")
+    monkeypatch.setattr(downloader, "ffmpeg_location", lambda: None)
+    monkeypatch.setattr(
+        downloader.subprocess, "Popen", lambda *a, **k: ran.append(a) or _FakeProc()
+    )
+    for bad in ("--exec=calc", "file:///etc/passwd", "ftp://x/y"):
+        source = StreamSource(url=bad, referer="https://e.test/", provider="vidzy")
+        assert downloader.download(source, tmp_path / "v.mp4") is False
+    assert ran == []
+
+
+def test_a_short_clip_is_kept(tmp_path, monkeypatch):
+    out = tmp_path / "v.mp4"
+
+    def fake_popen(cmd, **_k):
+        out.write_bytes(b"x" * 200_000)  # a 200 KB clip, well under the old 5 MB floor
+        proc = _FakeProc()
+        proc.returncode = 0
+        return proc
+
+    monkeypatch.setattr(downloader, "check_yt_dlp", lambda: "yt-dlp")
+    monkeypatch.setattr(downloader, "ffmpeg_location", lambda: None)
+    monkeypatch.setattr(downloader.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(downloader, "download_subtitles", lambda *a, **k: None)
+    source = StreamSource(
+        url="https://c.test/a.m3u8", referer="https://e.test/", provider="vidzy"
+    )
+    assert downloader.download(source, out) is True

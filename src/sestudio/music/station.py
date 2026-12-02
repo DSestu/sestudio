@@ -72,9 +72,10 @@ class BrowserCapture:
         found = [
             shutil.which(n) for n in ("google-chrome", "chromium", "microsoft-edge")
         ]
+        # Only a channel name, never a path from config: that would run any program.
         asked = (
             [self.browser]
-            if self.browser
+            if self.browser in ("chrome", "msedge", "chromium")
             else [*filter(None, found), "chrome", "msedge", None]
         )
         last: Exception | None = None
@@ -82,7 +83,7 @@ class BrowserCapture:
             # The page plays the queue unheard, for its light: no press starts it.
             args = ["--mute-audio", "--autoplay-policy=no-user-gesture-required"]
             kw: dict[str, Any] = {"headless": True, "args": args}
-            if choice and ("/" in choice or "\\" in choice):
+            if choice and ("/" in choice or "\\" in choice):  # found on PATH
                 kw["executable_path"] = choice
             elif choice:
                 kw["channel"] = choice

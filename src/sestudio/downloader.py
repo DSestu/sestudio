@@ -187,7 +187,13 @@ def download(
             "--progress",
             "--newline",
         ]
-    cmd.append(source.extract_url or source.url)
+    url = source.extract_url or source.url
+    if not re.match(r"https?://", url, re.IGNORECASE):
+        logger.error("Refusing to download a non-http(s) URL: %.80s", url)
+        status("failed", "Not an http(s) URL")
+        return False
+    # `--` so a URL can never be read as a yt-dlp option (e.g. --exec).
+    cmd += ["--", url]
     logger.debug("Running: %s", " ".join(cmd))
 
     for attempt in range(_MAX_RETRIES):
@@ -244,7 +250,7 @@ def download(
             if audio_file(output_path) is not None:
                 return True
         elif proc.returncode == 0:
-            _MIN_SIZE = 5 * 1024 * 1024  # 5 MB
+            _MIN_SIZE = 64 * 1024  # 64 KB: only an empty file is a failure
             if output_path.exists() and output_path.stat().st_size >= _MIN_SIZE:
                 # Only once the video is known good, so a discarded attempt does
                 # not leave orphaned subtitles behind.

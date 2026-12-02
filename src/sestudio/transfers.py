@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import itertools
 import logging
+import os
 import secrets
 import shutil
 import threading
@@ -125,6 +126,16 @@ def _exists(target: Any) -> bool:
         return False
 
 
+def _same_file(source: Any, target: Any) -> bool:
+    """Whether both name one file: copying or moving it onto itself would wipe it."""
+    try:
+        if source.exists() and target.exists():
+            return os.path.samefile(source, target)
+        return source.resolve() == target.resolve()
+    except (OSError, AttributeError, TypeError):
+        return False  # not local files (a server): they cannot alias each other
+
+
 def _beside(target: Any) -> Any:
     """``name (2).ext``, ``name (3).ext``…: the first that is free, for Keep both."""
     for n in itertools.count(2):
@@ -219,6 +230,8 @@ def create(
             dest_rel = rel  # the same place it has where it is
         else:
             dest_rel = f"{folder.strip('/')}/{name}".lstrip("/")
+        if _same_file(source, _opener(dest, dest_rel)):
+            raise Invalid(f"{name} is already there: same file")
         items.append(Item(key, dest_rel, size))
     total = sum(i.size for i in items)
     free = _free(dest)
@@ -321,13 +334,24 @@ def _run() -> None:
             _resume_waiting()  # outside the lock: a check can take seconds
             _sweep()
             continue
-        with _wake:
-            if job.status not in ("queued", "running"):
-                continue  # paused or cancelled meanwhile
-            if not job.started:
-                job.started = time.time()
-            job.status = "running"
-        _run_job(job)
+        try:
+            with _wake:
+                if job.status not in ("queued", "running"):
+                    continue  # paused or cancelled meanwhile
+                if not job.started:
+                    job.started = time.time()
+                job.status = "running"
+            _run_job(job)
+        except Exception as exc:  # noqa: BLE001 - a dead worker would strand every later transfer
+            logger.exception("Transfer %s crashed", job.id)
+            with _wake:
+                job.status, job.finished = "failed", time.time()
+                for item in job.items:
+                    if item.status == "waiting":
+                        item.status, item.error = (
+                            "failed",
+                            str(exc) or type(exc).__name__,
+                        )
 
 
 def _halted(job: Transfer) -> bool:
@@ -410,18 +434,27 @@ def _run_job(job: Transfer) -> None:
                     continue
                 if job.on_conflict == "keep_both":
                     target = _beside(target)
+            if _same_file(source, target):
+                raise Invalid("source and target are the same file")
             if not _copy_one(job, source, target):
                 break
+            copied, cancelled = [], False
             for sidecar in _sidecars(source):
                 twin = target.with_name(target.stem + sidecar.name[len(source.stem) :])
-                if not _exists(twin):
-                    _copy_one(job, sidecar, twin)
+                if _exists(twin):
+                    continue
+                if not _copy_one(job, sidecar, twin):
+                    cancelled = True
+                    break
+                copied.append(sidecar)
+            if cancelled:
+                break  # the source stays whole
             new_key = _key(job.to, _relative(dest, target))
             meta = library.downloaded_files().get(item.source)
             if meta:
                 library.set_downloaded_file(new_key, meta)
             if job.mode == "move":
-                for sidecar in _sidecars(source):
+                for sidecar in copied:
                     sidecar.unlink(missing_ok=True)
                 source.unlink()
                 if meta:

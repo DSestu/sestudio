@@ -168,3 +168,49 @@ def test_folders_lists_what_a_destination_holds(two):
     assert transfers.folders(dest, "Series/new") == []
     with pytest.raises(transfers.Invalid):
         transfers.folders(dest, "../x")
+
+
+def test_a_move_onto_itself_is_refused_and_keeps_the_file(two):
+    out, nas, dest = two
+    same = storage.add("folder", ["video"], "Same disk", str(out))["id"]
+    with pytest.raises(transfers.Invalid, match="same file"):
+        transfers.create([REL], same, "move", "replace")
+    assert (out / REL).read_bytes() == b"0123456789"
+
+
+def test_a_crash_in_a_job_fails_it_and_the_worker_goes_on(two, monkeypatch):
+    out, nas, dest = two
+    real = transfers._run_job
+    calls = []
+
+    def boom(job):
+        calls.append(job.id)
+        if len(calls) == 1:
+            raise RuntimeError("boom")
+        real(job)
+
+    monkeypatch.setattr(transfers, "_run_job", boom)
+    first = transfers.create([REL], dest, "copy")
+    assert _wait(first.id)["status"] == "failed"
+    second = transfers.create([REL], dest, "copy")
+    assert _wait(second.id)["status"] == "done"
+
+
+def test_a_move_keeps_the_source_when_a_sidecar_does_not_copy(two, monkeypatch):
+    out, nas, dest = two
+    real = transfers._copy_one
+    seen = []
+
+    def copy(job, source, target):
+        seen.append(source.name)
+        return False if source.name.endswith(".vtt") else real(job, source, target)
+
+    monkeypatch.setattr(transfers, "_copy_one", copy)
+    transfers.create([REL], dest, "move")
+    for _ in range(200):
+        if len(seen) >= 2:
+            break
+        time.sleep(0.02)
+    time.sleep(0.2)
+    assert (out / REL).exists()
+    assert (out / REL).with_name("S01E01 - Pilot.fr.vtt").exists()
