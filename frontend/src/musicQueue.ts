@@ -1,8 +1,9 @@
 import type { Layer, Lean } from './blend'
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { downloadedFileUrl, getDownloadedLibrary } from './api'
-import { fetchLibraryTracks, libraryAudioUrl } from './musicLibraries'
+import { fetchLibraryTracks, libraryAudioUrl, useLibraryTracks } from './musicLibraries'
 import { albumNameOf, type MusicTrack } from './musicLibrary'
+import { pickTrackInfo } from './pickTrackInfo'
 import { sourceLabel } from './musicSearch'
 
 // The music queue lives on the server (SPEC-music §6). This module is the
@@ -440,6 +441,8 @@ function loadTracks(): Promise<void> {
       tracks = next
       trackListeners.forEach(l => l())
     })
+    // A failed fetch must not leave titles empty until the queue changes: ask again shortly.
+    .catch(() => { window.setTimeout(() => { void loadTracks() }, 5000) })
     .finally(() => { tracksLoading = null })
   return tracksLoading
 }
@@ -454,9 +457,14 @@ export function useTrackInfo(q: QueueState): (id: string) => TrackInfo | undefin
     album: i.source ? sourceLabel(i.source) : '',
     url: `${BASE}/online/${encodeURIComponent(i.track_id)}/audio`,
   }])), [q.items])
+  const lib = useLibraryTracks()
+  const fromLibrary = useMemo(() => new Map(lib.map(t => [t.id, {
+    id: t.id, title: t.title, artist: t.artist, duration: t.duration, url: libraryAudioUrl(t),
+    album: albumNameOf([t.albumName || t.album], t.folder, t.libraryLabel),
+  }])), [lib])
   const missing = q.items.some(i => i.library !== 'online' && !tracks.has(i.track_id))
   useEffect(() => { if (missing) void loadTracks() }, [missing, q.rev])
-  return id => tracks.get(id) ?? online.get(id)
+  return id => pickTrackInfo(id, tracks, online, fromLibrary)
 }
 
 const analyses = new Map<string, Analysis>()

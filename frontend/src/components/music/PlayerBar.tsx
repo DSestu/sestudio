@@ -59,7 +59,7 @@ export default function PlayerBar({ onMusicPage }: { onMusicPage: boolean }) {
   // A drag up from the bar (touch, mouse or pen): the player's card follows, its top edge on the pointer (SPEC-music-player-motion §4).
   const start = (y: number, onButton: boolean) => {
     drag.current = { y, top: self.current!.getBoundingClientRect().top, on: false, samples: [] }
-    // Not from a button: a press on Play or Stop must not mount the player.
+    // Not from a button: a press on Play or Close must not mount the player.
     if (!onButton) primePlayer()
   }
   const move = (y: number, at: number) => {
@@ -85,9 +85,6 @@ export default function PlayerBar({ onMusicPage }: { onMusicPage: boolean }) {
     <>
       <div
         ref={self}
-        role="button"
-        tabIndex={0}
-        aria-label="Open the player"
         onPointerDown={e => {
           dragged.current = false
           // Mouse and pen: a drag up from the bar grows the player under the pointer, as a thumb does on a phone.
@@ -100,7 +97,6 @@ export default function PlayerBar({ onMusicPage }: { onMusicPage: boolean }) {
         onPointerUp={e => { if (e.pointerType !== 'touch') end(e.clientY, e.timeStamp) }}
         onPointerCancel={e => { if (e.pointerType !== 'touch') end(null, 0) }}
         onClick={() => { if (!dragged.current) openPlayer() }}
-        onKeyDown={e => { if (e.key === 'Enter') openPlayer() }}
         // Touch: drag the bar up and the player grows under the thumb, its top edge on the finger.
         onTouchStart={e => start(e.touches[0].clientY, (e.target as Element).closest('button') !== null)}
         onTouchMove={e => move(e.touches[0].clientY, e.timeStamp)}
@@ -108,12 +104,19 @@ export default function PlayerBar({ onMusicPage }: { onMusicPage: boolean }) {
         onTouchCancel={() => end(null, 0)}
         // Phone: sits on the dock's top edge as one glass object with it, under it in
         // stacking so it rises out from behind; drops into the dock's place while the dock is away.
-        className={`fixed glass h-16 flex items-center gap-3 px-3 cursor-pointer select-none touch-none md:z-40 md:rounded-2xl md:left-1/2 md:-translate-x-1/2 md:w-[min(36rem,calc(100vw-9rem))] md:bottom-[calc(1rem+var(--lift))] max-md:z-[39] max-md:inset-x-3 max-md:bottom-(--dock-top) max-md:pl-2.5 max-md:transition-[translate,border-radius] max-md:duration-300 max-md:ease-out max-md:animate-dock-rise motion-reduce:transition-none motion-reduce:animate-none ${
+        className={`fixed glass max-md:glass-solid h-16 flex items-center gap-3 px-3 cursor-pointer select-none touch-none md:z-40 md:rounded-2xl md:left-1/2 md:-translate-x-1/2 md:w-[min(36rem,calc(100vw-9rem))] md:bottom-[calc(1rem+var(--lift))] max-md:z-[39] max-md:inset-x-3 max-md:bottom-(--dock-top) max-md:pl-2.5 max-md:transition-[translate,border-radius] max-md:duration-300 max-md:ease-out max-md:animate-dock-rise motion-reduce:transition-none motion-reduce:animate-none ${
           away ? 'max-md:translate-y-[4.125rem] max-md:rounded-2xl' : 'max-md:translate-y-[calc(-1*var(--discover-lift,0px))] max-md:rounded-t-2xl'
         }`}
         // Top corners square off while the mini-player sits on the bar (it sets --bar-top-r).
         style={{ '--lift': casting ? '4.5rem' : '0rem', borderTopLeftRadius: 'var(--bar-top-r, 1rem)', borderTopRightRadius: 'var(--bar-top-r, 1rem)' } as React.CSSProperties}
       >
+        <span aria-hidden="true" className="md:hidden pointer-events-none absolute left-1/2 top-1 h-1 w-8 -translate-x-1/2 rounded-full bg-white/25" />
+        <button
+          type="button"
+          aria-label={`Open the player: ${track?.title ?? 'loading'}`}
+          className="flex flex-1 min-w-0 items-center gap-3 text-left cursor-pointer"
+          onClick={e => { e.stopPropagation(); if (!dragged.current) openPlayer() }}
+        >
         <span
           aria-hidden="true"
           className="size-10 shrink-0 rounded-lg grid place-items-center"
@@ -129,6 +132,7 @@ export default function PlayerBar({ onMusicPage }: { onMusicPage: boolean }) {
             {analysis?.bpm && <span className="tabular-nums"> · {fmtBpm(analysis.bpm)} BPM</span>}
           </span>
         </div>
+        </button>
         <button
           aria-label={q.playing ? 'Pause' : 'Play'}
           className="relative hit size-10 shrink-0 rounded-xl bg-primary text-primary-content grid place-items-center"
@@ -141,8 +145,8 @@ export default function PlayerBar({ onMusicPage }: { onMusicPage: boolean }) {
           )}
         </button>
         <SendToTv className="relative hit size-10 shrink-0 rounded-xl hover:bg-white/8" />
-        <button aria-label="Stop" title="Stop" className="relative hit size-10 shrink-0 rounded-xl grid place-items-center text-error hover:bg-white/8" onClick={e => { e.stopPropagation(); stopFromBar(q.playing, position) }}>
-          <svg className="size-4" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1.5" /></svg>
+        <button aria-label="Close the player" title="Close the player" className="relative hit size-10 shrink-0 rounded-xl grid place-items-center text-base-content/70 hover:bg-white/8" onClick={e => { e.stopPropagation(); stopFromBar(q.playing, position) }}>
+          <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
         <button aria-label="Expand the player" className="relative hit size-10 shrink-0 rounded-xl place-items-center hover:bg-white/8 hidden md:grid" onClick={e => { e.stopPropagation(); openPlayer() }}>
           <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 15l6-6 6 6" /></svg>

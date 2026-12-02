@@ -191,6 +191,11 @@
   }
 }
 
+/* The player bar on a phone: page text must not read through it (applied with max-md:). */
+@utility glass-solid {
+  background: hsl(205 62% 14% / 0.95);
+}
+
 /* Over the player layer's moving canvases a backdrop blur would be redone every
    frame, and what is behind is already soft: the same tint, a little denser, no blur. */
 .music-layer .glass {
