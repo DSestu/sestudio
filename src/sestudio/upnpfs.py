@@ -20,6 +20,7 @@ from typing import Any
 
 from sestudio.config import config_dir
 from sestudio.remotefs import RemoteFile, _Stat
+from sestudio.util import write_json_atomic
 
 #: How far down the folders are followed, and how many files at most.
 MAX_DEPTH = 12
@@ -225,8 +226,7 @@ def load(s: dict[str, Any]) -> None:
     with _lock:
         _index[s["id"]] = index
     try:
-        _index_file(s["id"]).parent.mkdir(parents=True, exist_ok=True)
-        _index_file(s["id"]).write_text(json.dumps(index), "utf-8")
+        write_json_atomic(_index_file(s["id"]), index)
     except OSError:
         pass
 

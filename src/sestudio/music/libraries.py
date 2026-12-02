@@ -23,8 +23,9 @@ from typing import Any
 import httpx
 
 from sestudio import downloaded, remotefs, storage
-from sestudio.config import config_dir, load_config, save_config
+from sestudio.config import config_dir, load_config, update_config
 from sestudio.music import store
+from sestudio.util import write_json_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -132,10 +133,12 @@ def remove(library_id: str) -> None:
     """Take a library out of the music; a storage that also holds video stays, as video."""
     s = storage.get(_music_id(library_id))
     if s["kind"] == storage.FOLDER:
-        cfg = load_config()
-        if s["path"] not in cfg.music_dismissed:
-            cfg.music_dismissed.append(s["path"])
-            save_config(cfg)
+
+        def dismiss(cfg) -> None:
+            if s["path"] not in cfg.music_dismissed:
+                cfg.music_dismissed.append(s["path"])
+
+        update_config(dismiss)
     if s["roles"] == ["music"]:
         storage.remove(library_id)
     else:
@@ -305,8 +308,7 @@ def refresh_remote(lib: dict[str, Any], force: bool = False) -> dict[str, Any]:
         state["tracks"] = [t for t in r.json()["tracks"] if "id" in t]
         state["offline_since"], state["error"] = None, ""
         path = _cache_file(lib["id"])
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"tracks": state["tracks"]}), encoding="utf-8")
+        write_json_atomic(path, {"tracks": state["tracks"]})
     except (httpx.HTTPError, ValueError, KeyError, TypeError, OSError) as exc:
         state["offline_since"] = state["offline_since"] or now
         state["error"] = str(exc) or type(exc).__name__
@@ -514,19 +516,20 @@ def issue_token(label: str) -> tuple[dict[str, Any], str]:
         "label": label.strip() or "Another server",
         "created": int(time.time()),
     }
-    cfg = load_config()
-    cfg.music_share_tokens.append({**record, "hash": _hash(secret)})
-    save_config(cfg)
+    update_config(
+        lambda cfg: cfg.music_share_tokens.append({**record, "hash": _hash(secret)})
+    )
     return record, secret
 
 
 def revoke_token(token_id: str) -> None:
-    cfg = load_config()
-    kept = [t for t in cfg.music_share_tokens if t["id"] != token_id]
-    if len(kept) == len(cfg.music_share_tokens):
-        raise Invalid(f"unknown token: {token_id}")
-    cfg.music_share_tokens = kept
-    save_config(cfg)
+    def drop(cfg) -> None:
+        kept = [t for t in cfg.music_share_tokens if t["id"] != token_id]
+        if len(kept) == len(cfg.music_share_tokens):
+            raise Invalid(f"unknown token: {token_id}")
+        cfg.music_share_tokens = kept
+
+    update_config(drop)
 
 
 def token_valid(secret: str) -> bool:

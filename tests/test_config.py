@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import dataclasses
+import threading
+import time
 
+import pytest
 
 from sestudio import config as config_module
-from sestudio.config import AppConfig, load_config, save_config, tmdb_key
+from sestudio.config import AppConfig, load_config, save_config, tmdb_key, update_config
 
 
 def test_defaults_when_missing(tmp_path, monkeypatch):
@@ -76,3 +79,45 @@ def test_tmdb_key_empty_without_a_baked_in_default(tmp_path, monkeypatch):
     monkeypatch.setattr(config_module, "_DEFAULT_TMDB_API_KEY", "")
     monkeypatch.delenv("TMDB_API_KEY", raising=False)
     assert tmdb_key() == ""
+
+
+def test_corrupt_config_is_set_aside_and_not_overwritten(tmp_path, monkeypatch):
+    path = tmp_path / "config.json"
+    monkeypatch.setenv("SESTUDIO_CONFIG", str(path))
+    path.write_text('{"storages": [{"id": "nas", "kind": "ftp"', encoding="utf-8")
+    load_config()
+    assert len(list(tmp_path.glob("config.json.bad-*"))) == 1
+    with pytest.raises(RuntimeError):
+        save_config(AppConfig(lang="vostfr"))
+    assert path.read_text(encoding="utf-8").startswith('{"storages"')
+
+
+def test_save_works_again_once_the_file_is_fixed(tmp_path, monkeypatch):
+    path = tmp_path / "config.json"
+    monkeypatch.setenv("SESTUDIO_CONFIG", str(path))
+    path.write_text("{oops", encoding="utf-8")
+    load_config()
+    path.write_text('{"lang": "vo"}', encoding="utf-8")
+    cfg = load_config()
+    cfg.lang = "vostfr"
+    save_config(cfg)
+    assert load_config().lang == "vostfr"
+
+
+def test_concurrent_updates_do_not_lose_each_other(tmp_path, monkeypatch):
+    monkeypatch.setenv("SESTUDIO_CONFIG", str(tmp_path / "config.json"))
+    save_config(AppConfig())
+
+    def add(i):
+        def change(cfg):
+            cfg.disabled_sites = [*cfg.disabled_sites, f"s{i}"]
+            time.sleep(0.01)  # widens the load-to-save window
+
+        update_config(change)
+
+    threads = [threading.Thread(target=add, args=(i,)) for i in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(load_config().disabled_sites) == [f"s{i}" for i in range(8)]

@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from sestudio import downloaded, interpolate, library, restart
 from sestudio.web.routes import downloaded as downloaded_route
-from sestudio.config import DEFAULT_DOWNLOAD_ORDER, load_config, save_config, tmdb_key
+from sestudio.config import DEFAULT_DOWNLOAD_ORDER, load_config, tmdb_key, update_config
 from sestudio.dlna import _local_ipv4s
 from sestudio.downloader import js_runtime
 from sestudio.logging_config import LOG_BUFFER
@@ -114,7 +114,14 @@ async def get_settings(request: Request) -> dict[str, Any]:
 
 @router.put("/settings")
 async def put_settings(body: SettingsBody, request: Request) -> dict[str, Any]:
-    cfg = load_config()
+    pulls: list[tuple[str, int]] = []
+    cfg = update_config(lambda cfg: _apply_settings(cfg, body, request, pulls))
+    for source, latest in pulls:
+        await asyncio.to_thread(_pull_forward, source, latest)
+    return _public(cfg, request)
+
+
+def _apply_settings(cfg, body: SettingsBody, request: Request, pulls: list) -> None:
     if body.output_root is not None:
         cfg.output_root = body.output_root
     if body.lang is not None and body.lang in ("vf", "vostfr", "vo"):
@@ -163,7 +170,7 @@ async def put_settings(body: SettingsBody, request: Request) -> dict[str, Any]:
         if seconds is not None:
             setattr(cfg, f"watcher_interval_{source}", seconds)
             # A shorter default applies now, not after the old interval runs out.
-            await asyncio.to_thread(_pull_forward, source, int(time.time()) + seconds)
+            pulls.append((source, int(time.time()) + seconds))
     if body.notifications_enabled is not None:
         cfg.notifications_enabled = body.notifications_enabled
     if body.callmebot_phone is not None:
@@ -197,8 +204,6 @@ async def put_settings(body: SettingsBody, request: Request) -> dict[str, Any]:
         # Drawn with the old one: forgotten, so what plays is drawn again.
         for media in list(downloaded_route.DRAWN.built):
             downloaded_route.DRAWN.call_off(media)
-    save_config(cfg)
-    return _public(cfg, request)
 
 
 @router.get("/settings/ai")

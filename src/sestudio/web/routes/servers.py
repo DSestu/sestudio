@@ -24,7 +24,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from sestudio import dlna, tls
-from sestudio.config import load_config, save_config
+from sestudio.config import load_config, update_config
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/servers")
@@ -126,6 +126,18 @@ def _find(cfg, server_id: str) -> dict[str, Any]:
     raise HTTPException(404, "No such server")
 
 
+def _remember_last_seen(checked: list[dict[str, Any]]) -> None:
+    """Save the "last seen" the checks found, on the registry as it is now."""
+    seen = {s["id"]: s["last_seen"] for s in checked if "last_seen" in s}
+
+    def apply(cfg) -> None:
+        for s in cfg.servers:
+            if s["id"] in seen:
+                s["last_seen"] = seen[s["id"]]
+
+    update_config(apply)
+
+
 async def _check_into(request: Request, server: dict[str, Any]) -> dict[str, Any]:
     result = await asyncio.to_thread(check, server)
     if result["reachable"]:
@@ -165,7 +177,8 @@ async def list_servers(request: Request, check: bool = False) -> dict[str, Any]:
     cfg = load_config()
     if check:
         await asyncio.gather(*(_check_into(request, s) for s in cfg.servers))
-        save_config(cfg)
+        _remember_last_seen(cfg.servers)
+        cfg = load_config()
     state = _state(request)
     return {
         "active": cfg.active_server or None,
@@ -182,48 +195,53 @@ async def add_server(body: ServerBody, request: Request) -> dict[str, Any]:
     if not url.startswith(("http://", "https://")):
         raise HTTPException(400, "The address must start with http:// or https://")
     name = body.name.strip() or url
-    cfg = load_config()
-    if any(s["url"] == url for s in cfg.servers):
+    if any(s["url"] == url for s in load_config().servers):
         raise HTTPException(409, "That server is already in the list")
     server = {"id": secrets.token_hex(4), "name": name, "url": url, "fingerprint": ""}
-    cfg.servers.append(server)
     result = await _check_into(request, server)
-    save_config(cfg)
+
+    def add(cfg) -> None:
+        if any(s["url"] == url for s in cfg.servers):
+            raise HTTPException(409, "That server is already in the list")
+        cfg.servers.append(server)
+
+    cfg = update_config(add)
     return _row(server, result, cfg.active_server)
 
 
 @router.delete("/{server_id}")
 async def remove_server(server_id: str, request: Request) -> dict[str, Any]:
-    cfg = load_config()
-    server = _find(cfg, server_id)
-    cfg.servers.remove(server)
-    if cfg.active_server == server_id:
-        cfg.active_server = ""
-        request.app.state.upstream = None
-    save_config(cfg)
+    def remove(cfg) -> None:
+        cfg.servers.remove(_find(cfg, server_id))
+        if cfg.active_server == server_id:
+            cfg.active_server = ""
+            request.app.state.upstream = None
+
+    update_config(remove)
     _state(request).pop(server_id, None)
     return {"removed": server_id}
 
 
 @router.post("/{server_id}/check")
 async def check_server(server_id: str, request: Request) -> dict[str, Any]:
-    cfg = load_config()
-    server = _find(cfg, server_id)
+    server = dict(_find(load_config(), server_id))
     result = await _check_into(request, server)
-    save_config(cfg)
-    return _row(server, result, cfg.active_server)
+    _remember_last_seen([server])
+    return _row(server, result, load_config().active_server)
 
 
 @router.post("/{server_id}/trust")
 async def trust_server(server_id: str, request: Request) -> dict[str, Any]:
     """Pin the fingerprint the last check saw."""
-    cfg = load_config()
-    server = _find(cfg, server_id)
     seen = _state(request).get(server_id, {}).get("fingerprint")
     if not seen:
         raise HTTPException(409, "Check the server first")
-    server["fingerprint"] = seen
-    save_config(cfg)
+
+    def pin(cfg) -> None:
+        _find(cfg, server_id)["fingerprint"] = seen
+
+    cfg = update_config(pin)
+    server = _find(cfg, server_id)
     upstream = getattr(request.app.state, "upstream", None)
     if upstream and upstream["id"] == server_id:
         upstream["fingerprint"] = seen
@@ -233,23 +251,25 @@ async def trust_server(server_id: str, request: Request) -> dict[str, Any]:
 @router.put("/active")
 async def set_active(body: ActiveBody, request: Request) -> dict[str, Any]:
     """Switch to a server, or back to this machine with ``{"id": null}``."""
-    cfg = load_config()
-    if body.id:
-        server = _find(cfg, body.id)
-        row = _row(server, _state(request).get(body.id), cfg.active_server)
-        if not row["trusted"]:
-            raise HTTPException(409, "Trust that server first")
-        cfg.active_server = body.id
-        request.app.state.upstream = {
-            "id": body.id,
-            "name": server["name"],
-            "url": server["url"],
-            "fingerprint": server["fingerprint"],
-        }
-    else:
-        cfg.active_server = ""
-        request.app.state.upstream = None
-    save_config(cfg)
+
+    def switch(cfg) -> None:
+        if body.id:
+            server = _find(cfg, body.id)
+            row = _row(server, _state(request).get(body.id), cfg.active_server)
+            if not row["trusted"]:
+                raise HTTPException(409, "Trust that server first")
+            cfg.active_server = body.id
+            request.app.state.upstream = {
+                "id": body.id,
+                "name": server["name"],
+                "url": server["url"],
+                "fingerprint": server["fingerprint"],
+            }
+        else:
+            cfg.active_server = ""
+            request.app.state.upstream = None
+
+    cfg = update_config(switch)
     return {"active": cfg.active_server or None}
 
 
@@ -321,10 +341,15 @@ async def start_bridge(server_id: str, request: Request) -> dict[str, Any]:
         raise HTTPException(
             502, f"{server['name']} did not add this machine: {exc}"
         ) from None
-    cfg = load_config()
+
+    def mark(cfg) -> None:
+        _find(cfg, server_id)["bridge"] = {
+            "storage_id": storage_id,
+            "token_id": record["id"],
+        }
+
+    cfg = update_config(mark)
     server = _find(cfg, server_id)
-    server["bridge"] = {"storage_id": storage_id, "token_id": record["id"]}
-    save_config(cfg)
     return _row(server, _state(request).get(server_id), cfg.active_server)
 
 
@@ -335,10 +360,13 @@ async def stop_bridge(server_id: str, request: Request) -> dict[str, Any]:
     from sestudio.music import libraries
     from sestudio.web import forward
 
-    cfg = load_config()
-    server = _find(cfg, server_id)
-    held = server.pop("bridge", None)
-    save_config(cfg)
+    popped: list[Any] = []
+
+    def unmark(cfg) -> None:
+        popped.append(_find(cfg, server_id).pop("bridge", None))
+
+    cfg = update_config(unmark)
+    server, held = _find(cfg, server_id), popped[0]
     if held:
         try:
             await forward.request(
