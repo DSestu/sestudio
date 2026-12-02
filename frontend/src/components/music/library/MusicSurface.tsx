@@ -145,6 +145,33 @@ export default function MusicSurface({ all, libraries, get, v, wide, right, open
   const hc = useHoverCard()
   const focusTrack = (selectedId && byId.get(selectedId)) || (playingId && byId.get(playingId)) || undefined
   const view = usePlaylistView(openList, byId)
+  // The tape folds to its minimap to give the open list the room (SPEC-music-queue-room, desktop):
+  // by itself on the session's first add and on a click into the list; a fold by hand is remembered.
+  const [foldPick, setFoldPick] = useState(() => { try { return localStorage.getItem(FOLD_KEY) === '1' } catch { return false } })
+  const fold = (on: boolean, byHand = false) => {
+    setFoldPick(on)
+    if (byHand) try { localStorage.setItem(FOLD_KEY, on ? '1' : '0') } catch { /* private mode: this visit only */ }
+  }
+  const foldable = wide && !!openList
+  const folded = foldable && foldPick
+  const listLen = view.tracks.length
+  const lastLen = useRef(listLen)
+  useEffect(() => {
+    const grew = listLen > lastLen.current && lastLen.current > 0
+    lastLen.current = listLen
+    if (!grew || !foldable) return
+    try { if (sessionStorage.getItem(FOLD_KEY)) return; sessionStorage.setItem(FOLD_KEY, '1') } catch { /* fold anyway */ }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the first add of a session folds the tape
+    setFoldPick(true)
+  }, [listLen, foldable])
+  // Opening something or searching brings the tape back.
+  const shownView = useRef(`${sourceKey}|${text}`)
+  useEffect(() => {
+    const now = `${sourceKey}|${text}`
+    if (now === shownView.current) return // the first render keeps a remembered fold
+    shownView.current = now
+    setFoldPick(false) // a new view unfolds the tape
+  }, [sourceKey, text])
   const inSet = useMemo(() => new Set(openList ? itemsOf(openList).map(i => i.track_id) : []), [openList])
   // + on a track: in the open playlist, or out of it again.
   const toggleOne = (t: MusicTrack) => {
@@ -231,13 +258,16 @@ export default function MusicSurface({ all, libraries, get, v, wide, right, open
         groups={order === 'blend' && blendGroups ? blendGroups : groups} facts={facts} colour={colour}
         joins={order === 'blend' ? blend?.joins : undefined} selectedId={selectedId} playingId={playingId}
         onSelect={t => { setSelectedId(t.id); if (!wide) setSheet('main') }} onPlay={t => void playFrom(order === 'blend' && blend ? blend.tracks : inView, t)} hoverProps={hc.props} picked={picked}
+        folded={folded} onFold={foldable ? on => fold(on, true) : undefined}
       />
       {openList && !wide ? (
         // A phone keeps the Queue to one line under the tape; a tap opens it as a page.
         <QueueLine node={openList} tracks={view.tracks} onOpen={onOpenDraft} onSave={onSaveDraft} />
       ) : openList ? (
-        <PlaylistBoard node={openList} view={view} byId={byId} wide={wide} facts={facts} colour={colour} selectedId={selectedId} openJoin={openJoin} onJoin={k => setJoin(k ? { pl: openList.id, key: k } : null)}
-          onSelect={t => setSelectedId(t.id)} hoverProps={hc.props} onClose={onCloseList} onSave={openList.draft ? onSaveDraft : undefined} />
+        <div className="contents" onPointerDownCapture={() => { if (foldable && !folded) fold(true) }}>
+          <PlaylistBoard node={openList} view={view} byId={byId} wide={wide} facts={facts} colour={colour} selectedId={selectedId} openJoin={openJoin} onJoin={k => setJoin(k ? { pl: openList.id, key: k } : null)}
+            onSelect={t => setSelectedId(t.id)} hoverProps={hc.props} onClose={onCloseList} onSave={openList.draft ? onSaveDraft : undefined} />
+        </div>
       ) : (
         <p className="rounded-2xl bg-white/4 p-4 text-center text-xs text-base-content/65">Open a playlist from the explorer, or start a <button onClick={onNewList} className="underline">New playlist</button>, {wide ? 'and drag tracks from the tape into it.' : 'then tap a track and + to add it.'}</p>
       )}
@@ -320,6 +350,8 @@ function TrackSheet({ t, facts, loading, colour, inSet, listName, onPlay, onNext
     </>
   )
 }
+
+const FOLD_KEY = 'sestudio.tape.folded'
 
 /** The Queue on a phone: its size, a tap to open it, and Save as playlist. */
 function QueueLine({ node, tracks, onOpen, onSave }: { node: PlaylistNode; tracks: MusicTrack[]; onOpen: () => void; onSave: () => void }) {

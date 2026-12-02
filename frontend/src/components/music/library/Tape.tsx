@@ -15,9 +15,10 @@ import { carryProps } from './carry'
 import { clearSelection, clickSelect, getSelection, selectIds } from './selection'
 import type { Laid } from './tapeLayout'
 import { nextTapeIndex, TYPEAHEAD_MS, typeAhead } from './tapeKeys'
+import { Ic } from './icons'
 
 
-export default function Tape({ groups, facts, colour, joins, selectedId, playingId, onSelect, onPlay, hoverProps, picked }: {
+export default function Tape({ groups, facts, colour, joins, selectedId, playingId, onSelect, onPlay, hoverProps, picked, folded = false, onFold }: {
   groups: TapeGroup[]
   facts: Facts
   colour: Colour
@@ -30,6 +31,11 @@ export default function Tape({ groups, facts, colour, joins, selectedId, playing
   hoverProps?: (t: MusicTrack) => object
   /** The tracks selected on the tape. */
   picked: ReadonlySet<string>
+  /** Folded to its minimap, to give a list below the room (SPEC-music-queue-room): the rows keep their
+   *  width and scroll, a line says what is hidden, and the minimap or that line unfolds it. */
+  folded?: boolean
+  /** Fold (true) or unfold (false) by hand; absent, the tape has no fold. */
+  onFold?: (fold: boolean) => void
 }) {
   const scroller = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
@@ -101,8 +107,9 @@ export default function Tape({ groups, facts, colour, joins, selectedId, playing
   return (
     <div className="flex flex-col gap-1.5">
       {/* Minimap: every track in view, height = energy; the window is the visible part. */}
+      <div className="flex items-center gap-1">
       <div
-        onClick={jump}
+        onClick={e => { if (folded) onFold?.(false); jump(e) }}
         role="slider"
         aria-label="Position in the tape"
         aria-valuemin={0}
@@ -115,7 +122,7 @@ export default function Tape({ groups, facts, colour, joins, selectedId, playing
           e.preventDefault()
           el.scrollLeft += (e.key === 'ArrowRight' ? 1 : -1) * 0.05 * (el.scrollWidth - el.clientWidth)
         }}
-        className="relative mx-1 h-6.5 cursor-pointer overflow-hidden rounded-md bg-white/4 focus-visible:outline-2 focus-visible:outline-primary"
+        className="relative mx-1 h-6.5 min-w-0 flex-1 cursor-pointer overflow-hidden rounded-md bg-white/4 focus-visible:outline-2 focus-visible:outline-primary"
       >
         <svg viewBox={`0 0 ${MW} 26`} preserveAspectRatio="none" className="block size-full">
           {layout.items.map(l => {
@@ -126,7 +133,19 @@ export default function Tape({ groups, facts, colour, joins, selectedId, playing
         </svg>
         <span className="absolute inset-y-0 rounded-md bg-white/15 outline-1 outline-white/40" style={{ left: `${winX}%`, width: `${winW}%` }} />
       </div>
-      <div ref={scroller} onScroll={onScroll} onPointerEnter={box.enter} onPointerLeave={box.leave} className="relative overflow-x-auto overflow-y-hidden no-scrollbar" style={{ height: TAPE_H }}>
+      {onFold && !folded && <button onClick={() => onFold(true)} aria-label="Fold the tape" title="Fold the tape" className="grid size-7 shrink-0 place-items-center rounded-md text-base-content/65 hover:bg-white/8"><Ic name="down" size={13} width={2} className="rotate-180" /></button>}
+      </div>
+      {folded && (() => {
+        const at = [...layout.heads].reverse().find(h => h.x <= scroll.left + 1) ?? layout.heads[0]
+        return (
+          <div className="flex items-center gap-2 px-1 text-xs text-base-content/65">
+            <span className="min-w-0 truncate">{at ? `${at.head || at.name} · ${at.tracks.length} ${at.tracks.length === 1 ? 'track' : 'tracks'} · ` : ''}tape folded</span>
+            <span className="flex-1" />
+            <button onClick={() => onFold?.(false)} className="shrink-0 rounded-md px-1.5 py-1 text-base-content underline decoration-white/30 underline-offset-2 hover:bg-white/8">Show the tape</button>
+          </div>
+        )
+      })()}
+      <div ref={scroller} onScroll={onScroll} onPointerEnter={box.enter} onPointerLeave={box.leave} inert={folded} className="relative overflow-x-auto overflow-y-hidden no-scrollbar" style={{ height: folded ? 0 : TAPE_H }}>
         <div ref={inner} onPointerDown={e => box.down(e, picked)} className="relative select-none" style={{ width: innerW, height: TAPE_H }}>
           {box.rect && <span className="pointer-events-none absolute z-10 rounded border border-primary/60 bg-primary/10" style={box.rect} />}
           {!layout.items.length && <p className="absolute inset-x-0 top-20 text-center text-sm text-base-content/65">Nothing here.</p>}
