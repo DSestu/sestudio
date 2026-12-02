@@ -12,10 +12,13 @@ from __future__ import annotations
 import itertools
 import logging
 import os
+import re
 import secrets
 import shutil
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import asdict, dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -25,6 +28,7 @@ from sestudio import downloaded, library, remotefs, storage
 logger = logging.getLogger(__name__)
 
 CHUNK = 1024 * 1024
+STALL_SECONDS = 120  # no bytes moved for this long fails the item
 MODES = ("copy", "move")
 ON_CONFLICT = ("skip", "replace", "keep_both")
 
@@ -368,16 +372,32 @@ def _copy_one(job: Transfer, source: Any, target: Any) -> bool:
     _mkdirs(target)
     tmp = target.with_name(f".{target.name}.{job.id}.part")
     expected = source.stat().st_size
+    # One helper thread does the blocking read+write, so a dead share can be
+    # given up on after STALL_SECONDS instead of freezing the worker for good.
+    mover = ThreadPoolExecutor(1, thread_name_prefix="transfer-io")
+
+    def step(src: Any, out: Any) -> int:
+        chunk = src.read(CHUNK)
+        out.write(chunk)
+        return len(chunk)
+
     try:
         with source.open("rb") as src, tmp.open("wb") as out:
-            while chunk := src.read(CHUNK):
+            while True:
+                try:
+                    moved = mover.submit(step, src, out).result(STALL_SECONDS)
+                except FutureTimeout:
+                    raise OSError(
+                        f"no data moved for {STALL_SECONDS:g} s: the storage is not answering"
+                    ) from None
+                if not moved:
+                    break
                 if _halted(job):
                     out.close()
                     _drop(job, tmp)
                     return False
-                out.write(chunk)
                 with _lock:
-                    job.done_bytes += len(chunk)
+                    job.done_bytes += moved
         written = (
             tmp.stat().st_size
             if not isinstance(tmp, remotefs.RemoteFile)
@@ -389,6 +409,8 @@ def _copy_one(job: Transfer, source: Any, target: Any) -> bool:
     except BaseException:
         _drop(job, tmp)  # nothing half-written stays behind
         raise
+    finally:
+        mover.shutdown(wait=False)
     return True
 
 
@@ -412,6 +434,30 @@ def _sweep() -> None:
             continue
         with _lock:
             _leftovers.remove(tmp)
+
+
+_PART = re.compile(r"^\..+\.[0-9a-f]{8}\.part$")  # what _copy_one names its temp file
+
+
+def sweep_stale_parts(max_age: float = 3600.0) -> int:
+    """Delete temporary copies a crash left in folder storages (older than
+    *max_age* seconds, so one being written now is never touched); returns how many."""
+    removed, cutoff = 0, time.time() - max_age
+    for s in storage.all_storages():
+        if s["kind"] != storage.FOLDER:
+            continue
+        for dirpath, _dirs, names in os.walk(s["path"]):
+            for name in names:
+                if not _PART.match(name):
+                    continue
+                path = Path(dirpath, name)
+                try:
+                    if path.stat().st_mtime < cutoff:
+                        path.unlink()
+                        removed += 1
+                except OSError:
+                    continue
+    return removed
 
 
 def _run_job(job: Transfer) -> None:

@@ -956,6 +956,24 @@ def watcher_set_event_download(
         conn.commit()
 
 
+def watcher_reset_lost_downloads(live_job_ids: set[str]) -> int:
+    """Mark events whose download is queued or running under a job that no longer
+    exists (the server restarted) as errored; returns how many."""
+    with _lock:
+        conn = _connect()
+        rows = conn.execute(
+            "SELECT id, job_id FROM watcher_events "
+            "WHERE download_state IN ('queued', 'downloading')"
+        ).fetchall()
+        lost = [r[0] for r in rows if r[1] not in live_job_ids]
+        conn.executemany(
+            "UPDATE watcher_events SET download_state = 'error' WHERE id = ?",
+            [(i,) for i in lost],
+        )
+        conn.commit()
+    return len(lost)
+
+
 def watcher_event_list(
     *, limit: int = 50, offset: int = 0, unread_only: bool = False
 ) -> list[dict[str, Any]]:

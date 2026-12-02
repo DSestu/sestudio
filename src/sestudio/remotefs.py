@@ -368,7 +368,7 @@ class _BridgeReader:
     def __init__(self, url: str, key: str, headers: dict[str, str]) -> None:
         import httpx
 
-        self._client = httpx.Client(timeout=httpx.Timeout(30.0, read=None))
+        self._client = httpx.Client(timeout=httpx.Timeout(30.0, read=60.0))
         self._response = self._client.send(
             self._client.build_request(
                 "GET", url, params={"path": key}, headers=headers
@@ -426,7 +426,7 @@ class _BridgeWriter:
         def send() -> None:
             try:
                 with httpx.Client(
-                    timeout=httpx.Timeout(30.0, read=None, write=None)
+                    timeout=httpx.Timeout(30.0, read=60.0, write=60.0)
                 ) as client:
                     r = client.put(
                         url, params={"path": key}, headers=headers, content=body()

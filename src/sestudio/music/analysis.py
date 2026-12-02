@@ -19,6 +19,7 @@ for _var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
 import re  # noqa: E402
 import subprocess  # noqa: E402
 import tempfile  # noqa: E402
+import threading  # noqa: E402
 from collections.abc import Callable  # noqa: E402
 from dataclasses import dataclass, field  # noqa: E402
 from pathlib import Path  # noqa: E402
@@ -55,12 +56,21 @@ class RawAnalysis:
     genre_patches: np.ndarray | None = None
 
 
+#: Seconds before a decode that has not finished is given up on (a dead share or a
+#: hung ffmpeg would otherwise hold an analysis worker for good).
+FFMPEG_TIMEOUT = 1800
+
+
 def decode(path: str, rate: int, af: str | None = None) -> np.ndarray:
     """Mono signal of *path* at *rate* Hz as float32 in -1..1, optionally filtered."""
     cmd = [ffmpeg_binary(), "-v", "error", "-i", path, "-ac", "1", "-ar", str(rate)]
     if af:
         cmd += ["-af", af]
-    return _s16(subprocess.run([*cmd, "-f", "s16le", "-"], capture_output=True).stdout)
+    return _s16(
+        subprocess.run(
+            [*cmd, "-f", "s16le", "-"], capture_output=True, timeout=FFMPEG_TIMEOUT
+        ).stdout
+    )
 
 
 def _s16(raw: bytes) -> np.ndarray:
@@ -145,6 +155,15 @@ def _bands(
         subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=log) as proc,
     ):
         assert proc.stdout is not None
+        expired = threading.Event()
+
+        def _expire() -> None:
+            expired.set()
+            proc.kill()
+
+        watchdog = threading.Timer(FFMPEG_TIMEOUT, _expire)
+        watchdog.daemon = True
+        watchdog.start()
         while chunk := proc.stdout.read(step):
             chunks.append(chunk)
             parts.append(_band_frames(_s16(chunk), gain2, win))
@@ -155,6 +174,9 @@ def _bands(
                     )
                 on_bands(np.concatenate(parts, axis=1), duration)
         proc.wait()  # the summary is written as ffmpeg exits, after the last samples
+        watchdog.cancel()
+        if expired.is_set():  # killed: what was read is a truncated track
+            raise subprocess.TimeoutExpired(cmd, FFMPEG_TIMEOUT)
         loud = _ebur128(Path(tmp, "log").read_text("utf-8", "replace"))
     bands = np.concatenate(parts, axis=1) if parts else np.zeros((8, 0))
     return bands, _s16(b"".join(chunks)), loud
@@ -179,7 +201,9 @@ def loudness(path: str) -> dict[str, float]:
     """Integrated loudness and true peak of *path* (:func:`_ebur128`): one decode, for tracks analysed before it."""
     cmd = [ffmpeg_binary(), "-hide_banner", "-nostats", "-i", path, *LOUDNESS_OUT]
     return _ebur128(
-        subprocess.run(cmd, capture_output=True).stderr.decode("utf-8", "replace")
+        subprocess.run(cmd, capture_output=True, timeout=FFMPEG_TIMEOUT).stderr.decode(
+            "utf-8", "replace"
+        )
     )
 
 

@@ -161,6 +161,7 @@ class JobStore:
             if job.status in ("done", "failed", "cancelled"):
                 return False
             job.status = "cancelled"
+            job.finished_at = time.time()
             # A background job still waiting for a slot must leave the queue, or
             # _pump_lane would later spend a slot starting something cancelled.
             if job.id in self._lane_queue:
@@ -171,6 +172,15 @@ class JobStore:
             _cleanup(job.output_path)
             logger.info("Cancelled job %s (%s)", job_id, job.episode_name)
         return True
+
+    def shutdown(self) -> None:
+        """Server stopping: cancel every running job (their yt-dlp processes get
+        killed by the download loop) and stop taking work."""
+        with self._lock:
+            events = list(self._cancel_events.values())
+        for event in events:
+            event.set()
+        self._pool.shutdown(wait=False, cancel_futures=True)
 
     def clear_terminal(self) -> int:
         """Remove done/failed/cancelled jobs from the store. Returns count removed."""
@@ -350,7 +360,7 @@ class JobStore:
     ) -> None:
         with self._lock:
             job = self._jobs.get(job_id)
-            if job:
+            if job and job.status != "cancelled":  # a late worker must not undo it
                 job.status = status
                 if status in ("done", "failed"):
                     job.finished_at = time.time()

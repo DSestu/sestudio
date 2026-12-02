@@ -89,11 +89,15 @@ class LibrarySources:
 
 # --- audio helpers -------------------------------------------------------------
 
+FFMPEG_TIMEOUT = 1800  # seconds; a hung ffmpeg must not hold a request for good
+
 
 def _run(args: list[str], data: bytes | None = None) -> np.ndarray:
     cmd = [ffmpeg_binary(), "-v", "error", *args]
     cmd += ["-f", "s16le", "-ac", "2", "-ar", str(SR), "-"]
-    raw = subprocess.run(cmd, input=data, capture_output=True, check=True).stdout
+    raw = subprocess.run(
+        cmd, input=data, capture_output=True, check=True, timeout=FFMPEG_TIMEOUT
+    ).stdout
     return np.frombuffer(raw[: len(raw) // 4 * 4], dtype=np.int16).reshape(-1, 2)
 
 
@@ -103,6 +107,8 @@ def decode(src: str, gain: float = 0.0) -> np.ndarray:
         out = _run(["-nostdin", "-i", src, "-vn", "-af", f"volume={gain:.2f}dB"])
     except subprocess.CalledProcessError as exc:
         raise Unplayable(exc.stderr.decode(errors="replace")[-200:]) from exc
+    except subprocess.TimeoutExpired as exc:
+        raise Unplayable("the file took too long to decode") from exc
     if not len(out):
         raise Unplayable("no audio")
     return out

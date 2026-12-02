@@ -214,3 +214,57 @@ def test_a_move_keeps_the_source_when_a_sidecar_does_not_copy(two, monkeypatch):
     time.sleep(0.2)
     assert (out / REL).exists()
     assert (out / REL).with_name("S01E01 - Pilot.fr.vtt").exists()
+
+
+def test_a_crash_leftover_part_file_is_swept_when_old_enough(two):
+    import os
+
+    out, nas, dest = two
+    old = nas / ".a.mkv.1234abcd.part"
+    fresh = nas / ".b.mkv.1234abcd.part"
+    keep = nas / "movie.mkv.part"  # not ours
+    for p in (old, fresh, keep):
+        p.write_bytes(b"x")
+    os.utime(old, (time.time() - 7200,) * 2)
+    os.utime(keep, (time.time() - 7200,) * 2)
+    assert transfers.sweep_stale_parts() == 1
+    assert not old.exists() and fresh.exists() and keep.exists()
+
+
+def test_a_read_that_never_answers_fails_the_item(two, monkeypatch):
+    out, nas, dest = two
+    import threading
+
+    gate = threading.Event()  # released at the end so the stuck thread exits
+
+    class Stuck:
+        def __init__(self, real):
+            self._real = real
+
+        def read(self, size=-1):
+            gate.wait(10)
+            return b""
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    from pathlib import Path
+
+    real_open = Path.open
+
+    def fake_open(self, mode="r", *a, **kw):
+        if mode == "rb" and self.name.startswith("S01E01 - Pilot.mkv"):
+            return Stuck(real_open(self, mode, *a, **kw))
+        return real_open(self, mode, *a, **kw)
+
+    monkeypatch.setattr(transfers, "STALL_SECONDS", 0.2)
+    monkeypatch.setattr(Path, "open", fake_open)
+    try:
+        job = _wait(transfers.create([REL], dest, "copy").id)
+    finally:
+        gate.set()
+    assert job["status"] == "failed"
+    assert not (nas / REL).exists()
