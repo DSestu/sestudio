@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.14.0](https://github.com/DSestu/sestudio/compare/v1.13.0...v1.14.0) (2026-12-02)
+
+
+### New features
+
+* on a desktop the tape folds to its minimap once you build the Queue, giving the list the room ([#633](https://github.com/DSestu/sestudio/issues/633)) ([ef1bea4](https://github.com/DSestu/sestudio/commit/ef1bea424a42fb2bf1cfe3d621905ea6b82c3f2b))
+* the Queue speaks only for rough joins, sums them up in one line, and can fix them all at once ([#632](https://github.com/DSestu/sestudio/issues/632)) ([1960abd](https://github.com/DSestu/sestudio/commit/1960abd4a7c259a19a543bdc7d045a824f47702b))
+
+
+### Bug fixes
+
+* a YouTube or Twitch cast to a Chromecast plays at the source's best, and its own qualities can be picked from the casting panel ([#606](https://github.com/DSestu/sestudio/issues/606)) ([77aa96b](https://github.com/DSestu/sestudio/commit/77aa96bdb84caf35203d6c2fc372ecef5dd1f21e))
+* the Music page waits for the library instead of saying it is empty, names the search on the tape, and counts the same tracks as the explorer ([#629](https://github.com/DSestu/sestudio/issues/629)) ([6af9531](https://github.com/DSestu/sestudio/commit/6af9531de4762f8d41279cbd4c523ca861319fb3))
+
+
+### Documentation
+
+* the Music Queue gets room: the tape folds once you build, and only rough joins speak ([#631](https://github.com/DSestu/sestudio/issues/631)) ([315da56](https://github.com/DSestu/sestudio/commit/315da567f029e338b1ddaa427cd34b77eef32309))
+
 ## [1.13.0](https://github.com/DSestu/sestudio/compare/v1.12.0...v1.13.0) (2026-12-02)
 
 
