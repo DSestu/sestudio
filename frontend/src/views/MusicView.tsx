@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
+import SaveQueueDialog from '../components/music/SaveQueueDialog'
 import AddToPlaylist from '../components/music/crates/AddToPlaylist'
 import AddLibrary from '../components/music/crates/AddLibrary'
 import PlaylistView from '../components/music/crates/PlaylistView'
@@ -96,11 +98,9 @@ export default function MusicView({ params, navigate }: { params: URLSearchParam
   // The Queue (an unsaved draft) is hidden from the lists, but a phone opens it as a page like any playlist.
   const draft = useDraft()
   const node = playlists.find(n => n.id === nodeId) ?? (draft && draft.id === nodeId ? draft : undefined)
-  const saveDraft = () => {
-    if (!draft) return
-    const name = window.prompt('Save as playlist', freshName(playlists.map(n => n.name)))?.trim()
-    if (name) playlistApi.saveDraft(draft.id, name).then(() => toast(`Saved as ${name}`), (e: Error) => toast(e.message))
-  }
+  const [saving, setSaving] = useState(false)
+  useModalBack(saving, () => setSaving(false))
+  const saveDraft = () => { if (draft) setSaving(true) }
   // An old `?mx=<id>` link opens the playlist its mix became (SPEC-blend-playlists §5); no match: the board.
   const mixLink = params.get('mx') ?? ''
   const migrated = mixLink ? playlists.find(n => n.from_mix === mixLink) : undefined
@@ -232,6 +232,14 @@ export default function MusicView({ params, navigate }: { params: URLSearchParam
       )}
       {editing && !wide && (focus.sheet === 'lib' || focus.sheet === 'online') && (
         <ResponsiveModal onClose={() => setEditSheet(null)} boxClassName="flex h-[75vh] flex-col p-0">{sources}</ResponsiveModal>
+      )}
+      {saving && draft && createPortal(
+        <SaveQueueDialog
+          initial={freshName(playlists.map(n => n.name))} taken={playlists.map(n => n.name)}
+          onSave={name => playlistApi.saveDraft(draft.id, name).then(() => toast(`Saved as ${name}`))}
+          onClose={() => setSaving(false)}
+        />,
+        document.body,
       )}
       {adding && <AddLibrary onClose={() => setAdding(false)} />}
       {pickFor && <AddToPlaylist track={pickFor} onClose={() => setPickFor(undefined)} />}
