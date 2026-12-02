@@ -11,7 +11,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from fastapi import FastAPI
 
-from sestudio import library
+from sestudio.watchers import store as watcher_store
 from sestudio.sites import site_for
 from sestudio.sites.base import ContentSite, SiteError
 from sestudio.tmdb import TmdbDisabled
@@ -125,7 +125,7 @@ def _repair_page_url(watcher: Watcher, sites: dict[str, ContentSite]) -> Watcher
     if repaired == page_url:
         return None
     config = {**watcher.config, "page_url": repaired}
-    library.watcher_update(watcher.id, config=config)
+    watcher_store.watcher_update(watcher.id, config=config)
     logger.info("Watcher %d page_url repaired to %s", watcher.id, repaired)
     watcher.config = config
     return watcher
@@ -151,38 +151,40 @@ def run_watcher(watcher: Watcher, sites: dict[str, ContentSite]) -> PollOutcome:
     except UnsupportedKind as exc:
         # A config the server cannot act on is not a transient fault; stop
         # retrying it rather than burning a poll slot every interval.
-        library.watcher_update(watcher.id, enabled=False)
-        library.watcher_record_failure(watcher.id, str(exc), now + MAX_BACKOFF_SECONDS)
+        watcher_store.watcher_update(watcher.id, enabled=False)
+        watcher_store.watcher_record_failure(
+            watcher.id, str(exc), now + MAX_BACKOFF_SECONDS
+        )
         return PollOutcome(watcher.id, error=str(exc), disabled=True)
     except TmdbDisabled as exc:
         # No API key: the watcher is inactive, not broken. Counting this as a
         # failure would auto-disable every criteria watcher within a day of the
         # key being cleared, and re-adding the key would not bring them back.
         logger.debug("Watcher %d idle: %s", watcher.id, exc)
-        library.watcher_update(watcher.id, next_poll_at=now + _interval(watcher))
+        watcher_store.watcher_update(watcher.id, next_poll_at=now + _interval(watcher))
         return PollOutcome(watcher.id, error=None)
     except Exception as exc:
         # Covers TransientEmptyResult and any scrape/parse surprise. Note that
         # asyncio.CancelledError is a BaseException, so shutdown is not caught here.
         return _record_failure(watcher, exc, now)
 
-    library.watcher_record_success(watcher.id, _next_after_success(watcher, now))
+    watcher_store.watcher_record_success(watcher.id, _next_after_success(watcher, now))
     return PollOutcome(watcher.id, events=events)
 
 
 def _record_failure(watcher: Watcher, exc: BaseException, now: int) -> PollOutcome:
     message = f"{type(exc).__name__}: {exc}"
     failures = watcher.consecutive_failures + 1
-    count = library.watcher_record_failure(
+    count = watcher_store.watcher_record_failure(
         watcher.id, message, _next_after_failure(watcher, failures, now)
     )
     logger.warning("Watcher %d failed (%d): %s", watcher.id, count, message)
 
     disabled = False
     if count >= DISABLE_THRESHOLD:
-        library.watcher_update(watcher.id, enabled=False)
+        watcher_store.watcher_update(watcher.id, enabled=False)
         disabled = True
-        library.watcher_add_event(
+        watcher_store.watcher_add_event(
             watcher_id=watcher.id,
             watcher_kind=watcher.kind,
             event_type="watcher_disabled",
@@ -191,7 +193,7 @@ def _record_failure(watcher: Watcher, exc: BaseException, now: int) -> PollOutco
             data={"error": message},
         )
     elif count == ERROR_EVENT_THRESHOLD:
-        library.watcher_add_event(
+        watcher_store.watcher_add_event(
             watcher_id=watcher.id,
             watcher_kind=watcher.kind,
             event_type="watcher_error",
@@ -204,7 +206,7 @@ def _record_failure(watcher: Watcher, exc: BaseException, now: int) -> PollOutco
 
 async def _tick(app: FastAPI) -> list[PollOutcome]:
     now = int(time.time())
-    due = await asyncio.to_thread(library.watcher_list_due, now)
+    due = await asyncio.to_thread(watcher_store.watcher_list_due, now)
     if not due:
         return []
 
@@ -272,6 +274,8 @@ async def run_poller(app: FastAPI) -> None:
         if now - last_prune >= _PRUNE_EVERY_SECONDS:
             last_prune = now
             try:
-                await asyncio.to_thread(library.watcher_prune_events, int(time.time()))
+                await asyncio.to_thread(
+                    watcher_store.watcher_prune_events, int(time.time())
+                )
             except Exception as exc:
                 logger.warning("Could not prune watcher events: %s", exc)

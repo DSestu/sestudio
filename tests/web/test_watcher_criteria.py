@@ -5,6 +5,7 @@ from datetime import date
 import pytest
 
 from sestudio import library
+from sestudio.watchers import store as watcher_store
 from sestudio.models import SeasonCard
 from sestudio.sites import ContentSite, PageResult
 from sestudio.tmdb import TmdbDisabled
@@ -115,7 +116,7 @@ def _watcher(**overrides) -> Watcher:
             **overrides,
         },
     )
-    return Watcher.from_row(library.watcher_create("tmdb_criteria", config))
+    return Watcher.from_row(watcher_store.watcher_create("tmdb_criteria", config))
 
 
 # --- the metadata gate ------------------------------------------------------- #
@@ -178,8 +179,8 @@ def test_nothing_fires_until_a_site_carries_the_title(site, sites, discover):
 
     # First poll baselines. Nothing carries it, so it is parked, not reported.
     assert poll_once(watcher, sites) == []
-    assert library.watcher_seen_keys(watcher.id, "pending") == {"tmdb|movie|1"}
-    assert library.watcher_seen_keys(watcher.id, "seen") == set()
+    assert watcher_store.watcher_seen_keys(watcher.id, "pending") == {"tmdb|movie|1"}
+    assert watcher_store.watcher_seen_keys(watcher.id, "seen") == set()
 
     # A site picks it up. Parked candidates are only re-checked once a day, so
     # this is noticed on the next due re-check rather than the next poll.
@@ -187,7 +188,7 @@ def test_nothing_fires_until_a_site_carries_the_title(site, sites, discover):
     _age_pending(watcher)
     events = poll_once(watcher, sites)
     assert [e["item_key"] for e in events] == ["tmdb|movie|1"]
-    assert library.watcher_seen_keys(watcher.id, "seen") == {"tmdb|movie|1"}
+    assert watcher_store.watcher_seen_keys(watcher.id, "seen") == {"tmdb|movie|1"}
 
     # And never again.
     assert poll_once(watcher, sites) == []
@@ -199,7 +200,7 @@ def test_the_first_poll_never_fires_even_when_available(site, sites, discover):
     watcher = _watcher()
 
     assert poll_once(watcher, sites) == []
-    assert library.watcher_get(watcher.id)["baselined_at"] is not None
+    assert watcher_store.watcher_get(watcher.id)["baselined_at"] is not None
 
     # A genuinely new match after the baseline does fire.
     discover["cards"].append(_card(2, "Night Shift"))
@@ -232,7 +233,7 @@ def test_a_year_mismatch_is_not_the_same_title(site, sites, discover):
     watcher = _watcher()
     poll_once(watcher, sites)
     assert poll_once(watcher, sites) == []
-    assert library.watcher_seen_keys(watcher.id, "pending") == {"tmdb|movie|1"}
+    assert watcher_store.watcher_seen_keys(watcher.id, "pending") == {"tmdb|movie|1"}
 
 
 # --- bounding the work ------------------------------------------------------- #
@@ -277,7 +278,7 @@ def test_stale_candidates_age_out(site, sites, discover):
     discover["cards"] = [_card(1, "Deep Cover")]
     watcher = _watcher()
     poll_once(watcher, sites)
-    assert library.watcher_seen_keys(watcher.id, "pending")
+    assert watcher_store.watcher_seen_keys(watcher.id, "pending")
 
     conn = library._connect()
     conn.execute(
@@ -288,7 +289,7 @@ def test_stale_candidates_age_out(site, sites, discover):
 
     discover["cards"] = []
     poll_once(watcher, sites)
-    assert library.watcher_seen_keys(watcher.id, "pending") == set()
+    assert watcher_store.watcher_seen_keys(watcher.id, "pending") == set()
 
 
 def test_a_quiet_poll_is_not_treated_as_a_failure(site, sites, discover):
@@ -302,8 +303,8 @@ def test_a_quiet_poll_is_not_treated_as_a_failure(site, sites, discover):
     for _ in range(3):
         outcome = poller.run_watcher(_reload(watcher), sites)
         assert outcome.error is None
-    assert library.watcher_get(watcher.id)["consecutive_failures"] == 0
-    assert library.watcher_get(watcher.id)["enabled"] is True
+    assert watcher_store.watcher_get(watcher.id)["consecutive_failures"] == 0
+    assert watcher_store.watcher_get(watcher.id)["enabled"] is True
 
 
 def test_no_api_key_leaves_the_watcher_idle_not_broken(site, sites, monkeypatch):
@@ -317,7 +318,7 @@ def test_no_api_key_leaves_the_watcher_idle_not_broken(site, sites, monkeypatch)
     outcome = poller.run_watcher(watcher, sites)
 
     assert outcome.error is None
-    row = library.watcher_get(watcher.id)
+    row = watcher_store.watcher_get(watcher.id)
     assert row["consecutive_failures"] == 0
     assert row["enabled"] is True
     assert row["next_poll_at"] > 0
@@ -337,10 +338,10 @@ def test_a_failing_site_does_not_hide_the_others(site, sites, discover):
     ] == []
     # Baseline consumed the first sighting; the second poll is where it would fire,
     # and it did not, because the baseline already recorded it as available.
-    assert library.watcher_seen_keys(watcher.id, "seen") == {"tmdb|movie|1"}
+    assert watcher_store.watcher_seen_keys(watcher.id, "seen") == {"tmdb|movie|1"}
 
 
 def _reload(watcher: Watcher) -> Watcher:
-    row = library.watcher_get(watcher.id)
+    row = watcher_store.watcher_get(watcher.id)
     assert row is not None
     return Watcher.from_row(row)

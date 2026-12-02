@@ -6,6 +6,7 @@ import sqlite3
 import pytest
 
 from sestudio import library
+from sestudio.watchers import store as watcher_store
 from sestudio.music import playlists
 
 
@@ -74,11 +75,11 @@ def test_migrating_twice_is_a_no_op(db):
 def test_foreign_keys_are_enabled(db):
     """watcher_seen's ON DELETE CASCADE only fires when the pragma is set, and the
     pragma is per-connection rather than stored in the file."""
-    watcher = library.watcher_create("title_lang", {"page_url": "u"})
-    library.watcher_record_seen(watcher["id"], ["a", "b"])
-    assert library.watcher_seen_count(watcher["id"]) == 2
-    library.watcher_delete(watcher["id"])
-    assert library.watcher_seen_count(watcher["id"]) == 0
+    watcher = watcher_store.watcher_create("title_lang", {"page_url": "u"})
+    watcher_store.watcher_record_seen(watcher["id"], ["a", "b"])
+    assert watcher_store.watcher_seen_count(watcher["id"]) == 2
+    watcher_store.watcher_delete(watcher["id"])
+    assert watcher_store.watcher_seen_count(watcher["id"]) == 0
 
 
 def _flow(conn, flow_id, name, mode, position, items, base=None):

@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sestudio import downloaded, library
+from sestudio import hls_encode
 from sestudio.web.app import create_app
 
 
@@ -32,14 +33,14 @@ def out(tmp_path):
 def no_segments_from_other_tests():
     """Segments are tracked per film name, and every test's film is Film.avi:
     what one test built must not answer for the next."""
-    from sestudio.web.routes import downloaded as route
+    from sestudio.web import hls
 
     yield
-    for builds in (route.RAW, route.DRAWN):
+    for builds in (hls.RAW, hls.DRAWN):
         builds.pending.clear()
         builds.built.clear()
         builds.failed.clear()
-    route.PLAYHEAD.clear()
+    hls.PLAYHEAD.clear()
 
 
 def _write(path, body=b"VIDEO"):
@@ -376,7 +377,7 @@ def test_the_playlist_lists_the_whole_film_and_warms_its_start(
 ):
     """A player has to be able to seek before anything is encoded, so every
     segment is listed up front."""
-    from sestudio.web.routes import downloaded as route
+    from sestudio.web import hls
 
     _write(out / "Film.avi")
     downloaded.invalidate()
@@ -384,7 +385,7 @@ def test_the_playlist_lists_the_whole_film_and_warms_its_start(
     monkeypatch.setattr(downloaded, "tracks_of", lambda _f: _hd_tracks())
     built: list[tuple[int, int]] = []
     monkeypatch.setattr(
-        downloaded,
+        hls_encode,
         "hls_segment",
         lambda _f, _r, i, audio=0, rung=0, fps=0: built.append((i, rung)) or None,
     )
@@ -404,12 +405,12 @@ def test_the_playlist_lists_the_whole_film_and_warms_its_start(
 
     # The opening segments start building before anything asks for them: the
     # player's own first attempt at playing gives up if they are not there.
-    for future, _stop in list(route.RAW.pending.values()):
+    for future, _stop in list(hls.RAW.pending.values()):
         future.result(timeout=10)
     # Of the rung the player picked, not of every rung the master offers. Built
     # on parallel threads, so in no set order.
     assert sorted(built) == [(0, 720), (1, 720), (2, 720)]
-    route.RAW.pending.clear()
+    hls.RAW.pending.clear()
 
 
 def _hd_tracks():
@@ -425,7 +426,7 @@ def test_a_rung_the_file_lacks_falls_to_the_next_one_down(client, out, monkeypat
     downloaded.invalidate()
     monkeypatch.setattr(downloaded, "duration_of", lambda _f: 30.0)
     monkeypatch.setattr(downloaded, "tracks_of", lambda _f: _hd_tracks())
-    monkeypatch.setattr(downloaded, "hls_segment", lambda *_a: None)
+    monkeypatch.setattr(hls_encode, "hls_segment", lambda *_a: None)
 
     def last_uri(rung: int) -> str:
         resp = client.get(
@@ -468,13 +469,13 @@ def test_the_master_offers_the_source_and_every_lighter_step(client, out, monkey
 def test_a_segment_is_served_once_it_is_built(client, out, monkeypatch):
     """Waited on rather than deferred: the player is asking for the next second
     of what it is playing, and that is under a second of work."""
-    from sestudio.web.routes import downloaded as route
+    from sestudio.web import hls
 
     _write(out / "Film.avi")
     downloaded.invalidate()
     made = out.parent / "seg.ts"
     made.write_bytes(b"MPEGTS")
-    monkeypatch.setattr(downloaded, "hls_segment", lambda *_a: made)
+    monkeypatch.setattr(hls_encode, "hls_segment", lambda *_a: made)
 
     resp = client.get(
         "/api/downloaded/segment", params={"path": "Film.avi", "index": 3}
@@ -483,22 +484,22 @@ def test_a_segment_is_served_once_it_is_built(client, out, monkeypatch):
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "video/mp2t"
     assert resp.content == b"MPEGTS"
-    route.RAW.pending.clear()
+    hls.RAW.pending.clear()
 
 
 def test_a_segment_that_cannot_be_built_is_a_404(client, out, monkeypatch):
-    from sestudio.web.routes import downloaded as route
+    from sestudio.web import hls
 
     _write(out / "Film.avi")
     downloaded.invalidate()
-    monkeypatch.setattr(downloaded, "hls_segment", lambda *a, **k: None)
+    monkeypatch.setattr(hls_encode, "hls_segment", lambda *a, **k: None)
 
     resp = client.get(
         "/api/downloaded/segment", params={"path": "Film.avi", "index": 9999}
     )
 
     assert resp.status_code == 404
-    route.RAW.pending.clear()
+    hls.RAW.pending.clear()
 
 
 def test_hls_refuses_traversal(client):
@@ -743,12 +744,12 @@ def test_tv_stream_follows_a_change_without_the_tv_reconnecting(out):
     reading this output back on GitHub's runners (it encodes it fine)."""
     import asyncio
 
-    from sestudio.web.routes import downloaded as route
+    from sestudio.web import tv
 
     clip = _clip(out, seconds="20")
     settings = [(0, 0, 0, None)]
-    real = route.tv_run_from(clip, False, 10.0)
-    runs: list[tuple[float, route.TvSettings]] = []
+    real = tv.tv_run_from(clip, False, 10.0)
+    runs: list[tuple[float, tv.TvSettings]] = []
 
     def run_from(start, wanted):
         runs.append((start, wanted))
@@ -758,7 +759,7 @@ def test_tv_stream_follows_a_change_without_the_tv_reconnecting(out):
 
     async def collect() -> bytes:
         got = b""
-        async for chunk in route._live_piped(0.0, lambda: settings[0], run_from):
+        async for chunk in tv._live_piped(0.0, lambda: settings[0], run_from):
             got += chunk
             if len(got) > 300_000 and not split[0]:
                 # What comes after this chunk is the new encode's.
@@ -770,8 +771,8 @@ def test_tv_stream_follows_a_change_without_the_tv_reconnecting(out):
     # One new encode, at the new settings, from part way in.
     assert [wanted for _start, wanted in runs] == [(0, 0, 0, None), (360, 0, 0, None)]
     assert runs[1][0] > 0
-    early = [pts / 90_000 for _at, pts in route.frame_starts(got[: split[0]])]
-    late = [pts / 90_000 for _at, pts in route.frame_starts(got[split[0] :])]
+    early = [pts / 90_000 for _at, pts in tv.frame_starts(got[: split[0]])]
+    late = [pts / 90_000 for _at, pts in tv.frame_starts(got[split[0] :])]
     # Handed over on a packet boundary; the new encode opens with its stream
     # tables, then its first frame.
     assert split[0] % 188 == 0
@@ -786,7 +787,7 @@ def test_a_chromecast_segment_follows_its_cast_s_changed_settings(
 ):
     """The receiver keeps the playlist it holds; what changes is what each next
     segment is made at."""
-    from sestudio.web.routes import downloaded as route
+    from sestudio.web import hls
 
     _write(out / "Film.avi")
     downloaded.invalidate()
@@ -795,7 +796,7 @@ def test_a_chromecast_segment_follows_its_cast_s_changed_settings(
     made.write_bytes(b"MPEGTS")
     built: list[tuple[int, int]] = []
     monkeypatch.setattr(
-        downloaded,
+        hls_encode,
         "hls_segment",
         lambda _f, _r, _i, _a=0, rung=0, fps=0: built.append((rung, fps)) or made,
     )
@@ -814,10 +815,10 @@ def test_a_chromecast_segment_follows_its_cast_s_changed_settings(
     client.get(
         "/api/downloaded/hls", params={"path": "Film.avi", "rung": 0, "live": "cc-1"}
     )
-    for future, _stop in list(route.RAW.pending.values()):
+    for future, _stop in list(hls.RAW.pending.values()):
         future.result(timeout=10)
     client.app.state.live.clear()
-    route.RAW.pending.clear()
+    hls.RAW.pending.clear()
 
     # As asked; then the nearest rung the film has to 500, at 30; then the
     # receiver's own rung back, at 60, which the warm-up keeps.
@@ -828,9 +829,9 @@ def test_new_settings_call_off_older_segments_of_the_same_media():
     import threading
     from pathlib import Path
 
-    from sestudio.web.routes import downloaded as route
+    from sestudio.web import hls
 
-    builds = route.Builds(1, "test")
+    builds = hls.Builds(1, "test")
     gate = threading.Event()
     running = builds.queue("a", (0, 60), 0, lambda: gate.wait(5) and Path("x"))
     queued = builds.queue("a", (0, 60), 1, lambda: Path("y"))
@@ -853,7 +854,7 @@ def test_ai_frames_are_sent_once_ready_and_the_source_s_rate_until_then(tmp_path
     source's rate, and drawn ones take over once two in a row are ready."""
     import asyncio
 
-    from sestudio.web.routes import downloaded as route
+    from sestudio.web import hls
 
     def made(name: str) -> Path:
         path = tmp_path / name
@@ -862,7 +863,7 @@ def test_ai_frames_are_sent_once_ready_and_the_source_s_rate_until_then(tmp_path
 
     def serve(index: int) -> str:
         found = asyncio.run(
-            route.serve_segment(
+            hls.serve_segment(
                 "film", 20, index, (0, 0, 60), True,
                 lambda i: made(f"raw{i}"),
                 # One the GPU could not draw.
@@ -872,7 +873,7 @@ def test_ai_frames_are_sent_once_ready_and_the_source_s_rate_until_then(tmp_path
         return found.name
 
     def settle() -> None:
-        for future, _stop in list(route.DRAWN.pending.values()):
+        for future, _stop in list(hls.DRAWN.pending.values()):
             future.result(timeout=10)
 
     try:
@@ -891,17 +892,17 @@ def test_ai_frames_are_sent_once_ready_and_the_source_s_rate_until_then(tmp_path
         assert serve(6) == "ai6"
         # Back to the source's own rate: nothing more is drawn.
         asyncio.run(
-            route.serve_segment(
+            hls.serve_segment(
                 "film", 20, 7, (0, 0, 0), False, lambda i: made(f"raw{i}"),
                 lambda i: pytest.fail("drew at the source's rate"),
             )
         )  # fmt: skip
-        assert "film" not in route.DRAWN.built
+        assert "film" not in hls.DRAWN.built
     finally:
-        route.RAW.pending.clear()
-        route.RAW.built.clear()
-        route.DRAWN.pending.clear()
-        route.DRAWN.built.clear()
+        hls.RAW.pending.clear()
+        hls.RAW.built.clear()
+        hls.DRAWN.pending.clear()
+        hls.DRAWN.built.clear()
 
 
 def test_a_playlist_read_while_playing_leaves_what_is_being_made_alone():
@@ -909,27 +910,27 @@ def test_a_playlist_read_while_playing_leaves_what_is_being_made_alone():
     its start would call off the segments being made for where it plays."""
     import threading
 
-    from sestudio.web.routes import downloaded as route
+    from sestudio.web import hls
 
     gate = threading.Event()
     try:
-        playing = route.RAW.queue("film", (0, 720, 0), 40, lambda: gate.wait(5))
-        route.warm("film", (0, 360, 120), True, 100, lambda i: pytest.fail("warmed"))
-        assert not route.RAW.pending[("film", (0, 720, 0), 40)][1].is_set()
+        playing = hls.RAW.queue("film", (0, 720, 0), 40, lambda: gate.wait(5))
+        hls.warm("film", (0, 360, 120), True, 100, lambda i: pytest.fail("warmed"))
+        assert not hls.RAW.pending[("film", (0, 720, 0), 40)][1].is_set()
         gate.set()
         playing.result(timeout=5)
         # Nothing playing: the opening segments, at the source's rate for a
         # rate AI draws, as the segments themselves will be asked for.
         warmed: list[int] = []
-        route.warm("new", (0, 720, 120), True, 100, lambda i: warmed.append(i))
-        for future, _stop in list(route.RAW.pending.values()):
+        hls.warm("new", (0, 720, 120), True, 100, lambda i: warmed.append(i))
+        for future, _stop in list(hls.RAW.pending.values()):
             future.result(timeout=5)
         assert sorted(warmed) == [0, 1, 2]
-        assert route.RAW.built["new"][0] == (0, 720, 0)
+        assert hls.RAW.built["new"][0] == (0, 720, 0)
     finally:
         gate.set()
-        route.RAW.pending.clear()
-        route.RAW.built.clear()
+        hls.RAW.pending.clear()
+        hls.RAW.built.clear()
 
 
 def test_ai_frames_are_drawn_from_the_playhead_and_swapped_in_once_ready(tmp_path):
@@ -937,7 +938,7 @@ def test_ai_frames_are_drawn_from_the_playhead_and_swapped_in_once_ready(tmp_pat
     the next two are ready it is told to fetch them again, as AI frames."""
     import asyncio
 
-    from sestudio.web.routes import downloaded as route
+    from sestudio.web import hls
 
     def made(name: str) -> Path:
         path = tmp_path / name
@@ -952,7 +953,7 @@ def test_ai_frames_are_drawn_from_the_playhead_and_swapped_in_once_ready(tmp_pat
 
     def serve(index: int) -> str:
         found = asyncio.run(
-            route.serve_segment(
+            hls.serve_segment(
                 "film", 20, index, (0, 0, 60), True,
                 lambda i: made(f"raw{i}"), draw,
             )
@@ -961,27 +962,27 @@ def test_ai_frames_are_drawn_from_the_playhead_and_swapped_in_once_ready(tmp_pat
 
     try:
         # Playing in segment 3 with the player's buffer reaching segment 5.
-        assert route.playhead("film", 20.0) == (False, 0.0, False)
+        assert hls.playhead("film", 20.0) == (False, 0.0, False)
         assert serve(5) == "raw5"
-        for future, _stop in list(route.DRAWN.pending.values()):
+        for future, _stop in list(hls.DRAWN.pending.values()):
             future.result(timeout=10)
         # Drawn from just past the playhead, not past the buffer.
         assert sorted(drawn) == [4, 5, 6, 7, 8]
         # Told to swap, with 4 to 8 drawn; fetched again, they come drawn.
-        assert route.playhead("film", 21.0) == (True, 30.0, False)
+        assert hls.playhead("film", 21.0) == (True, 30.0, False)
         assert [serve(4), serve(5)] == ["ai4", "ai5"]
         # Swapped: not asked again, even with the first kept as it was.
-        route.DRAWN.built["film"][2].discard(4)
-        assert route.playhead("film", 22.0) == (False, 30.0, False)
+        hls.DRAWN.built["film"][2].discard(4)
+        assert hls.playhead("film", 22.0) == (False, 30.0, False)
         # Playing segment 5, sent drawn: AI on screen; 4, kept as it was: not.
-        assert route.playhead("film", 31.0)[2] is True
-        assert route.playhead("film", 25.0)[2] is False
+        assert hls.playhead("film", 31.0)[2] is True
+        assert hls.playhead("film", 25.0)[2] is False
     finally:
-        route.PLAYHEAD.clear()
-        route.RAW.pending.clear()
-        route.RAW.built.clear()
-        route.DRAWN.pending.clear()
-        route.DRAWN.built.clear()
+        hls.PLAYHEAD.clear()
+        hls.RAW.pending.clear()
+        hls.RAW.built.clear()
+        hls.DRAWN.pending.clear()
+        hls.DRAWN.built.clear()
 
 
 def test_tracks_say_whether_a_browser_plays_the_file_as_it_is(client, out, monkeypatch):
@@ -1001,9 +1002,9 @@ def test_a_segment_already_built_is_answered_without_queueing_again(tmp_path):
     nor make the one the player needs next wait behind it."""
     import time
 
-    from sestudio.web.routes import downloaded as route
+    from sestudio.web import hls
 
-    builds = route.Builds(1, "test")
+    builds = hls.Builds(1, "test")
     made = tmp_path / "ai3.ts"
     made.write_bytes(b"ts")
     calls: list[int] = []
@@ -1026,7 +1027,7 @@ def test_a_failing_source_is_not_hammered(tmp_path, monkeypatch):
     import asyncio
     import time
 
-    from sestudio.web.routes import downloaded as route
+    from sestudio.web import hls
 
     tried: list[int] = []
 
@@ -1036,13 +1037,13 @@ def test_a_failing_source_is_not_hammered(tmp_path, monkeypatch):
 
     def serve(index: int):
         return asyncio.run(
-            route.serve_segment(
+            hls.serve_segment(
                 "film", 20, index, (0, 0, 0), False, refused, lambda i: None
             )
         )
 
     assert serve(3) is None
-    for future, _stop in list(route.RAW.pending.values()):
+    for future, _stop in list(hls.RAW.pending.values()):
         future.result(timeout=5)
     first = sorted(tried)
     assert first == [3, 4, 5, 6, 7, 8]  # the first time, read ahead as usual
@@ -1050,8 +1051,8 @@ def test_a_failing_source_is_not_hammered(tmp_path, monkeypatch):
     assert serve(3) is None and serve(4) is None
     assert sorted(tried) == first
     # Past the wait, tried again.
-    clock = route.time.monotonic() + route.RETRY_AFTER + 1
-    monkeypatch.setattr(route.time, "monotonic", lambda: clock)
+    clock = hls.time.monotonic() + hls.RETRY_AFTER + 1
+    monkeypatch.setattr(hls.time, "monotonic", lambda: clock)
     assert serve(3) is None
     assert tried.count(3) == 2
 

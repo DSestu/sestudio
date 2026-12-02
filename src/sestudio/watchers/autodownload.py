@@ -4,7 +4,7 @@ import asyncio
 import logging
 from typing import Any
 
-from sestudio import library
+from sestudio.watchers import store as watcher_store
 from sestudio.config import AppConfig, load_config
 from sestudio.models import Episode
 from sestudio.sites import site_for
@@ -192,7 +192,7 @@ def _mark(event: dict[str, Any], job_id: str | None, state: str) -> None:
     event_id = event.get("id")
     if isinstance(event_id, int):
         try:
-            library.watcher_set_event_download(
+            watcher_store.watcher_set_event_download(
                 event_id, job_id=job_id, download_state=state
             )
         except Exception as exc:  # pragma: no cover — a bad DB must not stop the poll

@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sestudio import library
+from sestudio.watchers import store as watcher_store
 from sestudio.web.app import create_app
 from sestudio.web.routes import health
 
@@ -83,10 +84,10 @@ def test_disabled_sites_are_not_probed(client, down):
 
 
 def test_failing_watcher(client):
-    failing = library.watcher_create("title_lang", {}, label="Frieren VF")
-    row = library.watcher_create("title_lang", {}, label="Ok one")
-    library.watcher_record_failure(failing["id"], "site unreachable", 0)
-    library.watcher_record_success(row["id"], 0)
+    failing = watcher_store.watcher_create("title_lang", {}, label="Frieren VF")
+    row = watcher_store.watcher_create("title_lang", {}, label="Ok one")
+    watcher_store.watcher_record_failure(failing["id"], "site unreachable", 0)
+    watcher_store.watcher_record_success(row["id"], 0)
 
     body = client.get("/api/health").json()
     watchers = body["watchers"]

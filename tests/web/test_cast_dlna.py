@@ -259,7 +259,7 @@ def _cast_stored(
         ),
     )
     monkeypatch.setattr(cast.downloaded, "browser_can_play", lambda f: playable)
-    monkeypatch.setattr(cast.downloaded, "tv_subtitle", lambda f, lang: subtitle)
+    monkeypatch.setattr(cast.tv_encode, "tv_subtitle", lambda f, lang: subtitle)
     monkeypatch.setattr(cast.downloaded, "duration_of", lambda f: 8160.0)
     # A 4K film: lighter steps exist both above and below 1080p.
     monkeypatch.setattr(
@@ -543,7 +543,7 @@ def test_media_metrics_report_load_and_what_is_ready_ahead(client, monkeypatch):
     import subprocess
 
     from sestudio import interpolate
-    from sestudio.web.routes import downloaded as route
+    from sestudio.web import hls, tv
 
     monkeypatch.setattr(interpolate, "nvidia_smi", lambda: "nvidia-smi")
     monkeypatch.setattr(
@@ -555,8 +555,8 @@ def test_media_metrics_report_load_and_what_is_ready_ahead(client, monkeypatch):
     # AI, 1 alone, and sent so: of the 15 s the player holds, 5 are AI.
     seg = Path("seg.ts")
     built = ((0, 0, 60), {1: seg, 2: seg, 4: seg}, set())
-    monkeypatch.setitem(route.RAW.built, "Film.avi", built)
-    monkeypatch.setitem(route.DRAWN.built, "Film.avi", ((0, 0, 60), {1: seg}, {1}))
+    monkeypatch.setitem(hls.RAW.built, "Film.avi", built)
+    monkeypatch.setitem(hls.DRAWN.built, "Film.avi", ((0, 0, 60), {1: seg}, {1}))
     body = client.get(
         "/api/media/metrics",
         params={
@@ -572,7 +572,7 @@ def test_media_metrics_report_load_and_what_is_ready_ahead(client, monkeypatch):
     assert body["client_ai"] == 5.0
 
     # A DLNA TV: what it has been sent past where it plays.
-    monkeypatch.setattr(route, "tv_sent", [130.0])
+    monkeypatch.setattr(tv, "tv_sent", [130.0])
     assert (
         client.get("/api/media/metrics", params={"position": 100}).json()["ahead"]
         == 30.0
@@ -582,10 +582,10 @@ def test_media_metrics_report_load_and_what_is_ready_ahead(client, monkeypatch):
 def test_a_chromecast_is_said_to_show_ai_frames_where_they_were_sent(
     client, monkeypatch
 ):
-    from sestudio.web.routes import downloaded as route
+    from sestudio.web import hls
 
     seg = Path("seg.ts")
-    monkeypatch.setitem(route.DRAWN.built, "Film.avi", ((0, 0, 60), {2: seg}, {2}))
+    monkeypatch.setitem(hls.DRAWN.built, "Film.avi", ((0, 0, 60), {2: seg}, {2}))
     url = "/api/downloaded/hls?path=Film.avi&fps=60"
 
     def shown(position: float) -> bool:
@@ -600,6 +600,7 @@ def test_a_cast_s_voice_and_captions_change_in_place(client, monkeypatch):
     """Listed from the file being cast, with those playing; changed as its
     quality is, the next segments or the next part of the TV's stream coming
     with them, and kept when the quality changes after."""
+    from sestudio.web import tv
     from sestudio.web.routes import downloaded as route
 
     async def tracks(path):
@@ -624,7 +625,7 @@ def test_a_cast_s_voice_and_captions_change_in_place(client, monkeypatch):
     client.app.state.dlna_live = True
     client.post("/api/cast/tracks", json={"id": "dlna", "audio": 1, "lang": "fr"})
     request = type("R", (), {"app": client.app})()
-    now = route.live_settings(request, "dlna", 0, 0)
+    now = tv.live_settings(request, "dlna", 0, 0)
     assert now() == (0, 0, 1, "fr")
     client.post("/api/cast/tracks", json={"id": "dlna", "lang": ""})
     assert now() == (0, 0, 1, None)

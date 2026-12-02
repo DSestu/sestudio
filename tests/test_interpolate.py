@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 
 from sestudio import downloaded, interpolate
+from sestudio import hls_encode
 from sestudio.config import AppConfig
 
 
@@ -140,9 +141,9 @@ def test_a_higher_rate_segment_is_drawn_from_the_source_rate_s_on_disk(
     )
     monkeypatch.setattr(downloaded, "tracks_of", lambda _f: tracks)
     monkeypatch.setattr(downloaded, "duration_of", lambda _f: 600.0)
-    monkeypatch.setattr(downloaded, "_hls_dir", lambda: tmp_path / "hls")
-    monkeypatch.setattr(downloaded, "ffmpeg_binary", lambda: "ffmpeg")
-    monkeypatch.setattr(downloaded, "h264_encoder", lambda: "libx264")
+    monkeypatch.setattr(hls_encode, "_hls_dir", lambda: tmp_path / "hls")
+    monkeypatch.setattr(hls_encode, "ffmpeg_binary", lambda: "ffmpeg")
+    monkeypatch.setattr(hls_encode, "h264_encoder", lambda: "libx264")
     monkeypatch.setattr(interpolate, "status", lambda: {"gpu": True})
     asked: list[tuple[int, int, int]] = []
 
@@ -152,7 +153,7 @@ def test_a_higher_rate_segment_is_drawn_from_the_source_rate_s_on_disk(
         path.write_bytes(b"ts")
         return path
 
-    monkeypatch.setattr(downloaded, "hls_segment", raw)
+    monkeypatch.setattr(hls_encode, "hls_segment", raw)
     seen: dict = {}
 
     def fake_pipeline(
@@ -165,9 +166,9 @@ def test_a_higher_rate_segment_is_drawn_from_the_source_rate_s_on_disk(
 
     monkeypatch.setattr(interpolate, "run_pipeline", fake_pipeline)
     # A film with non-square pixels, as its segments carry them.
-    monkeypatch.setattr(downloaded, "_sar_of", lambda _segment: "159/160")
+    monkeypatch.setattr(hls_encode, "_sar_of", lambda _segment: "159/160")
 
-    assert downloaded.hls_drawn(file, "film.mkv", 2, audio=1, rung=720, fps=60)
+    assert hls_encode.hls_drawn(file, "film.mkv", 2, audio=1, rung=720, fps=60)
 
     # This segment and the next, at 720p and the source's rate.
     assert asked == [(2, 720, 0), (3, 720, 0)]
@@ -201,12 +202,12 @@ def test_with_a_hold_the_segment_before_says_where_a_drawing_started(
     )
     monkeypatch.setattr(downloaded, "tracks_of", lambda _f: tracks)
     monkeypatch.setattr(downloaded, "duration_of", lambda _f: 600.0)
-    monkeypatch.setattr(downloaded, "_hls_dir", lambda: tmp_path / "hls")
-    monkeypatch.setattr(downloaded, "ffmpeg_binary", lambda: "ffmpeg")
-    monkeypatch.setattr(downloaded, "h264_encoder", lambda: "libx264")
-    monkeypatch.setattr(downloaded, "_sar_of", lambda _segment: None)
+    monkeypatch.setattr(hls_encode, "_hls_dir", lambda: tmp_path / "hls")
+    monkeypatch.setattr(hls_encode, "ffmpeg_binary", lambda: "ffmpeg")
+    monkeypatch.setattr(hls_encode, "h264_encoder", lambda: "libx264")
+    monkeypatch.setattr(hls_encode, "_sar_of", lambda _segment: None)
     monkeypatch.setattr(interpolate, "status", lambda: {"gpu": True})
-    monkeypatch.setattr(downloaded, "load_config", lambda: AppConfig(ai_max_hold=3))
+    monkeypatch.setattr(hls_encode, "load_config", lambda: AppConfig(ai_max_hold=3))
     asked: list[int] = []
 
     def raw(_f, _r, index, audio=0, rung=0, fps=0):
@@ -215,14 +216,14 @@ def test_with_a_hold_the_segment_before_says_where_a_drawing_started(
         path.write_bytes(b"ts")
         return path
 
-    monkeypatch.setattr(downloaded, "hls_segment", raw)
+    monkeypatch.setattr(hls_encode, "hls_segment", raw)
     tails: list[tuple[Path, int]] = []
 
     def last_frames(segment, _size, count, _fps):
         tails.append((segment, count))
         return ["tail"]
 
-    monkeypatch.setattr(downloaded, "_last_frames", last_frames)
+    monkeypatch.setattr(hls_encode, "_last_frames", last_frames)
     seen: dict = {}
 
     def fake_pipeline(decode, encode, *_args, **held):
@@ -232,7 +233,7 @@ def test_with_a_hold_the_segment_before_says_where_a_drawing_started(
 
     monkeypatch.setattr(interpolate, "run_pipeline", fake_pipeline)
 
-    out = downloaded.hls_drawn(file, "film.mkv", 2, rung=720, fps=60)
+    out = hls_encode.hls_drawn(file, "film.mkv", 2, rung=720, fps=60)
 
     assert out is not None and out.name.endswith("-f60-h3.ts")
     assert sorted(asked) == [1, 2, 3]
@@ -252,9 +253,9 @@ def test_without_a_gpu_the_source_rate_is_sent(tmp_path: Path, monkeypatch):
     )
     monkeypatch.setattr(downloaded, "tracks_of", lambda _f: tracks)
     monkeypatch.setattr(downloaded, "duration_of", lambda _f: 600.0)
-    monkeypatch.setattr(downloaded, "_hls_dir", lambda: tmp_path / "hls")
-    monkeypatch.setattr(downloaded, "ffmpeg_binary", lambda: "ffmpeg")
-    monkeypatch.setattr(downloaded, "h264_encoder", lambda: "libx264")
+    monkeypatch.setattr(hls_encode, "_hls_dir", lambda: tmp_path / "hls")
+    monkeypatch.setattr(hls_encode, "ffmpeg_binary", lambda: "ffmpeg")
+    monkeypatch.setattr(hls_encode, "h264_encoder", lambda: "libx264")
     monkeypatch.setattr(interpolate, "status", lambda: {"gpu": False})
     monkeypatch.setattr(
         interpolate, "run_pipeline", lambda *a, **k: pytest.fail("drew on the CPU")
@@ -268,8 +269,8 @@ def test_without_a_gpu_the_source_rate_is_sent(tmp_path: Path, monkeypatch):
 
     monkeypatch.setattr(downloaded.subprocess, "run", fake_run)
 
-    assert downloaded.hls_drawn(file, "film.mkv", 2, fps=60) is None
-    assert downloaded.hls_segment(file, "film.mkv", 2, fps=60)
+    assert hls_encode.hls_drawn(file, "film.mkv", 2, fps=60) is None
+    assert hls_encode.hls_segment(file, "film.mkv", 2, fps=60)
     assert "-vf" not in commands[0]
 
 
@@ -281,9 +282,9 @@ def test_a_lower_rate_only_drops_frames(tmp_path: Path, monkeypatch):
     )
     monkeypatch.setattr(downloaded, "tracks_of", lambda _f: tracks)
     monkeypatch.setattr(downloaded, "duration_of", lambda _f: 600.0)
-    monkeypatch.setattr(downloaded, "_hls_dir", lambda: tmp_path / "hls")
-    monkeypatch.setattr(downloaded, "ffmpeg_binary", lambda: "ffmpeg")
-    monkeypatch.setattr(downloaded, "h264_encoder", lambda: "libx264")
+    monkeypatch.setattr(hls_encode, "_hls_dir", lambda: tmp_path / "hls")
+    monkeypatch.setattr(hls_encode, "ffmpeg_binary", lambda: "ffmpeg")
+    monkeypatch.setattr(hls_encode, "h264_encoder", lambda: "libx264")
     monkeypatch.setattr(
         interpolate, "run_pipeline", lambda *a, **k: pytest.fail("drew frames")
     )
@@ -296,7 +297,7 @@ def test_a_lower_rate_only_drops_frames(tmp_path: Path, monkeypatch):
 
     monkeypatch.setattr(downloaded.subprocess, "run", fake_run)
 
-    assert downloaded.hls_segment(file, "film.mkv", 2, fps=30)
+    assert hls_encode.hls_segment(file, "film.mkv", 2, fps=30)
     assert commands[0][commands[0].index("-vf") + 1] == "fps=30"
 
 

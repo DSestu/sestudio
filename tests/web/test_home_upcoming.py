@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from pytest_httpx import HTTPXMock
 
 from sestudio import library, tmdb
+from sestudio.watchers import store as watcher_store
 from sestudio.web.app import create_app
 from sestudio.web.routes import home
 
@@ -155,7 +156,7 @@ def test_watched_and_watchlisted_series_is_listed_once(client, httpx_mock: HTTPX
 
 
 def test_vf_delay_from_past_watcher_findings(client, httpx_mock: HTTPXMock):
-    watcher = library.watcher_create(
+    watcher = watcher_store.watcher_create(
         "series_episodes",
         {
             "page_url": "https://fake.example/dark.html",
@@ -165,7 +166,7 @@ def test_vf_delay_from_past_watcher_findings(client, httpx_mock: HTTPXMock):
         },
     )
     for number in (1, 2):
-        library.watcher_add_event(
+        watcher_store.watcher_add_event(
             watcher_id=watcher["id"],
             watcher_kind="series_episodes",
             event_type="new",

@@ -9,7 +9,8 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from sestudio import library, storage
+from sestudio import storage
+from sestudio.watchers import store as watcher_store
 from sestudio.config import load_config
 from sestudio.http_client import BROWSER_UA, new_client
 from sestudio.web.routes import servers
@@ -76,7 +77,7 @@ async def _sites(request: Request) -> list[dict[str, Any]]:
 
 
 def _watchers() -> dict[str, Any]:
-    watchers = [w for w in library.watcher_list() if w["enabled"]]
+    watchers = [w for w in watcher_store.watcher_list() if w["enabled"]]
     polled = [w["last_polled_at"] for w in watchers if w["last_polled_at"]]
     return {
         "count": len(watchers),

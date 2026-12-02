@@ -16,6 +16,8 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
 from sestudio import downloaded
+from sestudio import hls_encode
+from sestudio import tv_encode
 from sestudio.http_client import BROWSER_UA, IMPERSONATE_PROVIDERS, new_client
 from sestudio.providers.subtitles import is_srt_url, srt_to_vtt
 from sestudio.sites import site_for
@@ -27,20 +29,16 @@ from sestudio.web.proxy import (
     sign,
     verify,
 )
+from sestudio.web.hls import serve_segment, warm
 from sestudio.web.routes.downloaded import (
     LIVE_CACHE,
-    serve_segment,
-    warm,
     check_fps,
-    live_settings,
     segment_settings,
     master_playlist,
     media_playlist,
     offered_rung,
-    tv_run_from,
-    tv_seek,
-    tv_stream,
 )
+from sestudio.web.tv import live_settings, tv_run_from, tv_seek, tv_stream
 from sestudio.web.streaming import ClosingStreamingResponse
 
 logger = logging.getLogger(__name__)
@@ -470,13 +468,13 @@ async def stream_hls(
     stored file: the master without *rung*, that quality's segments with it."""
     check_fps(fps)
     url, probe = await _probe(request, token)
-    durations = downloaded.segment_durations(probe.duration)
+    durations = hls_encode.segment_durations(probe.duration)
     if durations is None:
         raise HTTPException(status_code=502, detail="Length of that stream is unknown")
     query = urllib.parse.urlencode({"token": token})
     rate = f"&fps={fps}" if fps else ""
     rate += "&" + urllib.parse.urlencode({"live": live}) if live else ""
-    variants = downloaded.ladder(probe.width, probe.height)
+    variants = hls_encode.ladder(probe.width, probe.height)
     if rung is None:
         return master_playlist(variants, f"hls?{query}{rate}", fps, probe.fps)
     rung = offered_rung(variants, rung)
@@ -486,9 +484,9 @@ async def stream_hls(
     warm(
         url,
         (rung, fps),
-        downloaded.draws(fps, probe.fps),
+        hls_encode.draws(fps, probe.fps),
         len(durations),
-        lambda i: downloaded.stream_segment(url, i, rung, hls=probe.hls, fps=fps),
+        lambda i: hls_encode.stream_segment(url, i, rung, hls=probe.hls, fps=fps),
     )
     return response
 
@@ -508,19 +506,19 @@ async def stream_segment(
 
     def variants() -> list[tuple[int, int, int, int]]:
         probe = downloaded.probe_stream(url, hls=hls)
-        return downloaded.ladder(probe.width, probe.height) if probe else []
+        return hls_encode.ladder(probe.width, probe.height) if probe else []
 
     rung, fps = await segment_settings(request, live, rung, fps, variants)
     probe = await asyncio.to_thread(downloaded.probe_stream, url, hls=hls)
-    durations = downloaded.segment_durations(probe.duration if probe else None)
+    durations = hls_encode.segment_durations(probe.duration if probe else None)
     segment = await serve_segment(
         url,
         len(durations or ()),
         index,
         (rung, fps),
-        bool(probe and downloaded.draws(fps, probe.fps)),
-        lambda i: downloaded.stream_segment(url, i, rung, hls=hls, fps=fps),
-        lambda i: downloaded.stream_drawn(url, i, rung, hls=hls, fps=fps),
+        bool(probe and hls_encode.draws(fps, probe.fps)),
+        lambda i: hls_encode.stream_segment(url, i, rung, hls=hls, fps=fps),
+        lambda i: hls_encode.stream_drawn(url, i, rung, hls=hls, fps=fps),
     )
     if segment is None:
         raise HTTPException(status_code=404, detail="No such segment")
@@ -546,7 +544,7 @@ async def stream_tv(
     url, probe = await _probe(request, token, height)
     start, headers = tv_seek(request, probe.duration)
     if request.method == "HEAD":
-        return Response(media_type=downloaded.TV_MEDIA_TYPE, headers=headers)
+        return Response(media_type=tv_encode.TV_MEDIA_TYPE, headers=headers)
     run_from = tv_run_from(url, probe.hdr, probe.fps, stream=probe)
     return tv_stream(
         request, start, live_settings(request, live, rung, fps), run_from, headers

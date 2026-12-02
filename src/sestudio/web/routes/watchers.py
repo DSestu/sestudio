@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from sestudio import library
+from sestudio.watchers import store as watcher_store
 from sestudio.watchers.models import (
     WATCHER_KINDS,
     Watcher,
@@ -45,7 +45,7 @@ class MarkReadBody(BaseModel):
 
 @router.get("/watchers")
 async def list_watchers() -> list[dict[str, Any]]:
-    return await asyncio.to_thread(library.watcher_list)
+    return await asyncio.to_thread(watcher_store.watcher_list)
 
 
 @router.post("/watchers", status_code=201)
@@ -61,7 +61,7 @@ async def create_watcher(body: WatcherCreateBody) -> dict[str, Any]:
 
     interval = normalise_interval(body.interval_seconds)
     return await asyncio.to_thread(
-        library.watcher_create,
+        watcher_store.watcher_create,
         body.kind,
         config,
         label=body.label,
@@ -75,7 +75,7 @@ async def create_watcher(body: WatcherCreateBody) -> dict[str, Any]:
 
 @router.patch("/watchers/{watcher_id}")
 async def patch_watcher(watcher_id: int, body: WatcherPatchBody) -> dict[str, Any]:
-    existing = await asyncio.to_thread(library.watcher_get, watcher_id)
+    existing = await asyncio.to_thread(watcher_store.watcher_get, watcher_id)
     if existing is None:
         raise HTTPException(status_code=404, detail="No such watcher")
 
@@ -94,7 +94,9 @@ async def patch_watcher(watcher_id: int, body: WatcherPatchBody) -> dict[str, An
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    updated = await asyncio.to_thread(library.watcher_update, watcher_id, **updates)
+    updated = await asyncio.to_thread(
+        watcher_store.watcher_update, watcher_id, **updates
+    )
     if updated is None:
         raise HTTPException(status_code=404, detail="No such watcher")
     return updated
@@ -103,7 +105,7 @@ async def patch_watcher(watcher_id: int, body: WatcherPatchBody) -> dict[str, An
 @router.delete("/watchers/{watcher_id}")
 async def delete_watcher(watcher_id: int) -> dict[str, str]:
     """Delete a watcher and its baseline. Its past events stay in the timeline."""
-    removed = await asyncio.to_thread(library.watcher_delete, watcher_id)
+    removed = await asyncio.to_thread(watcher_store.watcher_delete, watcher_id)
     if not removed:
         raise HTTPException(status_code=404, detail="No such watcher")
     return {"status": "ok"}
@@ -118,7 +120,7 @@ async def poll_watcher(watcher_id: int, request: Request) -> dict[str, Any]:
     has never been polled records its baseline here and reports zero events —
     that is the intended behaviour, not an empty result.
     """
-    row = await asyncio.to_thread(library.watcher_get, watcher_id)
+    row = await asyncio.to_thread(watcher_store.watcher_get, watcher_id)
     if row is None:
         raise HTTPException(status_code=404, detail="No such watcher")
     watcher = Watcher.from_row(row)
@@ -138,12 +140,12 @@ async def list_notifications(
     limit: int = 50, offset: int = 0, unread_only: bool = False
 ) -> dict[str, Any]:
     events = await asyncio.to_thread(
-        library.watcher_event_list,
+        watcher_store.watcher_event_list,
         limit=min(max(limit, 1), 200),
         offset=max(offset, 0),
         unread_only=unread_only,
     )
-    unread = await asyncio.to_thread(library.watcher_unread_count)
+    unread = await asyncio.to_thread(watcher_store.watcher_unread_count)
     return {"events": events, "unread": unread}
 
 
@@ -153,7 +155,7 @@ async def mark_notifications_read(body: MarkReadBody) -> dict[str, int]:
     if not body.all and body.ids is None:
         raise HTTPException(status_code=422, detail="Provide ids or all=true")
     marked = await asyncio.to_thread(
-        library.watcher_mark_read, None if body.all else (body.ids or [])
+        watcher_store.watcher_mark_read, None if body.all else (body.ids or [])
     )
-    unread = await asyncio.to_thread(library.watcher_unread_count)
+    unread = await asyncio.to_thread(watcher_store.watcher_unread_count)
     return {"marked": marked, "unread": unread}

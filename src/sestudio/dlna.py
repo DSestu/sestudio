@@ -10,7 +10,7 @@ from async_upnp_client.client_factory import UpnpFactory
 from async_upnp_client.profiles.dlna import DmrDevice
 from async_upnp_client.search import async_search
 
-from sestudio.downloaded import TV_CONTENT_FEATURES, TV_MEDIA_TYPE
+from sestudio.tv_encode import TV_CONTENT_FEATURES, TV_MEDIA_TYPE
 
 logger = logging.getLogger(__name__)
 

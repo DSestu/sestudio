@@ -10,7 +10,7 @@ import re
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from sestudio import library
+from sestudio.watchers import store as watcher_store
 from sestudio.catalogs import TtlCache, parallel
 from sestudio.sites.base import SiteError
 from sestudio.sites.creators import _TWITCH_LIVE, _YtDlpSite, twitch_gql, twitch_live
@@ -108,7 +108,7 @@ async def creators_latest(request: Request) -> list[dict[str, Any]]:
     that fails to load is left out rather than failing the page."""
     follows = [
         w
-        for w in await asyncio.to_thread(library.watcher_list)
+        for w in await asyncio.to_thread(watcher_store.watcher_list)
         if w["kind"] == "channel"
     ]
     key = "|".join(sorted(w["config"].get("channel_url") or "" for w in follows))
@@ -123,7 +123,7 @@ async def get_live() -> list[dict[str, Any]]:
     """The followed channels live now (Twitch; YouTube has no cheap live check)."""
     logins = [
         str(w["config"].get("channel_url") or "").rstrip("/").rsplit("/", 1)[-1].lower()
-        for w in await asyncio.to_thread(library.watcher_list)
+        for w in await asyncio.to_thread(watcher_store.watcher_list)
         if w["kind"] == "channel" and w["config"].get("source") == "twitch"
     ]
     try:
@@ -167,7 +167,7 @@ async def import_follows(body: ImportBody) -> dict[str, Any]:
     skipping the ones already followed."""
     followed = {
         w["config"].get("channel_url")
-        for w in await asyncio.to_thread(library.watcher_list)
+        for w in await asyncio.to_thread(watcher_store.watcher_list)
         if w["kind"] == "channel"
     }
     wanted: list[dict[str, str]] = [
@@ -208,7 +208,7 @@ async def import_follows(body: ImportBody) -> dict[str, Any]:
             continue
         followed.add(config["channel_url"])
         await asyncio.to_thread(
-            library.watcher_create,
+            watcher_store.watcher_create,
             "channel",
             validate_config("channel", config),
             label=config["name"],

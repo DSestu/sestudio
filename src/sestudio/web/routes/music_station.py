@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
-from sestudio import downloaded
+from sestudio import tv_encode
 from sestudio.config import load_config
 from sestudio.music import queue, station
 from sestudio.music.station import BrowserCapture, Station
@@ -92,15 +92,15 @@ async def stream(request: Request) -> Response:
     headers = {
         "Access-Control-Allow-Origin": "*",
         "Cache-Control": "no-cache",
-        "contentFeatures.dlna.org": downloaded.TV_CONTENT_FEATURES,
+        "contentFeatures.dlna.org": tv_encode.TV_CONTENT_FEATURES,
         "transferMode.dlna.org": request.headers.get(
             "transferMode.dlna.org", "Streaming"
         ),
     }
     if request.method == "HEAD":
-        return Response(media_type=downloaded.TV_MEDIA_TYPE, headers=headers)
+        return Response(media_type=tv_encode.TV_MEDIA_TYPE, headers=headers)
     return ClosingStreamingResponse(
-        _stream(st), media_type=downloaded.TV_MEDIA_TYPE, headers=headers
+        _stream(st), media_type=tv_encode.TV_MEDIA_TYPE, headers=headers
     )
 
 
