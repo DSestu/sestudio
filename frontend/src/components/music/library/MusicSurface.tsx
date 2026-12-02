@@ -213,7 +213,8 @@ export default function MusicSurface({ all, libraries, get, v, wide, right, open
       {quick}
       {(openList?.blend || order === 'blend') && <BlendBy joins={openList ? view.joins : blend?.joins} score={openList ? view.res?.score : blend?.score} hasSet={openList ? view.tracks.length > 1 : !!blend} sheet={!wide} noun={openList ? 'playlist' : 'list'} />}
       <TapeBar
-        source={source ? { kind: kindLabel, name: source.name } : undefined} onClearSource={() => setSourceKey('')}
+        source={source ? { kind: kindLabel, name: source.name } : searching ? { kind: 'Search', name: text.trim() } : undefined}
+        onClearSource={() => (source ? setSourceKey('') : setMusicQuery(''))}
         tracks={inView} grouping={grouping} order={order} onOrder={setOrder} shape={shape} onShape={setShape} colour={colour} facts={facts}
         blendLine={order === 'blend' ? (blend ? `${blend.score} blend · ${blend.rough} rough ${blend.rough === 1 ? 'join' : 'joins'}${inView.length > BLEND_CAP ? ` · first ${BLEND_CAP}` : ''}` : 'ordering…') : undefined}
         onAddAll={() => h.onAdd(inView, sourceName)} addLabel={openList?.draft ? 'Queue' : openList?.name ?? 'playlist'} wide={wide}

@@ -24,4 +24,11 @@ describe('search words', () => {
     expect(matches(B, facts, parseQuery('floating strobe'))).toBe(false)
     expect(matches(A, facts, parseQuery('vexil deadmau5'))).toBe(true)
   })
+  it('finds a track by its library, folder or file name, like the explorer does', () => {
+    const C = { ...t('a', 'Untitled', ''), libraryLabel: 'Deadmau5', folder: 'Live sets', path: 'Live sets/04 Raise Your Weapon.mp3' }
+    expect(matches(C, facts, parseQuery('deadmau5'))).toBe(true)
+    expect(matches(C, facts, parseQuery('live'))).toBe(true)
+    expect(matches(C, facts, parseQuery('weapon'))).toBe(true)
+    expect(matches(C, facts, parseQuery('strobe'))).toBe(false)
+  })
 })

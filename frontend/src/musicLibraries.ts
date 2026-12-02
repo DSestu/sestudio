@@ -134,6 +134,7 @@ const KIND_LINE: Record<LibraryKind, string> = {
 
 let libraries: LibraryStatus[] = []
 let extra: MusicTrack[] = []
+let extraLoaded = false
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach(l => l())
 
@@ -143,8 +144,13 @@ async function loadLibraries() {
 }
 
 async function loadExtra() {
-  extra = (await fetchLibraryTracks()).map(toMusicTrack)
-  emit()
+  try {
+    extra = (await fetchLibraryTracks()).map(toMusicTrack)
+  } finally {
+    // Answered, even with an error: the page then says what it has instead of loading forever.
+    extraLoaded = true
+    emit()
+  }
 }
 
 /** Fetch both again, after a library was added or removed. */
@@ -166,6 +172,9 @@ export function useLibraries(): LibraryStatus[] {
 }
 
 /** The tracks of every library but this PC; fetched again when a library's count changes. */
+/** Whether the extra libraries' tracks have answered once. */
+export const useLibraryTracksLoaded = () => useSyncExternalStore(subscribe, () => extraLoaded)
+
 export function useLibraryTracks(): MusicTrack[] {
   const list = useSyncExternalStore(subscribe, () => extra)
   const counts = useSyncExternalStore(subscribe, () => libraries.map(l => `${l.id}:${l.count}`).join())
