@@ -7,7 +7,8 @@ import sqlite3
 import threading
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -340,6 +341,26 @@ def _connect() -> sqlite3.Connection:
         _migrate(conn)
         _conn = conn
     return _conn
+
+
+@contextmanager
+def tx() -> Iterator[sqlite3.Connection]:
+    """The shared connection under ``_lock``: commits when the block ends, rolls back on error."""
+    with _lock:
+        conn = _connect()
+        try:
+            yield conn
+        except BaseException:
+            conn.rollback()
+            raise
+        conn.commit()
+
+
+@contextmanager
+def read() -> Iterator[sqlite3.Connection]:
+    """The shared connection under ``_lock``, for reading: nothing is committed."""
+    with _lock:
+        yield _connect()
 
 
 def schema_version() -> int:

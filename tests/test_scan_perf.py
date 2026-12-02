@@ -30,6 +30,7 @@ def restart() -> None:
         downloaded._seeded.clear()
     downloaded._audio_infos.clear()
     downloaded._audio_genres.clear()
+    downloaded._reports.clear()
     storage._lists.clear()
 
 

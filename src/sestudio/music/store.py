@@ -76,8 +76,7 @@ def _keep_user(old: Any, extra: dict[str, Any]) -> dict[str, Any]:
 
 def _set_user(track_id: str, key: str, value: Any) -> bool:
     """Store (or with None, clear) one of the user's choices; False when the track has no analysis."""
-    with library._lock:
-        conn = library._connect()
+    with library.tx() as conn:
         row = conn.execute(
             "SELECT extra FROM music_analysis WHERE track_id = ?", (track_id,)
         ).fetchone()
@@ -93,7 +92,6 @@ def _set_user(track_id: str, key: str, value: Any) -> bool:
             (json.dumps(extra), track_id),
         )
         _bump()
-        conn.commit()
     return True
 
 
@@ -110,8 +108,7 @@ def set_mode(track_id: str, tonic: str | None, mode: str | None) -> bool:
 
 def save(track_id: str, mtime: float, size: int, a: RawAnalysis) -> None:
     """Store a fresh analysis; the user's genre and mode choices survive it."""
-    with library._lock:
-        conn = library._connect()
+    with library.tx() as conn:
         row = conn.execute(
             "SELECT extra FROM music_analysis WHERE track_id = ?", (track_id,)
         ).fetchone()
@@ -128,13 +125,12 @@ def save(track_id: str, mtime: float, size: int, a: RawAnalysis) -> None:
             ),
         )  # fmt: skip
         _bump()
-        conn.commit()
 
 
 def pending_v2() -> list[str]:
     """Ids of tracks analysed before the current v2 profile (or without one)."""
-    with library._lock:
-        rows = library._connect().execute("SELECT track_id, extra FROM music_analysis")
+    with library.read() as conn:
+        rows = conn.execute("SELECT track_id, extra FROM music_analysis")
         return [
             r["track_id"]
             for r in rows
@@ -144,8 +140,8 @@ def pending_v2() -> list[str]:
 
 def pending_loudness() -> list[str]:
     """Ids of tracks analysed before their loudness was measured."""
-    with library._lock:
-        rows = library._connect().execute(
+    with library.read() as conn:
+        rows = conn.execute(
             "SELECT track_id FROM music_analysis WHERE json_extract(extra, '$.lufs') IS NULL"
         )
         return [r["track_id"] for r in rows]
@@ -153,8 +149,8 @@ def pending_loudness() -> list[str]:
 
 def pending_modes() -> list[str]:
     """Ids of v2-profiled tracks whose tonic and mode were not read at the current version."""
-    with library._lock:
-        rows = library._connect().execute("SELECT track_id, extra FROM music_analysis")
+    with library.read() as conn:
+        rows = conn.execute("SELECT track_id, extra FROM music_analysis")
         return [
             r["track_id"]
             for r in rows
@@ -163,21 +159,9 @@ def pending_modes() -> list[str]:
         ]
 
 
-def unsure() -> list[str]:
-    """Ids of tracks whose detected mode is unsure and that the user has not settled."""
-    with library._lock:
-        rows = library._connect().execute(
-            "SELECT track_id FROM music_analysis"
-            " WHERE json_extract(extra, '$.harmony.track.unsure')"
-            " AND json_extract(extra, '$.mode_override') IS NULL"
-        )
-        return [r["track_id"] for r in rows]
-
-
 def merge_extra(track_id: str, fields: dict[str, Any]) -> None:
     """Add or replace some keys of a track's profile, keeping the rest."""
-    with library._lock:
-        conn = library._connect()
+    with library.tx() as conn:
         row = conn.execute(
             "SELECT extra FROM music_analysis WHERE track_id = ?", (track_id,)
         ).fetchone()
@@ -188,17 +172,14 @@ def merge_extra(track_id: str, fields: dict[str, Any]) -> None:
             (json.dumps(json.loads(row["extra"]) | fields), track_id),
         )
         _bump()
-        conn.commit()
 
 
 def pending_genre(model: bool) -> dict[str, tuple[dict[str, Any], float]]:
     """(profile, duration) of the tracks whose genre was not decided yet, by
     id: those at an older version, and, once the *model* may run, those
     decided without it."""
-    with library._lock:
-        rows = library._connect().execute(
-            "SELECT track_id, duration, extra FROM music_analysis"
-        )
+    with library.read() as conn:
+        rows = conn.execute("SELECT track_id, duration, extra FROM music_analysis")
         found = {r["track_id"]: (json.loads(r["extra"]), r["duration"]) for r in rows}
     return {
         t: (e, d)
@@ -210,12 +191,10 @@ def pending_genre(model: bool) -> dict[str, tuple[dict[str, Any], float]]:
 
 
 def load_raw(track_id: str) -> RawAnalysis | None:
-    with library._lock:
-        r = (
-            library._connect()
-            .execute("SELECT * FROM music_analysis WHERE track_id = ?", (track_id,))
-            .fetchone()
-        )
+    with library.read() as conn:
+        r = conn.execute(
+            "SELECT * FROM music_analysis WHERE track_id = ?", (track_id,)
+        ).fetchone()
     if r is None:
         return None
     bands = np.frombuffer(r["bands"], dtype=np.float16).reshape(8, r["n"])
@@ -228,8 +207,7 @@ def load_raw(track_id: str) -> RawAnalysis | None:
 
 def set_extra(track_id: str, extra: dict[str, Any]) -> None:
     """Replace a track's profile; the user's genre and mode choices survive a re-profile."""
-    with library._lock:
-        conn = library._connect()
+    with library.tx() as conn:
         row = conn.execute(
             "SELECT extra FROM music_analysis WHERE track_id = ?", (track_id,)
         ).fetchone()
@@ -239,58 +217,45 @@ def set_extra(track_id: str, extra: dict[str, Any]) -> None:
             (json.dumps(extra), track_id),
         )
         _bump()
-        conn.commit()
 
 
 def forget(ids: list[str]) -> int:
     """Mark these tracks' analyses stale so the runner redoes them; they stay readable meanwhile."""
-    with library._lock:
-        conn = library._connect()
+    with library.tx() as conn:
         n = conn.executemany(
             "UPDATE music_analysis SET mtime = -1 WHERE track_id = ?",
             [(i,) for i in ids],
         ).rowcount
         _bump()
-        conn.commit()
     return n
 
 
 def stamps() -> dict[str, tuple[float, int]]:
     """(mtime, size) of every analysed track, to tell which files changed."""
-    with library._lock:
-        rows = library._connect().execute(
-            "SELECT track_id, mtime, size FROM music_analysis"
-        )
+    with library.read() as conn:
+        rows = conn.execute("SELECT track_id, mtime, size FROM music_analysis")
         return {r["track_id"]: (r["mtime"], r["size"]) for r in rows}
 
 
 def count() -> int:
-    with library._lock:
-        return (
-            library._connect()
-            .execute("SELECT COUNT(*) FROM music_analysis")
-            .fetchone()[0]
-        )
+    with library.read() as conn:
+        return conn.execute("SELECT COUNT(*) FROM music_analysis").fetchone()[0]
 
 
 def _get_state() -> dict[str, Any] | None:
-    with library._lock:
-        row = (
-            library._connect()
-            .execute("SELECT value FROM music_state WHERE key = 'norm'")
-            .fetchone()
-        )
+    with library.read() as conn:
+        row = conn.execute(
+            "SELECT value FROM music_state WHERE key = 'norm'"
+        ).fetchone()
     return json.loads(row["value"]) if row else None
 
 
 def renormalise() -> dict[str, Any]:
     """Recompute the per-band 98th percentile and the sorted brightness list."""
-    with library._lock:
-        rows = (
-            library._connect()
-            .execute("SELECT zcr, n, bands, loudness, extra FROM music_analysis")
-            .fetchall()
-        )
+    with library.read() as conn:
+        rows = conn.execute(
+            "SELECT zcr, n, bands, loudness, extra FROM music_analysis"
+        ).fetchall()
     gains = [_scale(json.loads(r["extra"])) for r in rows]
     shaped = [
         np.frombuffer(r["bands"], dtype=np.float16)
@@ -311,13 +276,11 @@ def renormalise() -> dict[str, Any]:
         "zcr": sorted(r["zcr"] for r in rows),
         "n": len(rows),
     }
-    with library._lock:
-        conn = library._connect()
+    with library.tx() as conn:
         conn.execute(
             "INSERT OR REPLACE INTO music_state (key, value) VALUES ('norm', ?)",
             (json.dumps(state),),
         )
-        conn.commit()
     return state
 
 
@@ -350,12 +313,10 @@ def get(ids: list[str]) -> dict[str, dict[str, Any]]:
         state = renormalise()
     norm, zcr = state["norm"], np.asarray(state["zcr"])
     marks = ",".join("?" * len(ids))
-    with library._lock:
-        rows = (
-            library._connect()
-            .execute(f"SELECT * FROM music_analysis WHERE track_id IN ({marks})", ids)
-            .fetchall()
-        )
+    with library.read() as conn:
+        rows = conn.execute(
+            f"SELECT * FROM music_analysis WHERE track_id IN ({marks})", ids
+        ).fetchall()
     out: dict[str, dict[str, Any]] = {}
     spelling = _spellings()
     for r in rows:
@@ -492,8 +453,7 @@ def _spellings() -> dict[str, str]:
 
     Scans the whole table, so kept until the next write to it."""
     global _spellings_cache
-    with library._lock:
-        conn = library._connect()
+    with library.read() as conn:
         hit = _spellings_cache
         if hit and hit[0] == _generation and hit[1] is conn:
             return hit[2]

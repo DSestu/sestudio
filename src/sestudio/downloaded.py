@@ -503,7 +503,45 @@ def invalidate() -> None:
 
 
 _DURATION_RE = re.compile(r"Duration:\s*(\d+):(\d\d):(\d\d(?:\.\d+)?)")
-_durations: dict[tuple[str, int, float], float | None] = {}
+#: ffmpeg's report of each file, keyed on its identity; "" when it could not run.
+_reports: dict[tuple[str, int, float], str] = {}
+
+
+def _seconds(match: re.Match[str]) -> float:
+    """The length a ``Duration:`` match (see `_DURATION_RE`) stands for."""
+    hours, minutes, rest = match.groups()
+    return int(hours) * 3600 + int(minutes) * 60 + float(rest)
+
+
+def _ffmpeg_report(file: Path) -> str | None:
+    """What ``ffmpeg -i`` prints about *file*, or None when it cannot be read.
+
+    One probe per file identity feeds `tracks_of`, `duration_of` and `audio_info`.
+    There is no ffprobe beside the bundled ffmpeg, and describing a file it will
+    not convert costs a fraction of a second; a failed probe is cached as well.
+    """
+    try:
+        stat = file.stat()
+    except OSError:
+        return None
+    key = (media_input(file), stat.st_size, stat.st_mtime)
+    if key not in _reports:
+        text = ""
+        try:
+            # No output file: ffmpeg describes the input, complains, and exits.
+            result = subprocess.run(
+                [ffmpeg_binary(), "-nostdin", "-hide_banner", "-i", media_input(file)],
+                timeout=30,
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+            )
+            text = result.stderr.decode("utf-8", "replace")
+        except (RuntimeError, OSError, subprocess.SubprocessError):
+            pass  # no ffmpeg, or an unreadable file
+        _reports[key] = text
+    return _reports[key]
+
 
 # `  Stream #0:1[0x2](fra): Audio: aac (LC) (mp4a / …), 44100 Hz, stereo, …`
 # The language is in brackets when the muxer recorded one; `und` (or nothing) is
@@ -547,8 +585,6 @@ _TEXT_SUBTITLE_CODECS = frozenset(
         "subviewer",
     }
 )
-
-_tracks: dict[tuple[str, int, float], "MediaTracks"] = {}
 
 
 @dataclass
@@ -660,33 +696,13 @@ def _parse_streams(text: str) -> MediaTracks:
 def tracks_of(file: Path) -> MediaTracks:
     """The audio and subtitle tracks inside *file*.
 
-    Cached on the file's identity like ``duration_of``, because the answer only
-    changes when the file does, and a probe costs a process.
+    Read from the cached `_ffmpeg_report`: the answer only changes when the file
+    does, and a probe costs a process.
     """
-    try:
-        stat = file.stat()
-    except OSError:
+    report = _ffmpeg_report(file)
+    if report is None:
         return MediaTracks(audio=[], subtitles=[])
-    key = (media_input(file), stat.st_size, stat.st_mtime)
-    if key in _tracks:
-        return _tracks[key]
-
-    found = MediaTracks(audio=[], subtitles=[])
-    try:
-        binary = ffmpeg_binary()
-        result = subprocess.run(
-            [binary, "-nostdin", "-hide_banner", "-i", media_input(file)],
-            timeout=30,
-            check=False,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-        )
-        found = _parse_streams(result.stderr.decode("utf-8", "replace"))
-    except (RuntimeError, OSError, subprocess.SubprocessError):
-        pass  # no ffmpeg, or an unreadable file: no tracks to offer
-
-    _tracks[key] = found
-    return found
+    return _parse_streams(report)
 
 
 def sidecar_subtitles(file: Path) -> list[tuple[str, Path]]:
@@ -1631,7 +1647,6 @@ def _parse_stream_probe(text: str, hls: bool) -> StreamProbe | None:
     # A live stream has no length: 0, which everything reads as unknown.
     if not duration and "Duration: N/A" not in text:
         return None
-    hours, minutes, rest = duration.groups() if duration else (0, 0, 0)
     videos: list[tuple[int, int, bool, float]] = []
     audios = 0
     for line in text.splitlines():
@@ -1648,7 +1663,7 @@ def _parse_stream_probe(text: str, hls: bool) -> StreamProbe | None:
     best = max(range(len(videos)), key=lambda i: videos[i][1])
     width, height, hdr, fps = videos[best]
     return StreamProbe(
-        duration=int(hours) * 3600 + int(minutes) * 60 + float(rest),
+        duration=_seconds(duration) if duration else 0.0,
         width=width,
         height=height,
         video=best,
@@ -1857,34 +1872,9 @@ def duration_of(file: Path) -> float | None:
     the server says it can seek by time, and time cannot be turned into a byte
     offset without knowing how long the file runs.
     """
-    try:
-        stat = file.stat()
-    except OSError:
-        return None
-    key = (media_input(file), stat.st_size, stat.st_mtime)
-    if key in _durations:
-        return _durations[key]
-
-    seconds: float | None = None
-    try:
-        binary = ffmpeg_binary()
-        # No output file: ffmpeg describes the input, complains, and exits.
-        result = subprocess.run(
-            [binary, "-nostdin", "-hide_banner", "-i", media_input(file)],
-            timeout=30,
-            check=False,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-        )
-        match = _DURATION_RE.search(result.stderr.decode("utf-8", "replace"))
-        if match:
-            hours, minutes, rest = match.groups()
-            seconds = int(hours) * 3600 + int(minutes) * 60 + float(rest)
-    except (RuntimeError, OSError, subprocess.SubprocessError):
-        seconds = None
-
-    _durations[key] = seconds
-    return seconds
+    report = _ffmpeg_report(file)
+    match = _DURATION_RE.search(report) if report else None
+    return _seconds(match) if match else None
 
 
 _META_RE = re.compile(r"^    (title|artist|album|genre)\s*:\s*(.*?)\s*$", re.IGNORECASE)
@@ -1917,26 +1907,13 @@ def audio_info(file: Path) -> tuple[str, str, str, float | None]:
         return _audio_infos[key]
     tags: dict[str, str] = {}
     seconds: float | None = None
-    try:
-        result = subprocess.run(
-            [ffmpeg_binary(), "-nostdin", "-hide_banner", "-i", media_input(file)],
-            timeout=30,
-            check=False,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-        )
-        for line in result.stderr.decode("utf-8", "replace").splitlines():
-            if line.lstrip().startswith("Duration:"):
-                match = _DURATION_RE.search(line)
-                if match:
-                    hours, minutes, rest = match.groups()
-                    seconds = int(hours) * 3600 + int(minutes) * 60 + float(rest)
-                break
-            match = _META_RE.match(line)
-            if match:
-                tags.setdefault(match.group(1).lower(), match.group(2))
-    except (RuntimeError, OSError, subprocess.SubprocessError):
-        pass
+    for line in (_ffmpeg_report(file) or "").splitlines():
+        if line.lstrip().startswith("Duration:"):
+            if match := _DURATION_RE.search(line):
+                seconds = _seconds(match)
+            break
+        if match := _META_RE.match(line):
+            tags.setdefault(match.group(1).lower(), match.group(2))
     info = (
         tags.get("artist", ""),
         tags.get("title", ""),

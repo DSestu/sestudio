@@ -68,9 +68,6 @@ SMOOTH_FROM: Final = 0.83
 ROUGH_BELOW: Final = 0.58
 #: An energy step (outro to intro, 0..100) the set list flags as a jump.
 ENERGY_JUMP: Final = 25
-#: Candidates tried at each step of a path; a search over the whole library
-#: would be quadratic. shortcut: raise it if a bridge is missed in a big library.
-BEAM: Final = 30
 
 Track = dict[str, Any]
 Join = dict[str, Any]
@@ -341,36 +338,3 @@ def bridges(
         {"id": i, "before": j1, "after": j2, "left": left}
         for _, i, j1, j2, left in out[:limit]
     ]
-
-
-def bridge_path(
-    a: Track, b: Track, pool: list[Track], steps: int = 3, exclude: Collection[str] = ()
-) -> list[str] | None:
-    """The fewest in-between track ids (at most *steps*) leading safely from *a* to *b*.
-
-    ``[]`` when the join is already safe, None when no path exists.
-    """
-    skip = {a["id"], b["id"], *exclude}
-    pool = [t for t in pool if t["id"] not in skip]
-
-    def ok(x: Track, y: Track) -> bool:
-        j = join(x, y)
-        return j["safe"] and tempo_ok(j)
-
-    def walk(cur: Track, left: int, seen: tuple[str, ...]) -> list[str] | None:
-        if left == 0:
-            return [] if ok(cur, b) else None
-        near = sorted(
-            (t for t in pool if t["id"] not in seen and ok(cur, t)),
-            key=lambda t: (-(join(t, b)["shared"] or 0), cost(join(cur, t)), t["id"]),
-        )
-        for t in near[:BEAM]:
-            rest = walk(t, left - 1, (*seen, t["id"]))
-            if rest is not None:
-                return [t["id"], *rest]
-        return None
-
-    for k in range(steps + 1):
-        if (p := walk(a, k, ())) is not None:
-            return p
-    return None

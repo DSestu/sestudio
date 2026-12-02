@@ -225,8 +225,6 @@ SWAP_CLASH: Final = 3.0
 CLASH_EXP: Final = 2
 #: Openers Best blend tries; the cheapest whole order wins.
 OPENERS: Final = 4
-#: Fix all gives up after this many changes.
-FIX_STEPS: Final = 30
 
 Weights = dict[str, float] | None
 
@@ -472,89 +470,3 @@ def move_to_best(
 
     p = min(range(len(rest) + 1), key=ranked)
     return rest[:p] + [b] + rest[p:]
-
-
-def fix_set(
-    tracks: list[dict[str, Any]],
-    pool: list[dict[str, Any]],
-    kept: Collection[str] = (),
-    weights: Weights = None,
-    welcome: Weights = None,
-) -> dict[str, Any]:
-    """Fix all: for each problem join in order, insert the *pool* track that leaves no
-    problem on either side and blends best, else move the second track to the spot
-    with the fewest problems when that lowers the count; stop when nothing improves.
-    Returns ``{"order", "inserted", "moved", "left"}``.
-    """
-    out = list(tracks)
-    in_set = {t["id"] for t in out}
-    songs = {_song(t) for t in out}
-    pool = [t for t in pool if t["id"] not in in_set and _song(t) not in songs]
-    kept = set(kept)
-    inserted: list[str] = []
-    moved: list[str] = []
-    skipped: set[str] = set()
-
-    for _ in range(FIX_STEPS):
-        changed = False
-        for i in range(len(out) - 1):
-            a, b = out[i], out[i + 1]
-            key = f"{a['id']}>{b['id']}"
-            if (
-                key in kept
-                or key in skipped
-                or not proximity.problems(proximity.join(a, b))
-            ):
-                continue
-            # Only a track near both tempi can bridge without a tempo jump of its own.
-            pa, pb = a.get("bpm"), b.get("bpm")
-            near = [
-                t
-                for t in pool
-                if not (pa and pb and t.get("bpm"))
-                or (
-                    abs(t["bpm"] - pa) <= pa * proximity.TEMPO_TOL * 2
-                    and abs(pb - t["bpm"]) <= t["bpm"] * proximity.TEMPO_TOL * 2
-                )
-            ]
-            ranked = sorted(
-                (
-                    (
-                        len(proximity.problems(j1)) + len(proximity.problems(j2)),
-                        2 - j1["blend"] - j2["blend"],
-                        t["id"],
-                        t,
-                    )
-                    for t in near
-                    for j1, j2 in (
-                        (
-                            proximity.join(a, t, "hold", weights, welcome),
-                            proximity.join(t, b, "hold", weights, welcome),
-                        ),
-                    )
-                ),
-                key=lambda r: r[:3],
-            )
-            if ranked and ranked[0][0] == 0:
-                t = ranked[0][3]
-                out.insert(i + 1, t)
-                pool.remove(t)
-                inserted.append(t["id"])
-                changed = True
-                break
-            base = _count(out, kept)
-            new = move_to_best(out, b, kept, weights, welcome)
-            if _count(new, kept) < base:
-                out = new
-                moved.append(b["id"])
-                changed = True
-                break
-            skipped.add(key)
-        if not changed:
-            break
-    return {
-        "order": out,
-        "inserted": inserted,
-        "moved": moved,
-        "left": _count(out, kept),
-    }

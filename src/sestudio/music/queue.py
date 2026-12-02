@@ -18,7 +18,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from sestudio import library
+from sestudio import errors, library
 
 STATION = "main"
 MIX_MODES = ("fade", "sync")
@@ -40,7 +40,7 @@ class StaleRev(Exception):
     """The client's revision is not the current one."""
 
 
-class Invalid(ValueError):
+class Invalid(errors.Invalid):
     """The request names something that is not in the queue."""
 
 
@@ -99,8 +99,8 @@ def _view(rev: int, doc: dict[str, Any]) -> dict[str, Any]:
 
 
 def get_state() -> dict[str, Any]:
-    with library._lock:
-        return _view(*_load(library._connect()))
+    with library.read() as conn:
+        return _view(*_load(conn))
 
 
 def _position_now(doc: dict[str, Any]) -> float:
@@ -189,8 +189,7 @@ def _mutate(
     Returns the new state. *change* returns the op's own fields for the event;
     it raises ``Invalid`` before touching anything it cannot finish.
     """
-    with library._lock:
-        conn = library._connect()
+    with library.tx() as conn:
         rev, doc = _load(conn)
         if if_rev is not None and if_rev != rev:
             raise StaleRev(rev)
@@ -208,7 +207,6 @@ def _mutate(
             "ON CONFLICT(station) DO UPDATE SET rev = excluded.rev, data = excluded.data",
             (STATION, rev, json.dumps(doc)),
         )
-        conn.commit()
         state = _view(rev, doc)
     _publish({"rev": rev, "op": op, "hash": state["hash"], **detail})
     return state

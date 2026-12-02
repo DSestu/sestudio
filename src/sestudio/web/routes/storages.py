@@ -102,13 +102,6 @@ def _row(s: dict[str, Any], state: dict[str, Any] | None = None) -> dict[str, An
     return row
 
 
-def _run(fn, *args):
-    try:
-        return fn(*args)
-    except storage.Invalid as exc:
-        raise HTTPException(400, str(exc)) from None
-
-
 @router.get("/storages")
 async def list_storages() -> list[dict[str, Any]]:
     # A share opened here as a bridge belongs to the sestudio that asked for it.
@@ -138,9 +131,7 @@ def _check(path: str) -> dict[str, Any]:
 async def check_folder(path: str) -> dict[str, Any]:
     """What the add form says under the folder field: found, how many folders, how much room."""
     try:
-        return await asyncio.wait_for(
-            asyncio.to_thread(_run, _check, path), CHECK_SECONDS
-        )
+        return await asyncio.wait_for(asyncio.to_thread(_check, path), CHECK_SECONDS)
     except TimeoutError:
         raise HTTPException(
             400, "That folder did not answer: is its server on?"
@@ -156,7 +147,7 @@ async def test_server(body: NewStorage) -> dict[str, Any]:
 
     def attempt() -> dict[str, Any]:
         probe = {"id": "test", "kind": body.kind}
-        probe |= _run(storage._network_fields, body.kind, body.path, body.network())
+        probe |= storage._network_fields(body.kind, body.path, body.network())
         try:
             return remotefs.check_with(probe, body.password)
         except Exception as exc:  # noqa: BLE001 - the server's own words are the answer
@@ -170,8 +161,7 @@ async def test_server(body: NewStorage) -> dict[str, Any]:
 
 @router.post("/storages")
 def add_storage(body: NewStorage) -> dict[str, Any]:
-    s = _run(
-        storage.add,
+    s = storage.add(
         body.kind,
         body.roles,
         body.label,
@@ -184,7 +174,7 @@ def add_storage(body: NewStorage) -> dict[str, Any]:
         body.auto,
     )
     if body.download:
-        s = _run(storage.set_download, s["id"])
+        s = storage.set_download(s["id"])
     if "music" in s["roles"]:
         runner.kick(load_config().output_root)
     return _row(s)
@@ -192,28 +182,28 @@ def add_storage(body: NewStorage) -> dict[str, Any]:
 
 @router.patch("/storages/{storage_id}")
 def edit_storage(storage_id: str, body: StorageEdit) -> dict[str, Any]:
-    s = _run(storage.get, storage_id)
+    s = storage.get(storage_id)
     if body.label is not None:
-        s = _run(storage.rename, storage_id, body.label)
+        s = storage.rename(storage_id, body.label)
     if body.roles is not None:
-        s = _run(storage.set_roles, storage_id, body.roles)
+        s = storage.set_roles(storage_id, body.roles)
         if "music" in s["roles"]:
             runner.kick(load_config().output_root)
     if body.download:
-        s = _run(storage.set_download, storage_id)
+        s = storage.set_download(storage_id)
     if body.bridge is not None:
-        s = _run(storage.set_bridge, storage_id, body.bridge)
+        s = storage.set_bridge(storage_id, body.bridge)
     if body.connected is not None:
-        s = _run(storage.set_connected, storage_id, body.connected)
+        s = storage.set_connected(storage_id, body.connected)
     if body.auto is not None:
-        s = _run(storage.set_auto, storage_id, body.auto)
+        s = storage.set_auto(storage_id, body.auto)
     return _row(s)
 
 
 @router.delete("/storages/{storage_id}")
 def remove_storage(storage_id: str) -> dict[str, bool]:
     """Forget a storage; its files are never touched."""
-    gone = _run(storage.remove, storage_id)
+    gone = storage.remove(storage_id)
     if gone["kind"] == storage.FOLDER:
         # The Android app's standard folders are not added back by themselves.
 
@@ -233,7 +223,7 @@ async def relay(storage_id: str, path: str, request: Request) -> Response:
     from sestudio import downloaded
     from sestudio.web.routes.downloaded import _resolved_remote
 
-    s = _run(storage.get, storage_id)
+    s = storage.get(storage_id)
     if s["kind"] in (storage.REMOTE, storage.BRIDGED) and "video" in s["roles"]:
         return await peer_stream(s, path, request)
     if s["kind"] not in storage.NETWORK:
@@ -385,7 +375,7 @@ async def bridge_open(body: BridgeOpen) -> dict[str, Any]:
     """Open a share on this network for the sestudio that asked, in memory only."""
     net = body.model_dump(exclude={"key", "kind", "label"})
     s = await asyncio.to_thread(
-        _run, storage.open_temporary, body.key, body.kind, net, body.label
+        storage.open_temporary, body.key, body.kind, net, body.label
     )
     return public(s)
 
@@ -418,7 +408,7 @@ async def look_around() -> dict[str, Any]:
 @router.get("/storages/{storage_id}/nearby")
 async def look_around_bridge(storage_id: str) -> dict[str, Any]:
     """What a bridge finds on the network it is on."""
-    s = _run(storage.get, storage_id)
+    s = storage.get(storage_id)
     if not s.get("bridge"):
         raise HTTPException(400, "Only a bridge looks around its network")
     try:
@@ -539,7 +529,7 @@ async def probe_here(body: Probe) -> dict[str, Any]:
 @router.post("/storages/{storage_id}/nearby/probe")
 async def probe_through(storage_id: str, body: Probe) -> dict[str, Any]:
     """The same, asked of a bridge on its own network."""
-    s = _run(storage.get, storage_id)
+    s = storage.get(storage_id)
     if not s.get("bridge"):
         raise HTTPException(400, "Only a bridge looks around its network")
     try:
@@ -615,7 +605,7 @@ class FreeboxAsk(BaseModel):
 def _freebox_through(ask: FreeboxAsk, call: FreeboxCall) -> Any:
     if not ask.via:
         return _freebox_run(call)
-    b = _run(storage.get, ask.via)
+    b = storage.get(ask.via)
     try:
         r = httpx.post(f"{b['url']}/api/share/bridge/freebox", headers=storage._bearer(b),
                        json=call.model_dump(), timeout=30.0)  # fmt: skip

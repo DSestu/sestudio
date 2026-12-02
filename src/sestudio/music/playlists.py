@@ -15,14 +15,14 @@ import time
 import uuid
 from typing import Any
 
-from sestudio import library
+from sestudio import errors, library
 from sestudio.music import builder, genres, mixes, store
 
 KINDS = ("folder", "playlist", "smart")
 DAY = 86400
 
 
-class Invalid(ValueError):
+class Invalid(errors.Invalid):
     """The request names something that does not exist or cannot be done."""
 
 
@@ -128,16 +128,14 @@ def _name(name: str) -> str:
 
 def tree() -> list[dict[str, Any]]:
     """Every node, parents before their children's order, ready to nest."""
-    with library._lock:
-        rows = library._connect().execute(
-            "SELECT * FROM music_playlists ORDER BY position, rowid"
-        )
+    with library.read() as conn:
+        rows = conn.execute("SELECT * FROM music_playlists ORDER BY position, rowid")
         return [_node(r) for r in rows]
 
 
 def get(node_id: str) -> dict[str, Any]:
-    with library._lock:
-        return _node(_row(library._connect(), node_id))
+    with library.read() as conn:
+        return _node(_row(conn, node_id))
 
 
 def create(
@@ -151,8 +149,7 @@ def create(
     if kind not in KINDS:
         raise Invalid("kind must be folder, playlist or smart")
     name = _name(name)
-    with library._lock:
-        conn = library._connect()
+    with library.tx() as conn:
         _check_parent(conn, kind, parent)
         node_id = _new_id()
         conn.execute(
@@ -172,7 +169,6 @@ def create(
             ),
         )
         _place(conn, node_id, parent, None)
-        conn.commit()
         return _node(_row(conn, node_id))
 
 
@@ -184,8 +180,7 @@ def update(
     shape: str | None = None,
     draft: bool | None = None,
 ) -> dict[str, Any]:
-    with library._lock:
-        conn = library._connect()
+    with library.tx() as conn:
         node = _node(_row(conn, node_id))
         if name is not None:
             node["name"] = _name(name)
@@ -207,14 +202,12 @@ def update(
                 raise Invalid("only a playlist is a draft")
             node["draft"] = draft  # False: saved, so it shows in the lists
         _save(conn, node)
-        conn.commit()
         return node
 
 
 def move(node_id: str, parent: str | None, index: int | None = None) -> None:
     """Move a node under *parent* (None: the top) at *index*."""
-    with library._lock:
-        conn = library._connect()
+    with library.tx() as conn:
         node = _row(conn, node_id)
         _check_parent(conn, node["kind"], parent)
         up = parent
@@ -223,13 +216,11 @@ def move(node_id: str, parent: str | None, index: int | None = None) -> None:
                 raise Invalid("a folder cannot move into itself")
             up = _row(conn, up)["parent"]
         _place(conn, node_id, parent, index)
-        conn.commit()
 
 
 def delete(node_id: str) -> None:
     """Delete a node and everything under it."""
-    with library._lock:
-        conn = library._connect()
+    with library.tx() as conn:
         _row(conn, node_id)
         doomed, todo = [], [node_id]
         while todo:
@@ -244,7 +235,6 @@ def delete(node_id: str) -> None:
         conn.executemany(
             "DELETE FROM music_playlists WHERE id = ?", [(d,) for d in doomed]
         )
-        conn.commit()
 
 
 # --- items and parts --------------------------------------------------------
@@ -316,13 +306,11 @@ def moved_ids(before: list[str], after: list[str]) -> list[str]:
 
 
 def _mutate(node_id: str, change: Any) -> dict[str, Any]:
-    with library._lock:
-        conn = library._connect()
+    with library.tx() as conn:
         node = _playlist(conn, node_id)
         change(node)
         _anchor(node)  # a blend playlist's new pins are placeholders until here
         _save(conn, node)
-        conn.commit()
         return node
 
 
@@ -616,8 +604,7 @@ def evaluate(
     ids = [c["track_id"] for c in candidates]
     info: dict[str, dict[str, Any]] = {}
     played: set[str] = set()
-    with library._lock:
-        conn = library._connect()
+    with library.read() as conn:
         for start in range(0, len(ids), 500):
             chunk = ids[start : start + 500]
             marks = ",".join("?" * len(chunk))
