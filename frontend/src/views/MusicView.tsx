@@ -31,6 +31,7 @@ const run = (p: Promise<void>) => { p.catch(() => {}) }
 /** A pasted YouTube / YouTube Music link: play it as music or queue it. */
 function LinkCard({ url }: { url: string }) {
   const [found, setFound] = useState<{ url: string; link?: OnlineLink; error?: string }>()
+  const [tries, setTries] = useState(0)
   useEffect(() => {
     let live = true
     resolveLink(url).then(
@@ -38,15 +39,17 @@ function LinkCard({ url }: { url: string }) {
       (e: Error) => live && setFound({ url, error: e.message }),
     )
     return () => { live = false }
-  }, [url])
+  }, [url, tries])
   const done = found?.url === url ? found : undefined
   const link = done?.link
   const what = link?.kind === 'playlist' ? `${link.title || 'Playlist'} · ${link.tracks.length} tracks` : link?.tracks[0]?.title
   return (
     <div className="rounded-2xl bg-white/5 p-3 flex flex-wrap items-center gap-3">
-      <p className="flex-1 min-w-40 truncate text-sm">
-        {done?.error ?? what ?? 'Looking it up…'}
-      </p>
+      <div className="flex-1 min-w-40">
+        <p className="truncate text-sm">{done?.error ? "Couldn't read this link" : what ?? 'Looking it up…'}</p>
+        {done?.error && <p className="truncate text-xs text-base-content/65">{done.error}</p>}
+      </div>
+      {done?.error && <button onClick={() => { setFound(undefined); setTries(n => n + 1) }} className="btn btn-sm">Retry</button>}
       {link && (
         <>
           <button onClick={() => run(playPayload(link.tracks))} className="btn btn-primary btn-sm">Play as music</button>
