@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 
 import pytest
@@ -519,3 +520,24 @@ def test_suggest_without_a_key_is_503(client, monkeypatch):
     monkeypatch.delenv("TMDB_API_KEY", raising=False)
     monkeypatch.setattr(config, "_DEFAULT_TMDB_API_KEY", "", raising=False)
     assert client.get("/api/tmdb/suggest?q=dnue").status_code == 503
+
+
+def test_cache_writes_are_debounced_and_flushed(tmp_path, monkeypatch):
+    writes: list[int] = []
+    real = tmdb.write_json_atomic
+
+    def counting(*a, **k):
+        writes.append(1)
+        real(*a, **k)
+
+    monkeypatch.setattr(tmdb, "write_json_atomic", counting)
+    monkeypatch.setattr(tmdb, "_FLUSH_EVERY", 3600.0)  # the timer never fires here
+    with tmdb._lock:
+        for i in range(5):
+            tmdb._load_cache()[f"k{i}"] = i
+            tmdb._save_cache(tmdb._load_cache())
+    assert writes == []
+    tmdb.flush_cache()
+    tmdb.flush_cache()  # nothing changed since: no second write
+    assert writes == [1]
+    assert json.loads((tmp_path / "tmdb_cache.json").read_text())["k4"] == 4

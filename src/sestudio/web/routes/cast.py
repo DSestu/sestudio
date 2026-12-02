@@ -129,7 +129,7 @@ async def plan_cast(body: DlnaPlayRequest, request: Request) -> CastPlan:
         query = urllib.parse.parse_qs(parsed.query)
         stored = query.get("path", [""])[0]
         on = query.get("storage", [storages.LOCAL])[0]
-        target = _resolved(stored, on)
+        target = await asyncio.to_thread(_resolved, stored, on)
         audio = int(query.get("audio", ["0"])[0])
         lang = body.subtitle_lang or ""
         burn = (
@@ -349,8 +349,10 @@ async def _variants_for(
     parsed = urllib.parse.urlparse(url)
     query = urllib.parse.parse_qs(parsed.query)
     if parsed.path.startswith("/api/downloaded/"):
-        target = _resolved(
-            query.get("path", [""])[0], query.get("storage", [storages.LOCAL])[0]
+        target = await asyncio.to_thread(
+            _resolved,
+            query.get("path", [""])[0],
+            query.get("storage", [storages.LOCAL])[0],
         )
         variants = await asyncio.to_thread(downloaded.hls_variants, target)
         fps = (await asyncio.to_thread(downloaded.tracks_of, target)).video_fps

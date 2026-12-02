@@ -13,6 +13,8 @@ from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.datastructures import Headers
+from starlette.middleware.gzip import GZipResponder
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -176,6 +178,52 @@ async def _host_guard(request: Request, call_next):
     return await call_next(request)
 
 
+_GZIP_TYPES = frozenset(
+    {
+        "application/json",
+        "text/html",
+        "text/css",
+        "application/javascript",
+        "text/javascript",
+        "image/svg+xml",
+    }
+)
+
+
+class _TextGZip(GZipResponder):
+    """Starlette's gzip, but only for text bodies: never media (already
+    compressed, and a ranged read must keep its byte offsets), never a 206."""
+
+    async def send_with_compression(self, message):
+        start = message["type"] == "http.response.start"
+        skip = False
+        if start:
+            headers = Headers(raw=message["headers"])
+            kind = headers.get("content-type", "").split(";")[0].strip().lower()
+            skip = (
+                kind not in _GZIP_TYPES
+                or message["status"] == 206
+                or "content-range" in headers
+            )
+        await super().send_with_compression(message)
+        if skip:  # the parent just reset this from the content type alone
+            self.content_type_is_excluded = True
+
+
+class _GZipText:
+    def __init__(self, app, minimum_size: int = 1024) -> None:
+        self.app = app
+        self.minimum_size = minimum_size
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] == "http" and "gzip" in Headers(scope=scope).get(
+            "accept-encoding", ""
+        ):
+            await _TextGZip(self.app, self.minimum_size)(scope, receive, send)
+        else:
+            await self.app(scope, receive, send)
+
+
 def create_app(live_domain: str | None = None) -> FastAPI:
     app = FastAPI(title="sestudio", docs_url="/api/docs", lifespan=_lifespan)
 
@@ -185,6 +233,8 @@ def create_app(live_domain: str | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    app.add_middleware(_GZipText)
 
     app.state.sites = build_sites(live_domain)
     app.state.catalogs = build_catalogs(app.state.sites)

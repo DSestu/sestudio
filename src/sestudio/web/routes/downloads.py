@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import urllib.parse
 from collections.abc import Iterator
@@ -183,12 +184,16 @@ async def check_downloads(items: list[DownloadRequest], request: Request) -> lis
     """Return episode_names that already exist on disk."""
     root = storage.download_target()["path"]
     sites = request.app.state.sites
-    existing: list[str] = []
-    for item in items:
-        out_path = episode_path(root, item.to_spec(), site_for(sites, item.source))
-        if out_path.exists() and out_path.stat().st_size > 0:
-            existing.append(item.episode_name)
-    return existing
+
+    def scan() -> list[str]:  # stat() can block on a sleeping disk
+        existing: list[str] = []
+        for item in items:
+            out_path = episode_path(root, item.to_spec(), site_for(sites, item.source))
+            if out_path.exists() and out_path.stat().st_size > 0:
+                existing.append(item.episode_name)
+        return existing
+
+    return await asyncio.to_thread(scan)
 
 
 @router.post("/downloads")
@@ -199,14 +204,43 @@ async def post_downloads(
     store = request.app.state.job_store
     cfg = load_config()
     sites = request.app.state.sites
-    results: list[dict[str, Any]] = []
+    root = (await asyncio.to_thread(storage.download_target))["path"]
 
+    # One item per target file: a repeat in the same request would resolve a
+    # stream only to be skipped as "already downloading".
+    first: dict[Any, int] = {}
+    unique: list[int] = []
+    for i, item in enumerate(items):
+        spec = item.to_spec()
+        key = (
+            ("device", i)
+            if spec.to_device
+            else episode_path(root, spec, site_for(sites, spec.source))
+        )
+        if key not in first:
+            first[key] = i
+            unique.append(i)
+
+    # Resolving a stream is slow network work: a season resolves four at a time.
     # The queueing itself lives in download_service, which the watcher poller
     # shares — one path for resolution, paths, metadata and the skip check.
-    for item in items:
-        outcome = await queue_download(
-            item.to_spec(), store=store, sites=sites, cfg=cfg, lane="user"
-        )
+    gate = asyncio.Semaphore(4)
+
+    async def queue(item: DownloadRequest) -> Any:
+        async with gate:
+            return await queue_download(
+                item.to_spec(), store=store, sites=sites, cfg=cfg, lane="user"
+            )
+
+    done = dict(zip(unique, await asyncio.gather(*(queue(items[i]) for i in unique))))
+    results: list[dict[str, Any]] = []
+    for i, item in enumerate(items):
+        if i not in done:
+            results.append(
+                {"episode_name": item.episode_name, "status": "skipped", "error": None}
+            )
+            continue
+        outcome = done[i]
         if outcome.status == "queued" and outcome.job is not None:
             results.append(_job_to_dict(outcome.job))
         elif outcome.status == "skipped":

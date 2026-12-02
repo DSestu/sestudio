@@ -381,7 +381,7 @@ async def get_downloaded_file(
     exactly as the original does — none of which would be true of a second,
     parallel endpoint.
     """
-    target = _resolved(path, storage_id)
+    target = await asyncio.to_thread(_resolved, path, storage_id)
     if audio is not None:
         # Built here if it is not yet — which waits for ffmpeg, minutes for a
         # re-encode. Only a TV asks for one now (a browser gets the track
@@ -702,7 +702,7 @@ async def get_downloaded_tv(
     cast's settings as they are changed, without the TV reconnecting (see
     ``_live_piped``).
     """
-    target = _resolved(path, storage_id)
+    target = await asyncio.to_thread(_resolved, path, storage_id)
     check_fps(fps)
     duration = await asyncio.to_thread(downloaded.duration_of, target)
     start, headers = tv_seek(request, duration)
@@ -1093,7 +1093,7 @@ async def get_downloaded_hls(
     whole timeline before a frame has been encoded, so a jump to any point
     fetches that one segment rather than waiting for everything before it.
     """
-    target = _resolved(path, storage_id)
+    target = await asyncio.to_thread(_resolved, path, storage_id)
     check_fps(fps)
     durations = await asyncio.to_thread(downloaded.hls_segment_durations, target)
     if durations is None:
@@ -1253,7 +1253,7 @@ async def get_downloaded_segment(
     what it is playing. Coalesced per segment, so read-ahead and a retry do not
     start the same encode twice.
     """
-    target = _resolved(path, storage_id)
+    target = await asyncio.to_thread(_resolved, path, storage_id)
     check_fps(fps)
     rung, fps = await segment_settings(
         request, live, rung, fps, lambda: downloaded.hls_variants(target)
@@ -1303,7 +1303,7 @@ async def get_downloaded_tracks(
     scan deliberately ignores. Whether a subtitle was muxed in or downloaded
     separately is not something the player should have to care about.
     """
-    target = _resolved(path, storage_id)
+    target = await asyncio.to_thread(_resolved, path, storage_id)
     tracks = await asyncio.to_thread(downloaded.tracks_of, target)
     sidecars = await asyncio.to_thread(downloaded.sidecar_subtitles, target)
 
@@ -1351,7 +1351,7 @@ async def get_downloaded_subtitle(
 
     A sidecar is served as it lies; an embedded track is extracted and cached.
     """
-    target = _resolved(path, storage_id)
+    target = await asyncio.to_thread(_resolved, path, storage_id)
 
     if sidecar is not None:
         match = next(
@@ -1398,7 +1398,7 @@ async def get_downloaded_subtitle(
 
 
 @router.get("/downloaded/thumb")
-async def get_downloaded_thumb(
+def get_downloaded_thumb(
     path: str = Query(...),
     storage_id: str = Query(storages.LOCAL, alias="storage"),
 ) -> FileResponse:
@@ -1442,7 +1442,7 @@ async def delete_downloaded_file(
         raise HTTPException(
             status_code=403, detail="Deleting files is turned off in Settings"
         )
-    target = _resolved(path, storage_id)
+    target = await asyncio.to_thread(_resolved, path, storage_id)
     if isinstance(target, remotefs.ServerFile):
         raise HTTPException(
             status_code=403, detail="Files on another sestudio are read only here"
@@ -1491,7 +1491,7 @@ async def share_listing(storage: str | None = None) -> list[dict[str, Any]]:
 
 
 @video_share.api_route("/file", methods=["GET", "HEAD"])
-async def share_file(request: Request, path: str = Query(...)) -> Response:
+def share_file(request: Request, path: str = Query(...)) -> Response:
     """One of those files, with byte ranges: never another server's (no chaining)."""
     storage_id, rel = _split(path, storages.LOCAL)
     own = {s["id"] for s in video_storages() if s["kind"] not in _PEERED}

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import os
@@ -196,12 +197,25 @@ def _set_aside(path: Path, exc: Exception) -> None:
     )  # fmt: skip
 
 
+# (path, mtime_ns, size) of the file last parsed, and what it parsed to. Callers
+# mutate what they get, so every hit is a deep copy. Only a successful parse is
+# kept: a failed one must run again to keep the "unreadable" flag honest.
+_cached: tuple[tuple[str, int, int], AppConfig] | None = None
+
+
 def load_config() -> AppConfig:
-    global _unreadable
+    global _unreadable, _cached
     path = _config_path()
-    if not path.exists():
+    try:
+        st = path.stat()
+    except OSError:
         _unreadable = False
         return reconcile(AppConfig())
+    key = (str(path), st.st_mtime_ns, st.st_size)
+    hit = _cached
+    if hit is not None and hit[0] == key:
+        _unreadable = False
+        return copy.deepcopy(hit[1])
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         cfg = AppConfig(
@@ -257,7 +271,9 @@ def load_config() -> AppConfig:
             storages=[d for d in data.get("storages", []) or [] if isinstance(d, dict)],
         )
         _unreadable = False
-        return reconcile(cfg)
+        cfg = reconcile(cfg)
+        _cached = (key, copy.deepcopy(cfg))
+        return cfg
     except Exception as exc:
         _set_aside(path, exc)
         return reconcile(AppConfig())
@@ -348,6 +364,7 @@ def reconcile(cfg: AppConfig) -> AppConfig:
 
 
 def save_config(cfg: AppConfig) -> None:
+    global _cached
     cfg = reconcile(cfg)
     path = _config_path()
     with _lock:
@@ -357,6 +374,7 @@ def save_config(cfg: AppConfig) -> None:
                 logger.error("Refusing to overwrite unreadable config %s", path)
                 raise RuntimeError(f"config {path} is unreadable; not overwritten")
         write_json_atomic(path, asdict(cfg), indent=2)
+        _cached = None
     logger.debug("Config saved to %s", path)
 
 
