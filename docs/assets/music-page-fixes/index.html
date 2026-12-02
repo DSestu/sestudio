@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Music page fixes · mockups</title>
+<style>
+  :root {
+    --bg: oklch(16% .015 240); --b2: oklch(20% .018 240); --b3: oklch(24% .02 240);
+    --tx: oklch(93% .01 240); --mu: oklch(72% .015 240); --pr: oklch(72% .16 230); --prc: oklch(20% .05 230);
+    font-family: ui-sans-serif, system-ui, sans-serif; color: var(--tx); background: oklch(12% .012 240);
+  }
+  body { margin: 0; padding: 24px 32px 64px; }
+  h1 { font-size: 20px; font-weight: 600; letter-spacing: -.01em; margin: 0 0 4px; }
+  h2 { font-size: 15px; font-weight: 600; margin: 32px 0 8px; }
+  p.note { color: var(--mu); font-size: 13px; max-width: 80ch; margin: 4px 0 12px; }
+  label.ba { font-size: 13px; color: var(--mu); display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  .row { display: flex; gap: 32px; flex-wrap: wrap; align-items: flex-start; }
+  .frame { position: relative; overflow: hidden; border-radius: 14px; outline: 1px solid oklch(30% .02 240); flex: none; }
+  .frame > img { display: block; }
+  .desk { width: 1440px; height: 900px; zoom: .66; }
+  .desk > img { width: 1440px; height: 900px; }
+  .phone { width: 390px; height: 844px; }
+  .phone > img { width: 390px; height: 844px; }
+  body.before .ov { display: none; }
+  .ov { position: absolute; box-sizing: border-box; }
+  .tag { position: absolute; background: oklch(70% .17 25); color: #120806; font: 600 11px/1.35 ui-sans-serif; padding: 3px 6px; border-radius: 6px; z-index: 5; }
+  body.before .tag { display: none; }
+  .cap { font-size: 12px; color: var(--mu); margin-top: 6px; max-width: 390px; }
+  /* App pieces */
+  .seg { display: inline-flex; gap: 2px; background: rgb(0 0 0 / .25); border-radius: 12px; padding: 2px; }
+  .seg b, .seg span { height: 30px; padding: 0 12px; border-radius: 9px; font-size: 13px; display: grid; place-items: center; font-weight: 400; color: var(--mu); }
+  .seg b { background: oklch(72% .16 230 / .2); color: var(--tx); }
+  .lbl { font-size: 12px; color: var(--mu); margin-right: 6px; }
+  .chip { height: 32px; padding: 0 12px; border-radius: 10px; background: rgb(255 255 255 / .06); font-size: 13px; display: inline-grid; place-items: center; }
+  .btn { white-space: nowrap; height: 32px; padding: 0 12px; border-radius: 12px; background: var(--b3); font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+  .btn.pr { background: var(--pr); color: var(--prc); font-weight: 500; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .leg { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: oklch(80% .015 240); }
+  .leg span { display: inline-flex; gap: 6px; align-items: center; }
+  .fold { display: flex; justify-content: space-between; align-items: center; height: 40px; border-top: 1px solid rgb(255 255 255 / .06); font-size: 13px; }
+  .fold i { color: var(--mu); font-style: normal; font-size: 12px; }
+  .tip { position: absolute; background: oklch(26% .025 240 / .96); backdrop-filter: blur(12px); border: 1px solid rgb(255 255 255 / .08); border-radius: 12px; padding: 10px 12px; font-size: 13px; line-height: 1.4; box-shadow: 0 12px 32px rgb(0 0 0 / .45); }
+  .tip b { font-weight: 600; }
+  .tip::before { content: ""; position: absolute; top: -6px; left: 24px; width: 10px; height: 10px; background: inherit; border-left: 1px solid rgb(255 255 255 / .08); border-top: 1px solid rgb(255 255 255 / .08); transform: rotate(45deg); }
+  .bar { display: flex; align-items: center; gap: 10px; padding: 0 10px; background: oklch(21% .02 240 / .94); backdrop-filter: blur(24px); border: 1px solid rgb(255 255 255 / .1); }
+  .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: oklch(20% .02 240 / .97); backdrop-filter: blur(24px); border-radius: 20px 20px 0 0; border-top: 1px solid rgb(255 255 255 / .1); padding: 10px 16px 28px; }
+  .grab { width: 36px; height: 4px; border-radius: 2px; background: rgb(255 255 255 / .25); margin: 0 auto 14px; }
+  .big { height: 44px; border-radius: 14px; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1; background: var(--b3); }
+  .big.pr { background: var(--pr); color: var(--prc); font-weight: 600; }
+  .fact { font-size: 11px; color: var(--mu); text-transform: uppercase; letter-spacing: .04em; }
+  .fv { font-size: 14px; margin-top: 2px; }
+</style>
+</head>
+<body>
+<h1>Music page fixes: mockups</h1>
+<p class="note">Built on screenshots of the live page (2026-12-02, after the analysis summaries loaded). Red tags name the change and the spec story/finding. Everything not tagged stays as it is. <label class="ba"><input type="checkbox" onchange="document.body.classList.toggle('before', this.checked)"> Show before</label></p>
+
+<h2>Desktop 1440 × 900</h2>
+<div class="row">
+  <div class="frame desk">
+    <img src="desktop.jpg" alt="">
+
+    <!-- D1: tape bar in two rows, visible labels -->
+    <div class="ov" style="left:466px;top:84px;width:600px;height:120px;background:var(--bg);padding:4px 4px;display:flex;flex-direction:column;gap:6px">
+      <div style="display:flex;align-items:center;gap:10px">
+        <span class="chip">Whole library</span>
+        <span style="font-size:13px;color:var(--mu)"><b style="color:var(--tx)">566</b> tracks · 44 h 01</span>
+        <span style="flex:1"></span>
+        <span class="btn">+ Add all to Queue</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:14px">
+        <span><span class="lbl">Order</span><span class="seg"><b>Grouped</b><span>Best blend</span></span></span>
+        <span><span class="lbl">Colour</span><span class="seg"><b>Mood</b><span>Energy</span><span>Genre</span></span></span>
+        <span style="font-size:12px;color:var(--mu);white-space:nowrap">Folders · natural order</span>
+      </div>
+      <div class="leg" style="font-size:11.5px;gap:2px 10px">
+        <span><i class="dot" style="background:#e8d36a"></i>Floating 40</span><span><i class="dot" style="background:#f0a94a"></i>Bright 54</span><span><i class="dot" style="background:#ef8a6b"></i>Warm 46</span><span><i class="dot" style="background:#e77a8e"></i>Smooth 62</span><span><i class="dot" style="background:#d264b0"></i>Dark 178</span><span><i class="dot" style="background:#a56ae0"></i>Menacing 60</span><span><i class="dot" style="background:#7a64e0"></i>Unstable 16</span><span><i class="dot" style="background:#1bb3b5"></i>Exotic 109</span>
+      </div>
+    </div>
+    <span class="tag" style="left:470px;top:66px">D1 · two rows, visible labels, Add all names its target (F7, F17)</span>
+
+    <!-- Blend tooltip on the Queue -->
+    <div class="tip" style="left:478px;top:552px;width:300px">
+      <b>Blend</b> keeps the Queue in the order that flows best: each track hands over to the next on tempo, key and energy. <b>Hand order</b> plays it as you arranged it.
+    </div>
+    <span class="tag" style="left:640px;top:520px">D2 · hover / long-press defines the term (F17)</span>
+
+    <!-- D3: right column folded -->
+    <div class="ov" style="left:1080px;top:300px;width:336px;height:514px;background:oklch(18.5% .017 240);padding:4px 12px 0">
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px 8px;padding:6px 0 14px">
+        <div><div class="fact">Tempo</div><div class="fv">172 BPM</div></div>
+        <div><div class="fact">Key</div><div class="fv">G# minor <span style="color:var(--mu);font-size:12px">1A</span></div></div>
+        <div><div class="fact">Mood</div><div class="fv"><i class="dot" style="background:#1bb3b5"></i> Exotic</div></div>
+        <div><div class="fact">Energy</div><div class="fv">Intense 91</div></div>
+        <div><div class="fact">Genre</div><div class="fv">Drum &amp; Bass</div></div>
+        <div><div class="fact">Length</div><div class="fv">4:44</div></div>
+      </div>
+      <div style="display:flex;gap:8px;padding-bottom:12px">
+        <span class="btn pr">▶ Play</span><span class="btn">Play next</span><span style="flex:1"></span><span class="btn" style="background:transparent;color:var(--mu)">− Remove from Queue</span>
+      </div>
+      <div class="fold"><span>Spectrum</span><i>low → high ›</i></div>
+      <div class="fold"><span>Balance</span><i>Bass 26 · Mids 34 · Highs 42 ›</i></div>
+      <div class="fold"><span>Harmony</span><i>G# minor · 6 neighbours ›</i></div>
+      <div style="margin-top:12px;height:200px;border-radius:16px;background:oklch(15% .02 240);position:relative">
+        <svg width="312" height="200" style="position:absolute;inset:0"><path d="M30 170 A126 126 0 0 1 282 170" fill="none" stroke="oklch(72% .16 230 / .35)" stroke-width="1.5"/><path d="M80 170 A76 76 0 0 1 232 170" fill="none" stroke="oklch(72% .16 230 / .25)" stroke-width="1.5"/><circle cx="156" cy="170" r="22" fill="oklch(24% .03 230)"/></svg>
+        <span style="position:absolute;left:12px;top:10px;font-size:12px;color:var(--mu)">Far</span>
+        <span style="position:absolute;left:12px;top:60px;font-size:12px;color:var(--mu)">A step away</span>
+        <span style="position:absolute;left:12px;top:110px;font-size:12px;color:var(--mu)">Close</span>
+        <span style="position:absolute;right:12px;top:10px;font-size:12px;color:var(--pr)">Fits next ›</span>
+      </div>
+    </div>
+    <span class="tag" style="left:1084px;top:282px">D3 · facts stay, the rest folds; Remove moves away from Play (F16, F6)</span>
+
+    <!-- D4: player bar, neutral close -->
+    <div class="ov" style="left:904px;top:832px;width:40px;height:40px;border-radius:12px;background:oklch(22% .02 240);display:grid;place-items:center;color:var(--mu);font-size:18px">✕</div>
+    <span class="tag" style="left:860px;top:806px">D4 · Close is neutral (F21)</span>
+  </div>
+</div>
+<p class="cap" style="max-width:900px">D1 · Row 1 says what you are looking at and the one action; row 2 holds the view settings, each with a visible label. "Add all to playlist" names where tracks go ("Add all to Queue", or the open playlist's name). D3 · Spectrum, Balance and Harmony fold into one-line rows that show their gist; Orbit labels sit outside the arcs.</p>
+
+<h2>Desktop: while the summaries load (F1)</h2>
+<div class="row">
+  <div class="frame" style="width:600px;padding:12px 14px;background:var(--bg)">
+    <div class="leg" style="align-items:center"><span style="color:var(--mu)">Reading the library's analysis…</span><span style="flex:1;height:4px;border-radius:2px;background:rgb(255 255 255 / .08);position:relative;min-width:200px"><i style="position:absolute;inset:0 62% 0 0;background:var(--pr);border-radius:2px"></i></span><span style="color:var(--mu)">212 / 566</span></div>
+    <div style="margin-top:12px;height:28px;border-radius:6px;background:repeating-linear-gradient(90deg, rgb(255 255 255 / .07) 0 6px, transparent 6px 8px)"></div>
+  </div>
+</div>
+<p class="cap" style="max-width:600px">Replaces "Unread 566", the "?" facts and the per-row "not read yet" while the first summaries arrive (they took 3 to 15 s on the live server). "Unread" keeps meaning a track the analysis has really not read; when the server's analysis is running, the same line says "Analysing 12 of 85".</p>
+
+<h2>Phone 390 × 844</h2>
+<div class="row">
+  <div>
+    <div class="frame phone">
+      <img src="phone.jpg" alt="">
+      <!-- P1: chips -->
+      <div class="ov" style="left:0;top:134px;width:390px;height:40px;background:var(--bg);display:flex;gap:6px;padding:0 10px;align-items:center">
+        <span class="chip" style="height:36px;border-radius:18px">dark</span><span class="chip" style="height:36px;border-radius:18px">floating</span><span class="chip" style="height:36px;border-radius:18px">128 BPM</span><span class="chip" style="height:36px;border-radius:18px">172 BPM</span>
+      </div>
+      <span class="tag" style="left:226px;top:122px">P1 · BPM said (F9)</span>
+      <!-- P2: toolbar collapsed -->
+      <div class="ov" style="left:0;top:178px;width:390px;height:182px;background:var(--bg);padding:6px 12px;display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span class="chip" style="height:44px">Whole library</span>
+          <span style="font-size:13px;color:var(--mu);flex:1">566 · 44 h</span>
+          <span class="btn" style="height:44px">Mood · Grouped ▾</span>
+        </div>
+        <div class="leg" style="font-size:12px"><span><i class="dot" style="background:#e8d36a"></i>Floating 40</span><span><i class="dot" style="background:#f0a94a"></i>Bright 54</span><span><i class="dot" style="background:#ef8a6b"></i>Warm 46</span><span><i class="dot" style="background:#e77a8e"></i>Smooth 62</span><span><i class="dot" style="background:#d264b0"></i>Dark 178</span><span><i class="dot" style="background:#a56ae0"></i>Menacing 60</span><span><i class="dot" style="background:#7a64e0"></i>Unstable 16</span><span><i class="dot" style="background:#1bb3b5"></i>Exotic 109</span></div>
+        <div style="font-size:12px;color:var(--mu)">The tape and the Queue move up by about 110 px.</div>
+      </div>
+      <span class="tag" style="left:150px;top:228px">P2 · Order + Colour in one sheet (F7, F11)</span>
+      <!-- P3: player bar -->
+      <div class="ov bar" style="left:12px;top:700px;width:366px;height:68px;border-radius:16px 16px 0 0">
+        <div style="position:absolute;left:50%;top:5px;width:32px;height:4px;margin-left:-16px;border-radius:2px;background:rgb(255 255 255 / .3)"></div>
+        <div class="ic" style="background:oklch(24% .05 180);color:oklch(76% .14 180)">♫</div>
+        <div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Blej (Fade Black Remix)</div><div style="font-size:12px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Halogenix · <span style="color:#1bb3b5">Exotic</span> · 172 BPM</div></div>
+        <div class="ic" style="background:var(--pr);color:var(--prc)">▶</div>
+        <div class="ic" style="color:var(--mu)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 18a3 3 0 013 3M3 14a7 7 0 017 7M3 10a11 11 0 0111 11"/><path d="M7 5h12a2 2 0 012 2v10a2 2 0 01-2 2h-3"/></svg></div>
+        <div class="ic" style="color:var(--mu)">✕</div>
+      </div>
+      <span class="tag" style="left:180px;top:688px">P3 · F2, F20, F28, F21</span>
+    </div>
+    <p class="cap">P2 · One button carries the view: it reads back the colour and order, and opens a bottom sheet with Order and Colour (the same two segmented controls, 44 px). P3 · The bar shows the queue item's own title when the track info hasn't loaded, and the page under it no longer reads through.</p>
+  </div>
+
+  <div>
+    <div class="frame phone">
+      <img src="phone.jpg" alt="">
+      <div class="ov" style="inset:0;background:rgb(4 8 12 / .62)"></div>
+      <div class="sheet" style="z-index:3">
+        <div class="grab"></div>
+        <div style="display:flex;gap:12px;align-items:center">
+          <div style="width:52px;height:52px;border-radius:12px;background:#ef8a6b;opacity:.85;flex:none"></div>
+          <div style="min-width:0"><div style="font-size:17px;font-weight:600;letter-spacing:-.01em">Jamming</div><div style="font-size:13px;color:var(--mu)">Bob Marley · Exodus</div></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px 8px;margin:16px 0">
+          <div><div class="fact">Tempo</div><div class="fv">124 BPM</div></div>
+          <div><div class="fact">Key</div><div class="fv">A minor <span style="color:var(--mu);font-size:12px">8A</span></div></div>
+          <div><div class="fact">Mood</div><div class="fv"><i class="dot" style="background:#ef8a6b"></i> Warm</div></div>
+        </div>
+        <div style="display:flex;gap:8px">
+          <span class="big pr">▶ Play</span><span class="big">Play next</span><span class="big">+ Queue</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;margin-top:14px;font-size:13px;color:var(--mu)"><span>Fits next ›</span><span>All details ›</span></div>
+      </div>
+      <span class="tag" style="left:16px;top:440px;z-index:6">P4 · one tap on the tape opens this sheet (F10)</span>
+    </div>
+    <p class="cap">P4 · Tapping a tape track opens a bottom sheet right away: title, the three facts, Play / Play next / + Queue (44 px), then Fits next and All details (today's TrackInfo, in the sheet). Swipe down, the scrim or Back closes it. Double-tap still plays at once.</p>
+  </div>
+</div>
+</body>
+</html>
