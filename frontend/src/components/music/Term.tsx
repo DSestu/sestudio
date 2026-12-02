@@ -5,7 +5,14 @@ import { HOVER_MS, longPress, place } from './termTip'
 
 /** Explains a word where it appears: after 400 ms of hover, on keyboard focus, or a 500 ms touch press (the click after it is swallowed).
  *  The trigger stays whatever it was (a button keeps its own clicks); this only adds listeners around it. Esc, leaving, blur or scroll hide it. */
-export function Term({ k, children }: { k: TermKey; children: ReactNode }) {
+export function Term({ k, tip, tapOpens = false, children }: {
+  k?: TermKey
+  /** Text of its own instead of a glossary entry (a join's numbers). */
+  tip?: { title: string; text: ReactNode }
+  /** A click or tap opens and closes it too: for a trigger with no click of its own (a join's ◆). */
+  tapOpens?: boolean
+  children: ReactNode
+}) {
   const id = useId()
   const box = useRef<HTMLSpanElement>(null)
   const card = useRef<HTMLSpanElement>(null)
@@ -36,7 +43,7 @@ export function Term({ k, children }: { k: TermKey; children: ReactNode }) {
     return () => { document.removeEventListener('pointerdown', away); trigger?.removeAttribute('aria-describedby'); window.removeEventListener('keydown', esc); window.removeEventListener('scroll', hide, true) }
   }, [open, id, hide])
 
-  const t = TERMS[k]
+  const t = tip ?? TERMS[k!]
   return (
     <span ref={box} className="inline-flex"
       onPointerEnter={e => { if (e.pointerType === 'mouse') { clearTimeout(wait.current); wait.current = setTimeout(show, HOVER_MS) } }}
@@ -45,7 +52,8 @@ export function Term({ k, children }: { k: TermKey; children: ReactNode }) {
       onPointerDown={e => { if (e.pointerType === 'touch') press.start() }}
       onPointerUp={() => press.cancel()} onPointerCancel={() => press.cancel()} onPointerMove={() => press.cancel()}
       onContextMenu={e => { if (open) e.preventDefault() }}
-      onClickCapture={e => { if (press.fired()) { e.preventDefault(); e.stopPropagation() } }}>
+      onClickCapture={e => { if (press.fired()) { e.preventDefault(); e.stopPropagation() } }}
+      onClick={tapOpens ? () => setOpen(o => !o) : undefined}>
       {children}
       {open && createPortal(
         <span ref={card} id={id} role="tooltip" style={at ?? { left: 0, top: 0, visibility: 'hidden' }}

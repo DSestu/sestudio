@@ -13,9 +13,10 @@ import { toast } from '../toast'
 import type { Facts } from './facts'
 import FillFlow, { type FillPreview } from './FillFlow'
 import { Ic } from './icons'
-import { addTo, joinKey, indexAfterRemoval, moveItem, autoOrderBy, reblend, removeItems, setBlend, setShape, SHAPE_HINT, togglePin, type PlaylistView } from './playlistEdit'
+import { addTo, fixAll, joinKey, unkeepJoin, useKept, indexAfterRemoval, moveItem, autoOrderBy, reblend, removeItems, setBlend, setShape, SHAPE_HINT, togglePin, type PlaylistView } from './playlistEdit'
 import { rowDragIntent, HOLD_MS } from '../interact'
-import { EnergyLine, JoinChips } from './PlaylistRows'
+import { EnergyLine, JoinChips, JoinLine, JoinSummary } from './PlaylistRows'
+import { loudJoins } from './quietJoins'
 import { JoinFix, SwapFor } from './PlaylistBoard'
 import { ORDERS } from '../crates/setBuilder'
 import { silhouette, trackColor, type Colour } from './sigil'
@@ -26,7 +27,7 @@ import { SHAPES } from './tapeLayout'
 // join lines, and Play fixed above the player bar and the dock. A tap on a row opens its sheet;
 // a hold lifts the row to drag it (a touch scrolls until it has been held for HOLD_MS).
 
-type Sheet = { k: 'row'; id: string } | { k: 'menu' } | { k: 'shape' } | { k: 'fill' } | { k: 'add' } | { k: 'fix' }
+type Sheet = { k: 'row'; id: string } | { k: 'menu' } | { k: 'shape' } | { k: 'fill' } | { k: 'add' } | { k: 'fix' } | { k: 'fixall' }
 
 const BTN = 'btn h-11 min-h-0 rounded-xl border-0 bg-white/8 text-sm font-medium disabled:opacity-40'
 const PLUS = <Ic name="plus" size={12} />
@@ -73,6 +74,18 @@ export default function PlaylistPhone({ node, view, byId, facts, colour, secs, r
   useModalBack(!!shown, close)
 
   const { drag, rowProps, justDragged, box } = useHoldDrag((id, at) => void moveItem(node, id, indexAfterRemoval(ids, id, at)))
+  // Quiet joins (SPEC-music-queue-room): the rough ones, Next steps through them, Fix all asks first.
+  const kept = useKept()
+  const loud = loudJoins(joins, problems, tracks.length)
+  const nextAt = useRef(-1)
+  const next = () => {
+    const i = loud.find(x => x > nextAt.current) ?? loud[0]
+    nextAt.current = i
+    const fix = box.current?.querySelector<HTMLElement>(`[data-join="${i}"] button:last-of-type`)
+    fix?.scrollIntoView({ block: 'center' })
+    fix?.focus({ preventScroll: true })
+  }
+  const moving = loud.map(i => tracks[i + 1].title)
 
   const sub = run ? <span className={run.playing ? 'text-success' : ''}>● {run.playing ? 'Playing' : 'Paused'} · order locked</span>
     : <>{blend ? 'Blend' : 'Hand order'} · {tracks.length} {tracks.length === 1 ? 'track' : 'tracks'}{tracks.length ? ` · ${totalTime(secs)}` : ''}</>
@@ -103,6 +116,7 @@ export default function PlaylistPhone({ node, view, byId, facts, colour, secs, r
       ) : (
         <>
           <EnergyLine tracks={tracks} facts={facts} shape={blend ? node.shape : undefined} curve={blend ? curve : undefined} pinned={(_, i) => rows[i].item.item_id in pins} />
+          <div className="px-1"><JoinSummary big count={loud.length} ready={!!joins && tracks.length > 1} onNext={next} onFixAll={() => setSheet({ k: 'fixall' })} /></div>
           <div ref={box} className="flex flex-col">
             {rows.map(({ item, track: t }, i) => {
               const f = facts(t.id)
@@ -122,12 +136,10 @@ export default function PlaylistPhone({ node, view, byId, facts, colour, secs, r
                     </span>
                     {item.item_id in pins && <span className="text-primary" aria-label="Pinned"><Ic name="pin" size={14} /></span>}
                   </div>
-                  {i < rows.length - 1 && (
-                    <div className={`ml-11 flex min-h-6 flex-wrap items-center gap-2 py-0.5 ${problems(i).length ? 'rounded-lg bg-warning/6 px-1.5' : ''}`}>
-                      <JoinChips j={joins?.[i]} problems={problems(i)} />
-                      {problems(i).length > 0 && <button onClick={() => onJoin(joinKey(t, tracks[i + 1]))} className="btn btn-sm h-11 min-h-0 rounded-lg px-4">Fix</button>}
-                    </div>
-                  )}
+                  {i < rows.length - 1 && (() => {
+                    const k = joinKey(t, tracks[i + 1])
+                    return <div data-join={i}><JoinLine j={joins?.[i]} problems={problems(i)} kept={kept.includes(k)} onFix={() => onJoin(k)} onUnkeep={() => unkeepJoin(k)} indent="ml-11" big /></div>
+                  })()}
                 </div>
               )
             })}
@@ -150,6 +162,18 @@ export default function PlaylistPhone({ node, view, byId, facts, colour, secs, r
         <RowSheet node={node} view={view} facts={facts} i={rowOf} pinned={rows[rowOf].item.item_id in pins} blend={blend} problems={problems(Math.max(0, rowOf - 1))} all={all} onClose={() => setSheet(null)} />
       )}
       {shown?.k === 'fix' && <ResponsiveModal onClose={close} boxClassName="[&_.btn]:h-11 [&_.btn]:min-h-0"><JoinFix node={node} view={view} openJoin={openJoin!} facts={facts} colour={colour} byId={byId} onClose={() => onJoin(null)} /></ResponsiveModal>}
+      {shown?.k === 'fixall' && (
+        <ResponsiveModal onClose={close}>
+          <h4 className="text-base font-semibold tracking-tight">Fix all {loud.length} rough {loud.length === 1 ? 'join' : 'joins'}?</h4>
+          <p className="pb-4 pt-1.5 text-sm text-base-content/70">
+            Moves {moving.slice(0, 2).join(', ')}{moving.length > 2 ? ` and ${moving.length - 2} more` : ''} to where {moving.length === 1 ? 'it fits' : 'they fit'} better. Nothing is added or removed. You can undo it.
+          </p>
+          <div className="flex gap-2.5">
+            <button onClick={close} className="btn h-11 min-h-0 flex-1 rounded-xl">Cancel</button>
+            <button onClick={act(() => fixAll(node, tracks, loud, kept))} className="btn btn-primary h-11 min-h-0 flex-1 rounded-xl">Fix all</button>
+          </div>
+        </ResponsiveModal>
+      )}
       {shown?.k === 'fill' && <FillFlow node={node} wide={false} avgSecs={secs / Math.max(1, tracks.length)} onPreview={onPreview} onClose={close} />}
       {shown?.k === 'add' && (
         <ResponsiveModal onClose={close} boxClassName="flex h-[75vh] flex-col p-0">

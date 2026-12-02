@@ -16,11 +16,12 @@ import type { Facts } from './facts'
 import { Term } from '../Term'
 import FillFlow, { type FillPreview } from './FillFlow'
 import { Ic } from './icons'
-import { addTo, joinKey, unkeepJoin, useKept, indexAfterRemoval, moveBlock, moveItem, autoOrderBy, reblend, removeItems, setBlend, setShape, SHAPE_HINT, swapItem, togglePin, useMoved, type PlaylistView } from './playlistEdit'
+import { addTo, fixAll, joinKey, unkeepJoin, useKept, indexAfterRemoval, moveBlock, moveItem, autoOrderBy, reblend, removeItems, setBlend, setShape, SHAPE_HINT, swapItem, togglePin, useMoved, type PlaylistView } from './playlistEdit'
 import PlaylistPhone from './PlaylistPhone'
 import { ORDERS } from '../crates/setBuilder'
 import { clearSelection, clickSelect, idsIn, useSelection } from './selection'
-import { EnergyLine, FixPanel, JoinLine, Row } from './PlaylistRows'
+import { EnergyLine, FixPanel, JoinLine, JoinSummary, Row } from './PlaylistRows'
+import { loudJoins } from './quietJoins'
 import { useDeleteKey, useDragOff, useSetDrop, type SetActions } from './setGestures'
 import { Seg } from './TapeBar'
 import { SHAPES } from './tapeLayout'
@@ -97,6 +98,16 @@ export default function PlaylistBoard({ node, view, byId, wide, facts, colour, s
   }, [weights]) // eslint-disable-line react-hooks/exhaustive-deps -- only a change of the weights re-orders
 
   const problems = (i: number) => (joins?.[i] && !kept.includes(joinKey(tracks[i], tracks[i + 1])) ? joins[i].problems : [])
+  // Quiet joins (SPEC-music-queue-room): the rough ones, Next steps through them, Fix all moves them.
+  const loud = loudJoins(joins, problems, tracks.length)
+  const nextAt = useRef(-1)
+  const next = () => {
+    const i = loud.find(x => x > nextAt.current) ?? loud[0]
+    nextAt.current = i
+    const fix = box.current?.querySelector<HTMLElement>(`[data-join="${i}"] button:last-of-type`)
+    fix?.scrollIntoView({ block: 'center' })
+    fix?.focus({ preventScroll: true })
+  }
   const secs = tracks.reduce((a, t) => a + t.duration, 0)
   const play = () => startPlayback(() => playlistApi.play(node.id).then(() => undefined)).catch((e: Error) => toast(e.message))
   const pause = () => { const q = getQueue(); togglePlay(q.playing, positionNow(q, clockSkew(), Date.now())) }
@@ -112,7 +123,7 @@ export default function PlaylistBoard({ node, view, byId, wide, facts, colour, s
         <h2 className="max-w-[45%] shrink-0 truncate text-sm font-semibold">{node.name}</h2>
         <span className="min-w-0 flex-1 truncate text-xs text-base-content/65">
           {tracks.length} {tracks.length === 1 ? 'track' : 'tracks'}{tracks.length ? ` · ${totalTime(secs)}` : ''}
-          {blend && res && tracks.length > 1 ? <> · {res.score} <Term k="blend"><span>blend</span></Term> · {res.rough} <Term k="roughJoins"><span>rough {res.rough === 1 ? 'join' : 'joins'}</span></Term></> : ''}
+          {blend && res && tracks.length > 1 ? <> · {res.score} <Term k="blend"><span>blend</span></Term></> : ''}
           {run && <span className={`font-medium ${run.playing ? 'text-success' : 'text-base-content/65'}`}> · ● {run.playing ? 'Playing' : 'Paused'} · order locked</span>}
         </span>
         <button disabled={!tracks.length} onClick={run ? pause : () => void play()} className="btn btn-primary btn-xs sm:btn-sm shrink-0 gap-1 rounded-xl">
@@ -129,6 +140,7 @@ export default function PlaylistBoard({ node, view, byId, wide, facts, colour, s
           {fillOpen && <FillFlow node={node} wide={wide} avgSecs={secs / Math.max(1, tracks.length)} onPreview={setPreview} onClose={() => setFillOpen(false)} />}
         </div>
         {off !== null && <span className="font-medium text-error" role="status">Release to remove {off} {off === 1 ? 'track' : 'tracks'}</span>}
+        <span className="ml-auto"><JoinSummary count={loud.length} ready={!!joins && tracks.length > 1} onNext={next} onFixAll={() => void fixAll(node, tracks, loud, kept)} /></span>
       </div>
       {!tracks.length ? (
         <div className={`grid h-28 place-items-center rounded-xl border-2 border-dashed px-4 text-center text-xs ${slot !== null ? 'border-primary/70 bg-primary/5 text-base-content' : 'border-white/15 text-base-content/65'}`}>

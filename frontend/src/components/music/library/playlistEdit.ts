@@ -9,6 +9,7 @@ import { followPlaylist } from './setQueue'
 import { keepOrder, useBlendOrder } from './blendOrder'
 import { autoOrder, ORDERS, type OrderMode } from '../crates/setBuilder'
 import { loadAnalyses, setTrackOf } from '../mix/analysis'
+import { itemOrder } from './quietJoins'
 
 // Editing the playlist open on the board (SPEC-blend-playlists §3.1): every edit goes to the
 // server with Blend by, a blend playlist answers with the rows its re-order moved (a dot for
@@ -98,6 +99,22 @@ export const removeItems = (node: PlaylistNode, itemIds: string[]) =>
 
 export const moveItem = (node: PlaylistNode, itemId: string, index: number) =>
   edit(node, node.blend ? `Pinned at ${index + 1}` : `Moved to ${index + 1}`, () => playlistApi.moveItem(node.id, itemId, index, undefined, body(node)))
+
+/** The server's order of track `ids` with `id` moved to its better spot (the Fix panel's move). */
+export async function betterSpot(ids: string[], id: string, kept: string[]): Promise<{ order: string[]; left: number }> {
+  const r = await fetch('/api/music/set/spot', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, id, kept, ...blendBody() }) })
+  if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { detail?: string } | null)?.detail ?? `set/spot: ${r.status}`)
+  return r.json()
+}
+
+/** Fix all (SPEC-music-queue-room): each rough join's second track to its better spot, in turn,
+ *  applied as one re-order so one Undo puts the playlist back. Never adds a track. */
+export const fixAll = (node: PlaylistNode, tracks: MusicTrack[], loud: number[], kept: string[]) =>
+  edit(node, `Fixed ${loud.length} rough ${loud.length === 1 ? 'join' : 'joins'}`, async () => {
+    let order = tracks.map(t => t.id)
+    for (const i of loud) order = (await betterSpot(order, tracks[i + 1].id, kept)).order
+    return playlistApi.reorder(node.id, itemOrder(order, itemsOf(node)), undefined, true, body(node))
+  })
 
 /** A block of items to slot `to` of the order on screen. */
 export const moveBlock = (node: PlaylistNode, block: string[], to: number) =>
