@@ -53,7 +53,7 @@ export default function FillFlow({ node, wide, avgSecs, onPreview, onClose }: {
   const body = (
     <div className="flex flex-col gap-3 text-xs">
       <h4 className="text-sm font-semibold">Fill from a flow</h4>
-      {!flows.length ? <p className="text-base-content/60">No flows yet. Make one in the Flows tab.</p> : (
+      {!flows.length ? <p className="text-base-content/65">No flows yet. Make one in the Flows tab.</p> : (
         <fieldset className="flex max-h-44 flex-col overflow-y-auto">
           <legend className="sr-only">Flow</legend>
           {flows.map(f => (
@@ -61,7 +61,7 @@ export default function FillFlow({ node, wide, avgSecs, onPreview, onClose }: {
               <input type="radio" name="fill-flow" className="radio radio-xs radio-primary" checked={f.id === flow?.id} onChange={() => setFlowId(f.id)} />
               <span className="min-w-0 flex-1 py-1 leading-tight">
                 <span className="block truncate text-[13px]">{f.name}</span>
-                {fits && <span className="block text-[11px] text-base-content/55">{fits[f.id] ?? 0} {fits[f.id] === 1 ? 'track fits' : 'tracks fit'}</span>}
+                {fits && <span className="block text-xs text-base-content/65">{fits[f.id] ?? 0} {fits[f.id] === 1 ? 'track fits' : 'tracks fit'}</span>}
               </span>
             </label>
           ))}
@@ -70,7 +70,7 @@ export default function FillFlow({ node, wide, avgSecs, onPreview, onClose }: {
       <div className="flex gap-1.5" role="group" aria-label="Length">
         {LENGTHS.map(([m, label]) => (
           <button key={m} onClick={() => setMinutes(m)} aria-pressed={m === minutes} className={`flex-1 rounded-xl px-2 py-1.5 text-center ${m === minutes ? 'bg-primary text-primary-content' : 'bg-black/25 hover:bg-black/35'}`}>
-            <b className="block font-semibold">{label}</b><span className="text-[11px] opacity-70">≈ {approx(m)} tracks</span>
+            <b className="block font-semibold">{label}</b><span className="text-xs opacity-70">≈ {approx(m)} tracks</span>
           </button>
         ))}
       </div>
@@ -79,7 +79,7 @@ export default function FillFlow({ node, wide, avgSecs, onPreview, onClose }: {
         <input type="checkbox" role="switch" className="toggle toggle-sm toggle-primary" checked={useShape} onChange={e => setUseShape(e.target.checked)} />
       </label>
       <div className="flex items-center justify-end gap-2">
-        {ids && !ids.length && <span className="mr-auto text-base-content/60">No track fits.</span>}
+        {ids && !ids.length && <span className="mr-auto text-base-content/65">No track fits.</span>}
         <button onClick={onClose} className={`btn btn-ghost btn-sm rounded-xl ${wide ? '' : 'h-11 min-h-0'}`}>Cancel</button>
         <button onClick={add} disabled={!ids?.length} className={`btn btn-primary btn-sm rounded-xl ${wide ? '' : 'h-11 min-h-0 flex-1'}`}>{ids ? `Add ${ids.length} ${ids.length === 1 ? 'track' : 'tracks'}` : 'Reading…'}</button>
       </div>

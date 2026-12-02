@@ -156,7 +156,7 @@ const dragOf = (q: QueueState, e: Entry): DragSource => ({
 
 const nextIcon = <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 4h14M12 20V9M7 13l5-5 5 5" /></svg>
 const saveIcon = <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
-const cloudIcon = <svg aria-label="Streams" className="size-3.5 shrink-0 text-base-content/40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.6 4.2 4.2 0 0 0 7 18z" /></svg>
+const cloudIcon = <svg aria-label="Streams" className="size-3.5 shrink-0 text-base-content/65" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.6 4.2 4.2 0 0 0 7 18z" /></svg>
 
 const save = (h: OnlineHit) => {
   saveHit(h).then(() => toast(`Saving ${h.title} to the library`), () => toast(`Could not save ${h.title}`))
@@ -198,7 +198,7 @@ function HoverActions({ e, aim, size, bg, className }: { e: Entry; aim: Aim; siz
   )
 }
 
-const inQueue = <span title="In queue" className="relative shrink-0 text-[11px] font-semibold text-primary">✓<span className="hidden @sm:inline"> In queue</span></span>
+const inQueue = <span title="In queue" className="relative shrink-0 text-xs font-semibold text-primary">✓<span className="hidden @sm:inline"> In queue</span></span>
 
 function AddRow({ e, q, queued, aim }: { e: Entry; q: QueueState; queued: boolean; aim: Aim }) {
   const meta = useSummary(e.hit ? undefined : e.analysisId)
@@ -223,7 +223,7 @@ function AddRow({ e, q, queued, aim }: { e: Entry; q: QueueState; queued: boolea
         {e.hit && <Thumb h={e.hit} />}
         <div className="flex-1 min-w-0">
           <b className="block truncate font-medium">{e.title}</b>
-          <span className="block truncate text-[11px] text-base-content/52">
+          <span className="block truncate text-xs text-base-content/65">
             {e.artist}
             {e.hit?.kind === 'video' && <em className="not-italic ml-[7px] opacity-55">video</em>}
             {metaLine(meta, bpm, theory) && <em className="not-italic ml-[7px] opacity-55 tabular-nums">{metaLine(meta, bpm, theory)}</em>}
@@ -231,7 +231,7 @@ function AddRow({ e, q, queued, aim }: { e: Entry; q: QueueState; queued: boolea
         </div>
         {meta?.balance && <Meter balance={meta.balance} />}
         {e.hit && cloudIcon}
-        <span className="w-[30px] text-right text-[11px] text-base-content/42 tabular-nums">{e.duration ? fmtTime(e.duration) : ''}</span>
+        <span className="w-[30px] text-right text-xs text-base-content/65 tabular-nums">{e.duration ? fmtTime(e.duration) : ''}</span>
         {queued && inQueue}
         <HoverActions e={e} aim={aim} size={40} bg="color-mix(in oklab, var(--rowbg), white 5%)" className="pl-[34px] pr-3" />
       </div>
@@ -257,7 +257,7 @@ function AddCard({ e, q, queued, aim }: { e: Entry; q: QueueState; queued: boole
       {e.hit && <Thumb h={e.hit} size={34} />}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <b className="block truncate pr-1 font-semibold">{e.title}</b>
-        <span className="flex items-center gap-1.5 text-[11px] text-base-content/52">
+        <span className="flex items-center gap-1.5 text-xs text-base-content/65">
           <span className="truncate tabular-nums">{[e.hit && e.artist, bpm && `${Math.round(bpm)} BPM`, e.duration && fmtTime(e.duration)].filter(Boolean).join(' · ')}</span>
           {meta?.balance && <Meter balance={meta.balance} />}
           {queued && <span className="ml-auto text-primary font-semibold">✓</span>}
@@ -293,7 +293,7 @@ function PasteLink({ q, queued, aim, cards }: { q: QueueState; queued: Set<strin
           onChange={ev => setUrl(ev.target.value)}
           placeholder="YouTube or YouTube Music link"
           aria-label="Link"
-          className="h-10 min-w-0 flex-1 rounded-xl bg-white/8 px-3 text-[13px] outline-none placeholder:text-base-content/40 focus-visible:ring-2 focus-visible:ring-primary"
+          className="h-10 min-w-0 flex-1 rounded-xl bg-white/8 px-3 text-[13px] outline-none placeholder:text-base-content/65 focus-visible:ring-2 focus-visible:ring-primary"
         />
         <button disabled={state.busy || !url.trim()} className="h-10 rounded-xl bg-primary/20 px-3 text-xs font-semibold text-primary disabled:opacity-40">
           {state.busy ? 'Looking…' : 'Find'}
@@ -317,7 +317,7 @@ function LibraryPicker({ f }: { f: Finder }) {
   // The picker filters this machine's files; an online stop just names its source.
   if (f.tab === 'fits') return null
   if (f.stop !== 'local') return <span className="truncate text-xs font-semibold" style={{ color: SRC[f.stop].color }}>{SRC[f.stop].label}</span>
-  if (f.libs.length < 2) return <span className="truncate text-xs text-base-content/52">{f.libs[0]?.[1] ?? ''}</span>
+  if (f.libs.length < 2) return <span className="truncate text-xs text-base-content/65">{f.libs[0]?.[1] ?? ''}</span>
   return (
     <select
       aria-label="Library"
@@ -352,7 +352,7 @@ function Search({ f, className = '' }: { f: Finder; className?: string }) {
       onChange={ev => f.setQuery(ev.target.value)}
       placeholder={`Search ${f.total} tracks and online`}
       aria-label="Search your files and online"
-      className={`h-10 rounded-xl bg-white/8 px-3 text-[13px] outline-none placeholder:text-base-content/40 focus-visible:ring-2 focus-visible:ring-primary ${className}`}
+      className={`h-10 rounded-xl bg-white/8 px-3 text-[13px] outline-none placeholder:text-base-content/65 focus-visible:ring-2 focus-visible:ring-primary ${className}`}
     />
   )
 }
@@ -399,8 +399,8 @@ function Rows({ f, q, aim, queued }: { f: Finder; q: QueueState; aim: Aim; queue
   return (
     <>
       {f.shown.slice(0, SHOWN).map(e => <AddRow key={e.key} e={e} q={q} queued={queued.has(e.ref.track_id)} aim={aim} />)}
-      {f.shown.length > SHOWN && <p className="px-3 py-2 text-center text-[11px] text-base-content/42">Search to narrow {f.shown.length - SHOWN} more.</p>}
-      {!f.shown.length && <p className="px-3 py-6 text-center text-xs text-base-content/42">{emptyNote(f)}</p>}
+      {f.shown.length > SHOWN && <p className="px-3 py-2 text-center text-xs text-base-content/65">Search to narrow {f.shown.length - SHOWN} more.</p>}
+      {!f.shown.length && <p className="px-3 py-6 text-center text-xs text-base-content/65">{emptyNote(f)}</p>}
     </>
   )
 }
@@ -428,7 +428,7 @@ function Stops({ f, vertical }: { f: Finder; vertical: boolean }) {
       <div role="tablist" aria-orientation="vertical" aria-label="Sources" className="flex w-[60px] shrink-0 flex-col items-center gap-1.5 border-r border-white/7 py-2.5">
         {stops.map((s, i) => (
           <div key={s.id} className="contents">
-            {i === 1 && <><span className="my-1 h-px w-8 bg-white/14" /><span className="text-[9px] font-semibold uppercase tracking-wider text-base-content/45">online</span></>}
+            {i === 1 && <><span className="my-1 h-px w-8 bg-white/14" /><span className="text-xs font-semibold uppercase tracking-wider text-base-content/65">online</span></>}
             <button
               role="tab"
               aria-selected={f.stop === s.id}
@@ -436,17 +436,17 @@ function Stops({ f, vertical }: { f: Finder; vertical: boolean }) {
               title={s.error ? `${s.label} did not answer: ${s.error}` : s.id !== 'local' && off ? `${s.label}: type to search` : s.label}
               disabled={s.id !== 'local' && off}
               onClick={() => f.setStop(s.id)}
-              className={`relative grid size-11 place-items-center rounded-xl text-[11px] font-extrabold disabled:opacity-35 aria-selected:ring-2 aria-selected:ring-primary ${s.id === 'local' ? 'bg-primary/18 text-primary' : 'text-white'}`}
+              className={`relative grid size-11 place-items-center rounded-xl text-xs font-extrabold disabled:opacity-35 aria-selected:ring-2 aria-selected:ring-primary ${s.id === 'local' ? 'bg-primary/18 text-primary' : 'text-white'}`}
               style={s.color ? { background: s.color } : undefined}
             >
               {s.short}
               {!(s.id !== 'local' && off) && (
-                <span className="absolute -right-1.5 -top-1.5 grid h-[17px] min-w-[17px] place-items-center rounded-full border border-white/18 bg-base-200 px-1 text-[10px] font-bold text-base-content/85">
+                <span className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full border border-white/18 bg-base-200 px-1 text-xs font-bold text-base-content/85">
                   {s.busy ? <Spin className="size-2" /> : s.error ? <i className="size-2 rounded-full bg-error" /> : s.count}
                 </span>
               )}
             </button>
-            {i === 0 && <span className="text-[9px] font-semibold uppercase tracking-wider text-base-content/45">files</span>}
+            {i === 0 && <span className="text-xs font-semibold uppercase tracking-wider text-base-content/65">files</span>}
           </div>
         ))}
       </div>
@@ -541,7 +541,7 @@ export default function Crate({ q, aim, aimTitle, onClose }: { q: QueueState; ai
       {f.paste
         ? <PasteLink q={q} queued={queued} aim={aim} cards />
         : f.shown.slice(0, SHOWN).map(e => <AddCard key={e.key} e={e} q={q} queued={queued.has(e.ref.track_id)} aim={aim} />)}
-      {!f.paste && !f.shown.length && <p className="self-center px-3 text-xs text-base-content/42">{emptyNote(f)}</p>}
+      {!f.paste && !f.shown.length && <p className="self-center px-3 text-xs text-base-content/65">{emptyNote(f)}</p>}
     </div>
   )
 

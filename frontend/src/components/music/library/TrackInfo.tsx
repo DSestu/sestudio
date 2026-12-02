@@ -50,7 +50,7 @@ export default function TrackInfo({ track, selected, facts, colour, libraries, o
   )
   return (
     <section className="flex flex-col gap-2.5 p-3 text-sm">
-      <div className="flex items-center gap-1 text-[11px] uppercase tracking-wider text-base-content/50">
+      <div className="flex items-center gap-1 text-xs uppercase tracking-wider text-base-content/65">
         <span>{selected ? 'Selected' : 'Playing'}</span>
         <span className="flex-1" />
         {selected && <button onClick={onClear} aria-label="Back to what's playing" className="grid size-6 place-items-center rounded-md hover:bg-white/10"><Ic name="close" size={13} /></button>}
@@ -58,24 +58,24 @@ export default function TrackInfo({ track, selected, facts, colour, libraries, o
       </div>
       <div>
         <h3 className="text-base font-semibold leading-tight">{track.title}</h3>
-        <p className="text-xs text-base-content/60">{[track.artist, track.album || track.albumName].filter(Boolean).join(' · ')}</p>
+        <p className="text-xs text-base-content/65">{[track.artist, track.album || track.albumName].filter(Boolean).join(' · ')}</p>
       </div>
       {!folded && <>
-        <p className="flex items-center gap-1 truncate text-[11px] text-base-content/45" title={path}><Ic name="folder" size={11} />{path}</p>
+        <p className="flex items-center gap-1 truncate text-xs text-base-content/65" title={path}><Ic name="folder" size={11} />{path}</p>
         <Block label="Energy and sections"><Sections curve={f.curve} sections={a?.structure} colour={c} /></Block>
         <div className="grid grid-cols-3 gap-x-3 gap-y-2">
           <Fact k="Tempo" v={f.bpm ? `${Math.round(f.bpm)} BPM` : q} />
           <Fact k="Key" v={f.key ?? q} sub={f.camelot} />
           <Fact k="Mood" v={<><i className="mr-1 inline-block size-2 rounded-full align-middle" style={{ background: f.mood?.color ?? c }} />{f.mood?.word ?? q}</>} sub={sub} />
-          <Fact k="Energy" v={<>{f.level ?? q} <span className="tabular-nums text-base-content/60">{f.energy ?? ''}</span></>} sub={f.energyIn != null && f.energyOut != null ? `in ${f.energyIn} → out ${f.energyOut}` : ''} />
+          <Fact k="Energy" v={<>{f.level ?? q} <span className="tabular-nums text-base-content/65">{f.energy ?? ''}</span></>} sub={f.energyIn != null && f.energyOut != null ? `in ${f.energyIn} → out ${f.energyOut}` : ''} />
           <Fact k="Genre" v={f.genre ?? q} />
           <Fact k="Length" v={fmtTime(track.duration)} />
         </div>
         {actions}
         <div className="-mx-3 flex flex-col">
-          <Fold id="spectrum" label="Spectrum" gist="low → high">{a?.bands ? <Spectrum bands={a.bands} colour={c} /> : <p className="text-[11px] text-base-content/40">Reading…</p>}</Fold>
+          <Fold id="spectrum" label="Spectrum" gist="low → high">{a?.bands ? <Spectrum bands={a.bands} colour={c} /> : <p className="text-xs text-base-content/65">Reading…</p>}</Fold>
           <Fold id="balance" label="Balance" gist={`Bass ${bal[0]} · Mids ${bal[1]} · Highs ${bal[2]}`}>
-            <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1 text-[11px]">
+            <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1 text-xs">
               {(['Bass', 'Mids', 'Highs'] as const).map((k, i) => <FragmentRow key={k} k={k} v={bal[i]} colour={c} />)}
             </div>
           </Fold>
@@ -83,18 +83,18 @@ export default function TrackInfo({ track, selected, facts, colour, libraries, o
             <Fold id="harmony" label="Harmony" gist={f.key}>
               <div className="grid grid-cols-12 gap-0.5">
                 {PCS.map(n => (
-                  <span key={n} className={`grid h-6 place-items-center rounded text-[10px] ${n === h.tonic ? 'font-semibold text-base-100' : h.notes.has(n) ? 'text-base-content' : 'text-base-content/30'}`} style={{ background: n === h.tonic ? c : h.notes.has(n) ? `color-mix(in oklch, ${c} 30%, transparent)` : 'rgb(255 255 255 / .04)' }}>{n}</span>
+                  <span key={n} className={`grid h-6 place-items-center rounded text-xs ${n === h.tonic ? 'font-semibold text-base-100' : h.notes.has(n) ? 'text-base-content' : 'text-base-content/65'}`} style={{ background: n === h.tonic ? c : h.notes.has(n) ? `color-mix(in oklch, ${c} 30%, transparent)` : 'rgb(255 255 255 / .04)' }}>{n}</span>
                 ))}
               </div>
               <div className="mt-1 flex gap-0.5">
                 {MOOD_LADDER.map(m => (
-                  <span key={m.mode} title={m.mode} className={`flex-1 truncate rounded px-0.5 text-center text-[9px] leading-5 ${m.mode === f.mode ? 'font-semibold text-base-100' : 'text-base-content/40'}`} style={{ background: m.mode === f.mode ? m.color : 'rgb(255 255 255 / .04)' }}>{m.word}</span>
+                  <span key={m.mode} title={m.mode} className={`flex-1 truncate rounded px-0.5 text-center text-xs leading-5 ${m.mode === f.mode ? 'font-semibold text-base-100' : 'text-base-content/65'}`} style={{ background: m.mode === f.mode ? m.color : 'rgb(255 255 255 / .04)' }}>{m.word}</span>
                 ))}
               </div>
             </Fold>
           )}
         </div>
-        {lists.length > 0 && <p className="text-[11px] text-base-content/55">In {lists.join(', ')}</p>}
+        {lists.length > 0 && <p className="text-xs text-base-content/65">In {lists.join(', ')}</p>}
       </>}
     </section>
   )
@@ -127,7 +127,7 @@ function Fold({ id, label, gist, children }: { id: string; label: string; gist?:
 function Block({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-[11px] text-base-content/50">{label}{hint && <small className="ml-1.5 text-base-content/35">{hint}</small>}</span>
+      <span className="text-xs text-base-content/65">{label}{hint && <small className="ml-1.5 text-base-content/65">{hint}</small>}</span>
       {children}
     </div>
   )
@@ -136,9 +136,9 @@ function Block({ label, hint, children }: { label: string; hint?: string; childr
 function Fact({ k, v, sub }: { k: string; v: React.ReactNode; sub?: string }) {
   return (
     <div className="min-w-0 leading-tight">
-      <span className="block text-[10px] uppercase tracking-wider text-base-content/40">{k}</span>
+      <span className="block text-xs uppercase tracking-wider text-base-content/65">{k}</span>
       <b className="block truncate text-[13px] font-medium">{v}</b>
-      {sub && <small className="block truncate text-[11px] text-base-content/50">{sub}</small>}
+      {sub && <small className="block truncate text-xs text-base-content/65">{sub}</small>}
     </div>
   )
 }
@@ -146,7 +146,7 @@ function Fact({ k, v, sub }: { k: string; v: React.ReactNode; sub?: string }) {
 function FragmentRow({ k, v, colour }: { k: string; v: number; colour: string }) {
   return (
     <>
-      <span className="text-base-content/55">{k}</span>
+      <span className="text-base-content/65">{k}</span>
       <i className="block h-1.5 overflow-hidden rounded-full bg-white/8"><u className="block h-full rounded-full" style={{ width: `${v}%`, background: colour }} /></i>
       <b className="tabular-nums font-medium">{v}</b>
     </>

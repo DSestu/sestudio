@@ -97,10 +97,10 @@ export function ViaChip({ className = '' }: { className?: string }) {
 }
 
 /** Name and status line, the left of the card's first row. */
-export function CardTitle({ title, status, wrap = false }: { title: ReactNode; status?: ReactNode; wrap?: boolean }) {
+export function CardTitle({ title, status, wrap = false, as: Heading = 'h2' }: { title: ReactNode; status?: ReactNode; wrap?: boolean; as?: 'h1' | 'h2' }) {
   return (
     <div className="min-w-0 flex-1 flex flex-col justify-center leading-tight">
-      <h2 className={`text-xl font-semibold tracking-tight ${wrap ? "line-clamp-2 break-words" : "truncate"}`}>{title}</h2>
+      <Heading className={`text-xl font-semibold tracking-tight ${wrap ? "line-clamp-2 break-words" : "truncate"}`}>{title}</Heading>
       {status && <p className="mt-0.5 text-xs text-base-content/60 truncate">{status}</p>}
       <ViaChip className="mt-1 self-start" />
     </div>
@@ -133,9 +133,11 @@ interface Props<T extends string> {
   /** A control that says where the page is looking (the Media storage switcher):
    *  beside the title on a desktop, a full-width row under it on a phone. */
   scope?: ReactNode
+  /** The page's heading level: h2 by default, h1 on a page that is the app's main one. */
+  as?: 'h1' | 'h2'
 }
 
-export default function PageHeader<T extends string>({ title, status, onBack, menu, action, tabs, tab, onTab, away, wrapTitle, scope }: Props<T>) {
+export default function PageHeader<T extends string>({ title, status, onBack, menu, action, tabs, tab, onTab, away, wrapTitle, scope, as }: Props<T>) {
   useEffect(() => { pageHeaderMounted(1); return () => pageHeaderMounted(-1) }, [])
   const desk = useDeskSlots()
   const back = onBack && (
@@ -152,7 +154,7 @@ export default function PageHeader<T extends string>({ title, status, onBack, me
       <TopCard away={away}>
         <div className="flex items-center gap-2 min-h-11">
           {back}
-          <CardTitle title={title} status={status} wrap={wrapTitle} />
+          <CardTitle title={title} status={status} wrap={wrapTitle} as={as} />
           {action && <button onClick={action.onClick} aria-label={action.label} className={`${GLASS_BUTTON} bg-primary/24 text-primary`}>{action.icon ?? plus}</button>}
           {menu && <Menu>{menu}</Menu>}
           {!onBack && <ActivityBell />}
@@ -165,7 +167,7 @@ export default function PageHeader<T extends string>({ title, status, onBack, me
       {desk.title && createPortal(
         <div className={`flex items-center gap-2 min-w-0 ${scope ? 'max-w-[55%]' : 'max-w-[30%]'}`}>
           {back}
-          <CardTitle title={title} status={status} wrap={wrapTitle} />
+          <CardTitle title={title} status={status} wrap={wrapTitle} as={as} />
           {scope && <div className="min-w-0 ml-2">{scope}</div>}
         </div>,
         desk.title,

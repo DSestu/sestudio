@@ -181,11 +181,11 @@ export default function PlaylistTree({ active, onPick, match }: { active: string
   return (
     <>
       <div className="mt-4">
-        <h3 className="px-3 pb-1 text-[11px] font-semibold tracking-wider text-base-content/60">PLAYLISTS</h3>
+        <h2 className="px-3 pb-1 text-xs font-semibold tracking-wider text-base-content/65">PLAYLISTS</h2>
         <ul className="flex flex-col gap-0.5">{rows.map(r => cell(r.node, r.depth, label(r.node)))}</ul>
       </div>
       <div className="mt-4">
-        <h3 className="px-3 pb-1 text-[11px] font-semibold tracking-wider text-base-content/60">SMART LISTS</h3>
+        <h2 className="px-3 pb-1 text-xs font-semibold tracking-wider text-base-content/65">SMART LISTS</h2>
         <ul className="flex flex-col gap-0.5">{smart.map(n => cell(n, 0, ''))}</ul>
       </div>
     </>

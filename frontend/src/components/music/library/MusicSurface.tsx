@@ -169,7 +169,7 @@ export default function MusicSurface({ all, libraries, get, v, wide, right, open
         ? <SwapFor node={openList} view={view} trackId={focusTrack.id} library={all} facts={facts} onDone={() => setSelectedId(undefined)} />
         : <Orbit focus={focusTrack} all={all} facts={facts} get={get} colour={colour} inSet={inSet} onFocus={t => setSelectedId(t.id)} onAdd={toggleOne} />}
     </>
-  ) : <p className="p-4 text-xs text-base-content/45">Select a track to see its details here.</p>
+  ) : <p className="p-4 text-xs text-base-content/65">Select a track to see its details here.</p>
   const explorer = (
     <Explorer tree={tree} total={all.length} libraries={libraries} h={h} dir={grouping.files ? source : undefined}
       onList={onList} onNewList={onNewList} onFlow={onFlow} onFlows={onFlows} onAddLibrary={onAddLibrary} onClose={wide ? undefined : () => setBrowse(false)}
@@ -180,8 +180,8 @@ export default function MusicSurface({ all, libraries, get, v, wide, right, open
     <>
       {/* The phone's search bar is the explorer's box: a tap opens it with the keyboard up. */}
       <button onClick={() => setBrowse(true)} className="input flex w-full items-center gap-2 text-left">
-        <Ic name="search" size={15} className="shrink-0 text-base-content/60" />
-        <span className={`min-w-0 flex-1 truncate ${text ? '' : 'text-base-content/60'}`}>{text || 'Search or paste a link'}</span>
+        <Ic name="search" size={15} className="shrink-0 text-base-content/65" />
+        <span className={`min-w-0 flex-1 truncate ${text ? '' : 'text-base-content/65'}`}>{text || 'Search or paste a link'}</span>
       </button>
       <div role="group" aria-label="Quick" className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1">
         {QUICK_WORDS.map(w => <button key={w} onClick={() => setMusicQuery(w)} className="btn btn-ghost btn-sm shrink-0 rounded-full bg-white/6">{/^\d+$/.test(w) ? `${w} BPM` : w}</button>)}
@@ -237,7 +237,7 @@ export default function MusicSurface({ all, libraries, get, v, wide, right, open
         <PlaylistBoard node={openList} view={view} byId={byId} wide={wide} facts={facts} colour={colour} selectedId={selectedId} openJoin={openJoin} onJoin={k => setJoin(k ? { pl: openList.id, key: k } : null)}
           onSelect={t => setSelectedId(t.id)} hoverProps={hc.props} onClose={onCloseList} onSave={openList.draft ? onSaveDraft : undefined} />
       ) : (
-        <p className="rounded-2xl bg-white/4 p-4 text-center text-xs text-base-content/50">Open a playlist from the explorer, or start a <button onClick={onNewList} className="underline">New playlist</button>, {wide ? 'and drag tracks from the tape into it.' : 'then tap a track and + to add it.'}</p>
+        <p className="rounded-2xl bg-white/4 p-4 text-center text-xs text-base-content/65">Open a playlist from the explorer, or start a <button onClick={onNewList} className="underline">New playlist</button>, {wide ? 'and drag tracks from the tape into it.' : 'then tap a track and + to add it.'}</p>
       )}
       {hc.hover && <HoverCard hover={hc.hover} facts={facts} colour={colour} />}
     </>
@@ -267,9 +267,9 @@ export default function MusicSurface({ all, libraries, get, v, wide, right, open
   }
   return (
     <div ref={fillRef} className="flex min-h-0 gap-4" style={fillStyle}>
-      <aside className="w-80 shrink-0 overflow-hidden rounded-2xl bg-white/5">{explorer}</aside>
+      <aside aria-label="Explorer" className="w-80 shrink-0 overflow-hidden rounded-2xl bg-white/5">{explorer}</aside>
       <div className="scroll-thin flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto rounded-2xl">{centre}</div>
-      <aside className="scroll-thin w-85 shrink-0 overflow-y-auto rounded-2xl bg-white/5">
+      <aside aria-label="Track details" className="scroll-thin w-85 shrink-0 overflow-y-auto rounded-2xl bg-white/5">
         {right ?? <>{rightTop}<div className="[[data-fits]:not(:empty)~&]:hidden">{rightColumn}</div></>}
       </aside>
       {doorPop}
@@ -326,7 +326,7 @@ function QueueLine({ node, tracks, onOpen, onSave }: { node: PlaylistNode; track
     <div className="flex items-center gap-2 rounded-2xl bg-white/4 p-2 pl-4">
       <button onClick={onOpen} className="flex min-h-11 min-w-0 flex-1 items-baseline gap-2 text-left">
         <b className="text-sm">{node.name}</b>
-        <span className="truncate text-xs text-base-content/60">{tracks.length ? `${tracks.length} ${tracks.length === 1 ? 'track' : 'tracks'} · ${Math.round(secs / 60)} min` : 'Empty · tap + on a track'}</span>
+        <span className="truncate text-xs text-base-content/65">{tracks.length ? `${tracks.length} ${tracks.length === 1 ? 'track' : 'tracks'} · ${Math.round(secs / 60)} min` : 'Empty · tap + on a track'}</span>
       </button>
       {node.draft && <button disabled={!tracks.length} onClick={onSave} className="btn btn-sm h-11 shrink-0 rounded-xl">Save as playlist</button>}
     </div>

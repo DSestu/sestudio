@@ -113,7 +113,6 @@ export default function PlayerBar({ onMusicPage }: { onMusicPage: boolean }) {
         <span aria-hidden="true" className="md:hidden pointer-events-none absolute left-1/2 top-1 h-1 w-8 -translate-x-1/2 rounded-full bg-white/25" />
         <button
           type="button"
-          aria-label={`Open the player: ${track?.title ?? 'loading'}`}
           className="flex flex-1 min-w-0 items-center gap-3 text-left cursor-pointer"
           onClick={e => { e.stopPropagation(); if (!dragged.current) openPlayer() }}
         >
@@ -125,8 +124,9 @@ export default function PlayerBar({ onMusicPage }: { onMusicPage: boolean }) {
           <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 18V5l12-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zm12-2a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
         </span>
         <div className="flex-1 min-w-0">
+          <span className="sr-only">Open the player: </span>
           <b className="block truncate text-sm font-medium">{track?.title ?? '…'}</b>
-          <span className="block truncate text-xs text-base-content/60">
+          <span className="block truncate text-xs text-base-content/65">
             {track?.artist}
             {key && <span style={{ color: key.color }}> · {key.text}</span>}
             {analysis?.bpm && <span className="tabular-nums"> · {fmtBpm(analysis.bpm)} BPM</span>}

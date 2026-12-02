@@ -239,7 +239,7 @@ export default function FlowLanes({ flowId, byId, onOpen }: { flowId: string; by
     }
   }
 
-  if (!lanes) return <p className="text-sm text-base-content/50">Loading the flow…</p>
+  if (!lanes) return <p className="text-sm text-base-content/65">Loading the flow…</p>
 
   // --- actions ---------------------------------------------------------------------------------
   const apply = (k: LaneKind, v: string) => {
@@ -380,7 +380,7 @@ export default function FlowLanes({ flowId, byId, onOpen }: { flowId: string; by
   // --- the panel under the board: the selected brick, or the flow ---------------------------------
   const panel = () => {
     if (!sel || !lanes[sel.k][sel.i]) {
-      return <div className="text-sm text-base-content/55">Each lane changes on its own time. {phone ? 'Tap' : 'Click'} a brick to edit it, pull an edge to move a change, drag the last edge to make the flow longer.{short > 0 && <span className="text-warning"> {short} stretch{short > 1 ? 'es are' : ' is'} short of tracks.</span>}</div>
+      return <div className="text-sm text-base-content/65">Each lane changes on its own time. {phone ? 'Tap' : 'Click'} a brick to edit it, pull an edge to move a change, drag the last edge to make the flow longer.{short > 0 && <span className="text-warning"> {short} stretch{short > 1 ? 'es are' : ' is'} short of tracks.</span>}</div>
     }
     const { k, i } = sel, b = lanes[k][i], s0 = starts(lanes[k])[i]
     const covered = st.map((x, j) => ({ x, j })).filter(({ x }) => x.e > s0 && x.s < s0 + b.len)
@@ -389,16 +389,16 @@ export default function FlowLanes({ flowId, byId, onOpen }: { flowId: string; by
     return (
       <>
         <h2 className="text-lg font-semibold tracking-tight">{LABEL[k]}: {labelOf(k, b.v)}</h2>
-        <div className="mb-3 text-sm text-base-content/50">{s0 ? fmt(s0) : 'Start'} to {fmt(s0 + b.len)}</div>
+        <div className="mb-3 text-sm text-base-content/65">{s0 ? fmt(s0) : 'Start'} to {fmt(s0 + b.len)}</div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="w-[76px] text-xs text-base-content/50">{LABEL[k]}</span>
+          <span className="w-[76px] text-xs text-base-content/65">{LABEL[k]}</span>
           {picks.map(v => (
             <button key={v} aria-pressed={b.v === v} onClick={() => { pushRecent(k, v); change(setValue(lanes, k, i, v)) }} className="fl-pick"><Mark k={k} v={v} />{labelOf(k, v)}</button>
           ))}
-          {k === 'genre' && <span className="text-xs text-base-content/45">or any genre from the drawer</span>}
+          {k === 'genre' && <span className="text-xs text-base-content/65">or any genre from the drawer</span>}
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <span className="w-[76px] text-xs text-base-content/50">Length</span>
+          <span className="w-[76px] text-xs text-base-content/65">Length</span>
           <button className="fl-btn" aria-label="5 minutes shorter" onClick={() => change(pullEdge(lanes, k, i, -5))}>−</button>
           <span className="min-w-14 text-center tabular-nums">{fmt(b.len)}</span>
           <button className="fl-btn" aria-label="5 minutes longer" onClick={() => change(pullEdge(lanes, k, i, 5))}>+</button>
@@ -413,7 +413,7 @@ export default function FlowLanes({ flowId, byId, onOpen }: { flowId: string; by
               return (
                 <li key={j}><b className="mr-2 font-medium tabular-nums text-base-content">{x.s ? fmt(x.s) : 'Start'}–{fmt(x.e)}</b>
                   {x.energy} · {genreLabel(x.genre)} · {cap(x.colour)}
-                  <em className={`ml-2.5 not-italic tabular-nums ${n !== undefined && n < want ? 'text-warning' : 'text-base-content/45'}`}>{n ?? '…'} fit, needs {want}</em></li>
+                  <em className={`ml-2.5 not-italic tabular-nums ${n !== undefined && n < want ? 'text-warning' : 'text-base-content/65'}`}>{n ?? '…'} fit, needs {want}</em></li>
               )
             })}
           </ul>
@@ -422,7 +422,7 @@ export default function FlowLanes({ flowId, byId, onOpen }: { flowId: string; by
           )}
           <ol className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-x-6 text-sm">
             {ids.map(id => byId.get(id)).filter(Boolean).map(t => (
-              <li key={t!.id} className="truncate py-0.5">{t!.title}{t!.bpm ? <span className="ml-1.5 text-xs tabular-nums text-base-content/45">{Math.round(t!.bpm)} bpm</span> : null}</li>
+              <li key={t!.id} className="truncate py-0.5">{t!.title}{t!.bpm ? <span className="ml-1.5 text-xs tabular-nums text-base-content/65">{Math.round(t!.bpm)} bpm</span> : null}</li>
             ))}
           </ol>
         </div>
@@ -434,9 +434,9 @@ export default function FlowLanes({ flowId, byId, onOpen }: { flowId: string; by
     <div className={`flow-lanes${ghost ? ' fl-dragging' : ''}`} onPointerDown={onDown}>
       <div className="fl-card mb-4 flex flex-wrap items-center gap-2 px-4 py-3">
         <input aria-label="Flow name" value={name} onChange={e => { setName(e.target.value); setDirty(true) }} className="input input-sm w-48 font-semibold" />
-        <span className="text-sm tabular-nums text-base-content/50">{fmt(T)} · about {need(T)} tracks{short > 0 && <span className="text-warning"> · {short} short of tracks</span>}</span>
+        <span className="text-sm tabular-nums text-base-content/65">{fmt(T)} · about {need(T)} tracks{short > 0 && <span className="text-warning"> · {short} short of tracks</span>}</span>
         <span className="flex-1" />
-        {asNew && <span className="text-xs text-base-content/45" title="Tempo, harmony events and forks have no lane">{saved?.preset ? 'A preset: saving makes your own copy' : 'Saving keeps a straight copy of the first path'}</span>}
+        {asNew && <span className="text-xs text-base-content/65" title="Tempo, harmony events and forks have no lane">{saved?.preset ? 'A preset: saving makes your own copy' : 'Saving keeps a straight copy of the first path'}</span>}
         <button onClick={() => run(save())} disabled={!dirty && !asNew} className="btn btn-sm">{asNew ? 'Save as new' : dirty ? 'Save' : 'Saved'}</button>
         <button onClick={() => run(save().then(id => playFlow(id)))} className="btn btn-primary btn-sm">Play</button>
       </div>
@@ -456,7 +456,7 @@ export default function FlowLanes({ flowId, byId, onOpen }: { flowId: string; by
 
         <main className="min-w-0">
           <div className={phone ? '' : 'fl-card pb-2.5 pt-1.5'}>
-            <p className={`text-xs text-base-content/50 ${phone ? 'pb-2' : 'px-4 pb-1 pt-2.5'}`}>{phone ? 'Drag a brick from above onto its lane. Tap to edit.' : 'Drag a brick onto its lane, or onto a + to add one.'}</p>
+            <p className={`text-xs text-base-content/65 ${phone ? 'pb-2' : 'px-4 pb-1 pt-2.5'}`}>{phone ? 'Drag a brick from above onto its lane. Tap to edit.' : 'Drag a brick onto its lane, or onto a + to add one.'}</p>
             <div ref={setBox} className={phone ? 'grid gap-2' : 'overflow-x-auto px-4 pb-1'}>
               {phone ? rows.map(r => (
                 <div key={r.key} className="fl-card fl-pcard">
