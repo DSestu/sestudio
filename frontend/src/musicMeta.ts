@@ -33,6 +33,10 @@ const known = new Map<string, Summary>()
 /** The background analysis is working (on tracks, or on the tonic and mode pass). */
 let busy = false
 const missedAt = new Map<string, number>()
+/** Ids the server has answered for, with a summary or without one (missedAt is set before the fetch, so it can't tell). */
+const answered = new Set<string>()
+/** Asked for, no answer yet. */
+const unanswered = new Set<string>()
 const wanted = new Set<string>()
 const listeners = new Set<() => void>()
 let timer = 0
@@ -46,6 +50,7 @@ async function flush() {
       const res = await fetch(`/api/music/tracks/summary?ids=${encodeURIComponent(ids.slice(i, i + CHUNK).join(','))}`)
       if (!res.ok) continue
       const found: Record<string, Summary> = await res.json()
+      ids.slice(i, i + CHUNK).forEach(id => { answered.add(id); unanswered.delete(id) })
       for (const [id, s] of Object.entries(found)) {
         known.set(id, s)
         missedAt.delete(id)
@@ -58,6 +63,23 @@ async function flush() {
   }
 }
 
+/** How many of the ids the server has answered for. */
+export const countAnswered = (ids: readonly string[], has: (id: string) => boolean) => ids.reduce((n, id) => n + (has(id) ? 1 : 0), 0)
+
+/** A summary was asked for and no answer has come yet (never true for a track nobody asked about). */
+export const isLoading = (id: string) => unanswered.has(id)
+
+/** Some summary is still on its way (a join's facts may not be readable yet). */
+export function useAnyLoading(): boolean {
+  return useSyncExternalStore(l => { listeners.add(l); return () => listeners.delete(l) }, () => unanswered.size > 0)
+}
+
+/** Reading progress of a set of tracks' summaries, re-rendered as answers arrive. */
+export function useSummaryProgress(ids: string[]): { answered: number; total: number } {
+  useSyncExternalStore(l => { listeners.add(l); return () => listeners.delete(l) }, () => version)
+  return { answered: countAnswered(ids, id => answered.has(id)), total: ids.length }
+}
+
 /** A summary still lacking its harmony: the track is being analysed, or waits for the harmony pass. */
 export const pending = (s?: Summary) => !s?.harmony
 
@@ -66,6 +88,7 @@ export function requestSummary(id: string) {
   const at = missedAt.get(id)
   if ((known.has(id) && !(busy && pending(known.get(id)))) || wanted.has(id) || (at !== undefined && Date.now() - at < SUMMARY_RETRY_MS)) return
   missedAt.set(id, Date.now())
+  if (!answered.has(id)) unanswered.add(id)
   wanted.add(id)
   timer ||= window.setTimeout(() => { timer = 0; void flush() }, 40)
 }

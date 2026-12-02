@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { MusicTrack } from '../../../musicLibrary'
+import { useAnyLoading } from '../../../musicMeta'
 import { blendBody } from '../../../musicBlendWeights'
 import { fmtTime } from '../format'
 import { toast } from '../toast'
@@ -29,7 +30,8 @@ function Diamond({ j }: { j?: Join }) {
 
 /** Score, kind, tempo, Lift / Hold / Ease, genre change. */
 export function JoinChips({ j, problems }: { j?: Join; problems: string[] }) {
-  if (!j) return <span className="text-[11px] text-base-content/40">not read yet</span>
+  const loading = useAnyLoading()
+  if (!j) return loading ? null : <span className="text-[11px] text-base-content/40">not read yet</span>
   const chip = (text: string, warn = false) => <span className={`rounded-md px-1.5 text-[11px] leading-5 ${warn ? 'bg-warning/15 text-warning' : 'bg-white/6 text-base-content/65'}`}>{text}</span>
   return (
     <span className="flex flex-wrap items-center gap-1">

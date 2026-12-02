@@ -1,5 +1,7 @@
-import type { ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { MusicTrack } from '../../../musicLibrary'
+import { librariesApi, type AnalysisStatus } from '../../../musicLibraries'
+import { useSummaryProgress } from '../../../musicMeta'
 import { setColour, type Colour } from '../../../musicGrouping'
 import { totalTime } from '../format'
 import { MOOD_ORDER, type Facts } from './facts'
@@ -64,6 +66,29 @@ export default function TapeBar({ source, onClearSource, tracks, grouping, order
 
 /** Mood counts, the energy gradient, or the top 8 genres, following the colour choice. */
 function Legend({ tracks, colour, facts }: { tracks: MusicTrack[]; colour: Colour; facts: Facts }) {
+  const ids = useMemo(() => tracks.filter(t => t.library !== 'online').map(t => t.id), [tracks])
+  const { answered, total } = useSummaryProgress(ids)
+  const [status, setStatus] = useState<AnalysisStatus>()
+  useEffect(() => {
+    let alive = true
+    const poll = () => librariesApi.analysisStatus().then(s => { if (alive) setStatus(s) }, () => {})
+    void poll()
+    const id = window.setInterval(poll, 3000)
+    return () => { alive = false; window.clearInterval(id) }
+  }, [])
+  // Reading the summaries comes first; the server's run only counts while it has tracks left.
+  const reading = answered < total
+  const analysing = !!status?.running && status.done < status.total
+  if (reading || analysing) {
+    const [done, of, text] = reading ? [answered, total, "Reading the library's analysis…"] : [status!.done, status!.total, `Analysing ${status!.done} of ${status!.total}`]
+    return (
+      <div className="flex items-center gap-3 text-xs text-base-content/65" role="status">
+        <span>{text}</span>
+        <span className="h-1 w-40 overflow-hidden rounded-full bg-white/8"><i className="block h-full rounded-full bg-primary" style={{ width: `${(done / of) * 100}%` }} /></span>
+        <span className="tabular-nums">{done} / {of}</span>
+      </div>
+    )
+  }
   if (colour === 'energy') {
     return (
       <div className="flex items-center gap-2 text-[11px] text-base-content/50">

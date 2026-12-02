@@ -36,6 +36,7 @@ export default function TrackInfo({ track, selected, facts, colour, libraries, o
   const lists = usePlaylists().filter(n => itemsOf(n).some(i => i.track_id === track.id)).map(n => n.name)
   const path = track.path ?? [libraries.find(l => l.id === track.library)?.path, track.folder, track.title].filter(Boolean).join('\\')
   const h = f.key ? { tonic: sharp(f.key.split(' ')[0]), notes: new Set((f.notes ?? []).map(sharp)) } : undefined
+  const q = f.loading ? <i className="inline-block h-3 w-12 rounded bg-white/8 align-middle" /> : '?'
   const sub = f.mode ? `${h?.tonic ?? ''} ${f.mode}` : ''
   return (
     <section className="flex flex-col gap-2.5 p-3 text-sm">
@@ -54,11 +55,11 @@ export default function TrackInfo({ track, selected, facts, colour, libraries, o
         <Block label="Energy and sections"><Sections curve={f.curve} sections={a?.structure} colour={c} /></Block>
         <Block label="Spectrum" hint="low → high, over time">{a?.bands ? <Spectrum bands={a.bands} colour={c} /> : <p className="text-[11px] text-base-content/40">Reading…</p>}</Block>
         <div className="grid grid-cols-3 gap-x-3 gap-y-2">
-          <Fact k="Tempo" v={f.bpm ? `${Math.round(f.bpm)} BPM` : '?'} />
-          <Fact k="Key" v={f.key ?? '?'} sub={f.camelot} />
-          <Fact k="Mood" v={<><i className="mr-1 inline-block size-2 rounded-full align-middle" style={{ background: f.mood?.color ?? c }} />{f.mood?.word ?? '?'}</>} sub={sub} />
-          <Fact k="Energy" v={<>{f.level ?? '?'} <span className="tabular-nums text-base-content/60">{f.energy ?? ''}</span></>} sub={f.energyIn != null && f.energyOut != null ? `in ${f.energyIn} → out ${f.energyOut}` : ''} />
-          <Fact k="Genre" v={f.genre ?? '?'} />
+          <Fact k="Tempo" v={f.bpm ? `${Math.round(f.bpm)} BPM` : q} />
+          <Fact k="Key" v={f.key ?? q} sub={f.camelot} />
+          <Fact k="Mood" v={<><i className="mr-1 inline-block size-2 rounded-full align-middle" style={{ background: f.mood?.color ?? c }} />{f.mood?.word ?? q}</>} sub={sub} />
+          <Fact k="Energy" v={<>{f.level ?? q} <span className="tabular-nums text-base-content/60">{f.energy ?? ''}</span></>} sub={f.energyIn != null && f.energyOut != null ? `in ${f.energyIn} → out ${f.energyOut}` : ''} />
+          <Fact k="Genre" v={f.genre ?? q} />
           <Fact k="Length" v={fmtTime(track.duration)} />
         </div>
         <Block label="Balance">
