@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Term } from '../Term'
 import type { MusicTrack } from '../../../musicLibrary'
 import { useAnyLoading } from '../../../musicMeta'
 import { blendBody } from '../../../musicBlendWeights'
@@ -35,10 +36,10 @@ export function JoinChips({ j, problems }: { j?: Join; problems: string[] }) {
   const chip = (text: string, warn = false) => <span className={`rounded-md px-1.5 text-[11px] leading-5 ${warn ? 'bg-warning/15 text-warning' : 'bg-white/6 text-base-content/65'}`}>{text}</span>
   return (
     <span className="flex flex-wrap items-center gap-1">
-      <Diamond j={j} /><b className="text-[11px] font-medium tabular-nums">{Math.round(j.blend * 100)}</b>
-      {j.kindLabel && chip(j.kindLabel, problems.includes('clash'))}
-      {j.bpmDelta != null && chip(`${j.bpmDelta > 0 ? '+' : ''}${j.bpmDelta} bpm`, problems.includes('tempo'))}
-      {chip(leanOf(j), problems.includes('energy'))}
+      <Diamond j={j} /><Term k="joinScore"><b className="text-[11px] font-medium tabular-nums">{Math.round(j.blend * 100)}</b></Term>
+      {j.kindLabel && (j.kind === 'clash' ? <Term k="clash">{chip(j.kindLabel, problems.includes('clash'))}</Term> : chip(j.kindLabel, problems.includes('clash')))}
+      {j.bpmDelta != null && chip(j.bpmDelta === 0 ? 'same BPM' : `${j.bpmDelta > 0 ? '+' : '−'}${Math.abs(j.bpmDelta)} BPM`, problems.includes('tempo'))}
+      <Term k={leanOf(j).toLowerCase() as 'hold' | 'lift' | 'ease'}>{chip(leanOf(j), problems.includes('energy'))}</Term>
       {j.genreChange && chip('genre change')}
     </span>
   )

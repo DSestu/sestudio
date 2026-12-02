@@ -13,6 +13,7 @@ import { startPlayback, togglePlay } from '../player'
 import { totalTime } from '../format'
 import { toast } from '../toast'
 import type { Facts } from './facts'
+import { Term } from '../Term'
 import FillFlow, { type FillPreview } from './FillFlow'
 import { Ic } from './icons'
 import { addTo, joinKey, unkeepJoin, useKept, indexAfterRemoval, moveBlock, moveItem, autoOrderBy, reblend, removeItems, setBlend, setShape, SHAPE_HINT, swapItem, togglePin, useMoved, type PlaylistView } from './playlistEdit'
@@ -111,7 +112,7 @@ export default function PlaylistBoard({ node, view, byId, wide, facts, colour, s
         <h3 className="max-w-[45%] shrink-0 truncate text-sm font-semibold">{node.name}</h3>
         <span className="min-w-0 flex-1 truncate text-xs text-base-content/55">
           {tracks.length} {tracks.length === 1 ? 'track' : 'tracks'}{tracks.length ? ` · ${totalTime(secs)}` : ''}
-          {blend && res && tracks.length > 1 ? ` · ${res.score} blend · ${res.rough} rough ${res.rough === 1 ? 'join' : 'joins'}` : ''}
+          {blend && res && tracks.length > 1 ? <> · {res.score} <Term k="blend"><span>blend</span></Term> · {res.rough} <Term k="roughJoins"><span>rough {res.rough === 1 ? 'join' : 'joins'}</span></Term></> : ''}
           {run && <span className={`font-medium ${run.playing ? 'text-success' : 'text-base-content/60'}`}> · ● {run.playing ? 'Playing' : 'Paused'} · order locked</span>}
         </span>
         <button disabled={!tracks.length} onClick={run ? pause : () => void play()} className="btn btn-primary btn-xs sm:btn-sm shrink-0 gap-1 rounded-xl">
@@ -121,13 +122,12 @@ export default function PlaylistBoard({ node, view, byId, wide, facts, colour, s
         <Menu node={node} onClose={onSave ? undefined : onClose} />
       </div>
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        <Seg label="Order" options={[['blend', 'Blend'], ['hand', 'Hand order']] as const} value={blend ? 'blend' : 'hand'} onPick={v => { if ((v === 'blend') !== blend) void setBlend(node, v === 'blend') }} />
+        <Seg label="Order" options={[['blend', 'Blend'], ['hand', 'Hand order']] as const} terms={{ blend: 'blend', hand: 'handOrder' }} value={blend ? 'blend' : 'hand'} onPick={v => { if ((v === 'blend') !== blend) void setBlend(node, v === 'blend') }} />
         {blend && <ShapeChip node={node} />}
         <div className="relative">
-          <button onClick={() => setFillOpen(o => !o)} aria-expanded={fillOpen} className="flex h-7 items-center gap-1.5 rounded-xl bg-black/25 px-3 text-xs hover:bg-black/35"><Ic name="plus" size={11} />Fill from a flow</button>
+          <Term k="fillFromFlow"><button onClick={() => setFillOpen(o => !o)} aria-expanded={fillOpen} className="flex h-7 items-center gap-1.5 rounded-xl bg-black/25 px-3 text-xs hover:bg-black/35"><Ic name="plus" size={11} />Fill from a flow</button></Term>
           {fillOpen && <FillFlow node={node} wide={wide} avgSecs={secs / Math.max(1, tracks.length)} onPreview={setPreview} onClose={() => setFillOpen(false)} />}
         </div>
-        {!blend && <span className="text-base-content/50">Nothing moves on its own.</span>}
         {off !== null && <span className="font-medium text-error" role="status">Release to remove {off} {off === 1 ? 'track' : 'tracks'}</span>}
       </div>
       {!tracks.length ? (
@@ -195,9 +195,9 @@ function ShapeChip({ node }: { node: PlaylistNode }) {
   const done = (s: string) => () => { (document.activeElement as HTMLElement | null)?.blur(); if (s !== shape) void setShape(node, s) }
   return (
     <div className="dropdown">
-      <button tabIndex={0} aria-label={`Shape: ${shape}`} className="flex h-7 items-center gap-1.5 rounded-xl bg-black/25 px-3 text-xs hover:bg-black/35">
+      <Term k="shape"><button tabIndex={0} aria-label={`Shape: ${shape}`} className="flex h-7 items-center gap-1.5 rounded-xl bg-black/25 px-3 text-xs hover:bg-black/35">
         <span className="text-base-content/60">Shape</span><b className="max-w-32 truncate font-semibold">{label}</b><Ic name="up" size={11} className="rotate-180" />
-      </button>
+      </button></Term>
       <ul tabIndex={0} className="dropdown-content menu menu-sm z-30 max-h-72 w-52 flex-nowrap overflow-y-auto rounded-xl bg-base-200 p-1 shadow-lg">
         {SHAPES.map(s => <li key={s}><button onClick={done(s)} className={s === shape ? 'bg-primary/15 text-primary' : ''}>{s}<span className="text-[11px] text-base-content/50">{SHAPE_HINT[s]}</span></button></li>)}
         {flows.length > 0 && <li className="menu-title pt-2 text-[11px]">From a flow</li>}

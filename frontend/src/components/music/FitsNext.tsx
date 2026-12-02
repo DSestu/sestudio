@@ -1,4 +1,5 @@
 import { useMemo, useState, type PointerEvent, type ReactNode } from 'react'
+import { Term } from './Term'
 import { keyDisplay } from '../../harmony'
 import { formatDuration, type MusicTrack } from '../../musicLibrary'
 import { useAnalysing, useSummaries } from '../../musicMeta'
@@ -170,7 +171,7 @@ export default function FitsNext({ anchor, then, where, library, exclude = [], a
   const head = (
     <>
       <div className={`min-w-0 flex-1 ${dense ? 'flex items-baseline gap-2' : ''}`}>
-        <h2 className="shrink-0 text-base font-semibold tracking-tight">{b ? 'Fits between' : 'Fits next'}</h2>
+        <h2 className="shrink-0 text-base font-semibold tracking-tight"><Term k="fits"><span>{b ? 'Fits between' : 'Fits next'}</span></Term></h2>
         <p className="truncate text-xs text-base-content/60">
           {b ? <>{anchor.title} → {then!.title}</> : <>after {anchor.title}{where && ` · ${where}`}{flowMode && playing && <> · {playing.name} looks for <b className="font-medium text-primary">{look === 'match' ? 'a match' : KINDS[look]}</b></>}</>}
         </p>

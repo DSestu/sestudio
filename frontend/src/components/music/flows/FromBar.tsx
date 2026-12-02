@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Term } from '../Term'
 import {
   KIND_LABEL, addSource, enoughFor, fetchScope, flipRule, readBack, removeSource, useFlowSources, type Scope, type Source,
 } from '../../../flowSources'
@@ -13,10 +14,10 @@ export function SourceChip({ source, onFlip, onRemove }: { source: Source; onFli
     <span className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-base-100 pl-2.5 pr-1 text-[13px] ${only ? 'outline-[1.5px] outline-primary/85' : 'outline-[1.5px] outline-dashed outline-base-content/40'}`}>
       <span className="text-[11px] text-base-content/50">{KIND_LABEL[source.kind]}</span>
       <span className="max-w-48 truncate">{source.label ?? source.value}</span>
-      <button onClick={onFlip} disabled={!onFlip} title={onFlip ? 'Switch between Only and Lean on it' : undefined}
+      <Term k={only ? 'only' : 'lean'}><button onClick={onFlip} disabled={!onFlip} title={onFlip ? 'Switch between Only and Lean on it' : undefined}
         className={`rounded-md px-1.5 py-0.5 text-[11px] ${only ? 'bg-primary/22 text-primary' : 'bg-base-300 text-base-content/80'} ${onFlip ? 'hover:brightness-125' : ''}`}>
         {only ? 'Only' : 'Lean on it'}
-      </button>
+      </button></Term>
       {onRemove && (
         <button onClick={onRemove} aria-label={`Remove ${source.label ?? source.value}`} className="grid size-5 place-items-center rounded text-base-content/50 hover:bg-white/8 hover:text-base-content">×</button>
       )}
