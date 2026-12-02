@@ -1,0 +1,131 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Music: room for the Queue, quiet joins</title>
+<style>
+:root { --bg: oklch(16% .015 240); --tx: oklch(93% .01 240); --mu: oklch(72% .015 240); --pr: oklch(72% .16 230); --prc: oklch(20% .05 230);
+  font-family: ui-sans-serif, system-ui, sans-serif; color: var(--tx); background: oklch(12% .012 240); }
+body { margin: 0; padding: 24px 32px 64px; }
+h1 { font-size: 20px; font-weight: 600; letter-spacing: -.01em; margin: 0 0 4px; }
+h2 { font-size: 15px; font-weight: 600; letter-spacing: -.01em; margin: 28px 0 6px; }
+p.note { color: var(--mu); font-size: 13px; max-width: 80ch; margin: 4px 0 12px; line-height: 1.45; }
+ol.st { color: var(--mu); font-size: 13px; line-height: 1.5; margin: 6px 0 0; padding-left: 20px; max-width: 90ch; }
+ol.st b { color: var(--tx); font-weight: 600; }
+label.ba { font-size: 13px; color: var(--mu); display: inline-flex; gap: 6px; align-items: center; cursor: pointer; margin-top: 14px; }
+.row0 { display: flex; gap: 32px; flex-wrap: wrap; align-items: flex-start; }
+.frame { position: relative; overflow: hidden; border-radius: 14px; outline: 1px solid oklch(30% .02 240); flex: none; }
+.frame > img { display: block; }
+.desk .tag { white-space: normal; max-width: 330px; font-size: 13px; }
+.desk { width: 1440px; height: 900px; zoom: .66; } .desk > img { width: 1440px; height: 900px; }
+.phone { width: 390px; height: 844px; } .phone > img { width: 390px; height: 844px; }
+body.before .ov, body.before .tag { display: none; }
+.ov { position: absolute; box-sizing: border-box; }
+.tag { position: absolute; background: oklch(70% .17 25); color: #120806; font: 600 11px/1.35 ui-sans-serif; padding: 3px 6px; border-radius: 6px; z-index: 5; white-space: nowrap; }
+.cap { font-size: 12px; color: var(--mu); margin-top: 6px; max-width: 400px; line-height: 1.45; }
+.card { background: #12181c; border-radius: 16px; }
+.btn { white-space: nowrap; height: 32px; padding: 0 12px; border-radius: 12px; background: rgb(255 255 255 / .06); font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+.btn.pr { background: var(--pr); color: var(--prc); font-weight: 500; }
+.btn.gh { background: none; }
+.seg { display: inline-flex; gap: 2px; background: rgb(0 0 0 / .25); border-radius: 12px; padding: 2px; }
+.seg span { height: 30px; padding: 0 12px; border-radius: 9px; font-size: 13px; display: grid; place-items: center; color: var(--mu); }
+.seg .on { background: oklch(72% .16 230 / .2); color: var(--tx); }
+.sum { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--mu); }
+.sum b { color: oklch(78% .14 30); font-weight: 600; }
+.sum a { color: var(--tx); text-decoration: underline; text-decoration-color: rgb(255 255 255 / .3); text-underline-offset: 3px; }
+.dia { display: inline-block; width: 8px; height: 8px; transform: rotate(45deg); border-radius: 1px; flex: none; }
+.row { display: flex; align-items: center; gap: 10px; height: 40px; font-size: 13px; }
+.row .grip { color: rgb(255 255 255 / .35); width: 18px; letter-spacing: -2px; font-size: 12px; }
+.row .n { width: 18px; text-align: right; color: var(--mu); font-variant-numeric: tabular-nums; font-size: 12px; }
+.row .sig { width: 28px; height: 14px; border-radius: 5px; flex: none; }
+.row .tt { flex: 1; min-width: 0; }
+.row .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
+.row .s { font-size: 12px; color: var(--mu); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .eb { width: 44px; height: 5px; border-radius: 3px; opacity: .9; }
+.row .d { width: 40px; text-align: right; color: var(--mu); font-variant-numeric: tabular-nums; font-size: 12px; }
+.row .x { color: var(--mu); width: 14px; }
+.gap { height: 6px; display: flex; align-items: center; padding-left: 58px; }
+.gap .dia { width: 6px; height: 6px; }
+.gap.rough { height: 22px; gap: 6px; font-size: 12px; }
+.gap.rough b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.gap.rough .clash { color: oklch(80% .13 75); background: oklch(80% .13 75 / .12); border-radius: 6px; padding: 1px 6px; }
+.gap.rough .fix { border-radius: 6px; padding: 1px 8px; background: rgb(255 255 255 / .07); }
+.row.p { height: 50px; font-size: 15px; gap: 12px; }
+.row.p .n { font-size: 13px; width: 16px; }
+.row.p .sig { width: 26px; height: 14px; }
+.row.p .s { font-size: 13px; }
+.phone .gap { padding-left: 48px; }
+.phone .gap.rough { height: 30px; font-size: 13px; }
+.phone .gap.rough .fix { padding: 4px 12px; }
+.fold { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--mu); }
+.fold a { color: var(--tx); text-decoration: underline; text-decoration-color: rgb(255 255 255 / .3); text-underline-offset: 3px; }
+.tipbox { position: absolute; background: oklch(26% .025 240 / .97); border: 1px solid rgb(255 255 255 / .08); border-radius: 12px; padding: 9px 11px; font-size: 12px; line-height: 1.45; box-shadow: 0 12px 32px rgb(0 0 0 / .45); color: var(--tx); }
+.tipbox i { color: var(--mu); font-style: normal; }
+</style></head>
+<body>
+<h1>Music: room for the Queue, quiet joins</h1>
+<p class="note">Critique findings F1 (the Queue gets 2–3 rows) and F2 (a Clash strip on every row). Built on screenshots of the real page with the live library. Untick "Show the change" to see the page as it is today. Coral tags name the stories each change serves.</p>
+<ol class="st">
+<li><b>S1 Build on desktop:</b> pick 15–30 tracks from the tape, then check and reorder them, with ≥ 8 Queue rows in view.</li>
+<li><b>S2 Glance while listening:</b> what comes next and how the mix flows; the Queue is the main thing.</li>
+<li><b>S3 Is my mix OK?</b> One answer before Play: fine, or "these places are rough".</li>
+<li><b>S4 Fix the bad ones:</b> rough joins marked on their row, Fix one or Fix all, with Undo.</li>
+<li><b>S5 Phone Queue:</b> 6+ rows on a 390 px phone, not an error list.</li>
+</ol>
+<label class="ba"><input type="checkbox" checked onchange="document.body.classList.toggle('before', !this.checked)"> Show the change</label>
+
+<h2>Desktop 1440×900: the tape folded to its bar, the Queue below it</h2>
+<div class="row0"><div>
+<div class="frame desk"><img src="desktop-now.jpg" alt="Music page on desktop today">
+  <div class="ov" style="left:462px;top:262px;width:604px;height:556px;background:#080e13"></div>
+  <div class="ov fold" style="left:472px;top:266px;width:584px;height:24px">
+    <span>Bob Marley · 25 tracks · tape folded</span><span style="flex:1"></span><a>Show the tape</a>
+  </div>
+  <div class="ov card" style="left:466px;top:298px;width:596px;height:520px;padding:12px 12px 0">
+    <div style="display:flex;align-items:center;gap:8px">
+      <span style="font-size:15px;font-weight:600;letter-spacing:-.01em">Queue</span><span style="font-size:12px;color:var(--mu)">92 tracks · 6 h 00</span>
+      <span style="flex:1"></span><span class="btn pr">▶ Play</span><span class="btn gh">Save as playlist</span><span class="btn gh">⋯</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;margin-top:8px">
+      <span class="seg"><span>Blend</span><span class="on">Hand order</span></span><span class="btn">+ Fill from a flow</span>
+      <span style="flex:1"></span>
+      <span class="sum"><i class="dia" style="background:#ef6450"></i><b>3 rough joins</b> · <a>Next ›</a> · <a>Fix all</a></span>
+    </div>
+    <svg width="572" height="22" style="display:block;margin:6px 0 2px"><polyline fill="none" stroke="#e0a85a" stroke-width="1.5" points="0,14 40,12 80,15 120,10 160,13 200,9 240,12 280,8 320,11 360,7 400,10 440,6 480,9 520,8 572,10"/></svg>
+    <div class="row"><span class="grip">⋮⋮</span><span class="n">1</span><span class="sig" style="background:#d16a8c"></span><div class="tt"><div class="t">A Taste Of Hope (Emperor Remix)</div><div class="s">Dark · F minor 4A · 172 · Unknown artist</div></div><span class="eb" style="background:#d16a8c"></span><span class="d">5:14</span><span class="x">×</span></div><div class="gap"><i class="dia" style="background:#e5b53a"></i></div><div class="row"><span class="grip">⋮⋮</span><span class="n">2</span><span class="sig" style="background:#08aab8"></span><div class="tt"><div class="t">Blej (Fade Black Remix)</div><div class="s">Exotic · G# minor 1A · 172 · Halogenix</div></div><span class="eb" style="background:#08aab8"></span><span class="d">4:44</span><span class="x">×</span></div><div class="gap"><i class="dia" style="background:#e5b53a"></i></div><div class="row"><span class="grip">⋮⋮</span><span class="n">3</span><span class="sig" style="background:#d16a8c"></span><div class="tt"><div class="t">Hear The Lies [Premiere]</div><div class="s">Dark · F minor 4A · 172 · Eluun</div></div><span class="eb" style="background:#d16a8c"></span><span class="d">3:54</span><span class="x">×</span></div><div class="gap rough"><i class="dia" style="background:#ef6450"></i><b>57</b><span class="clash">Clash</span><span class="fix">Fix</span></div><div class="row"><span class="grip">⋮⋮</span><span class="n">4</span><span class="sig" style="background:#e09a52"></span><div class="tt"><div class="t">Aurora (Justin Hawkes Remix) [feat. Metrik]</div><div class="s">Smooth · A minor 8A · 174</div></div><span class="eb" style="background:#e09a52"></span><span class="d">3:51</span><span class="x">×</span></div><div class="gap"></div><div class="row"><span class="grip">⋮⋮</span><span class="n">5</span><span class="sig" style="background:#b4609c"></span><div class="tt"><div class="t">Black Bloc</div><div class="s">Menacing · D minor 7A · 174</div></div><span class="eb" style="background:#b4609c"></span><span class="d">4:11</span><span class="x">×</span></div><div class="gap"><i class="dia" style="background:#e5b53a"></i></div><div class="row"><span class="grip">⋮⋮</span><span class="n">6</span><span class="sig" style="background:#d16a8c"></span><div class="tt"><div class="t">You left me</div><div class="s">Dark · C minor 5A · 172 · Eluun</div></div><span class="eb" style="background:#d16a8c"></span><span class="d">3:33</span><span class="x">×</span></div><div class="gap"></div><div class="row"><span class="grip">⋮⋮</span><span class="n">7</span><span class="sig" style="background:#7d6ad8"></span><div class="tt"><div class="t">I'm Back</div><div class="s">Unstable · E minor 9A · 175 · Dodge & Fuski</div></div><span class="eb" style="background:#7d6ad8"></span><span class="d">3:20</span><span class="x">×</span></div><div class="gap rough"><i class="dia" style="background:#ef6450"></i><b>49</b><span class="clash">Clash</span><span class="fix">Fix</span></div><div class="row"><span class="grip">⋮⋮</span><span class="n">8</span><span class="sig" style="background:#d2bd5e"></span><div class="tt"><div class="t">Best Of Me ft. Dia Frampton</div><div class="s">Bright · B♭ major 6B · 172</div></div><span class="eb" style="background:#d2bd5e"></span><span class="d">4:13</span><span class="x">×</span></div><div class="gap"><i class="dia" style="background:#e5b53a"></i></div><div class="row"><span class="grip">⋮⋮</span><span class="n">9</span><span class="sig" style="background:#08aab8"></span><div class="tt"><div class="t">All I Ever Wanted</div><div class="s">Exotic · G minor 6A · 174 · Emperor</div></div><span class="eb" style="background:#08aab8"></span><span class="d">4:57</span><span class="x">×</span></div>
+  </div>
+  <div class="tag" style="left:1072px;top:268px">S1 tape folds after the first add · click the minimap or "Show the tape" to unfold</div>
+  <div class="tag" style="left:1072px;top:330px">S3 one summary for the whole Queue</div>
+  <div class="tag" style="left:1072px;top:390px">S2 9 rows in view (was 3)</div>
+  <div class="tag" style="left:1072px;top:440px">S4 only rough joins speak: ◆ 57 Clash · Fix</div>
+  <div class="tag" style="left:1072px;top:490px">close joins: a small ◆, details on hover</div>
+  <div class="tipbox" style="left:700px;top:395px;width:250px;z-index:4">◆ 64 · close join<br><i>Keys</i> F minor → G# minor, a step apart<br><i>Tempo</i> same BPM · <i>Energy</i> Hold</div>
+</div>
+<div class="cap">Hovering a yellow ◆ shows what the strip used to say. Fix all moves each rough join's track to its better spot, as one change with an Undo toast.</div>
+</div></div>
+
+<h2>Phone 390×844: Queue page</h2>
+<div class="row0">
+<div><div class="frame phone"><img src="phone-now.jpg" alt="Queue page on a phone today">
+  <div class="ov" style="left:0;top:232px;width:390px;height:406px;background:#080e13;padding:0 10px;overflow:hidden">
+    <div class="sum" style="height:34px;font-size:13px"><i class="dia" style="background:#ef6450"></i><b>3 rough joins</b><span style="flex:1"></span><a style="padding:8px 4px">Next ›</a><a style="padding:8px 4px">Fix all</a></div>
+    <div class="row p"><span class="n">1</span><span class="sig" style="background:#d16a8c"></span><div class="tt"><div class="t">A Taste Of Hope (Emperor Remix)</div><div class="s">F minor 4A · 172 · Unknown artist</div></div></div><div class="gap"><i class="dia" style="background:#e5b53a"></i></div><div class="row p"><span class="n">2</span><span class="sig" style="background:#08aab8"></span><div class="tt"><div class="t">Blej (Fade Black Remix)</div><div class="s">G# minor 1A · 172 · Halogenix</div></div></div><div class="gap"><i class="dia" style="background:#e5b53a"></i></div><div class="row p"><span class="n">3</span><span class="sig" style="background:#d16a8c"></span><div class="tt"><div class="t">Hear The Lies [Premiere]</div><div class="s">F minor 4A · 172 · Eluun</div></div></div><div class="gap rough"><i class="dia" style="background:#ef6450"></i><b>57</b><span class="clash">Clash</span><span class="fix">Fix</span></div><div class="row p"><span class="n">4</span><span class="sig" style="background:#e09a52"></span><div class="tt"><div class="t">Aurora (Justin Hawkes Remix) [feat. Metrik]</div><div class="s">A minor 8A · 174</div></div></div><div class="gap"></div><div class="row p"><span class="n">5</span><span class="sig" style="background:#b4609c"></span><div class="tt"><div class="t">Black Bloc</div><div class="s">D minor 7A · 174</div></div></div><div class="gap"><i class="dia" style="background:#e5b53a"></i></div><div class="row p"><span class="n">6</span><span class="sig" style="background:#d16a8c"></span><div class="tt"><div class="t">You left me</div><div class="s">C minor 5A · 172 · Eluun</div></div></div><div class="gap"></div><div class="row p"><span class="n">7</span><span class="sig" style="background:#7d6ad8"></span><div class="tt"><div class="t">I'm Back</div><div class="s">E minor 9A · 175 · Dodge & Fuski</div></div></div><div class="gap rough"><i class="dia" style="background:#ef6450"></i><b>49</b><span class="clash">Clash</span><span class="fix">Fix</span></div><div class="row p"><span class="n">8</span><span class="sig" style="background:#d2bd5e"></span><div class="tt"><div class="t">Best Of Me ft. Dia Frampton</div><div class="s">B♭ major 6B · 172</div></div></div>
+  </div>
+  <div class="tag" style="left:150px;top:236px">S3</div>
+  <div class="tag" style="left:226px;top:340px">S5 6 rows in view (was 4)</div>
+  <div class="tag" style="left:236px;top:444px">S4 tap Fix</div>
+</div>
+<div class="cap">Close joins are a ◆ in the gap; tap it for the detail. Rows are single height unless the join below is rough.</div></div>
+<div><div class="frame phone"><img src="phone-now.jpg" alt="">
+  <div class="ov" style="left:0;top:232px;width:390px;height:406px;background:#080e13;padding:0 10px;overflow:hidden">
+    <div class="sum" style="height:34px;font-size:13px"><i class="dia" style="background:#ef6450"></i><b>3 rough joins</b><span style="flex:1"></span><a style="padding:8px 4px">Next ›</a><a style="padding:8px 4px">Fix all</a></div>
+    <div class="row p"><span class="n">1</span><span class="sig" style="background:#d16a8c"></span><div class="tt"><div class="t">A Taste Of Hope (Emperor Remix)</div><div class="s">F minor 4A · 172 · Unknown artist</div></div></div><div class="gap"><i class="dia" style="background:#e5b53a"></i></div><div class="row p"><span class="n">2</span><span class="sig" style="background:#08aab8"></span><div class="tt"><div class="t">Blej (Fade Black Remix)</div><div class="s">G# minor 1A · 172 · Halogenix</div></div></div><div class="gap"><i class="dia" style="background:#e5b53a"></i></div><div class="row p"><span class="n">3</span><span class="sig" style="background:#d16a8c"></span><div class="tt"><div class="t">Hear The Lies [Premiere]</div><div class="s">F minor 4A · 172 · Eluun</div></div></div><div class="gap rough"><i class="dia" style="background:#ef6450"></i><b>57</b><span class="clash">Clash</span><span class="fix">Fix</span></div><div class="row p"><span class="n">4</span><span class="sig" style="background:#e09a52"></span><div class="tt"><div class="t">Aurora (Justin Hawkes Remix) [feat. Metrik]</div><div class="s">A minor 8A · 174</div></div></div><div class="gap"></div><div class="row p"><span class="n">5</span><span class="sig" style="background:#b4609c"></span><div class="tt"><div class="t">Black Bloc</div><div class="s">D minor 7A · 174</div></div></div><div class="gap"><i class="dia" style="background:#e5b53a"></i></div><div class="row p"><span class="n">6</span><span class="sig" style="background:#d16a8c"></span><div class="tt"><div class="t">You left me</div><div class="s">C minor 5A · 172 · Eluun</div></div></div><div class="gap"></div><div class="row p"><span class="n">7</span><span class="sig" style="background:#7d6ad8"></span><div class="tt"><div class="t">I'm Back</div><div class="s">E minor 9A · 175 · Dodge & Fuski</div></div></div><div class="gap rough"><i class="dia" style="background:#ef6450"></i><b>49</b><span class="clash">Clash</span><span class="fix">Fix</span></div><div class="row p"><span class="n">8</span><span class="sig" style="background:#d2bd5e"></span><div class="tt"><div class="t">Best Of Me ft. Dia Frampton</div><div class="s">B♭ major 6B · 172</div></div></div>
+  </div>
+  <div class="ov" style="left:0;top:0;width:390px;height:844px;background:rgb(0 0 0/.5)"></div>
+  <div class="ov" style="left:0;right:0;bottom:0;background:oklch(20% .02 240/.98);border-radius:20px 20px 0 0;border-top:1px solid rgb(255 255 255/.1);padding:10px 18px 30px">
+    <div style="width:36px;height:4px;border-radius:2px;background:rgb(255 255 255/.25);margin:0 auto 14px"></div>
+    <div style="font-size:16px;font-weight:600;letter-spacing:-.01em">Fix all 3 rough joins?</div>
+    <p style="font-size:13px;color:var(--mu);margin:6px 0 14px;line-height:1.45">Moves Hear The Lies, I'm Back and one more track to where they fit better. Nothing is added or removed. You can undo it.</p>
+    <div style="display:flex;gap:10px"><span class="btn" style="flex:1;justify-content:center;height:44px;border-radius:14px">Cancel</span><span class="btn pr" style="flex:1;justify-content:center;height:44px;border-radius:14px">Fix all</span></div>
+  </div>
+  <div class="tag" style="left:12px;top:560px">S4 Fix all on a phone confirms first</div>
+</div>
+<div class="cap">On a phone, Fix all asks once, since the moved rows may be off screen. Desktop applies it straight away, with Undo.</div></div>
+</div>
+</body></html>
