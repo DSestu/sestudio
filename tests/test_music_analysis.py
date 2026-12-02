@@ -408,3 +408,57 @@ def test_the_station_decodes_at_the_gain(tmp_path):
     _write_wav(f, sine(440, 1))
     plain, quieter = mixer.decode(str(f)), mixer.decode(str(f), -6.02)
     assert np.abs(quieter).max() == pytest.approx(np.abs(plain).max() / 2, rel=0.01)
+
+
+def _hanging_ffmpeg(tmp_path: Path, monkeypatch) -> None:
+    script = tmp_path / "ffmpeg"
+    script.write_text("#!/bin/sh\nsleep 30\n")
+    script.chmod(0o755)
+    monkeypatch.setattr(analysis, "ffmpeg_binary", lambda: str(script))
+
+
+@pytest.mark.skipif(not hasattr(__import__("os"), "fork"), reason="POSIX shell script")
+def test_a_hung_ffmpeg_is_given_up_on(tmp_path, monkeypatch):
+    _hanging_ffmpeg(tmp_path, monkeypatch)
+    monkeypatch.setattr(analysis, "FFMPEG_TIMEOUT", 0.3)
+    with pytest.raises(subprocess.TimeoutExpired):
+        analysis.loudness("x.flac")
+    with pytest.raises(subprocess.TimeoutExpired):
+        analysis.decode("x.flac", 8000)
+    with pytest.raises(subprocess.TimeoutExpired):  # the streamed decode too
+        analysis._bands("x.flac")
+
+
+def test_the_analysis_flag_resets_when_a_pass_blows_up(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner, "enabled", lambda: True)
+    monkeypatch.setattr(runner, "_running", True)
+    monkeypatch.setattr(runner, "_again", False)
+
+    def boom(*_a, **_k):
+        raise KeyboardInterrupt  # not an Exception: used to skip the reset
+
+    monkeypatch.setattr(runner, "run_once", boom)
+    with pytest.raises(KeyboardInterrupt):
+        runner._loop(str(tmp_path))
+    assert runner._running is False
+
+
+def test_one_library_failing_does_not_stop_the_others(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner, "_running", True)
+    monkeypatch.setattr(runner, "_again", False)
+    seen: list[str] = []
+
+    def run_once(root, workers=None, library="local"):
+        seen.append(library)
+        if library == "a":
+            raise RuntimeError("down")
+        return 0
+
+    monkeypatch.setattr(runner, "run_once", run_once)
+    monkeypatch.setattr(
+        runner.libraries,
+        "folder_roots",
+        lambda: [(runner.libraries.LOCAL, "x"), ("a", "y"), ("b", "z")],
+    )
+    runner._loop(str(tmp_path))
+    assert seen == ["local", "a", "b"] and runner._running is False

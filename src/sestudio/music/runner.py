@@ -84,21 +84,35 @@ def reanalyse(library_id: str | None, root: str | Path) -> int:
 
 def _loop(root: str) -> None:
     global _running, _again
+    clean = False  # left through the lock below, which already reset the flag
     try:
         while True:
-            run_once(root)
-            for library, folder in libraries.folder_roots():
+            try:
+                run_once(root)
+            except Exception:
+                logger.exception("Music analysis of the local library failed")
+            try:
+                roots = libraries.folder_roots()
+            except Exception:
+                logger.exception("Music analysis could not list the libraries")
+                roots = []
+            for library, folder in roots:
                 if library != libraries.LOCAL:  # `root` above is local
-                    run_once(folder, library=library)  # a server's too, via the relay
+                    try:
+                        run_once(
+                            folder, library=library
+                        )  # a server's too, via the relay
+                    except Exception:
+                        logger.exception("Music analysis of %s failed", library)
             with _lock:
                 if not _again:
-                    _running = False
+                    _running = clean = False
                     return
                 _again = False
-    except Exception:
-        logger.exception("Music analysis stopped")
-        with _lock:
-            _running = False
+    finally:
+        if not clean:  # a BaseException got out: never leave the job looking busy
+            with _lock:
+                _running = False
 
 
 #: In an analysis worker: the queue its partial results go to the server by.

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
+import signal
 import shutil
 import subprocess
 import threading
@@ -102,6 +104,30 @@ _RETRYABLE = re.compile(
 )
 _MAX_RETRIES = 3
 _RETRY_BACKOFF = (10, 30, 60)  # seconds between attempts
+_INACTIVITY_SECONDS = 600  # yt-dlp silent this long is hung: kill it
+_WATCH_POLL = 1.0  # how often the watcher looks at cancel and the deadline
+
+
+def _kill_tree(proc: subprocess.Popen) -> None:  # type: ignore[type-arg]
+    """Stop yt-dlp and everything it started (ffmpeg, fragment fetchers)."""
+    if os.name == "nt":
+        subprocess.run(
+            ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+            capture_output=True,
+            check=False,
+        )
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+        proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+    except ProcessLookupError:
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)  # stragglers of the group
+    except (ProcessLookupError, PermissionError):
+        pass
 
 
 def download(
@@ -202,14 +228,30 @@ def download(
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            start_new_session=os.name != "nt",  # own group: killable as a tree
         )
 
         assert proc.stdout is not None
         stderr_lines: list[str] = []
+        last_output = [time.monotonic()]
+        finished = threading.Event()
+        why: list[str] = []  # "cancelled" or "stalled", set by the watcher
+
+        def _watch(_proc: subprocess.Popen = proc) -> None:  # type: ignore[type-arg]
+            while not finished.wait(_WATCH_POLL):
+                if cancel_event and cancel_event.is_set():
+                    why.append("cancelled")
+                elif time.monotonic() - last_output[0] > _INACTIVITY_SECONDS:
+                    why.append("stalled")
+                else:
+                    continue
+                _kill_tree(_proc)
+                return
 
         def _drain_stderr(_proc: subprocess.Popen = proc) -> None:  # type: ignore[type-arg]
             if _proc.stderr:
                 for line in _proc.stderr:
+                    last_output[0] = time.monotonic()
                     stripped = line.rstrip()
                     if stripped:
                         stderr_lines.append(stripped)
@@ -217,34 +259,46 @@ def download(
 
         stderr_thread = threading.Thread(target=_drain_stderr, daemon=True)
         stderr_thread.start()
+        watcher = threading.Thread(target=_watch, daemon=True)
+        watcher.start()
 
-        for line in proc.stdout:
-            if cancel_event and cancel_event.is_set():
-                proc.terminate()
-                proc.wait()
-                stderr_thread.join()
-                _cleanup(output_path)
-                return False
-            line = line.rstrip()
-            if on_progress:
-                m = _PROGRESS_RE.search(line)
-                if m:
-                    on_progress(
-                        ProgressEvent(
-                            percent=float(m.group("pct")),
-                            speed=_known(m.group("speed")),
-                            eta=_known(m.group("eta")),
-                            total_size=_known(m.group("size")),
-                            fragment=m.group("frag") or "",
+        try:
+            for line in proc.stdout:
+                last_output[0] = time.monotonic()
+                line = line.rstrip()
+                if on_progress:
+                    m = _PROGRESS_RE.search(line)
+                    if m:
+                        on_progress(
+                            ProgressEvent(
+                                percent=float(m.group("pct")),
+                                speed=_known(m.group("speed")),
+                                eta=_known(m.group("eta")),
+                                total_size=_known(m.group("size")),
+                                fragment=m.group("frag") or "",
+                            )
                         )
-                    )
-                    continue
-            post = _POSTPROCESS_RE.match(line)
-            if post:
-                status("processing", post.group(2) or post.group(1))
+                        continue
+                post = _POSTPROCESS_RE.match(line)
+                if post:
+                    status("processing", post.group(2) or post.group(1))
+            proc.wait()
+        finally:
+            finished.set()
+            watcher.join()
+            stderr_thread.join(timeout=5)
+            proc.stdout.close()
+            if proc.stderr:
+                proc.stderr.close()
 
-        proc.wait()
-        stderr_thread.join()
+        if why:
+            _cleanup(output_path)
+            for leftover in _audio_siblings(output_path) if source.audio_only else ():
+                leftover.unlink(missing_ok=True)
+            if why[0] == "stalled":
+                logger.error("yt-dlp silent for too long: %s", output_path.name)
+                status("failed", "yt-dlp stopped answering")
+            return False
 
         if proc.returncode == 0 and source.audio_only:
             if audio_file(output_path) is not None:

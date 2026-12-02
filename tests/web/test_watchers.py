@@ -829,3 +829,24 @@ def test_a_download_fails_at_once_when_its_storage_cannot_take_it(
         else "NAS films is full: 1 MB free"
     ]
     assert store.all_jobs() == []
+
+
+def test_a_restart_leaves_no_download_stuck_queued():
+    """The job store is empty after a restart: rows pointing at a vanished job
+    must read as failed, not as queued forever."""
+    watcher = _make_watcher()
+    ids = {}
+    for state in ("queued", "downloading", "done", "skipped", "error"):
+        ids[state] = library.watcher_add_event(
+            watcher_id=watcher.id,
+            watcher_kind="title_lang",
+            event_type="eplang",
+            item_key=state,
+            job_id=f"j-{state}",
+            download_state=state,
+        )
+    assert library.watcher_reset_lost_downloads({"j-queued"}) == 1
+    got = {e["id"]: e["download_state"] for e in library.watcher_event_list()}
+    assert got[ids["queued"]] == "queued"  # its job is still in the store
+    assert got[ids["downloading"]] == "error"
+    assert got[ids["done"]] == "done" and got[ids["skipped"]] == "skipped"

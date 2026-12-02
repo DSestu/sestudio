@@ -253,10 +253,18 @@ def patches(x: np.ndarray) -> np.ndarray:
 # --- decoding and running -----------------------------------------------------
 
 
+_WINDOW_TIMEOUT = 300  # seconds for a 2.2 s cut
+
+
 def _window(path: str, start: float) -> np.ndarray:
     cmd = [ffmpeg_binary(), "-v", "error", "-ss", f"{start:.2f}", "-i", path]
     cmd += ["-t", "2.2", "-ac", "1", "-ar", str(RATE), "-f", "s16le", "-"]
-    raw = subprocess.run(cmd, capture_output=True, check=False).stdout
+    try:
+        raw = subprocess.run(
+            cmd, capture_output=True, check=False, timeout=_WINDOW_TIMEOUT
+        ).stdout
+    except subprocess.TimeoutExpired:
+        raw = b""  # an unreadable window: the caller drops silent ones
     return (
         np.frombuffer(raw[: len(raw) // 2 * 2], dtype=np.int16).astype(np.float32)
         / 32768

@@ -7,6 +7,7 @@ to decode it.
 
 from __future__ import annotations
 
+import io
 from pathlib import Path
 
 from sestudio import downloader
@@ -17,8 +18,8 @@ class _FakeProc:
     """Enough of Popen for `download` to run: no output, exits non-zero."""
 
     def __init__(self) -> None:
-        self.stdout: list[str] = []
-        self.stderr: list[str] = []
+        self.stdout = io.StringIO()
+        self.stderr = io.StringIO()
         self.returncode = 1
 
     def wait(self) -> int:
@@ -165,3 +166,58 @@ def test_a_short_clip_is_kept(tmp_path, monkeypatch):
         url="https://c.test/a.m3u8", referer="https://e.test/", provider="vidzy"
     )
     assert downloader.download(source, out) is True
+
+
+import sys  # noqa: E402
+
+import pytest  # noqa: E402
+
+
+def _silent_yt_dlp(tmp_path: Path, monkeypatch) -> Path:
+    """A fake yt-dlp that prints nothing and sleeps in a child process."""
+    script = tmp_path / "yt-dlp"
+    pidfile = tmp_path / "child.pid"
+    script.write_text(f"#!/bin/sh\nsleep 60 &\necho $! > {pidfile}\nwait\n")
+    script.chmod(0o755)
+    monkeypatch.setattr(downloader, "check_yt_dlp", lambda: str(script))
+    monkeypatch.setattr(downloader, "ffmpeg_location", lambda: None)
+    return pidfile
+
+
+def _source() -> StreamSource:
+    return StreamSource(
+        url="https://cdn.example.test/a.mp4",
+        referer="https://example.test/",
+        provider="vidzy",
+    )
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX process groups")
+def test_cancel_kills_a_silent_process_and_its_children(tmp_path, monkeypatch):
+    import os
+    import threading
+    import time
+
+    pidfile = _silent_yt_dlp(tmp_path, monkeypatch)
+    monkeypatch.setattr(downloader, "_WATCH_POLL", 0.05)
+    cancel = threading.Event()
+    threading.Timer(0.5, cancel.set).start()
+    start = time.time()
+    ok = downloader.download(_source(), tmp_path / "a.mp4", cancel_event=cancel)
+    assert ok is False and time.time() - start < 8
+    child = int(pidfile.read_text())
+    time.sleep(0.2)
+    with pytest.raises(ProcessLookupError):
+        os.kill(child, 0)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX process groups")
+def test_a_process_silent_past_the_deadline_is_killed_and_fails(tmp_path, monkeypatch):
+    _silent_yt_dlp(tmp_path, monkeypatch)
+    monkeypatch.setattr(downloader, "_WATCH_POLL", 0.05)
+    monkeypatch.setattr(downloader, "_INACTIVITY_SECONDS", 0.3)
+    seen: list[tuple[str, str]] = []
+    ok = downloader.download(
+        _source(), tmp_path / "a.mp4", on_status=lambda p, d: seen.append((p, d))
+    )
+    assert ok is False and seen[-1][0] == "failed"

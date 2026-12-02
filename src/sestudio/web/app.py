@@ -106,6 +106,27 @@ async def _refresh_loop(app: FastAPI) -> None:
         await _refresh_sites(app)
 
 
+def _tidy_after_restart(app: FastAPI) -> None:
+    """Nothing a dead process left behind stays stuck: downloads recorded as
+    queued under jobs that no longer exist (before the poller can queue new ones)."""
+    from sestudio import library as library_db
+
+    try:
+        live = {j.id for j in app.state.job_store.all_jobs()}
+        library_db.watcher_reset_lost_downloads(live)
+    except Exception:
+        logger.exception("Tidying up after the last run failed")
+
+
+def _sweep_parts() -> None:
+    from sestudio import transfers
+
+    try:
+        transfers.sweep_stale_parts()  # walks the storages: off the request path
+    except Exception:
+        logger.exception("Sweeping half-copied files failed")
+
+
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     """Resolve rotating domains up front, then keep them fresh.
@@ -128,6 +149,8 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
         await asyncio.to_thread(music_playlists.migrate_mixes)
     except Exception:  # the old mixes stay in their table and are retried next start
         logger.exception("Carrying the mixes over to playlists failed")
+    await asyncio.to_thread(_tidy_after_restart, app)
+    asyncio.get_running_loop().run_in_executor(None, _sweep_parts)
     await _refresh_sites(app)
     tasks = [asyncio.create_task(_refresh_loop(app))]
     if watchers_enabled():
@@ -135,6 +158,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     try:
         yield
     finally:
+        app.state.job_store.shutdown()  # cancels running downloads, kills yt-dlp
         for task in tasks:
             task.cancel()
         for task in tasks:
