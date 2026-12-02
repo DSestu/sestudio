@@ -24,8 +24,8 @@ export function SettingsButton() {
   )
 }
 
-/** Activity as a bell with its unread count: Activity is out of the nav. */
-export function ActivityBell() {
+/** Activity as a bell with its unread count (or just a dot): Activity is out of the nav. */
+export function ActivityBell({ dot = false }: { dot?: boolean }) {
   const { on, unread } = useBell()
   if (!on) return null
   return (
@@ -37,7 +37,9 @@ export function ActivityBell() {
       <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
         <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2a2 2 0 01-.6 1.4L4 17h5m6 0a3 3 0 11-6 0" />
       </svg>
-      {unread > 0 && <span className="absolute -top-1 -right-1 badge badge-primary badge-xs">{unread}</span>}
+      {unread > 0 && (dot
+        ? <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-primary" aria-hidden="true" />
+        : <span className="absolute -top-1 -right-1 badge badge-primary badge-xs">{unread}</span>)}
     </a>
   )
 }

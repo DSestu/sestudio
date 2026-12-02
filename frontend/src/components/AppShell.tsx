@@ -206,7 +206,7 @@ export default function AppShell({ view, onNavigate, downloadBadge = 0, unreadBa
               )}
               <ViaChip className="mt-1" />
             </div>
-            <ActivityBell />
+            <ActivityBell dot={view === 'music'} />
             <SettingsButton />
           </div>
         </TopCard>
@@ -239,7 +239,7 @@ export default function AppShell({ view, onNavigate, downloadBadge = 0, unreadBa
                 <div className="flex-1 min-w-0">{searchBar}</div>
                 <div ref={MENU_SLOT} className="contents" />
                 <ViaChip />
-                <ActivityBell />
+                <ActivityBell dot={view === 'music'} />
               </div>
               <div ref={TABS_SLOT} />
             </div>

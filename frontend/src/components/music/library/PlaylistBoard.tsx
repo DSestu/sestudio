@@ -125,7 +125,7 @@ export default function PlaylistBoard({ node, view, byId, wide, facts, colour, s
         <Seg label="Order" options={[['blend', 'Blend'], ['hand', 'Hand order']] as const} terms={{ blend: 'blend', hand: 'handOrder' }} value={blend ? 'blend' : 'hand'} onPick={v => { if ((v === 'blend') !== blend) void setBlend(node, v === 'blend') }} />
         {blend && <ShapeChip node={node} />}
         <div className="relative">
-          <Term k="fillFromFlow"><button onClick={() => setFillOpen(o => !o)} aria-expanded={fillOpen} className="flex h-7 items-center gap-1.5 rounded-xl bg-black/25 px-3 text-xs hover:bg-black/35"><Ic name="plus" size={11} />Fill from a flow</button></Term>
+          <Term k="fillFromFlow"><button onClick={() => setFillOpen(o => !o)} aria-expanded={fillOpen} className="flex h-8 pointer-coarse:h-11 items-center gap-1.5 rounded-xl bg-black/25 px-3 text-xs hover:bg-black/35"><Ic name="plus" size={11} />Fill from a flow</button></Term>
           {fillOpen && <FillFlow node={node} wide={wide} avgSecs={secs / Math.max(1, tracks.length)} onPreview={setPreview} onClose={() => setFillOpen(false)} />}
         </div>
         {off !== null && <span className="font-medium text-error" role="status">Release to remove {off} {off === 1 ? 'track' : 'tracks'}</span>}
@@ -178,7 +178,7 @@ function Menu({ node, onClose }: { node: PlaylistNode; onClose?: () => void }) {
       <button tabIndex={0} aria-label={`Options for ${node.name}`} className="btn btn-ghost btn-circle btn-xs sm:btn-sm">
         <svg className="size-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
       </button>
-      <ul tabIndex={0} className="dropdown-content menu menu-sm z-30 w-52 rounded-xl bg-base-200 p-1 shadow-lg">
+      <ul tabIndex={0} className="dropdown-content menu menu-sm z-30 w-52 rounded-xl bg-base-300 p-1 shadow-xl">
         {node.blend && <li><button onClick={done(() => void reblend(node, true))}>Re-blend all</button></li>}
         <li className="menu-title pt-2 text-xs">Auto-order</li>
         {ORDERS.map(([mode, name]) => <li key={mode}><button onClick={done(() => void autoOrderBy(node, mode))}>{name}</button></li>)}
@@ -196,10 +196,10 @@ function ShapeChip({ node }: { node: PlaylistNode }) {
   const done = (s: string) => () => { (document.activeElement as HTMLElement | null)?.blur(); if (s !== shape) void setShape(node, s) }
   return (
     <div className="dropdown">
-      <Term k="shape"><button tabIndex={0} aria-label={`Shape: ${shape}`} className="flex h-7 items-center gap-1.5 rounded-xl bg-black/25 px-3 text-xs hover:bg-black/35">
+      <Term k="shape"><button tabIndex={0} aria-label={`Shape: ${shape}`} className="flex h-8 pointer-coarse:h-11 items-center gap-1.5 rounded-xl bg-black/25 px-3 text-xs hover:bg-black/35">
         <span className="text-base-content/65">Shape</span><b className="max-w-32 truncate font-semibold">{label}</b><Ic name="up" size={11} className="rotate-180" />
       </button></Term>
-      <ul tabIndex={0} className="dropdown-content menu menu-sm z-30 max-h-72 w-52 flex-nowrap overflow-y-auto rounded-xl bg-base-200 p-1 shadow-lg">
+      <ul tabIndex={0} className="dropdown-content menu menu-sm z-30 max-h-72 w-52 flex-nowrap overflow-y-auto rounded-xl bg-base-300 p-1 shadow-xl">
         {SHAPES.map(s => <li key={s}><button onClick={done(s)} className={s === shape ? 'bg-primary/15 text-primary' : ''}>{s}<span className="text-xs text-base-content/65">{SHAPE_HINT[s]}</span></button></li>)}
         {flows.length > 0 && <li className="menu-title pt-2 text-xs">From a flow</li>}
         {flows.map(f => { const s = `flow:${f.id}`; return <li key={f.id}><button onClick={done(s)} className={s === shape ? 'bg-primary/15 text-primary' : ''}><span className="truncate">{f.name}</span></button></li> })}
