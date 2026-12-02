@@ -8,7 +8,7 @@ import { toast } from '../toast'
 import { leanOf, type Join } from './blendOrder'
 import type { Facts } from './facts'
 import { Ic } from './icons'
-import { joinKey, keepJoin, unkeepJoin } from './playlistEdit'
+import { betterSpot, joinKey, keepJoin, unkeepJoin } from './playlistEdit'
 import { silhouette, trackColor, type Colour } from './sigil'
 import { MARK_COLOR } from './tapeLayout'
 
@@ -45,13 +45,58 @@ export function JoinChips({ j, problems }: { j?: Join; problems: string[] }) {
   )
 }
 
-export function JoinLine({ j, problems, kept, onFix, onUnkeep }: { j?: Join; problems: string[]; kept: boolean; onFix: () => void; onUnkeep: () => void }) {
+/** A join's numbers in words, for its ◆'s tooltip. */
+function joinTip(j: Join) {
+  const bpm = j.bpmDelta == null ? '' : j.bpmDelta === 0 ? 'same BPM' : `${j.bpmDelta > 0 ? '+' : '−'}${Math.abs(j.bpmDelta)} BPM`
+  return { title: `${Math.round(j.blend * 100)} · ${j.mark} join`, text: [j.kindLabel, bpm, leanOf(j), j.genreChange && 'genre change'].filter(Boolean).join(' · ') }
+}
+
+/** Between two rows (SPEC-music-queue-room): a rough join with a problem says so (◆ score, what, Fix);
+ *  a close one is a small ◆ whose numbers show on hover, focus or tap; a smooth one says nothing. */
+export function JoinLine({ j, problems, kept, onFix, onUnkeep, indent = 'ml-14', big = false }: {
+  j?: Join; problems: string[]; kept: boolean; onFix: () => void; onUnkeep: () => void
+  indent?: string
+  /** Phone: a 44 px Fix. */
+  big?: boolean
+}) {
+  const keptNote = kept && <span className="text-xs text-base-content/65">Kept · <button onClick={onUnkeep} className="underline">undo</button></span>
+  if (!j) return <div className={`${indent} flex min-h-1.5 items-center`}><JoinChips j={j} problems={problems} /></div>
+  if (j.mark === 'rough' && problems.length > 0) {
+    return (
+      <div className={`${indent} flex items-center gap-1.5 py-0.5 text-xs`}>
+        <Diamond j={j} /><Term k="joinScore"><b className="font-medium tabular-nums">{Math.round(j.blend * 100)}</b></Term>
+        {problems.map(p => p === 'clash'
+          ? <Term key={p} k="clash"><span className="rounded-md bg-warning/15 px-1.5 leading-5 text-warning">{PROBLEM_TITLE[p]}</span></Term>
+          : <span key={p} className="rounded-md bg-warning/15 px-1.5 leading-5 text-warning">{PROBLEM_TITLE[p]}</span>)}
+        <button onClick={onFix} className={big ? 'btn btn-sm h-11 min-h-0 rounded-lg px-4' : 'btn btn-xs h-5 min-h-0 rounded-md'}>Fix</button>
+      </div>
+    )
+  }
+  if (j.mark === 'smooth' && !kept) return <div className={`${indent} h-1.5`} />
   return (
-    <div className={`ml-14 flex items-center gap-2 py-0.5 ${problems.length ? 'rounded-md bg-warning/6 px-1.5' : ''}`}>
-      <JoinChips j={j} problems={problems} />
-      {kept && <span className="text-xs text-base-content/65">Kept · <button onClick={onUnkeep} className="underline">undo</button></span>}
-      {problems.length > 0 && <button onClick={onFix} className="btn btn-xs h-5 min-h-0 rounded-md">Fix</button>}
+    <div className={`${indent} flex h-1.5 items-center gap-2`}>
+      <Term tip={joinTip(j)} tapOpens>
+        <button type="button" aria-label={`Join ${Math.round(j.blend * 100)}, ${j.mark}: details`} className="-my-2.5 -ml-2 grid h-6 w-8 place-items-center rounded-md pointer-coarse:w-11">
+          <i className="inline-block size-1.5 rotate-45 rounded-[1px]" style={{ background: MARK_COLOR[j.mark] }} />
+        </button>
+      </Term>
+      {keptNote}
     </div>
+  )
+}
+
+/** The whole list in one line: "3 rough joins · Next › · Fix all", or that the joins look good. */
+export function JoinSummary({ count, ready, onNext, onFixAll, big = false }: { count: number; ready: boolean; onNext: () => void; onFixAll: () => void; big?: boolean }) {
+  if (!ready) return null
+  if (!count) return <span className="text-xs text-base-content/65" role="status">Joins look good</span>
+  const link = `inline-flex items-center gap-0.5 rounded-md px-1.5 underline decoration-white/30 underline-offset-2 hover:bg-white/8 ${big ? 'h-11' : 'h-8 pointer-coarse:h-11'}`
+  return (
+    <span className="flex items-center gap-1 text-xs" role="status">
+      <i className="inline-block size-2 rotate-45 rounded-[1px]" style={{ background: MARK_COLOR.rough }} />
+      <Term k="roughJoins"><b className="font-semibold">{count} rough {count === 1 ? 'join' : 'joins'}</b></Term>
+      <button onClick={onNext} className={link}>Next<Ic name="right" size={11} width={2} /></button>
+      <button onClick={onFixAll} className={link}>Fix all</button>
+    </span>
   )
 }
 
@@ -118,7 +163,7 @@ export function FixPanel({ a, b, shown, problems, facts, colour, byId, kept, onC
   }, [a.id, b.id]) // eslint-disable-line react-hooks/exhaustive-deps -- asked once per join
   const insert = (t: MusicTrack) => { onInsert(t); onClose() }
   const move = () => {
-    post<{ order: string[]; left: number }>('set/spot', { ids: shown.map(t => t.id), id: b.id, kept, ...blendBody() })
+    betterSpot(shown.map(t => t.id), b.id, kept)
       .then(r => {
         onSpot(r.order)
         toast(`${b.title} moved to #${r.order.indexOf(b.id) + 1} · ${r.left} ${r.left === 1 ? 'problem' : 'problems'} left`)
