@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Seg } from '../library/TapeBar'
 import { useDownloadedLibrary } from '../../../downloadedLibrary'
 import { moodOf } from '../../../harmony'
 import { albumsOf, type MusicTrack } from '../../../musicLibrary'
@@ -37,30 +38,11 @@ export interface PopoverProps {
 
 const BARS = [4, 8, 16, 32]
 
-function Seg<T extends string | number | boolean>({ label, value, options, disabled, onPick }: {
-  label: string
-  value: T
-  options: [T, ReactNode][]
-  disabled?: boolean
-  onPick: (v: T) => void
-}) {
+function SegRow<T extends string | number | boolean>({ label, ...rest }: { label: string; value: T; options: readonly (readonly [T, string])[]; disabled?: boolean; onPick: (v: T) => void }) {
   return (
     <div className="flex items-center justify-between gap-2">
       <span className="text-base-content/60">{label}</span>
-      <div role="group" aria-label={label} className="flex rounded-lg bg-white/6 p-0.5">
-        {options.map(([v, text]) => (
-          <button
-            key={String(v)}
-            type="button"
-            disabled={disabled}
-            aria-pressed={v === value}
-            onClick={() => onPick(v)}
-            className={`px-2.5 py-1 rounded-md tabular-nums transition-colors disabled:opacity-40 ${v === value ? 'bg-primary/25 text-primary' : 'hover:bg-white/8'}`}
-          >
-            {text}
-          </button>
-        ))}
-      </div>
+      <Seg label={label} {...rest} />
     </div>
   )
 }
@@ -181,10 +163,10 @@ export default function MixPopover({ a, b, plan, settings, defaultMix, sync, x, 
         {a.track.bpm ? fmtBpm(a.track.bpm) : '?'} → {b.track.bpm ? fmtBpm(b.track.bpm) : '?'} BPM
         {Math.abs(d) >= 0.05 && ` · ${d > 0 ? '+' : '−'}${Math.abs(d).toFixed(1)} %`}
       </div>
-      <Seg label="Mix" value={settings.mode} options={[['fade', 'Fade'], ['sync', 'Beat sync']]} onPick={mode => set({ mode })} />
-      <Seg label="Length" value={settings.bars} options={BARS.map(n => [n, `${n}`])} disabled={!sync_} onPick={bars => set({ bars })} />
-      <Seg label="Tempo" value={settings.tempo} options={[[true, 'Match'], [false, 'Off']]} disabled={!sync_} onPick={tempo => set({ tempo })} />
-      <Seg label="Bass swap" value={settings.swap} options={[[true, 'On'], [false, 'Off']]} disabled={!sync_} onPick={swap => set({ swap })} />
+      <SegRow label="Mix" value={settings.mode} options={[['fade', 'Fade'], ['sync', 'Beat sync']]} onPick={mode => set({ mode })} />
+      <SegRow label="Length" value={settings.bars} options={BARS.map(n => [n, `${n}`])} disabled={!sync_} onPick={bars => set({ bars })} />
+      <SegRow label="Tempo" value={settings.tempo} options={[[true, 'Match'], [false, 'Off']]} disabled={!sync_} onPick={tempo => set({ tempo })} />
+      <SegRow label="Bass swap" value={settings.swap} options={[[true, 'On'], [false, 'Off']]} disabled={!sync_} onPick={swap => set({ swap })} />
       <div className="flex items-center justify-between gap-2">
         <span className="text-base-content/60">Nudge</span>
         <div className="flex items-center rounded-lg bg-white/6 p-0.5">
@@ -197,7 +179,7 @@ export default function MixPopover({ a, b, plan, settings, defaultMix, sync, x, 
         <span className="flex-1 min-w-0 text-base-content/60 tabular-nums" aria-live="polite">{statusLine(plan, a.track, b.track, settings, running)}</span>
         <button type="button" onClick={onHear} className="px-3 py-1.5 rounded-lg bg-primary/25 text-primary font-medium hover:bg-primary/35">Hear it</button>
       </div>
-      <Seg label="Default mix" value={defaultMix as 'fade' | 'sync'} options={[['fade', 'Fade 4 s'], ['sync', 'Beat sync']]} onPick={m => void queueActions.setDefaultMix(m)} />
+      <SegRow label="Default mix" value={defaultMix as 'fade' | 'sync'} options={[['fade', 'Fade 4 s'], ['sync', 'Beat sync']]} onPick={m => void queueActions.setDefaultMix(m)} />
       <Harmony a={a.track.id} b={b.track.id} queued={queued} onUse={onUse} />
     </div>
   )

@@ -96,6 +96,8 @@ export default function Explorer({ tree, total, libraries, h, dir, onList, onNew
   }, [label])
   // A new grouping rebuilds the tree: it fades in rather than snapping.
   const treeBox = useRef<HTMLDivElement>(null)
+  // The key hint shows until the first key is used here, then never again.
+  const [hint, setHint] = useState(() => { try { return !localStorage.getItem(HINT_KEY) } catch { return true } })
   const shownLabel = useRef(label)
   useLayoutEffect(() => {
     if (label === shownLabel.current) return
@@ -103,7 +105,7 @@ export default function Explorer({ tree, total, libraries, h, dir, onList, onNew
     treeBox.current?.animate([{ opacity: 0.5 }, { opacity: 1 }], { duration: 120, easing: 'ease-out' })
   }, [label])
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex h-full min-h-0 flex-col" onKeyDown={() => { if (hint) { setHint(false); try { localStorage.setItem(HINT_KEY, '1') } catch { /* kept for this visit only */ } } }}>
       <div className="flex items-center gap-2 px-3 pt-3 pb-2">
         <b className="text-sm">Explorer</b>
         <small className="truncate text-xs text-base-content/65">{cut ? `${cut.hits} of ${total} tracks` : `${total} tracks`}</small>
@@ -194,9 +196,9 @@ export default function Explorer({ tree, total, libraries, h, dir, onList, onNew
           </Section>
         </div>
       </div>
-      <p className="border-t border-white/8 px-3 py-1.5 text-xs leading-snug text-base-content/65">
+      {hint && <p className="border-t border-white/8 px-3 py-1.5 text-xs leading-snug text-base-content/65">
         {phone ? 'Tap opens it on the tape.' : 'Click opens it on the tape, double-click plays. ↑ ↓ move, → ← fold.'}
-      </p>
+      </p>}
       {smartForm && <SmartForm onClose={() => setSmartForm(false)} />}
     </div>
   )
@@ -230,7 +232,9 @@ function AddMenu({ label, items }: { label: string; items: [string, () => void][
 }
 
 const FOLD_KEY = 'sestudio.explorer.folded'
-const readFolded = (): string[] => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) ?? '[]') } catch { return [] } }
+const HINT_KEY = 'sestudio.explorer.hintSeen'
+// Never folded or unfolded anything: Lists and Flows start folded.
+const readFolded = (): string[] => { try { const v = localStorage.getItem(FOLD_KEY); return v === null ? ['lists', 'flows'] : JSON.parse(v) } catch { return [] } }
 
 /** A section that remembers being folded. */
 function Section({ id, title, hint, action, children }: { id: string; title: string; hint?: string; action?: React.ReactNode; children: React.ReactNode }) {

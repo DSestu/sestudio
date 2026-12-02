@@ -22,13 +22,13 @@ export type Order = 'grouped' | 'blend'
 const BEST: Partial<Record<Order, TermKey>> = { blend: 'bestBlend' }
 export type { Shape }
 
-export function Seg<T extends string>({ options, value, onPick, label, big, terms }: { options: readonly (readonly [T, string])[]; value: T; onPick: (v: T) => void; label: string; big?: boolean; /** Options that explain themselves on hover, focus or long-press. */ terms?: Partial<Record<T, TermKey>> }) {
+export function Seg<T extends string | number | boolean>({ options, value, onPick, label, big, disabled, terms }: { options: readonly (readonly [T, string])[]; value: T; onPick: (v: T) => void; label: string; big?: boolean; disabled?: boolean; /** Options that explain themselves on hover, focus or long-press. */ terms?: Partial<Record<Extract<T, string>, TermKey>> }) {
   return (
     <div role="group" aria-label={label} className="inline-flex gap-0.5 rounded-xl bg-black/25 p-0.5">
       {options.map(([k, l]) => {
-        const b = <button key={k} onClick={() => onPick(k)} aria-pressed={value === k} className={`${big ? 'h-11' : 'h-8 pointer-coarse:h-11'} rounded-[9px] px-3 text-xs ${value === k ? 'bg-primary/20 text-base-content' : 'text-base-content/65 hover:text-base-content'}`}>{l}</button>
-        const t = terms?.[k]
-        return t ? <Term key={k} k={t}>{b}</Term> : b
+        const b = <button key={String(k)} disabled={disabled} onClick={() => onPick(k)} aria-pressed={value === k} className={`disabled:opacity-40 ${big ? 'h-11' : 'h-8 pointer-coarse:h-11'} rounded-[9px] px-3 text-xs ${value === k ? 'bg-primary/20 text-base-content' : 'text-base-content/65 hover:text-base-content'}`}>{l}</button>
+        const t = terms?.[k as Extract<T, string>]
+        return t ? <Term key={String(k)} k={t}>{b}</Term> : b
       })}
     </div>
   )

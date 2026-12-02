@@ -6,7 +6,7 @@ import { addChange, addLeanChange, MAX_POINTS, MIN_POINTS, removeBlock, resample
 import ArcEditor from './ArcEditor'
 import { LENGTHS } from './join'
 import Result from './Result'
-import Seg from './Seg'
+import { Seg } from '../../library/TapeBar'
 import { useBuilt, usePresets } from './useBuilt'
 import { useSummaries } from '../../../../musicMeta'
 
