@@ -11,6 +11,7 @@ import { currentParams, patchParams } from '../../../nav'
 import { useModalBack } from '../../../useModalBack'
 import { itemsOf, type PlaylistNode } from '../../../musicPlaylists'
 import { toast } from '../toast'
+import { totalTime } from '../format'
 import { clearSelection, idsIn, useSelection } from './selection'
 import { playFrom } from '../player'
 import { addTracks, nextIndex } from '../adding'
@@ -195,7 +196,7 @@ export default function MusicSurface({ all, libraries, get, v, wide, right, open
     <>
       {quick}
       <div className="flex items-center gap-2 px-1">
-        <h3 className="text-sm font-semibold">{centreView.label}</h3>
+        <h2 className="text-sm font-semibold">{centreView.label}</h2>
         <span className="flex-1" />
         <button onClick={centreView.onClose} className="btn btn-ghost btn-sm gap-1 rounded-xl"><Ic name="close" size={12} width={2.4} />Back to the library</button>
       </div>
@@ -311,8 +312,8 @@ function TrackSheet({ t, facts, loading, colour, inSet, listName, onPlay, onNext
         <button onClick={onToggle} className="btn h-11 min-w-0 rounded-xl"><span className="truncate">{inSet ? '−' : '+'} {listName}</span></button>
       </div>
       <div className="flex gap-2">
-        <span className="flex flex-1"><Term k="fits"><button onClick={onFits} className="btn btn-ghost min-h-11 w-full rounded-xl">Fits next ›</button></Term></span>
-        <button onClick={onDetails} className="btn btn-ghost min-h-11 flex-1 rounded-xl">All details ›</button>
+        <span className="flex flex-1"><Term k="fits"><button onClick={onFits} className="btn btn-ghost min-h-11 w-full gap-1 rounded-xl">Fits next<Ic name="right" size={12} width={2} /></button></Term></span>
+        <button onClick={onDetails} className="btn btn-ghost min-h-11 flex-1 gap-1 rounded-xl">All details<Ic name="right" size={12} width={2} /></button>
       </div>
       <button onClick={onClose} className="btn btn-ghost min-h-11">Close</button>
     </>
@@ -324,9 +325,9 @@ function QueueLine({ node, tracks, onOpen, onSave }: { node: PlaylistNode; track
   const secs = tracks.reduce((a, t) => a + t.duration, 0)
   return (
     <div className="flex items-center gap-2 rounded-2xl bg-white/4 p-2 pl-4">
-      <button onClick={onOpen} className="flex min-h-11 min-w-0 flex-1 items-baseline gap-2 text-left">
+      <button onClick={onOpen} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left">
         <b className="text-sm">{node.name}</b>
-        <span className="truncate text-xs text-base-content/65">{tracks.length ? `${tracks.length} ${tracks.length === 1 ? 'track' : 'tracks'} · ${Math.round(secs / 60)} min` : 'Empty · tap + on a track'}</span>
+        <span className="truncate text-xs text-base-content/65">{tracks.length ? `${tracks.length} ${tracks.length === 1 ? 'track' : 'tracks'} · ${totalTime(secs)}` : 'Empty · tap + on a track'}</span>
       </button>
       {node.draft && <button disabled={!tracks.length} onClick={onSave} className="btn btn-sm h-11 shrink-0 rounded-xl">Save as playlist</button>}
     </div>

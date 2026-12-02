@@ -59,7 +59,7 @@ export default function TapeBar({ source, onClearSource, tracks, grouping, order
   const orders = [['grouped', 'Grouped'], ['blend', 'Best blend']] as const
   const colours = [['mood', 'Mood'], ['energy', 'Energy'], ['genre', 'Genre']] as const
   const chip = (h: string) => (
-    <span className={`flex ${h} items-center gap-1 rounded-[10px] px-3 text-[13px] font-medium ${source ? 'bg-primary/15 text-primary' : 'bg-white/6 text-base-content/80'}`}>
+    <span className={`flex ${h} shrink-0 items-center gap-1 whitespace-nowrap rounded-[10px] px-3 text-[13px] font-medium ${source ? 'bg-primary/15 text-primary' : 'bg-white/6 text-base-content/80'}`}>
       {source ? <>{source.kind}: {source.name}<button onClick={onClearSource} aria-label="Back to the whole library" className="ml-1 grid size-5 place-items-center rounded-md hover:bg-white/10"><Ic name="close" size={12} width={2.4} /></button></> : 'Whole library'}
     </span>
   )
@@ -89,11 +89,11 @@ export default function TapeBar({ source, onClearSource, tracks, grouping, order
         </>
       ) : (
         <>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             {chip('h-11')}
-            <span className="text-[13px] text-base-content/65">{tracks.length} · {totalTime(secs)}</span>
+            <span className="min-w-0 truncate text-[13px] text-base-content/65">{tracks.length} · {totalTime(secs)}</span>
             <span className="flex-1" />
-            <button onClick={() => setOpen(true)} className="flex h-11 items-center gap-1 rounded-xl bg-white/6 px-3 text-[13px]">{colours.find(c => c[0] === colour)![1]} · {orders.find(o => o[0] === order)![1]} ▾</button>
+            <button onClick={() => setOpen(true)} className="flex h-11 shrink-0 items-center gap-0.5 whitespace-nowrap rounded-xl bg-white/6 pl-3 pr-2 text-[13px]">{colours.find(c => c[0] === colour)![1]} · {orders.find(o => o[0] === order)![1]} <Ic name="down" size={12} width={2} className="text-base-content/65" /></button>
           </div>
           {children}
           {open && createPortal(

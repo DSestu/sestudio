@@ -5,6 +5,7 @@ const PATHS = {
   minus: 'M5 12h14',
   close: 'M6 6l12 12M18 6L6 18',
   up: 'M12 19V5M5 12l7-7 7 7',
+  down: 'M6 9l6 6 6-6',
   album: 'M4 4h16v16H4zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
   user: 'M20 21a8 8 0 0 0-16 0M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
   disk: 'M3 7h18v10H3zM7 13h.01M11 13h.01',

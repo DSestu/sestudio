@@ -137,9 +137,11 @@ interface Props<T extends string> {
   scope?: ReactNode
   /** The page's heading level: h2 by default, h1 on a page that is the app's main one. */
   as?: 'h1' | 'h2'
+  /** The bell shows a dot instead of its count (the Music page, where the count competes with the music). */
+  bellDot?: boolean
 }
 
-export default function PageHeader<T extends string>({ title, status, onBack, menu, action, tabs, tab, onTab, away, wrapTitle, scope, as }: Props<T>) {
+export default function PageHeader<T extends string>({ title, status, onBack, menu, action, tabs, tab, onTab, away, wrapTitle, scope, as, bellDot }: Props<T>) {
   useEffect(() => { pageHeaderMounted(1); return () => pageHeaderMounted(-1) }, [])
   const desk = useDeskSlots()
   const back = onBack && (
@@ -159,7 +161,7 @@ export default function PageHeader<T extends string>({ title, status, onBack, me
           <CardTitle title={title} status={status} wrap={wrapTitle} as={as} />
           {action && <button onClick={action.onClick} aria-label={action.label} className={`${GLASS_BUTTON} bg-primary/24 text-primary`}>{action.icon ?? plus}</button>}
           {menu && <Menu>{menu}</Menu>}
-          {!onBack && <ActivityBell />}
+          {!onBack && <ActivityBell dot={bellDot} />}
           {!onBack && <SettingsButton />}
         </div>
         {scope && <div className="mt-2 -ml-2.5">{scope}</div>}

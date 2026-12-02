@@ -109,7 +109,7 @@ export default function PlaylistBoard({ node, view, byId, wide, facts, colour, s
   return (
     <section ref={box} {...dropProps} className="flex flex-col gap-2 rounded-2xl bg-white/4 p-3" aria-label={node.name}>
       <div className="flex items-center gap-2">
-        <h3 className="max-w-[45%] shrink-0 truncate text-sm font-semibold">{node.name}</h3>
+        <h2 className="max-w-[45%] shrink-0 truncate text-sm font-semibold">{node.name}</h2>
         <span className="min-w-0 flex-1 truncate text-xs text-base-content/65">
           {tracks.length} {tracks.length === 1 ? 'track' : 'tracks'}{tracks.length ? ` · ${totalTime(secs)}` : ''}
           {blend && res && tracks.length > 1 ? <> · {res.score} <Term k="blend"><span>blend</span></Term> · {res.rough} <Term k="roughJoins"><span>rough {res.rough === 1 ? 'join' : 'joins'}</span></Term></> : ''}
