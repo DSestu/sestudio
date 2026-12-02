@@ -3,10 +3,11 @@
 bflixs.cx is only a TMDB front end: its player iframes third-party embeds keyed
 by TMDB id. Of those, vidnest (vidnest.fun) is the one that resolves without a
 browser, so titles come from TMDB and streams from vidnest's own API:
-``GET new.vidnest.fun/<server>/movie/<id>`` (or ``/tv/<id>/<s>/<e>``) with a
-random ``_n`` nonce answers ``{"v": 2, "n", "d"}``, where ``d`` is AES-GCM under
-SHA-256(n + "|" + a constant from vidnest's JS bundle). refresh() re-reads that
-constant, so a redeploy that rotates it heals on its own.
+``GET <api>/<server>/movie/<id>`` (or ``/tv/<id>/<s>/<e>``) with a random
+``_n`` nonce answers ``{"v": 2, "n", "d"}``, where ``d`` is AES-GCM under
+SHA-256(n + "|" + a constant from vidnest's JS bundle). The bundle names the
+API host next to that constant; refresh() re-reads both, so a redeploy that
+rotates the constant or moves the API heals on its own.
 
 Every server carries the original audio only (English for most titles), so the
 site is VOSTFR at best: French subtitles come from two aggregators, and many
@@ -40,7 +41,8 @@ from sestudio.sites.base import ContentSite, PageResult, SiteError, StreamCandid
 
 BASE = "https://bflixs.cx"
 VIDNEST = "https://vidnest.fun"
-API = "https://new.vidnest.fun"
+# The API host its bundle named when last checked; refresh() follows a move.
+API = "https://promox.vidnest.fun"
 TMDB = "https://api.themoviedb.org/3"
 # The constant vidnest's bundle shipped when this was written; refresh() keeps it current.
 DEFAULT_SECRET = "K3p8vQ2mX9rL5wZ0fN7bG1sH4tJ6dC9_y8S3wM1nQ5pL2"
@@ -55,7 +57,7 @@ _SUB_LANGS = {"fr": "Français", "en": "English"}
 _VDRK_LABELS = {"French": "fr", "English": "en"}
 _SEARCH_SERIES = 8
 _SEARCH_MOVIES = 10
-_SECRET_RE = re.compile(r'"([A-Za-z0-9_-]{32,})",\w+="https://new\.vidnest\.fun"')
+_SECRET_RE = re.compile(r'"([A-Za-z0-9_-]{32,})",\w+="(https://[\w.-]+\.vidnest\.fun)"')
 _CHUNK_RE = re.compile(r"/_next/static/chunks/[\w.-]+\.js")
 
 
@@ -107,6 +109,7 @@ class BflixSite(ContentSite, TmdbCatalog):
     def __init__(self) -> None:
         super().__init__()
         self._secret = DEFAULT_SECRET
+        self._api = API
 
     # --- Catalog --------------------------------------------------------------
 
@@ -158,7 +161,9 @@ class BflixSite(ContentSite, TmdbCatalog):
         except (httpx.HTTPError, ValueError) as exc:
             raise SiteError(f"bflix tmdb {path}: {exc}") from exc
 
-    def _vidnest(self, path: str) -> Any:
+    def _vidnest_get(self, path: str) -> httpx.Response | None:
+        """vidnest's answer, or None when its API host gave none: unreachable,
+        or Cloudflare's 52x for an origin that is gone."""
         headers = {
             "User-Agent": BROWSER_UA,
             "Referer": f"{VIDNEST}/",
@@ -166,9 +171,23 @@ class BflixSite(ContentSite, TmdbCatalog):
         }
         try:
             with new_client(headers=headers, timeout=25) as client:
-                resp = client.get(f"{API}/{path}", params={"_n": _nonce()})
-                resp.raise_for_status()
-                payload = resp.json()
+                resp = client.get(f"{self._api}/{path}", params={"_n": _nonce()})
+        except httpx.TransportError:
+            return None
+        return None if 520 <= resp.status_code <= 527 else resp
+
+    def _vidnest(self, path: str) -> Any:
+        try:
+            resp = self._vidnest_get(path)
+            if resp is None:
+                # The API host is gone: vidnest moved it, so look it up again.
+                old = self._api
+                self.refresh()
+                resp = self._vidnest_get(path) if self._api != old else None
+                if resp is None:
+                    raise SiteError(f"vidnest {path}: API {self._api} unreachable")
+            resp.raise_for_status()
+            payload = resp.json()
         except (httpx.HTTPError, ValueError) as exc:
             raise SiteError(f"vidnest {path}: {exc}") from exc
         try:
@@ -187,7 +206,7 @@ class BflixSite(ContentSite, TmdbCatalog):
             for chunk in dict.fromkeys(_CHUNK_RE.findall(page)):
                 found = _SECRET_RE.search(client.get(f"{VIDNEST}{chunk}").text)
                 if found:
-                    self._secret = found.group(1)
+                    self._secret, self._api = found.groups()
                     return
         raise SiteError("vidnest: decryption constant not found in its bundle")
 

@@ -229,13 +229,59 @@ def test_a_rotated_secret_is_reread_from_the_bundle(site, httpx_mock: HTTPXMock)
     )
     httpx_mock.add_response(
         url="https://vidnest.fun/_next/static/chunks/a1.js",
-        text=f'let r="{secret}",n="https://new.vidnest.fun";',
+        text=f'let r="{secret}",n="{API}";',
     )
     httpx_mock.add_response(url="https://sub.vdrk.site/v2/movie/550", json=[])
     httpx_mock.add_response(url="https://vidcore.io/wyzie?id=550", json=[])
     source = site.resolve_candidate(StreamCandidate("flixhq", "movie/550"), {})
     assert source.url == "https://w.test/x.m3u8"
     assert site._secret == secret
+
+
+def test_a_moved_api_host_is_reread_from_the_bundle(site, httpx_mock: HTTPXMock):
+    moved = "https://next.vidnest.fun"
+    # Cloudflare's "origin unreachable" on the old host.
+    httpx_mock.add_response(url=_vidnest("flixhq/movie/550"), status_code=523)
+    httpx_mock.add_response(
+        url="https://vidnest.fun/movie/550",
+        text='<script src="/_next/static/chunks/a1.js"></script>',
+    )
+    httpx_mock.add_response(
+        url="https://vidnest.fun/_next/static/chunks/a1.js",
+        text=f'let r="{DEFAULT_SECRET}",n="{moved}";',
+    )
+    httpx_mock.add_response(
+        url=re.compile(re.escape(f"{moved}/flixhq/movie/550") + r"\?_n=[\w-]+$"),
+        json=_sealed({"url": "https://w.test/x.m3u8"}),
+    )
+    httpx_mock.add_response(url="https://sub.vdrk.site/v2/movie/550", json=[])
+    httpx_mock.add_response(url="https://vidcore.io/wyzie?id=550", json=[])
+    source = site.resolve_candidate(StreamCandidate("flixhq", "movie/550"), {})
+    assert (source.url, site._api) == ("https://w.test/x.m3u8", moved)
+
+
+def test_a_dead_api_host_the_bundle_still_names_fails_cleanly(
+    site, httpx_mock: HTTPXMock
+):
+    httpx_mock.add_response(url=_vidnest("flixhq/movie/550"), status_code=522)
+    httpx_mock.add_response(
+        url="https://vidnest.fun/movie/550",
+        text='<script src="/_next/static/chunks/a1.js"></script>',
+    )
+    httpx_mock.add_response(
+        url="https://vidnest.fun/_next/static/chunks/a1.js",
+        text=f'let r="{DEFAULT_SECRET}",n="{API}";',
+    )
+    with pytest.raises(SiteError, match="unreachable"):
+        site.resolve_candidate(StreamCandidate("flixhq", "movie/550"), {})
+
+
+def test_a_server_side_502_does_not_reread_the_bundle(site, httpx_mock: HTTPXMock):
+    httpx_mock.add_response(
+        url=_vidnest("nextgencloudfabric/movie/550"), status_code=502
+    )
+    with pytest.raises(SiteError, match="502"):
+        site.resolve_candidate(StreamCandidate("nextgencloudfabric", "movie/550"), {})
 
 
 def test_without_a_tmdb_key_search_says_so(site, monkeypatch: pytest.MonkeyPatch):
