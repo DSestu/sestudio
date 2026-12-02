@@ -11,20 +11,25 @@ import { MOOD_ORDER, type Facts } from './facts'
 import { groupingLabel, sortLabel, type Grouping } from './grouping'
 import { SHAPES, type Shape } from './tapeLayout'
 import { Ic } from './icons'
+import { Term } from '../Term'
+import type { TermKey } from '../terms'
 import { energyColor, genreColor, UNREAD } from './sigil'
 
 // The bar above the tape (SPEC-music-library §2.4): source chip, counts, Grouped / Best blend
 // (+ shape), the grouping read-back, colour, Add all; a legend for the colour under it.
 
 export type Order = 'grouped' | 'blend'
+const BEST: Partial<Record<Order, TermKey>> = { blend: 'bestBlend' }
 export type { Shape }
 
-export function Seg<T extends string>({ options, value, onPick, label, big }: { options: readonly (readonly [T, string])[]; value: T; onPick: (v: T) => void; label: string; big?: boolean }) {
+export function Seg<T extends string>({ options, value, onPick, label, big, terms }: { options: readonly (readonly [T, string])[]; value: T; onPick: (v: T) => void; label: string; big?: boolean; /** Options that explain themselves on hover, focus or long-press. */ terms?: Partial<Record<T, TermKey>> }) {
   return (
     <div role="group" aria-label={label} className="inline-flex gap-0.5 rounded-xl bg-black/25 p-0.5">
-      {options.map(([k, l]) => (
-        <button key={k} onClick={() => onPick(k)} aria-pressed={value === k} className={`${big ? 'h-11' : 'h-8 pointer-coarse:h-11'} rounded-[9px] px-3 text-xs ${value === k ? 'bg-primary/20 text-base-content' : 'text-base-content/60 hover:text-base-content'}`}>{l}</button>
-      ))}
+      {options.map(([k, l]) => {
+        const b = <button key={k} onClick={() => onPick(k)} aria-pressed={value === k} className={`${big ? 'h-11' : 'h-8 pointer-coarse:h-11'} rounded-[9px] px-3 text-xs ${value === k ? 'bg-primary/20 text-base-content' : 'text-base-content/60 hover:text-base-content'}`}>{l}</button>
+        const t = terms?.[k]
+        return t ? <Term key={k} k={t}>{b}</Term> : b
+      })}
     </div>
   )
 }
@@ -74,8 +79,8 @@ export default function TapeBar({ source, onClearSource, tracks, grouping, order
             {addAll('btn-sm')}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center"><span className={label}>Order</span><Seg label="Order" options={orders} value={order} onPick={onOrder} /></span>
-            {order === 'blend' && <Seg label="Shape" options={SHAPES.map(s => [s, s] as const)} value={shape} onPick={onShape} />}
+            <span className="inline-flex items-center"><span className={label}>Order</span><Seg label="Order" options={orders} value={order} onPick={onOrder} terms={BEST} /></span>
+            {order === 'blend' && <Term k="shape"><Seg label="Shape" options={SHAPES.map(s => [s, s] as const)} value={shape} onPick={onShape} /></Term>}
             <span className="inline-flex items-center"><span className={label}>Colour</span><Seg label="Colour tracks by" options={colours} value={colour} onPick={setColour} /></span>
             {order === 'blend' && blendLine && <span className="text-xs text-base-content/55">{blendLine}</span>}
             {order === 'grouped' && <span className="hidden text-xs text-base-content/45 lg:inline" title="Change grouping and sorting in the explorer">{groupingLabel(grouping)} · {sortLabel(grouping)}</span>}
@@ -95,8 +100,8 @@ export default function TapeBar({ source, onClearSource, tracks, grouping, order
             <ResponsiveModal onClose={() => setOpen(false)} boxClassName="flex flex-col gap-3">
               <h2 className="text-base font-semibold">View</h2>
               <h3 className="text-xs font-medium text-base-content/65">Order</h3>
-              <Seg big label="Order" options={orders} value={order} onPick={onOrder} />
-              {order === 'blend' && <Seg big label="Shape" options={SHAPES.map(s => [s, s] as const)} value={shape} onPick={onShape} />}
+              <Seg big label="Order" options={orders} value={order} onPick={onOrder} terms={BEST} />
+              {order === 'blend' && <Term k="shape"><Seg big label="Shape" options={SHAPES.map(s => [s, s] as const)} value={shape} onPick={onShape} /></Term>}
               <h3 className="text-xs font-medium text-base-content/65">Colour</h3>
               <Seg big label="Colour tracks by" options={colours} value={colour} onPick={setColour} />
               {addAll('h-11 w-full', true)}
@@ -158,7 +163,7 @@ function Legend({ tracks, colour, facts }: { tracks: MusicTrack[]; colour: Colou
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-base-content/55">
       {items.map(i => <span key={i.k} className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full" style={{ background: i.c }} />{i.k} <b className="font-medium text-base-content/80">{i.n}</b></span>)}
-      {unread > 0 && <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full" style={{ background: UNREAD }} />Unread <b className="font-medium text-base-content/80">{unread}</b></span>}
+      {unread > 0 && <span className="inline-flex items-center gap-1.5"><i className="size-2 rounded-full" style={{ background: UNREAD }} /><Term k="unread"><span>Unread</span></Term> <b className="font-medium text-base-content/80">{unread}</b></span>}
     </div>
   )
 }

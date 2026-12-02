@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Term } from './Term'
 import type { MusicTrack } from '../../musicLibrary'
 import { useLibraryPool } from './libraryPool'
 import { metaLine, useSummaries, useSummary } from '../../musicMeta'
@@ -336,7 +337,9 @@ function Tabs({ f, noFits = false }: { f: Finder; noFits?: boolean }) {
   return (
     <div role="tablist" aria-label="Crate" className="flex shrink-0 rounded-lg bg-white/6 p-0.5 text-xs font-semibold">
       {([['lib', 'Library'], ['fits', 'Fits next']] as const).map(([id, label]) => (
-        <button key={id} role="tab" aria-selected={f.tab === id} onClick={() => f.setTab(id)} className="h-7 rounded-md px-2.5 aria-selected:bg-primary/22 aria-selected:text-primary">{label}</button>
+        id === 'fits'
+          ? <Term key={id} k="fits"><button role="tab" aria-selected={f.tab === id} onClick={() => f.setTab(id)} className="h-7 rounded-md px-2.5 aria-selected:bg-primary/22 aria-selected:text-primary">{label}</button></Term>
+          : <button key={id} role="tab" aria-selected={f.tab === id} onClick={() => f.setTab(id)} className="h-7 rounded-md px-2.5 aria-selected:bg-primary/22 aria-selected:text-primary">{label}</button>
       ))}
     </div>
   )

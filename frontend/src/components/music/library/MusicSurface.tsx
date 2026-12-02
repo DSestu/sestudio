@@ -1,3 +1,4 @@
+import { Term } from '../Term'
 import { createPortal } from 'react-dom'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import ResponsiveModal from '../../ResponsiveModal'
@@ -310,7 +311,7 @@ function TrackSheet({ t, facts, loading, colour, inSet, listName, onPlay, onNext
         <button onClick={onToggle} className="btn h-11 min-w-0 rounded-xl"><span className="truncate">{inSet ? '−' : '+'} {listName}</span></button>
       </div>
       <div className="flex gap-2">
-        <button onClick={onFits} className="btn btn-ghost min-h-11 flex-1 rounded-xl">Fits next ›</button>
+        <span className="flex flex-1"><Term k="fits"><button onClick={onFits} className="btn btn-ghost min-h-11 w-full rounded-xl">Fits next ›</button></Term></span>
         <button onClick={onDetails} className="btn btn-ghost min-h-11 flex-1 rounded-xl">All details ›</button>
       </div>
       <button onClick={onClose} className="btn btn-ghost min-h-11">Close</button>

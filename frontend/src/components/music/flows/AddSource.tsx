@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Term } from '../Term'
 import {
   KIND_LABEL, KIND_ORDER, defaultRule, fetchOptions, type Rule, type Source, type SourceKind, type SourceOption,
 } from '../../../flowSources'
@@ -80,10 +81,10 @@ export default function AddSource({ onAdd, onClose, start = 'genre' }: {
             <span className="text-base-content/55">How strictly</span>
             <div role="radiogroup" aria-label="How strictly" className="ml-auto flex rounded-lg bg-base-100 p-0.5 outline-1 outline-white/8 sm:ml-0">
               {(['only', 'lean'] as Rule[]).map(r => (
-                <button key={r} role="radio" aria-checked={rule === r} onClick={() => setRule(r)}
+                <Term key={r} k={r === 'only' ? 'only' : 'lean'}><button role="radio" aria-checked={rule === r} onClick={() => setRule(r)}
                   className={`rounded-md px-2.5 py-1 ${rule === r ? 'bg-base-300 text-base-content' : 'text-base-content/60 hover:text-base-content'}`}>
                   {r === 'only' ? 'Only' : 'Lean on it'}
-                </button>
+                </button></Term>
               ))}
             </div>
           </div>
