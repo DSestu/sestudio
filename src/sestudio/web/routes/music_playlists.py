@@ -95,13 +95,6 @@ class FillBody(BlendBy):
     dry_run: bool = False
 
 
-def _run(fn: Any, *args: Any, **kw: Any) -> Any:
-    try:
-        return fn(*args, **kw)
-    except (playlists.Invalid, mixes.Invalid) as exc:
-        raise HTTPException(400, str(exc)) from None
-
-
 def _refs(tracks: list[TrackRef]) -> list[dict[str, Any]]:
     _check_tracks(
         [(t.library, t.track_id) for t in tracks if t.library != online.ONLINE_LIBRARY]
@@ -161,7 +154,7 @@ def _order(
 
 def _reblend(node_id: str, body: BlendBy, full: bool = False) -> dict[str, Any]:
     """Re-order a playlist (each part on its own), save it, and say which rows moved."""
-    node = _run(playlists.get, node_id)
+    node = playlists.get(node_id)
     shape, done, order = _shape(node["shape"]), 0, []
     for items in playlists._buckets(node):
         order += _order(
@@ -169,7 +162,7 @@ def _reblend(node_id: str, body: BlendBy, full: bool = False) -> dict[str, Any]:
         )
         done += len(items)
     before = [i["item_id"] for i in playlists.flat_items(node)]
-    saved = _run(playlists.reorder, node_id, order, None, True, False)
+    saved = playlists.reorder(node_id, order, None, True, False)
     return {**saved, "moved": playlists.moved_ids(before, order)}
 
 
@@ -185,16 +178,13 @@ def list_nodes() -> list[dict[str, Any]]:
 
 @router.post("")
 def create_node(body: CreateBody) -> dict[str, Any]:
-    return _run(
-        playlists.create, body.kind, body.name, body.parent, body.rules, body.draft
-    )
+    return playlists.create(body.kind, body.name, body.parent, body.rules, body.draft)
 
 
 @router.patch("/{node_id}")
 def update_node(node_id: str, body: UpdateBody) -> dict[str, Any]:
-    was = _run(playlists.get, node_id)
-    node = _run(
-        playlists.update,
+    was = playlists.get(node_id)
+    node = playlists.update(
         node_id,
         body.name,
         body.rules,
@@ -211,20 +201,20 @@ def update_node(node_id: str, body: UpdateBody) -> dict[str, Any]:
 
 @router.post("/{node_id}/move")
 def move_node(node_id: str, body: MoveBody) -> list[dict[str, Any]]:
-    _run(playlists.move, node_id, body.parent, body.index)
+    playlists.move(node_id, body.parent, body.index)
     return playlists.tree()
 
 
 @router.delete("/{node_id}")
 def delete_node(node_id: str) -> dict[str, bool]:
-    _run(playlists.delete, node_id)
+    playlists.delete(node_id)
     return {"ok": True}
 
 
 @router.get("/{node_id}/tracks")
 def smart_tracks(node_id: str) -> list[dict[str, str]]:
     """What a smart list holds right now."""
-    node = _run(playlists.get, node_id)
+    node = playlists.get(node_id)
     if node["kind"] != "smart":
         raise HTTPException(400, "not a smart list")
     return playlists.evaluate(node["rules"], _library_tracks())
@@ -232,7 +222,7 @@ def smart_tracks(node_id: str) -> list[dict[str, str]]:
 
 @router.post("/{node_id}/items")
 def add_items(node_id: str, body: ItemsBody) -> dict[str, Any]:
-    node = _run(playlists.add_items, node_id, _refs(body.tracks), body.part, body.index)
+    node = playlists.add_items(node_id, _refs(body.tracks), body.part, body.index)
     return _settled(node, body)
 
 
@@ -241,19 +231,19 @@ def remove_item(
     node_id: str, item_id: str, start: int = 0, body: BlendBy | None = None
 ) -> dict[str, Any]:
     """Remove an item; the optional body carries Blend by (a DELETE with a body)."""
-    node = _run(playlists.remove_item, node_id, item_id)
+    node = playlists.remove_item(node_id, item_id)
     return _settled(node, body or BlendBy(start=start))
 
 
 @router.post("/{node_id}/items/move")
 def move_item(node_id: str, body: ItemMoveBody) -> dict[str, Any]:
-    node = _run(playlists.move_item, node_id, body.item_id, body.index, body.part)
+    node = playlists.move_item(node_id, body.item_id, body.index, body.part)
     return _settled(node, body)
 
 
 @router.post("/{node_id}/items/reorder")
 def reorder_items(node_id: str, body: ReorderBody) -> dict[str, Any]:
-    node = _run(playlists.reorder, node_id, body.order, body.part, body.whole)
+    node = playlists.reorder(node_id, body.order, body.part, body.whole)
     return _settled(node, body)
 
 
@@ -266,8 +256,7 @@ def blend_node(node_id: str, body: BlendBody) -> dict[str, Any]:
 @router.post("/{node_id}/restore")
 def restore(node_id: str, body: RestoreBody) -> dict[str, Any]:
     """Undo: put the playlist back as an earlier response showed it, without re-ordering."""
-    return _run(
-        playlists.restore,
+    return playlists.restore(
         node_id,
         body.items,
         body.parts,
@@ -282,7 +271,7 @@ def _free(node: dict[str, Any], pool: list[dict[str, Any]]) -> list[dict[str, An
     by_id = {t["id"]: t for t in pool}
     have = [
         by_id.get(i["track_id"]) or {**i, "id": i["track_id"]}
-        for i in _run(playlists.flat_items, node)
+        for i in playlists.flat_items(node)
     ]
     taken = {t["id"] for t in have}
     songs = {flows.song(t) for t in have}
@@ -292,7 +281,7 @@ def _free(node: dict[str, Any], pool: list[dict[str, Any]]) -> list[dict[str, An
 @router.get("/{node_id}/fill/fits")
 def fill_fits(node_id: str) -> dict[str, int]:
     """How many tracks each flow could add to the playlist, for the Fill popover."""
-    node = _run(playlists.get, node_id)
+    node = playlists.get(node_id)
     free = _free(node, _flows_pool())
     # The tracks no Must keeps out of any of the flow's chunks: what it can draw on, without rendering.
     return {
@@ -314,11 +303,11 @@ def fill(node_id: str, body: FillBody) -> dict[str, Any]:
     Returns the node, ``added`` (new item ids) and ``moved`` (empty on a hand playlist);
     with ``dry_run`` only ``{candidates: [track_id]}``, nothing saved.
     """
-    node = _run(playlists.get, node_id)
-    flow = _run(mixes.flow_get, body.flow)
+    node = playlists.get(node_id)
+    flow = mixes.flow_get(body.flow)
     pool = _flows_pool()
     free = _free(node, pool)
-    rendered = _run(mixes.render_flow, flow, free, minutes=body.minutes)["mix"]
+    rendered = mixes.render_flow(flow, free, minutes=body.minutes)["mix"]
     if not rendered:
         raise HTTPException(400, "no track fits")
     by_pool = {t["id"]: t["library"] for t in pool}
@@ -328,9 +317,9 @@ def fill(node_id: str, body: FillBody) -> dict[str, Any]:
     if body.dry_run:
         return {"candidates": [r["track_id"] for r in refs]}
     old = {i["item_id"] for i in playlists.flat_items(node)}
-    node = _run(playlists.add_items, node_id, refs)
+    node = playlists.add_items(node_id, refs)
     if body.use_shape:
-        node = _run(playlists.update, node_id, shape=f"flow:{body.flow}")
+        node = playlists.update(node_id, shape=f"flow:{body.flow}")
     out = _settled(node, body)
     added = [i["item_id"] for i in playlists.flat_items(out) if i["item_id"] not in old]
     return {"moved": [], **out, "added": added}
@@ -338,29 +327,29 @@ def fill(node_id: str, body: FillBody) -> dict[str, Any]:
 
 @router.post("/{node_id}/parts")
 def add_part(node_id: str, body: PartBody) -> dict[str, Any]:
-    return _run(playlists.add_part, node_id, body.name or "")
+    return playlists.add_part(node_id, body.name or "")
 
 
 @router.patch("/{node_id}/parts/{part_id}")
 def update_part(node_id: str, part_id: str, body: PartBody) -> dict[str, Any]:
-    return _run(playlists.update_part, node_id, part_id, body.name, body.index)
+    return playlists.update_part(node_id, part_id, body.name, body.index)
 
 
 @router.delete("/{node_id}/parts/{part_id}")
 def delete_part(node_id: str, part_id: str) -> dict[str, Any]:
-    return _run(playlists.delete_part, node_id, part_id)
+    return playlists.delete_part(node_id, part_id)
 
 
 @router.post("/{node_id}/play")
 def play(node_id: str, body: PlayBody) -> dict[str, Any]:
     """Replace the queue with a playlist (or one of its parts), in order."""
-    node = _run(playlists.get, node_id)
+    node = playlists.get(node_id)
     if node["kind"] == "smart":
         refs = playlists.evaluate(node["rules"], _library_tracks())
     elif node["kind"] == "playlist":
         refs = [
             {k: v for k, v in i.items() if k != "item_id"}
-            for i in _run(playlists.flat_items, node, body.part)
+            for i in playlists.flat_items(node, body.part)
         ]
     else:
         raise HTTPException(400, "a folder cannot be played")

@@ -37,13 +37,6 @@ class TokenBody(BaseModel):
     label: str = ""
 
 
-def _run(fn, *args, **kw):
-    try:
-        return fn(*args, **kw)
-    except libraries.Invalid as exc:
-        raise HTTPException(400, str(exc)) from None
-
-
 def _file(track_id: str, library_id: str | None = None, request: Request | None = None):
     path = libraries.file_for(track_id, library_id)
     if path is None:
@@ -64,19 +57,19 @@ def list_libraries() -> list[dict]:
 
 @router.post("/libraries")
 def add_library(body: LibraryBody) -> dict:
-    lib = _run(libraries.add, body.kind, body.label, body.path, body.url, body.token)
+    lib = libraries.add(body.kind, body.label, body.path, body.url, body.token)
     runner.kick(load_config().output_root)
     return libraries.public(lib)
 
 
 @router.patch("/libraries/{library_id}")
 def rename_library(library_id: str, body: RenameBody) -> dict:
-    return libraries.public(_run(libraries.rename, library_id, body.label))
+    return libraries.public(libraries.rename(library_id, body.label))
 
 
 @router.delete("/libraries/{library_id}")
 def remove_library(library_id: str) -> dict[str, bool]:
-    _run(libraries.remove, library_id)
+    libraries.remove(library_id)
     return {"ok": True}
 
 
@@ -88,7 +81,7 @@ def reanalyse_all() -> dict[str, int]:
 
 @router.post("/libraries/{library_id}/reanalyse")
 def reanalyse_library(library_id: str) -> dict[str, int]:
-    lib = _run(libraries.get, library_id)
+    lib = libraries.get(library_id)
     if lib["kind"] not in libraries.FILE_KINDS:
         raise HTTPException(400, "Only folders on this server are analysed here")
     return {"tracks": runner.reanalyse(library_id, load_config().output_root)}
@@ -114,7 +107,7 @@ def other_tracks() -> list[dict]:
 
 @router.get("/libraries/{library_id}/tracks/{track_id}/audio")
 async def library_audio(library_id: str, track_id: str, request: Request) -> Response:
-    lib = _run(libraries.get, library_id)
+    lib = libraries.get(library_id)
     if lib["kind"] != libraries.REMOTE:
         return _file(track_id, library_id, request)
     remote = libraries.split_remote(track_id)
@@ -163,7 +156,7 @@ def create_token(body: TokenBody) -> dict:
 
 @router.delete("/share-tokens/{token_id}")
 def revoke_token(token_id: str) -> dict[str, bool]:
-    _run(libraries.revoke_token, token_id)
+    libraries.revoke_token(token_id)
     return {"ok": True}
 
 

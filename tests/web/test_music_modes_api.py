@@ -31,7 +31,6 @@ def _analysed(track_id: str, extra: dict) -> None:
 
 def test_settle_an_unsure_mode_by_ear(client):  # noqa: F811
     _analysed(A, {"harmony": {"track": UNSURE, "intro": UNSURE}})
-    assert client.get("/api/music/analysis/unsure").json() == {"count": 1, "ids": [A]}
     got = client.get(f"/api/music/tracks/{A}/analysis").json()["harmony"]["track"]
     assert (got["mode"], got["source"], got["unsure"]) == ("Aeolian", "detected", True)
 
@@ -46,13 +45,11 @@ def test_settle_an_unsure_mode_by_ear(client):  # noqa: F811
     assert (h["track"]["source"], h["track"]["detected"]) == ("user", "E Aeolian")
     assert h["track"]["unsure"] is False
     assert h["intro"]["mode"] == "Aeolian"  # only the whole track is settled
-    assert client.get("/api/music/analysis/unsure").json()["count"] == 0
 
     store.set_extra(A, {"harmony": {"track": UNSURE}})  # a re-profile keeps the choice
     assert store.get([A])[A]["harmony"]["track"]["mode"] == "Phrygian"
 
     assert client.put(f"/api/music/tracks/{A}/mode", json={}).status_code == 200
-    assert client.get("/api/music/analysis/unsure").json()["count"] == 1
 
 
 def test_mode_choice_is_checked(client):  # noqa: F811

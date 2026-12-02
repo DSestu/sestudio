@@ -144,3 +144,15 @@ def test_flows_become_playlists_once(db):
 def test_fresh_database_has_no_builder_flows_table(db):
     library.schema_version()
     assert not _builder_flows(db)
+
+
+def test_tx_commits_a_clean_block_and_rolls_back_a_failed_one(db):
+    with library.tx() as conn:
+        conn.execute("INSERT INTO music_state (key, value) VALUES ('a', '1')")
+    with pytest.raises(RuntimeError):
+        with library.tx() as conn:
+            conn.execute("INSERT INTO music_state (key, value) VALUES ('b', '2')")
+            raise RuntimeError
+    with library.read() as conn:
+        keys = {r["key"] for r in conn.execute("SELECT key FROM music_state")}
+    assert keys == {"a"}

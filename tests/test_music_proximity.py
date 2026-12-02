@@ -118,7 +118,7 @@ def test_fits_after_ranks_and_filters():
     assert set(ids({"energy": "lift"})) == set(ids())
 
 
-def test_bridges_and_path():
+def test_bridges():
     a, b = (
         trk("a", "A", "Aeolian", e=(10, 10, 10)),
         trk(
@@ -130,6 +130,3 @@ def test_bridges_and_path():
     assert not proximity.join(a, b)["safe"]
     assert proximity.join(a, mid)["safe"] and proximity.join(mid, b)["safe"]
     assert proximity.bridges(a, b, [a, b, mid, other])[0]["id"] == "mid"
-    assert proximity.bridge_path(a, b, [a, b, mid]) == ["mid"]
-    assert proximity.bridge_path(a, trk("c", "A", "Aeolian"), [mid]) == []
-    assert proximity.bridge_path(a, b, [a, b]) is None

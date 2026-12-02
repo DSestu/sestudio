@@ -9,7 +9,6 @@ import subprocess
 import threading
 import time
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -418,34 +417,3 @@ def _cleanup(path: Path) -> None:
                 logger.debug("Removed partial file: %s", p)
         except OSError:
             pass
-
-
-def download_many(
-    jobs: list[tuple[StreamSource, Path]],
-    concurrency: int = 20,
-    on_progress: Callable[[str, ProgressEvent], None] | None = None,
-) -> dict[str, bool]:
-    """Download multiple streams concurrently. Returns filename -> success map."""
-    results: dict[str, bool] = {}
-
-    with ThreadPoolExecutor(max_workers=concurrency) as pool:
-        future_to_name = {
-            pool.submit(
-                download,
-                source,
-                path,
-                (lambda n: lambda ev: on_progress(n, ev))(path.name)
-                if on_progress
-                else None,
-            ): path.name
-            for source, path in jobs
-        }
-        for future in as_completed(future_to_name):
-            name = future_to_name[future]
-            try:
-                results[name] = future.result()
-            except Exception as exc:
-                logger.error("Unexpected error downloading %s: %s", name, exc)
-                results[name] = False
-
-    return results

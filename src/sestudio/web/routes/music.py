@@ -41,12 +41,6 @@ async def analysis_status() -> dict[str, Any]:
     return runner.status()
 
 
-@router.post("/music/analysis/renormalise")
-async def renormalise() -> dict[str, Any]:
-    state = await asyncio.to_thread(store.renormalise)
-    return {"tracks": state["n"]}
-
-
 @router.get("/music/tracks/analysis")
 async def tracks_analysis(ids: str = Query(...)) -> dict[str, Any]:
     """Several analyses at once (``?ids=a,b,c``); unanalysed ids are left out.
@@ -169,13 +163,6 @@ async def track_mode(track_id: str, body: ModeBody) -> dict[str, bool]:
     return {"ok": True}
 
 
-@router.get("/music/analysis/unsure")
-async def unsure_modes() -> dict[str, Any]:
-    """Tracks whose mode the analysis is unsure of and the user has not settled yet."""
-    ids = await asyncio.to_thread(store.unsure)
-    return {"count": len(ids), "ids": ids}
-
-
 def _pool(ids: list[str] | None) -> list[dict[str, Any]]:
     """The tracks to rank: the given ids, or every analysed local track."""
     ids = list(store.stamps()) if ids is None else ids
@@ -233,8 +220,6 @@ class BridgeBody(BaseModel):
     pool: list[str] | None = None
     exclude: list[str] = []
     limit: int = Field(10, ge=1, le=100)
-    #: Most in-between tracks a path may use (bridge-path only).
-    steps: int = Field(3, ge=1, le=5)
     weights: dict[str, float] | None = None
     harmony: dict[str, float] | None = None
     #: False (bridges only): every track, those leaving no problem first.
@@ -260,24 +245,6 @@ async def bridges(body: BridgeBody) -> dict[str, Any]:
         )
 
     return {"results": await asyncio.to_thread(run)}
-
-
-@router.post("/music/proximity/bridge-path")
-async def bridge_path(body: BridgeBody) -> dict[str, Any]:
-    """The shortest safe chain of in-between track ids from a to b; ``path`` is null when none exists."""
-
-    def run() -> list[str] | None:
-        pool = _pool(body.pool)
-        a, b = _track(body.a, pool), _track(body.b, pool)
-        return proximity.bridge_path(a, b, pool, body.steps, body.exclude)
-
-    return {"path": await asyncio.to_thread(run)}
-
-
-@router.get("/music/proximity/join")
-async def proximity_join(a: str = Query(...), b: str = Query(...)) -> dict[str, Any]:
-    """The explained join from track a to track b."""
-    return await asyncio.to_thread(lambda: proximity.join(_track(a, []), _track(b, [])))
 
 
 @router.get("/music/set/presets")

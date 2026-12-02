@@ -23,7 +23,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from sestudio import downloaded, library, remotefs, storage
+from sestudio import downloaded, errors, library, remotefs, storage
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +33,7 @@ MODES = ("copy", "move")
 ON_CONFLICT = ("skip", "replace", "keep_both")
 
 
-class Invalid(ValueError):
+class Invalid(errors.Invalid):
     pass
 
 

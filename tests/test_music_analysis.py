@@ -212,18 +212,11 @@ def test_analysis_api(db, root, tmp_path, monkeypatch):
     assert [r["id"] for r in fits["results"]] == [ids[1]] and "shared" in fits[
         "results"
     ][0]["join"]
-    assert c.post(
-        "/api/music/proximity/bridge-path", json={"a": ids[0], "b": ids[1]}
-    ).json()["path"] in ([], None)
     assert (
         c.post(
             "/api/music/proximity/bridges", json={"a": ids[0], "b": "zzz"}
         ).status_code
         == 404
-    )
-    assert (
-        "kind"
-        in c.get("/api/music/proximity/join", params={"a": ids[0], "b": ids[1]}).json()
     )
     assert "Slow burn" in c.get("/api/music/set/presets").json()
     built = c.post(
@@ -233,7 +226,6 @@ def test_analysis_api(db, root, tmp_path, monkeypatch):
     assert built["slots"][0] == {"id": ids[0], "join": None}
     assert c.post("/api/music/set/build", json={"length": 60}).status_code == 400
     assert c.get("/api/music/analysis/status").json()["total"] == 2
-    assert c.post("/api/music/analysis/renormalise").json() == {"tracks": 2}
 
 
 def test_the_bands_are_reported_as_they_are_decoded(tmp_path):

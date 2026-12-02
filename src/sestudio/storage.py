@@ -23,7 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from sestudio import remotefs, vault
+from sestudio import errors, remotefs, vault
 from sestudio.config import (
     FOLDER_STORAGE,
     LOCAL_STORAGE,
@@ -63,7 +63,7 @@ _PREFIX = {
 _temporary: dict[str, dict[str, Any]] = {}
 
 
-class Invalid(ValueError):
+class Invalid(errors.Invalid):
     pass
 
 

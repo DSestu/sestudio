@@ -147,11 +147,6 @@ async def list_notifications(
     return {"events": events, "unread": unread}
 
 
-@router.get("/notifications/unread")
-async def unread_notifications() -> dict[str, int]:
-    return {"count": await asyncio.to_thread(library.watcher_unread_count)}
-
-
 @router.post("/notifications/read")
 async def mark_notifications_read(body: MarkReadBody) -> dict[str, int]:
     """Mark specific events read, or every unread one with ``all``."""

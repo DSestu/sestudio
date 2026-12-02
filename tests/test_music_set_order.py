@@ -124,17 +124,6 @@ def test_shape_moves_the_energy():
     assert max(arc) in arc[2:8]  # the peak sits in the middle
 
 
-def test_fix_set_inserts_a_bridge_or_moves_and_keeps_kept():
-    a, b = trk(0, "A", "Aeolian"), trk(1, "C#", "Ionian")  # a clash
-    pool = [trk(2, "E", "Aeolian"), trk(3, "F#", "Aeolian"), trk(4, "G#", "Aeolian")]
-    before = builder._count([a, b], ())
-    r = builder.fix_set([a, b], pool)
-    assert r["left"] <= before and (r["inserted"] or r["moved"] or r["left"] == before)
-    assert {t["id"] for t in r["order"]} <= {a["id"], b["id"], *(t["id"] for t in pool)}
-    kept = builder.fix_set([a, b], pool, kept=[f"{a['id']}>{b['id']}"])
-    assert kept["order"] == [a, b] and kept["inserted"] == [] and kept["left"] == 0
-
-
 def test_order_and_fix_api(monkeypatch):
     tracks = mixed()
     by_id = {t["id"]: t for t in tracks}

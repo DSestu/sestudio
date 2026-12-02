@@ -18,6 +18,7 @@ from starlette.middleware.gzip import GZipResponder
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from sestudio import errors
 from sestudio.config import load_config
 from sestudio.logging_config import capture_logs
 from sestudio.music import libraries, runner
@@ -259,6 +260,10 @@ def create_app(live_domain: str | None = None) -> FastAPI:
     )
 
     app.add_middleware(_GZipText)
+
+    @app.exception_handler(errors.Invalid)
+    async def _invalid(_: Request, exc: errors.Invalid) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status_code=400)
 
     app.state.sites = build_sites(live_domain)
     app.state.catalogs = build_catalogs(app.state.sites)

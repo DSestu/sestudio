@@ -562,7 +562,6 @@ def test_notification_timeline_and_read_state(client, site):
 
     listing = client.get("/api/notifications").json()
     assert listing["unread"] == len(listing["events"]) > 0
-    assert client.get("/api/notifications/unread").json()["count"] == listing["unread"]
 
     one = listing["events"][0]["id"]
     marked = client.post("/api/notifications/read", json={"ids": [one]}).json()

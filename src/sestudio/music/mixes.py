@@ -12,11 +12,11 @@ import time
 import uuid
 from typing import Any
 
-from sestudio import library
+from sestudio import errors, library
 from sestudio.music import blend, flows
 
 
-class Invalid(ValueError):
+class Invalid(errors.Invalid):
     """The request names something that does not exist or cannot be done."""
 
 
@@ -213,14 +213,12 @@ def length_minutes(flow: dict[str, Any]) -> float | None:
 
 
 def flows_list() -> list[dict[str, Any]]:
-    with library._lock:
-        conn = library._connect()
+    with library.tx() as conn:
         if not conn.execute("SELECT 1 FROM music_flows LIMIT 1").fetchone():
             for p in PRESETS:
                 _insert(
                     conn, "music_flows", p["name"], {**clean_flow(p), "preset": True}
                 )
-            conn.commit()
         rows = conn.execute(
             "SELECT * FROM music_flows ORDER BY created DESC, rowid DESC"
         ).fetchall()
@@ -245,24 +243,21 @@ def _get(conn: Any, table: str, fid: str) -> dict[str, Any]:
 
 
 def flow_get(fid: str) -> dict[str, Any]:
-    with library._lock:
-        return _get(library._connect(), "music_flows", fid)
+    with library.read() as conn:
+        return _get(conn, "music_flows", fid)
 
 
 def flow_create(name: str, raw: dict[str, Any]) -> dict[str, Any]:
     doc = clean_flow(raw)
-    with library._lock:
-        conn = library._connect()
+    with library.tx() as conn:
         out = _insert(conn, "music_flows", name.strip() or "Flow", doc)
-        conn.commit()
     return out
 
 
 def flow_update(
     fid: str, name: str | None, raw: dict[str, Any] | None
 ) -> dict[str, Any]:
-    with library._lock:
-        conn = library._connect()
+    with library.tx() as conn:
         cur = _get(conn, "music_flows", fid)
         doc = {**cur, **(clean_flow({**cur, **raw}) if raw is not None else {})}
         doc["name"] = name.strip() if name and name.strip() else cur["name"]
@@ -270,34 +265,29 @@ def flow_update(
             "UPDATE music_flows SET name = ?, data = ? WHERE id = ?",
             (doc["name"], _data(doc), fid),
         )
-        conn.commit()
     return doc
 
 
 def flow_delete(fid: str) -> None:
-    with library._lock:
-        conn = library._connect()
+    with library.tx() as conn:
         _get(conn, "music_flows", fid)
         conn.execute("DELETE FROM music_flows WHERE id = ?", (fid,))
-        conn.commit()
 
 
 # --- mixes ------------------------------------------------------------------------
 
 
 def mixes_list() -> list[dict[str, Any]]:
-    with library._lock:
-        rows = (
-            library._connect()
-            .execute("SELECT * FROM music_mixes ORDER BY created DESC, rowid DESC")
-            .fetchall()
-        )
+    with library.read() as conn:
+        rows = conn.execute(
+            "SELECT * FROM music_mixes ORDER BY created DESC, rowid DESC"
+        ).fetchall()
     return [_row("music_mixes", r) for r in rows]
 
 
 def mix_get(mid: str) -> dict[str, Any]:
-    with library._lock:
-        return _get(library._connect(), "music_mixes", mid)
+    with library.read() as conn:
+        return _get(conn, "music_mixes", mid)
 
 
 def mix_create(
@@ -310,8 +300,7 @@ def mix_create(
     tracks: list[str] | None = None,
 ) -> dict[str, Any]:
     """A live mix on *flow_id*; with *tracks* and no flow, a hand list read as a flow with every track pinned (§7)."""
-    with library._lock:
-        conn = library._connect()
+    with library.tx() as conn:
         if flow_id:
             _get(conn, "music_flows", flow_id)
         doc = {
@@ -326,14 +315,12 @@ def mix_create(
             doc["pins"] = {str(i): t for i, t in enumerate(tracks)}
             doc["frozen"] = list(tracks)  # frozen until a flow is read from it
         out = _insert(conn, "music_mixes", name.strip() or "Mix", doc)
-        conn.commit()
     return out
 
 
 def mix_update(mid: str, **fields: Any) -> dict[str, Any]:
     allowed = {"name", "choices", "minutes", "seed", "pins", "frozen", "flow"}
-    with library._lock:
-        conn = library._connect()
+    with library.tx() as conn:
         doc = _get(conn, "music_mixes", mid)
         for k, v in fields.items():
             if k in allowed and v is not ...:
@@ -342,16 +329,7 @@ def mix_update(mid: str, **fields: Any) -> dict[str, Any]:
             "UPDATE music_mixes SET name = ?, data = ? WHERE id = ?",
             (doc["name"], _data(doc), mid),
         )
-        conn.commit()
     return doc
-
-
-def mix_delete(mid: str) -> None:
-    with library._lock:
-        conn = library._connect()
-        _get(conn, "music_mixes", mid)
-        conn.execute("DELETE FROM music_mixes WHERE id = ?", (mid,))
-        conn.commit()
 
 
 # --- rendering -------------------------------------------------------------------

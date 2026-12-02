@@ -58,13 +58,6 @@ class MixBody(BaseModel):
     tracks: list[str] | None = None
 
 
-def _run(fn: Any, *args: Any, **kw: Any) -> Any:
-    try:
-        return fn(*args, **kw)
-    except mixes.Invalid as exc:
-        raise HTTPException(400, str(exc)) from None
-
-
 def _pool() -> list[dict[str, Any]]:
     """Every analysed track of the folder libraries: what the generator draws from (§6).
 
@@ -130,13 +123,6 @@ def _source(rendered: dict[str, Any], **ids: Any) -> dict[str, Any]:
     }
 
 
-def _queue_run(fn: Any, *args: Any, **kw: Any) -> Any:
-    try:
-        return fn(*args, **kw)
-    except queue.Invalid as exc:
-        raise HTTPException(400, str(exc)) from None
-
-
 @router.get("/flows")
 def list_flows() -> list[dict[str, Any]]:
     return mixes.flows_list()
@@ -144,7 +130,7 @@ def list_flows() -> list[dict[str, Any]]:
 
 @router.post("/flows")
 def create_flow(body: FlowBody) -> dict[str, Any]:
-    return _run(mixes.flow_create, body.name or "Flow", body.flow or {})
+    return mixes.flow_create(body.name or "Flow", body.flow or {})
 
 
 @router.get("/flows/sources")
@@ -193,23 +179,23 @@ def flow_scope(body: ScopeBody) -> dict[str, Any]:
 
 @router.get("/flows/{flow_id}")
 def get_flow(flow_id: str) -> dict[str, Any]:
-    return _run(mixes.flow_get, flow_id)
+    return mixes.flow_get(flow_id)
 
 
 @router.patch("/flows/{flow_id}")
 def update_flow(flow_id: str, body: FlowBody) -> dict[str, Any]:
-    return _run(mixes.flow_update, flow_id, body.name, body.flow)
+    return mixes.flow_update(flow_id, body.name, body.flow)
 
 
 @router.delete("/flows/{flow_id}")
 def delete_flow(flow_id: str) -> dict[str, bool]:
-    _run(mixes.flow_delete, flow_id)
+    mixes.flow_delete(flow_id)
     return {"ok": True}
 
 
 @router.post("/flows/{flow_id}/render")
 def render_flow(flow_id: str, body: RenderBody) -> dict[str, Any]:
-    flow = _run(mixes.flow_get, flow_id)
+    flow = mixes.flow_get(flow_id)
     return mixes.render_flow(
         flow, _pool(), body.choices, body.minutes, body.seed, body.pins, **body.scope()
     )
@@ -225,7 +211,7 @@ class DraftBody(Scoped):
 @router.post("/flows/render")
 def render_draft(body: DraftBody) -> dict[str, Any]:
     """A flow that is not saved yet (the editor while it is being drawn), with its fork choices."""
-    flow = _run(mixes.clean_flow, body.flow)
+    flow = mixes.clean_flow(body.flow)
     return mixes.render_flow(
         flow,
         _pool(),
@@ -260,8 +246,7 @@ def flow_fits(body: FitsBody) -> dict[str, Any]:
 @router.post("/mixes")
 def create_mix(body: MixBody) -> dict[str, Any]:
     """Save a playing flow as a mix; it lands as a blend playlist in "Mixes" (SPEC-blend-playlists §4.3)."""
-    mix = _run(
-        mixes.mix_create,
+    mix = mixes.mix_create(
         body.name or "Mix",
         body.flow,
         body.choices,
@@ -270,7 +255,7 @@ def create_mix(body: MixBody) -> dict[str, Any]:
         body.pins,
         body.tracks,
     )
-    _run(playlists.save_mix, mix, _pool())
+    playlists.save_mix(mix, _pool())
     return mix
 
 
@@ -283,7 +268,7 @@ class PlayBody(Scoped):
 @router.post("/flows/{flow_id}/play")
 def play_flow(flow_id: str, body: PlayBody) -> dict[str, Any]:
     """Render the flow and play it: the queue becomes this mix (§7)."""
-    flow = _run(mixes.flow_get, flow_id)
+    flow = mixes.flow_get(flow_id)
     pool = _pool()
     rendered = mixes.render_flow(
         flow,
@@ -302,7 +287,7 @@ def play_flow(flow_id: str, body: PlayBody) -> dict[str, Any]:
         seed=body.seed,
         **body.scope(),
     )
-    return _queue_run(queue.add, _items(rendered, pool), replace=True, source=source)
+    return queue.add(_items(rendered, pool), replace=True, source=source)
 
 
 class RerouteBody(BaseModel):
@@ -319,7 +304,7 @@ def reroute(body: RerouteBody) -> dict[str, Any]:
         raise HTTPException(400, "the queue does not play a flow")
     if src.get("frozen"):
         raise HTTPException(400, "the queue plays a frozen mix")
-    flow = _run(mixes.flow_get, src["flow"])
+    flow = mixes.flow_get(src["flow"])
     choices = {**(src.get("choices") or {}), **(body.choices or {})}
     seed = body.seed if body.seed is not None else src.get("seed", 1)
     played = state["items"][: state["current"] + 1]
@@ -350,7 +335,7 @@ def reroute(body: RerouteBody) -> dict[str, Any]:
         ),
         "started": started,
     }
-    return _queue_run(queue.future, items, source)
+    return queue.future(items, source)
 
 
 class ReadBody2(BaseModel):
@@ -364,15 +349,15 @@ def read_queue(body: ReadBody2) -> dict[str, Any]:
     ids = [it["track_id"] for it in state["items"]]
     if not ids:
         raise HTTPException(400, "the queue is empty")
-    mix = _run(mixes.mix_create, body.name, None, tracks=ids)
+    mix = mixes.mix_create(body.name, None, tracks=ids)
     pool = _pool()
-    mix = _run(mixes.read_as_flow, mix["id"], body.name, pool)
+    mix = mixes.read_as_flow(mix["id"], body.name, pool)
     # Long enough for every pinned track: they all stay, now with what each join does.
     dur = {t["id"]: t.get("duration") or 240 for t in pool}
     minutes = sum(dur.get(t, 240) for t in ids) / 60 + 1
     rendered = mixes.render_flow(
-        _run(mixes.flow_get, mix["flow"]), pool, {}, minutes, 1, mix["pins"]
+        mixes.flow_get(mix["flow"]), pool, {}, minutes, 1, mix["pins"]
     )
     source = _source(rendered, flow=mix["flow"], mix=mix["id"], choices={}, seed=1)
     keep = state["current"] + 1
-    return _queue_run(queue.future, _items(rendered, pool)[keep : len(ids)], source)
+    return queue.future(_items(rendered, pool)[keep : len(ids)], source)
