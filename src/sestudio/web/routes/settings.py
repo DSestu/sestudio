@@ -47,7 +47,7 @@ class SettingsBody(BaseModel):
     ai_max_hold: int | None = Field(default=None, ge=0, le=4)
     ytmusic_cookies: str | None = None
     station_fps: int | None = Field(default=None, ge=10, le=30)
-    station_browser: str | None = None
+    station_browser: Literal["chrome", "msedge", "chromium", ""] | None = None
     music_genre_model: bool | None = None
     music_theory_level: Literal["plain", "tap", "theory"] | None = None
     music_harmony_rule: Literal["same", "close", "any"] | None = None
@@ -177,7 +177,7 @@ async def put_settings(body: SettingsBody, request: Request) -> dict[str, Any]:
     if body.station_fps is not None:
         cfg.station_fps = body.station_fps
     if body.station_browser is not None:
-        cfg.station_browser = body.station_browser.strip().strip('"')
+        cfg.station_browser = body.station_browser
     if body.music_genre_model is not None:
         cfg.music_genre_model = body.music_genre_model
     if body.music_theory_level is not None:

@@ -1,15 +1,19 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import logging
+import os
 import secrets
+import socket
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from sestudio.config import load_config
@@ -138,6 +142,40 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
                 await task
 
 
+def _host_allowed(host: str) -> bool:
+    """Whether a Host header names this machine rather than a rebinding site."""
+    name = (urlsplit("//" + host).hostname or "").lower()
+    if not name:
+        return False
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        pass
+    me = socket.gethostname().lower()
+    extra = os.environ.get("SESTUDIO_ALLOWED_HOSTS", "").lower().split(",")
+    return name in (
+        "localhost",
+        "testserver",
+        me,
+        me.split(".")[0],
+        *(h.strip() for h in extra),
+    ) or name.endswith((".ts.net", ".local"))
+
+
+async def _host_guard(request: Request, call_next):
+    """Refuse DNS-rebinding hosts and cross-site writes (a page on the web must
+    not drive this server through the browser of someone on the network)."""
+    if not _host_allowed(request.headers.get("host", "")):
+        return JSONResponse({"detail": "Host not allowed"}, status_code=400)
+    if (
+        request.method in ("POST", "PUT", "PATCH", "DELETE")
+        and request.headers.get("sec-fetch-site") == "cross-site"
+    ):
+        return JSONResponse({"detail": "Cross-site request refused"}, status_code=403)
+    return await call_next(request)
+
+
 def create_app(live_domain: str | None = None) -> FastAPI:
     app = FastAPI(title="sestudio", docs_url="/api/docs", lifespan=_lifespan)
 
@@ -218,6 +256,8 @@ def create_app(live_domain: str | None = None) -> FastAPI:
     servers.restore(app)
     # Switched to another server: /api goes there (web/forward.py).
     app.middleware("http")(forward.middleware)
+    # Added last, so it runs first.
+    app.middleware("http")(_host_guard)
 
     # Serve built frontend if available (installed static dir or source dist)
     dist = _frontend_dist()
