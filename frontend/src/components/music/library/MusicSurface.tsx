@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import ResponsiveModal from '../../ResponsiveModal'
 import { folderName, type MusicTrack } from '../../../musicLibrary'
@@ -11,9 +12,12 @@ import { itemsOf, type PlaylistNode } from '../../../musicPlaylists'
 import { toast } from '../toast'
 import { clearSelection, idsIn, useSelection } from './selection'
 import { playFrom } from '../player'
+import { addTracks, nextIndex } from '../adding'
+import { openFitsFor } from '../../../musicFits'
+import { trackColor, type Colour } from './sigil'
 import Explorer from './Explorer'
 import type { TreeHandlers } from './ExplorerTree'
-import { factsFrom } from './facts'
+import { factsFrom, type Facts } from './facts'
 import { DIMS, findNode, treeOf, type GroupNode, type Grouping } from './grouping'
 import { Ic } from './icons'
 import Tape from './Tape'
@@ -118,6 +122,9 @@ export default function MusicSurface({ all, libraries, get, v, wide, right, open
   const blend = useBlendOrder(order === 'blend' ? inView.slice(0, BLEND_CAP) : undefined, shape)
   const blendGroups = useMemo<TapeGroup[] | undefined>(() => blend && [{ key: 'blend', head: `Best blend · ${shape}`, name: sourceName, tracks: blend.tracks }], [blend, shape, sourceName])
   const [selectedId, setSelectedId] = useState<string>()
+  // A phone's tapped track opens a sheet: 'main' (Play, Play next, Queue) or 'details' (today's track info).
+  const [sheet, setSheet] = useState<'main' | 'details' | null>(null)
+  useModalBack(sheet !== null && !wide, () => setSheet(null))
   const [fillRef, fillStyle] = useFillHeight(wide)
   const [door, setDoor] = useState<{ at: DOMRect; name: string; source: Source } | null>(null)
   const picked = idsIn(useSelection(), 'tape')
@@ -220,7 +227,7 @@ export default function MusicSurface({ all, libraries, get, v, wide, right, open
       <Tape
         groups={order === 'blend' && blendGroups ? blendGroups : groups} facts={facts} colour={colour}
         joins={order === 'blend' ? blend?.joins : undefined} selectedId={selectedId} playingId={playingId}
-        onSelect={t => setSelectedId(t.id)} onPlay={t => void playFrom(order === 'blend' && blend ? blend.tracks : inView, t)} hoverProps={hc.props} picked={picked}
+        onSelect={t => { setSelectedId(t.id); if (!wide) setSheet('main') }} onPlay={t => void playFrom(order === 'blend' && blend ? blend.tracks : inView, t)} hoverProps={hc.props} picked={picked}
       />
       {openList && !wide ? (
         // A phone keeps the Queue to one line under the tape; a tap opens it as a page.
@@ -229,7 +236,7 @@ export default function MusicSurface({ all, libraries, get, v, wide, right, open
         <PlaylistBoard node={openList} view={view} byId={byId} wide={wide} facts={facts} colour={colour} selectedId={selectedId} openJoin={openJoin} onJoin={k => setJoin(k ? { pl: openList.id, key: k } : null)}
           onSelect={t => setSelectedId(t.id)} hoverProps={hc.props} onClose={onCloseList} onSave={openList.draft ? onSaveDraft : undefined} />
       ) : (
-        <p className="rounded-2xl bg-white/4 p-4 text-center text-xs text-base-content/50">Open a playlist from the explorer, or start a <button onClick={onNewList} className="underline">New playlist</button>, and drag tracks from the tape into it.</p>
+        <p className="rounded-2xl bg-white/4 p-4 text-center text-xs text-base-content/50">Open a playlist from the explorer, or start a <button onClick={onNewList} className="underline">New playlist</button>, {wide ? 'and drag tracks from the tape into it.' : 'then tap a track and + to add it.'}</p>
       )}
       {hc.hover && <HoverCard hover={hc.hover} facts={facts} colour={colour} />}
     </>
@@ -239,7 +246,19 @@ export default function MusicSurface({ all, libraries, get, v, wide, right, open
     return (
       <div className="flex flex-col gap-3">
         {centre}
-        {!phoneList && rightColumn}
+        {sheet && !phoneList && focusTrack && createPortal(
+          <ResponsiveModal onClose={() => setSheet(null)} boxClassName="flex flex-col gap-3">
+            {sheet === 'details' ? <>{rightColumn}<button onClick={() => setSheet('main')} className="btn btn-ghost min-h-11">Back</button></> : (
+              <TrackSheet
+                t={focusTrack} facts={facts} loading={!get(focusTrack.id)} colour={colour} inSet={inSet.has(focusTrack.id)} listName={openList?.draft ? 'Queue' : openList?.name ?? 'playlist'}
+                onPlay={() => { setSheet(null); void playFrom(inView.some(x => x.id === focusTrack.id) ? inView : [focusTrack], focusTrack) }}
+                onNext={() => { setSheet(null); void addTracks([{ library: focusTrack.library, track_id: focusTrack.id }], nextIndex(), `${focusTrack.title} plays next`) }}
+                onToggle={() => toggleOne(focusTrack)} onFits={() => openFitsFor(focusTrack.id)} onDetails={() => setSheet('details')} onClose={() => setSheet(null)}
+              />
+            )}
+          </ResponsiveModal>,
+          document.body,
+        )}
         {doorPop}
         {browse && <ResponsiveModal onClose={() => setBrowse(false)} boxClassName="flex h-[82vh] flex-col p-0">{explorer}</ResponsiveModal>}
       </div>
@@ -258,6 +277,46 @@ export default function MusicSurface({ all, libraries, get, v, wide, right, open
 }
 
 
+
+/** The phone's track sheet: who it is, its three facts, and the two taps that matter. */
+function TrackSheet({ t, facts, loading, colour, inSet, listName, onPlay, onNext, onToggle, onFits, onDetails, onClose }: {
+  t: MusicTrack; facts: Facts; loading: boolean; colour: Colour; inSet: boolean; listName: string
+  onPlay: () => void; onNext: () => void; onToggle: () => void; onFits: () => void; onDetails: () => void; onClose: () => void
+}) {
+  const f = facts(t.id)
+  const cell = (k: string, v?: string) => (
+    <div className="min-w-0">
+      <span className="block text-xs uppercase tracking-wider text-base-content/65">{k}</span>
+      {loading ? <span className="mt-1 block h-4 w-14 animate-pulse rounded bg-white/10" /> : <b className="block truncate text-sm font-medium">{v ?? '?'}</b>}
+    </div>
+  )
+  return (
+    <>
+      <div className="flex items-center gap-3">
+        <span className="size-[52px] shrink-0 rounded-2xl" style={{ background: trackColor(f, colour) }} />
+        <div className="min-w-0">
+          <h2 className="truncate text-[17px] font-semibold tracking-tight">{t.title}</h2>
+          <p className="truncate text-sm text-base-content/65">{[t.artist, t.album || t.albumName].filter(Boolean).join(' · ')}</p>
+        </div>
+      </div>
+      <div className="grid grid-cols-3 gap-3">
+        {cell('Tempo', f.bpm ? `${Math.round(f.bpm)} BPM` : undefined)}
+        {cell('Key', f.key)}
+        {cell('Mood', f.mood?.word)}
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        <button onClick={onPlay} className="btn btn-primary h-11 rounded-xl">Play</button>
+        <button onClick={onNext} className="btn h-11 rounded-xl">Play next</button>
+        <button onClick={onToggle} className="btn h-11 min-w-0 rounded-xl"><span className="truncate">{inSet ? '−' : '+'} {listName}</span></button>
+      </div>
+      <div className="flex gap-2">
+        <button onClick={onFits} className="btn btn-ghost min-h-11 flex-1 rounded-xl">Fits next ›</button>
+        <button onClick={onDetails} className="btn btn-ghost min-h-11 flex-1 rounded-xl">All details ›</button>
+      </div>
+      <button onClick={onClose} className="btn btn-ghost min-h-11">Close</button>
+    </>
+  )
+}
 
 /** The Queue on a phone: its size, a tap to open it, and Save as playlist. */
 function QueueLine({ node, tracks, onOpen, onSave }: { node: PlaylistNode; tracks: MusicTrack[]; onOpen: () => void; onSave: () => void }) {
