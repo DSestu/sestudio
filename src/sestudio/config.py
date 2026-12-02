@@ -3,10 +3,23 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shutil
+import threading
+import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from sestudio.util import write_json_atomic
+
 logger = logging.getLogger(__name__)
+
+# Held by `save_config` and `update_config`, so two load-change-save cycles never
+# interleave and lose one change. Re-entrant: `update_config` saves under it.
+_lock = threading.RLock()
+# Set when config.json could not be read: saving defaults over it would erase
+# the user's storages, servers and keys, so `save_config` refuses until it parses.
+_unreadable = False
 
 _CONFIG_PATH = Path.home() / ".config" / "sestudio" / "config.json"
 
@@ -163,9 +176,31 @@ def config_dir() -> Path:
     return _config_path().parent
 
 
+def _set_aside(path: Path, exc: Exception) -> None:
+    """Keep a copy of a config.json that cannot be read, once, and block saving."""
+    global _unreadable
+    with _lock:
+        first = not _unreadable
+        _unreadable = True
+    if not first:
+        return
+    bad = path.with_name(f"{path.name}.bad-{time.strftime('%Y%m%d-%H%M%S')}")
+    try:
+        shutil.copy2(path, bad)
+    except OSError as copy_exc:
+        logger.error("Could not set %s aside: %s", path, copy_exc)
+    logger.error(
+        "Config at %s is unreadable (%s); a copy is at %s. Defaults are used and "
+        "nothing is saved over it until it is fixed or removed.",
+        path, exc, bad,
+    )  # fmt: skip
+
+
 def load_config() -> AppConfig:
+    global _unreadable
     path = _config_path()
     if not path.exists():
+        _unreadable = False
         return reconcile(AppConfig())
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -221,9 +256,10 @@ def load_config() -> AppConfig:
             active_server=str(data.get("active_server", "")),
             storages=[d for d in data.get("storages", []) or [] if isinstance(d, dict)],
         )
+        _unreadable = False
         return reconcile(cfg)
     except Exception as exc:
-        logger.warning("Failed to read config at %s (%s), using defaults", path, exc)
+        _set_aside(path, exc)
         return reconcile(AppConfig())
 
 
@@ -314,8 +350,24 @@ def reconcile(cfg: AppConfig) -> AppConfig:
 def save_config(cfg: AppConfig) -> None:
     cfg = reconcile(cfg)
     path = _config_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(asdict(cfg), indent=2), encoding="utf-8")
-    tmp.replace(path)
+    with _lock:
+        if _unreadable and path.exists():
+            load_config()  # the full parse: valid JSON with one bad field still fails
+            if _unreadable:
+                logger.error("Refusing to overwrite unreadable config %s", path)
+                raise RuntimeError(f"config {path} is unreadable; not overwritten")
+        write_json_atomic(path, asdict(cfg), indent=2)
     logger.debug("Config saved to %s", path)
+
+
+def update_config(change: Callable[[AppConfig], object]) -> AppConfig:
+    """Load, apply *change* and save as one step no other update can interleave with.
+
+    Returns the saved config. If *change* raises, nothing is saved. Keep *change*
+    short and free of awaits and slow I/O: the lock is held while it runs.
+    """
+    with _lock:
+        cfg = load_config()
+        change(cfg)
+        save_config(cfg)
+        return cfg

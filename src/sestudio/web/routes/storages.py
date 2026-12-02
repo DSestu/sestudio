@@ -15,7 +15,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from sestudio import bridge, nearby, remotefs, storage, transfers
-from sestudio.config import load_config, save_config
+from sestudio.config import load_config, update_config
 from sestudio.music import libraries, runner
 from sestudio.web.ranged import ranged
 from sestudio.web.routes.music_libraries import require_token
@@ -214,10 +214,12 @@ def remove_storage(storage_id: str) -> dict[str, bool]:
     gone = _run(storage.remove, storage_id)
     if gone["kind"] == storage.FOLDER:
         # The Android app's standard folders are not added back by themselves.
-        cfg = load_config()
-        if gone["path"] not in cfg.music_dismissed:
-            cfg.music_dismissed.append(gone["path"])
-            save_config(cfg)
+
+        def dismiss(cfg) -> None:
+            if gone["path"] not in cfg.music_dismissed:
+                cfg.music_dismissed.append(gone["path"])
+
+        update_config(dismiss)
     libraries.forget(storage_id)
     return {"ok": True}
 

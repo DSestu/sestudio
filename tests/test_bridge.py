@@ -13,6 +13,7 @@ import uvicorn
 from fastapi.testclient import TestClient
 
 from sestudio import bridge, library, storage
+from sestudio import config
 from sestudio.config import config_dir
 from sestudio.web.app import create_app
 
@@ -845,6 +846,6 @@ def test_removing_a_bridge_at_home_closes_what_was_opened_through_it(phone):
     cfg = storage.load_config()
     cfg.storages.append({"id": "bfree", "kind": "bridged", "via": via, "proto": "smb",
                          "label": "Freebox", "roles": ["video"], "connected": False})  # fmt: skip
-    storage.save_config(cfg)
+    config.save_config(cfg)
     assert c.delete(f"/api/storages/{via}").status_code == 200
     assert not [s for s in storage.load_config().storages if s["id"] in (via, "bfree")]

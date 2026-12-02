@@ -29,8 +29,9 @@ from sestudio.config import (
     ROLES,
     config_dir,
     load_config,
-    save_config,
+    update_config,
 )
+from sestudio.util import write_json_atomic
 
 LOCAL, FOLDER = LOCAL_STORAGE, FOLDER_STORAGE
 REMOTE, YTMUSIC = "remote_sestudio", "ytmusic_account"
@@ -171,9 +172,7 @@ def add(
         _bridge_open(s, password)  # refused there: nothing is saved here
     if password:
         vault.put(s["id"], {"password": password})
-    cfg = load_config()
-    cfg.storages.append(s)
-    save_config(cfg)
+    update_config(lambda cfg: cfg.storages.append(s))
     return s
 
 
@@ -233,13 +232,18 @@ def _network_fields(kind: str, path: str, net: dict[str, Any]) -> dict[str, Any]
 
 
 def _edit(storage_id: str, change) -> dict[str, Any]:
-    cfg = load_config()
-    for s in cfg.storages:
-        if s["id"] == storage_id:
-            change(cfg, s)
-            save_config(cfg)
-            return s
-    raise Invalid(f"unknown storage: {storage_id}")
+    edited: list[dict[str, Any]] = []
+
+    def apply(cfg) -> None:
+        for s in cfg.storages:
+            if s["id"] == storage_id:
+                change(cfg, s)
+                edited.append(s)
+                return
+        raise Invalid(f"unknown storage: {storage_id}")
+
+    update_config(apply)
+    return edited[0]
 
 
 def rename(storage_id: str, label: str) -> dict[str, Any]:
@@ -288,12 +292,18 @@ def remove(storage_id: str) -> dict[str, Any]:
         raise Invalid("This PC cannot be removed")
     if storage_id in _temporary:
         return close_temporary(storage_id)
-    cfg = load_config()
-    gone = next((s for s in cfg.storages if s["id"] == storage_id), None)
-    if gone is None:
-        raise Invalid(f"unknown storage: {storage_id}")
-    cfg.storages = [s for s in cfg.storages if s is not gone]
-    save_config(cfg)  # with no target left, `reconcile` gives it back to `local`
+    removed: list[dict[str, Any]] = []
+
+    def apply(cfg) -> None:
+        gone = next((s for s in cfg.storages if s["id"] == storage_id), None)
+        if gone is None:
+            raise Invalid(f"unknown storage: {storage_id}")
+        removed.append(gone)
+        cfg.storages = [s for s in cfg.storages if s is not gone]
+
+    # with no target left, `reconcile` gives the download target back to `local`
+    cfg = update_config(apply)
+    gone = removed[0]
     if gone.get("bridge"):  # what was opened through it goes with it
         for child in [s for s in cfg.storages if s.get("via") == storage_id]:
             remove(child["id"])
@@ -634,10 +644,7 @@ def _kept(storage_id: str) -> list[Any]:
 def _keep(storage_id: str, files: list[Any]) -> None:
     path = _list_file(storage_id)
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps([dataclasses.asdict(f) for f in files]), "utf-8")
-        tmp.replace(path)
+        write_json_atomic(path, [dataclasses.asdict(f) for f in files])
     except OSError:
         pass  # only the copy kept for when it is away is lost
 

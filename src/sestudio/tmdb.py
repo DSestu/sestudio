@@ -12,6 +12,7 @@ from typing import Any
 import httpx
 
 from sestudio.config import _config_path, tmdb_key
+from sestudio.util import write_json_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -86,10 +87,7 @@ def _load_cache() -> dict[str, Any]:
 def _save_cache(cache: dict[str, Any]) -> None:
     path = _cache_path()
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(cache), encoding="utf-8")
-        tmp.replace(path)
+        write_json_atomic(path, cache)
     except OSError as exc:  # pragma: no cover — cache is best-effort
         logger.debug("Could not write TMDB cache: %s", exc)
 
