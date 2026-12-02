@@ -11,8 +11,10 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from sestudio import downloaded, interpolate, library, restart
-from sestudio.web.routes import downloaded as downloaded_route
+from sestudio import interpolate, restart
+from sestudio.watchers import store as watcher_store
+from sestudio import hls_encode
+from sestudio.web import hls as hls_builds
 from sestudio.config import DEFAULT_DOWNLOAD_ORDER, load_config, tmdb_key, update_config
 from sestudio.dlna import _local_ipv4s
 from sestudio.downloader import js_runtime
@@ -98,13 +100,13 @@ def _public(cfg, request: Request) -> dict[str, Any]:
 
 def _pull_forward(source: str, latest: int) -> None:
     """Bring forward the next check of watchers following *source*'s default."""
-    for w in library.watcher_list():
+    for w in watcher_store.watcher_list():
         if (
             not w["interval_seconds"]
             and w["next_poll_at"] > latest
             and interval_source(w["kind"], w["config"]) == source
         ):
-            library.watcher_update(w["id"], next_poll_at=latest)
+            watcher_store.watcher_update(w["id"], next_poll_at=latest)
 
 
 @router.get("/settings")
@@ -202,8 +204,8 @@ def _apply_settings(cfg, body: SettingsBody, request: Request, pulls: list) -> N
     if body.ai_max_hold is not None and body.ai_max_hold != cfg.ai_max_hold:
         cfg.ai_max_hold = body.ai_max_hold
         # Drawn with the old one: forgotten, so what plays is drawn again.
-        for media in list(downloaded_route.DRAWN.built):
-            downloaded_route.DRAWN.call_off(media)
+        for media in list(hls_builds.DRAWN.built):
+            hls_builds.DRAWN.call_off(media)
 
 
 @router.get("/settings/ai")
@@ -234,13 +236,13 @@ async def get_server_log(after: int = 0) -> dict[str, Any]:
 @router.get("/server/cache")
 async def get_server_cache() -> dict[str, int]:
     """Bytes the video cache (stream segments, audio-track copies) holds."""
-    return {"bytes": await asyncio.to_thread(downloaded.video_cache_size)}
+    return {"bytes": await asyncio.to_thread(hls_encode.video_cache_size)}
 
 
 @router.delete("/server/cache")
 async def clear_server_cache() -> dict[str, int]:
     """Empty the video cache; bytes freed. Whatever plays rebuilds what it needs."""
-    return {"freed": await asyncio.to_thread(downloaded.clear_video_cache)}
+    return {"freed": await asyncio.to_thread(hls_encode.clear_video_cache)}
 
 
 @router.get("/server/lan")

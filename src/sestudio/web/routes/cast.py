@@ -13,9 +13,12 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from sestudio import dlna, downloaded, interpolate, metrics
+from sestudio import hls_encode
+from sestudio import tv_encode
 from sestudio import storage as storages
 from sestudio.web import forward
-from sestudio.web.routes import downloaded as downloaded_route
+from sestudio.web import hls as hls_builds
+from sestudio.web import tv as tv_pipe
 from sestudio.web.routes.downloaded import _on, _resolved, check_fps, offered_rung
 from sestudio.web.proxy import master_variants
 from sestudio.web.routes.stream import short_token, source_qualities, transcode_source
@@ -28,7 +31,7 @@ _MIME_BY_KIND = {
     "mp4": "video/mp4",
     "hls": "application/vnd.apple.mpegurl",
     # The station: live MPEG-TS, which a TV is told about like the encoded streams.
-    "ts": downloaded.TV_MEDIA_TYPE,
+    "ts": tv_encode.TV_MEDIA_TYPE,
 }
 
 
@@ -95,10 +98,10 @@ class DlnaPlayRequest(BaseModel):
     title: str = "sestudio"
     #: The browser player's caption language, burnt in for a stored file.
     subtitle_lang: str | None = None
-    #: A lighter rung's height (see ``downloaded.HLS_LADDER``) for a stored
+    #: A lighter rung's height (see ``hls_encode.HLS_LADDER``) for a stored
     #: file, re-encoded down to it; 0 sends the best the TV takes.
     quality: int = 0
-    #: A frame rate (see ``downloaded.FRAME_RATES``); 0 for the source's own.
+    #: A frame rate (see ``hls_encode.FRAME_RATES``); 0 for the source's own.
     fps: int = 0
 
 
@@ -134,7 +137,7 @@ async def plan_cast(body: DlnaPlayRequest, request: Request) -> CastPlan:
         lang = body.subtitle_lang or ""
         burn = (
             bool(lang)
-            and (await asyncio.to_thread(downloaded.tv_subtitle, target, lang))
+            and (await asyncio.to_thread(tv_encode.tv_subtitle, target, lang))
             is not None
         )
         # What a browser cannot play is what a TV is least likely to, and a
@@ -143,7 +146,7 @@ async def plan_cast(body: DlnaPlayRequest, request: Request) -> CastPlan:
         # One at or above the file's own size is that best one, not an encode.
         rung = (
             offered_rung(
-                await asyncio.to_thread(downloaded.hls_variants, target), body.quality
+                await asyncio.to_thread(hls_encode.hls_variants, target), body.quality
             )
             if body.quality
             else 0
@@ -175,7 +178,7 @@ async def plan_cast(body: DlnaPlayRequest, request: Request) -> CastPlan:
                 proxy_url += f"&fps={body.fps}"
             # Its settings can then change without the TV reconnecting.
             proxy_url += "&live=dlna"
-            mime_type = downloaded.TV_MEDIA_TYPE
+            mime_type = tv_encode.TV_MEDIA_TYPE
             duration = await asyncio.to_thread(downloaded.duration_of, target)
         else:
             # Sent as it is — mkv, avi… — and a TV told "video/mp4" for one
@@ -193,7 +196,7 @@ async def plan_cast(body: DlnaPlayRequest, request: Request) -> CastPlan:
             else None
         )
         rung = (
-            offered_rung(downloaded.ladder(probe.width, probe.height), body.quality)
+            offered_rung(hls_encode.ladder(probe.width, probe.height), body.quality)
             if probe and body.quality and not height
             else 0
         )
@@ -209,7 +212,7 @@ async def plan_cast(body: DlnaPlayRequest, request: Request) -> CastPlan:
             if height:
                 proxy_url += f"&height={height}"
             proxy_url += "&live=dlna"
-            mime_type = downloaded.TV_MEDIA_TYPE
+            mime_type = tv_encode.TV_MEDIA_TYPE
             duration = probe.duration if probe else None
         proxy_url = proxy_url.replace(token, short_token(token))
     return CastPlan(proxy_url=proxy_url, mime_type=mime_type, duration=duration)
@@ -328,7 +331,7 @@ async def media_options(request: Request, url: str | None = None) -> dict[str, A
 
     # A thread: the first ask measures the GPU, which runs the model.
     rates = await asyncio.to_thread(
-        lambda: [rate for rate in downloaded.FRAME_RATES if fps and offered(rate)]
+        lambda: [rate for rate in hls_encode.FRAME_RATES if fps and offered(rate)]
     )
     return {
         "heights": [height for _step, _w, height, _b in variants if height],
@@ -354,7 +357,7 @@ async def _variants_for(
             query.get("path", [""])[0],
             query.get("storage", [storages.LOCAL])[0],
         )
-        variants = await asyncio.to_thread(downloaded.hls_variants, target)
+        variants = await asyncio.to_thread(hls_encode.hls_variants, target)
         fps = (await asyncio.to_thread(downloaded.tracks_of, target)).video_fps
         return variants, fps
     if parsed.path.startswith("/api/stream/"):
@@ -370,8 +373,8 @@ async def _variants_for(
             )
             text = await asyncio.to_thread(_text_of, whole.geturl())
             own = [(h, w, h, bits) for w, h, bits in master_variants(text)]
-            return own or downloaded.ladder(probe.width, probe.height), probe.fps
-        return downloaded.ladder(probe.width, probe.height), probe.fps
+            return own or hls_encode.ladder(probe.width, probe.height), probe.fps
+        return hls_encode.ladder(probe.width, probe.height), probe.fps
     return None
 
 
@@ -397,12 +400,12 @@ async def media_metrics(
     that is not one of the server's re-encodings."""
     load = await asyncio.to_thread(metrics.system)
     if url is None:
-        sent = max(0.0, downloaded_route.tv_sent[0] - position)
+        sent = max(0.0, tv_pipe.tv_sent[0] - position)
         return {**load, "ahead": sent, "ai_ahead": None, "client_ai": None}
     media = _media_of(request, url)
     if not media:
         return {**load, "ahead": None, "ai_ahead": None, "client_ai": None}
-    raw, drawn = downloaded_route.RAW, downloaded_route.DRAWN
+    raw, drawn = hls_builds.RAW, hls_builds.DRAWN
     return {
         **load,
         "ahead": raw.ahead(media, position),
@@ -431,8 +434,8 @@ async def media_ai_shown(
     sent drawn by AI, or at the source's rate while those were not ready: what
     a Chromecast shows, which it does not say itself."""
     media = _media_of(request, url)
-    index = int(position // downloaded.HLS_SEGMENT_SECONDS)
-    built = downloaded_route.DRAWN.built.get(media or "")
+    index = int(position // hls_encode.HLS_SEGMENT_SECONDS)
+    built = hls_builds.DRAWN.built.get(media or "")
     return {"shown": bool(built and index in built[2])}
 
 
@@ -453,7 +456,7 @@ async def media_playhead(body: PlayheadRequest, request: Request) -> dict[str, A
     media = _media_of(request, body.url)
     if not media:
         return {"swap": False, "ready": 0.0, "shown": False}
-    swap, ready, shown = downloaded_route.playhead(media, body.position)
+    swap, ready, shown = hls_builds.playhead(media, body.position)
     return {"swap": swap, "ready": ready, "shown": shown}
 
 

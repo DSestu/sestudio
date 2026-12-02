@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sestudio import library
+from sestudio.watchers import store as watcher_store
 from sestudio.config import AppConfig
 from sestudio.models import Episode, SeasonCard, StreamSource
 from sestudio.sites import ContentSite, PageResult
@@ -90,7 +91,7 @@ def sites(site):
 
 
 def _make_watcher(kind: str = "title_lang", **config) -> Watcher:
-    row = library.watcher_create(
+    row = watcher_store.watcher_create(
         kind,
         {
             "page_url": "https://scripted.example/naruto",
@@ -109,7 +110,7 @@ def _make_watcher(kind: str = "title_lang", **config) -> Watcher:
 
 def _reload(watcher: Watcher) -> Watcher:
     """Re-read the row, so failure counts and schedules are current."""
-    row = library.watcher_get(watcher.id)
+    row = watcher_store.watcher_get(watcher.id)
     assert row is not None
     return Watcher.from_row(row)
 
@@ -121,7 +122,7 @@ def test_first_poll_fires_nothing(site, sites):
     watcher = _make_watcher()
     site.set_episodes({1: ["vostfr"]})
     assert poll_once(watcher, sites) == []
-    assert library.watcher_seen_count(watcher.id) > 0
+    assert watcher_store.watcher_seen_count(watcher.id) > 0
 
 
 def test_a_new_episode_fires_once(site, sites):
@@ -173,21 +174,21 @@ def test_one_fetch_sees_every_language(site, sites):
     site.set_episodes({1: ["vostfr", "vf", "vo"]})
     poll_once(watcher, sites)
     assert site.fetches == 1
-    assert library.watcher_seen_count(watcher.id) == 6  # 3 episode + 3 title keys
+    assert watcher_store.watcher_seen_count(watcher.id) == 6  # 3 episode + 3 title keys
 
 
 def test_a_site_failure_leaves_the_baseline_untouched(site, sites):
     watcher = _make_watcher()
     site.set_episodes({1: ["vostfr"], 2: ["vostfr"]})
     poll_once(watcher, sites)
-    before = library.watcher_seen_count(watcher.id)
+    before = watcher_store.watcher_seen_count(watcher.id)
 
     site.error = SiteError("site down")
     with pytest.raises(SiteError):
         poll_once(watcher, sites)
 
-    assert library.watcher_seen_count(watcher.id) == before
-    assert library.watcher_unread_count() == 0
+    assert watcher_store.watcher_seen_count(watcher.id) == before
+    assert watcher_store.watcher_unread_count() == 0
 
 
 def test_an_empty_result_after_a_good_poll_is_treated_as_a_failure(site, sites):
@@ -196,12 +197,12 @@ def test_an_empty_result_after_a_good_poll_is_treated_as_a_failure(site, sites):
     watcher = _make_watcher()
     site.set_episodes({1: ["vostfr"], 2: ["vostfr"]})
     poll_once(watcher, sites)
-    before = library.watcher_seen_count(watcher.id)
+    before = watcher_store.watcher_seen_count(watcher.id)
 
     site.set_episodes({})
     with pytest.raises(TransientEmptyResult):
         poll_once(watcher, sites)
-    assert library.watcher_seen_count(watcher.id) == before
+    assert watcher_store.watcher_seen_count(watcher.id) == before
 
     # Recovery reports nothing, because nothing actually changed.
     site.set_episodes({1: ["vostfr"], 2: ["vostfr"]})
@@ -212,13 +213,15 @@ def test_a_kind_without_a_collector_is_rejected(site, sites):
     """A row this build has no collector for — written by a newer version, or a
     kind since removed. The route validates kinds, so this can only arrive in the
     database, which is why the engine has to guard it too."""
-    row = library.watcher_create("kind_from_the_future", {})
+    row = watcher_store.watcher_create("kind_from_the_future", {})
     with pytest.raises(UnsupportedKind):
         poll_once(Watcher.from_row(row), sites)
 
 
 def test_saved_search_reports_new_cards(site, sites):
-    row = library.watcher_create("saved_search", {"query": "naruto", "sources": []})
+    row = watcher_store.watcher_create(
+        "saved_search", {"query": "naruto", "sources": []}
+    )
     watcher = Watcher.from_row(row)
     site.cards = [
         SeasonCard(
@@ -249,7 +252,9 @@ def test_saved_search_reports_new_cards(site, sites):
 
 
 def test_saved_search_domain_rotation_is_not_a_new_card(site, sites):
-    row = library.watcher_create("saved_search", {"query": "naruto", "sources": []})
+    row = watcher_store.watcher_create(
+        "saved_search", {"query": "naruto", "sources": []}
+    )
     watcher = Watcher.from_row(row)
     site.cards = [
         SeasonCard(
@@ -277,7 +282,7 @@ def test_run_watcher_records_success_and_reschedules(site, sites):
     outcome = poller.run_watcher(watcher, sites)
 
     assert outcome.error is None
-    row = library.watcher_get(watcher.id)
+    row = watcher_store.watcher_get(watcher.id)
     assert row["consecutive_failures"] == 0
     assert row["last_ok_at"] is not None
     assert row["next_poll_at"] > row["last_ok_at"]
@@ -289,12 +294,12 @@ def test_run_watcher_backs_off_on_repeated_failure(site, sites):
 
     first = poller.run_watcher(watcher, sites)
     assert first.failures == 1
-    gap_one = library.watcher_get(watcher.id)["next_poll_at"]
+    gap_one = watcher_store.watcher_get(watcher.id)["next_poll_at"]
 
     second = poller.run_watcher(_reload(watcher), sites)
     assert second.failures == 2
     # Each failure pushes the next attempt further out.
-    assert library.watcher_get(watcher.id)["next_poll_at"] > gap_one
+    assert watcher_store.watcher_get(watcher.id)["next_poll_at"] > gap_one
 
 
 def test_a_failing_watcher_reports_once_then_is_disabled(site, sites):
@@ -304,7 +309,9 @@ def test_a_failing_watcher_reports_once_then_is_disabled(site, sites):
     for _ in range(poller.ERROR_EVENT_THRESHOLD):
         poller.run_watcher(_reload(watcher), sites)
     errors = [
-        e for e in library.watcher_event_list() if e["event_type"] == "watcher_error"
+        e
+        for e in watcher_store.watcher_event_list()
+        if e["event_type"] == "watcher_error"
     ]
     assert len(errors) == 1
 
@@ -312,24 +319,27 @@ def test_a_failing_watcher_reports_once_then_is_disabled(site, sites):
     for _ in range(5):
         poller.run_watcher(_reload(watcher), sites)
     errors = [
-        e for e in library.watcher_event_list() if e["event_type"] == "watcher_error"
+        e
+        for e in watcher_store.watcher_event_list()
+        if e["event_type"] == "watcher_error"
     ]
     assert len(errors) == 1
 
     while _reload(watcher).consecutive_failures < poller.DISABLE_THRESHOLD:
         poller.run_watcher(_reload(watcher), sites)
-    row = library.watcher_get(watcher.id)
+    row = watcher_store.watcher_get(watcher.id)
     assert row["enabled"] is False
     assert any(
-        e["event_type"] == "watcher_disabled" for e in library.watcher_event_list()
+        e["event_type"] == "watcher_disabled"
+        for e in watcher_store.watcher_event_list()
     )
 
 
 def test_an_unsupported_kind_is_disabled_rather_than_retried(site, sites):
-    row = library.watcher_create("kind_from_the_future", {})
+    row = watcher_store.watcher_create("kind_from_the_future", {})
     outcome = poller.run_watcher(Watcher.from_row(row), sites)
     assert outcome.disabled is True
-    assert library.watcher_get(row["id"])["enabled"] is False
+    assert watcher_store.watcher_get(row["id"])["enabled"] is False
 
 
 def test_a_rotated_domain_is_repaired_and_the_poll_retried(site, sites, monkeypatch):
@@ -357,25 +367,25 @@ def test_a_rotated_domain_is_repaired_and_the_poll_retried(site, sites, monkeypa
     assert outcome.error is None
     assert calls == [stale, "https://moved.example/naruto"]
     assert (
-        library.watcher_get(watcher.id)["config"]["page_url"]
+        watcher_store.watcher_get(watcher.id)["config"]["page_url"]
         == "https://moved.example/naruto"
     )
 
 
 def test_only_due_watchers_are_polled(site, sites):
     due = _make_watcher()
-    library.watcher_update(due.id, next_poll_at=0)
+    watcher_store.watcher_update(due.id, next_poll_at=0)
     later = _make_watcher()
-    library.watcher_update(later.id, next_poll_at=2**31)
+    watcher_store.watcher_update(later.id, next_poll_at=2**31)
 
-    ids = {row["id"] for row in library.watcher_list_due(1000)}
+    ids = {row["id"] for row in watcher_store.watcher_list_due(1000)}
     assert ids == {due.id}
 
 
 def test_a_tick_polls_at_most_the_per_tick_cap(site, sites, monkeypatch):
     for _ in range(poller._MAX_PER_TICK + 2):
         watcher = _make_watcher()
-        library.watcher_update(watcher.id, next_poll_at=0)
+        watcher_store.watcher_update(watcher.id, next_poll_at=0)
     site.set_episodes({1: ["vf"]})
 
     app = create_app()
@@ -385,7 +395,7 @@ def test_a_tick_polls_at_most_the_per_tick_cap(site, sites, monkeypatch):
     assert len(outcomes) == poller._MAX_PER_TICK
     # The overflow keeps its due time, so it leads the queue on the next tick
     # instead of being pushed back.
-    assert len(library.watcher_list_due(1000)) == 2
+    assert len(watcher_store.watcher_list_due(1000)) == 2
 
 
 def test_the_poller_survives_a_failing_tick(site, sites, monkeypatch):
@@ -426,7 +436,7 @@ def test_entering_the_lifespan_with_watchers_off_does_no_polling(site, monkeypat
     reaching the network."""
     monkeypatch.setenv("SESTUDIO_WATCHERS", "0")
     watcher = _make_watcher()
-    library.watcher_update(watcher.id, next_poll_at=0)
+    watcher_store.watcher_update(watcher.id, next_poll_at=0)
 
     app = create_app()
     app.state.sites = {"scripted": site}
@@ -510,21 +520,21 @@ def test_interval_defaults_follow_the_source_setting(client):
         "/api/watchers", json={"kind": "title_lang", "config": page}
     ).json()
     assert created["interval_seconds"] == 0
-    watcher = Watcher.from_row(library.watcher_get(created["id"]))
+    watcher = Watcher.from_row(watcher_store.watcher_get(created["id"]))
     assert poller._interval(watcher) == 86400
 
     twitch = Watcher.from_row(
-        library.watcher_create(
+        watcher_store.watcher_create(
             "channel", {"channel_url": "https://twitch.tv/x", "source": "twitch"}
         )
     )
     assert poller._interval(twitch) == 300
 
     # Shortening a default pulls already-scheduled checks forward.
-    library.watcher_update(watcher.id, next_poll_at=2**40)
+    watcher_store.watcher_update(watcher.id, next_poll_at=2**40)
     client.put("/api/settings", json={"watcher_interval_other": 3600})
     assert poller._interval(watcher) == 3600
-    assert library.watcher_get(watcher.id)["next_poll_at"] < 2**40
+    assert watcher_store.watcher_get(watcher.id)["next_poll_at"] < 2**40
 
 
 def test_manual_poll_baselines_then_reports(client, site):
@@ -628,7 +638,7 @@ def test_auto_download_queues_new_episodes_in_the_watcher_lane(
     site, sites, store, tmp_path
 ):
     watcher = _make_watcher()
-    library.watcher_update(watcher.id, auto_download=True)
+    watcher_store.watcher_update(watcher.id, auto_download=True)
     watcher = _reload(watcher)
 
     site.set_episodes({1: ["vf"]})
@@ -648,7 +658,7 @@ def test_auto_download_queues_new_episodes_in_the_watcher_lane(
 
 def test_auto_download_records_the_job_on_the_event(site, sites, store, tmp_path):
     watcher = _make_watcher()
-    library.watcher_update(watcher.id, auto_download=True)
+    watcher_store.watcher_update(watcher.id, auto_download=True)
     watcher = _reload(watcher)
 
     site.set_episodes({1: ["vf"]})
@@ -658,7 +668,9 @@ def test_auto_download_records_the_job_on_the_event(site, sites, store, tmp_path
     _run_auto(watcher, events, store, sites, tmp_path)
 
     row = next(
-        e for e in library.watcher_event_list() if e["item_key"] == "eplang|01|0002|vf"
+        e
+        for e in watcher_store.watcher_event_list()
+        if e["item_key"] == "eplang|01|0002|vf"
     )
     assert row["download_state"] == "queued"
     assert row["job_id"]
@@ -669,7 +681,7 @@ def test_auto_download_refetches_once_per_language_not_per_episode(
 ):
     """A whole season landing in one language must cost one page fetch."""
     watcher = _make_watcher()
-    library.watcher_update(watcher.id, auto_download=True)
+    watcher_store.watcher_update(watcher.id, auto_download=True)
     watcher = _reload(watcher)
 
     site.set_episodes({1: ["vf"]})
@@ -685,7 +697,7 @@ def test_auto_download_refetches_once_per_language_not_per_episode(
 def test_the_coarse_language_event_is_not_downloaded(site, sites, store, tmp_path):
     """ "VF is now available" is a headline, not a file — only episodes queue."""
     watcher = _make_watcher()
-    library.watcher_update(watcher.id, auto_download=True)
+    watcher_store.watcher_update(watcher.id, auto_download=True)
     watcher = _reload(watcher)
 
     site.set_episodes({1: ["vostfr"]})
@@ -702,7 +714,7 @@ def test_an_episode_without_embeds_is_recorded_as_failed_not_re_notified(
     site, sites, store, tmp_path
 ):
     watcher = _make_watcher()
-    library.watcher_update(watcher.id, auto_download=True)
+    watcher_store.watcher_update(watcher.id, auto_download=True)
     watcher = _reload(watcher)
 
     site.set_episodes({1: ["vf"]})
@@ -717,7 +729,9 @@ def test_an_episode_without_embeds_is_recorded_as_failed_not_re_notified(
     assert _run_auto(watcher, events, store, sites, tmp_path) == 0
 
     row = next(
-        e for e in library.watcher_event_list() if e["item_key"] == "eplang|01|0002|vf"
+        e
+        for e in watcher_store.watcher_event_list()
+        if e["item_key"] == "eplang|01|0002|vf"
     )
     assert row["download_state"] == "error"
     # Still seen, so the next poll does not report it all over again.
@@ -726,7 +740,7 @@ def test_an_episode_without_embeds_is_recorded_as_failed_not_re_notified(
 
 def test_a_file_already_on_disk_is_skipped(site, sites, store, tmp_path):
     watcher = _make_watcher()
-    library.watcher_update(watcher.id, auto_download=True)
+    watcher_store.watcher_update(watcher.id, auto_download=True)
     watcher = _reload(watcher)
 
     site.set_episodes({1: ["vf"]})
@@ -741,14 +755,16 @@ def test_a_file_already_on_disk_is_skipped(site, sites, store, tmp_path):
     assert _run_auto(watcher, events, store, sites, tmp_path) == 0
     assert store.all_jobs() == []
     row = next(
-        e for e in library.watcher_event_list() if e["item_key"] == "eplang|01|0002|vf"
+        e
+        for e in watcher_store.watcher_event_list()
+        if e["item_key"] == "eplang|01|0002|vf"
     )
     assert row["download_state"] == "skipped"
 
 
 def test_a_refetch_failure_does_not_lose_the_notification(site, sites, store, tmp_path):
     watcher = _make_watcher()
-    library.watcher_update(watcher.id, auto_download=True)
+    watcher_store.watcher_update(watcher.id, auto_download=True)
     watcher = _reload(watcher)
 
     site.set_episodes({1: ["vf"]})
@@ -761,7 +777,7 @@ def test_a_refetch_failure_does_not_lose_the_notification(site, sites, store, tm
     assert _run_auto(watcher, events, store, sites, tmp_path) == 0
     # The event is still in the timeline; only the download was lost.
     assert any(
-        e["item_key"] == "eplang|01|0002|vf" for e in library.watcher_event_list()
+        e["item_key"] == "eplang|01|0002|vf" for e in watcher_store.watcher_event_list()
     )
 
 
@@ -781,7 +797,7 @@ def _nas_cfg(tmp_path, nas) -> AppConfig:
 
 def _auto(site, sites, store, cfg) -> int:
     watcher = _make_watcher()
-    library.watcher_update(watcher.id, auto_download=True)
+    watcher_store.watcher_update(watcher.id, auto_download=True)
     watcher = _reload(watcher)
     site.set_episodes({1: ["vf"]})
     poll_once(watcher, sites)
@@ -836,7 +852,7 @@ def test_a_restart_leaves_no_download_stuck_queued():
     watcher = _make_watcher()
     ids = {}
     for state in ("queued", "downloading", "done", "skipped", "error"):
-        ids[state] = library.watcher_add_event(
+        ids[state] = watcher_store.watcher_add_event(
             watcher_id=watcher.id,
             watcher_kind="title_lang",
             event_type="eplang",
@@ -844,8 +860,8 @@ def test_a_restart_leaves_no_download_stuck_queued():
             job_id=f"j-{state}",
             download_state=state,
         )
-    assert library.watcher_reset_lost_downloads({"j-queued"}) == 1
-    got = {e["id"]: e["download_state"] for e in library.watcher_event_list()}
+    assert watcher_store.watcher_reset_lost_downloads({"j-queued"}) == 1
+    got = {e["id"]: e["download_state"] for e in watcher_store.watcher_event_list()}
     assert got[ids["queued"]] == "queued"  # its job is still in the store
     assert got[ids["downloading"]] == "error"
     assert got[ids["done"]] == "done" and got[ids["skipped"]] == "skipped"

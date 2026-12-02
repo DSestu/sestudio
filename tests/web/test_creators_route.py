@@ -47,12 +47,13 @@ def test_live_asks_twitch_about_followed_channels_only(monkeypatch, tmp_path):
     monkeypatch.setenv("SESTUDIO_CONFIG", str(tmp_path / "config.json"))
     monkeypatch.setenv("SESTUDIO_DB", str(tmp_path / "library.db"))
     from sestudio import library
+    from sestudio.watchers import store as watcher_store
 
     library.reset_connection()
-    library.watcher_create(
+    watcher_store.watcher_create(
         "channel", {"channel_url": "https://www.twitch.tv/SomeOne", "source": "twitch"}
     )
-    library.watcher_create(
+    watcher_store.watcher_create(
         "channel",
         {"channel_url": "https://www.youtube.com/channel/UC1", "source": "youtube"},
     )
@@ -88,6 +89,7 @@ def test_import_follows_takeout_and_twitch_names_once(monkeypatch, tmp_path):
     monkeypatch.setenv("SESTUDIO_CONFIG", str(tmp_path / "config.json"))
     monkeypatch.setenv("SESTUDIO_DB", str(tmp_path / "library.db"))
     from sestudio import library
+    from sestudio.watchers import store as watcher_store
     from sestudio.web.routes import creators as route
 
     library.reset_connection()
@@ -112,7 +114,7 @@ def test_import_follows_takeout_and_twitch_names_once(monkeypatch, tmp_path):
 
     assert first == {"added": 2, "skipped": 0, "unknown": ["ghost_user"]}
     assert again["added"] == 0 and again["skipped"] == 2
-    configs = sorted(w["config"]["channel_url"] for w in library.watcher_list())
+    configs = sorted(w["config"]["channel_url"] for w in watcher_store.watcher_list())
     assert configs == [
         "https://www.twitch.tv/someone",
         "https://www.youtube.com/channel/UCSMOQeBJ2RAnuFungnQOxLg",
@@ -124,14 +126,15 @@ def test_latest_merges_followed_channels_newest_first(monkeypatch, tmp_path):
     monkeypatch.setenv("SESTUDIO_CONFIG", str(tmp_path / "config.json"))
     monkeypatch.setenv("SESTUDIO_DB", str(tmp_path / "library.db"))
     from sestudio import library
+    from sestudio.watchers import store as watcher_store
     from sestudio.sites.creators import TwitchSite, YouTubeSite
 
     library.reset_connection()
-    library.watcher_create(
+    watcher_store.watcher_create(
         "channel",
         {"channel_url": "https://www.twitch.tv/a", "source": "twitch", "name": "A"},
     )
-    library.watcher_create(
+    watcher_store.watcher_create(
         "channel",
         {
             "channel_url": "https://www.youtube.com/channel/UCb",

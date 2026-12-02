@@ -13,14 +13,16 @@ from pathlib import Path
 import pytest
 
 from sestudio import downloaded
+from sestudio import hls_encode
+from sestudio import tv_encode
 
-_PROBE = downloaded.h264_encoder.__wrapped__
+_PROBE = hls_encode.h264_encoder.__wrapped__
 
 
 @pytest.fixture(autouse=True)
 def _cpu_encoder(monkeypatch):
     # No GPU probe in tests: it would run, or fake, a real ffmpeg.
-    monkeypatch.setattr(downloaded, "h264_encoder", lambda: "libx264")
+    monkeypatch.setattr(hls_encode, "h264_encoder", lambda: "libx264")
 
 
 # An MKV as ffmpeg describes one: named tracks, two languages, forced subtitles.
@@ -241,11 +243,11 @@ def test_the_playlist_covers_the_whole_film(tmp_path: Path, monkeypatch):
     file.write_bytes(b"x")
     monkeypatch.setattr(downloaded, "duration_of", lambda _f: 9006.99)
 
-    durations = downloaded.hls_segment_durations(file)
+    durations = hls_encode.hls_segment_durations(file)
 
     assert durations is not None
     assert len(durations) == 1502
-    assert durations[0] == downloaded.HLS_SEGMENT_SECONDS
+    assert durations[0] == hls_encode.HLS_SEGMENT_SECONDS
     # The remainder, not a full segment padded out past the end of the film.
     assert round(durations[-1], 2) == 0.99
     assert round(sum(durations), 2) == 9006.99
@@ -258,7 +260,7 @@ def test_no_playlist_without_a_duration(tmp_path: Path, monkeypatch):
     file.write_bytes(b"x")
     monkeypatch.setattr(downloaded, "duration_of", lambda _f: None)
 
-    assert downloaded.hls_segment_durations(file) is None
+    assert hls_encode.hls_segment_durations(file) is None
 
 
 def test_a_segment_is_encoded_for_its_own_place_in_the_film(
@@ -267,8 +269,8 @@ def test_a_segment_is_encoded_for_its_own_place_in_the_film(
     file = tmp_path / "film.avi"
     file.write_bytes(b"x")
     monkeypatch.setattr(downloaded, "duration_of", lambda _f: 600.0)
-    monkeypatch.setattr(downloaded, "_hls_dir", lambda: tmp_path / "hls")
-    monkeypatch.setattr(downloaded, "ffmpeg_binary", lambda: "ffmpeg")
+    monkeypatch.setattr(hls_encode, "_hls_dir", lambda: tmp_path / "hls")
+    monkeypatch.setattr(hls_encode, "ffmpeg_binary", lambda: "ffmpeg")
     commands: list[list[str]] = []
 
     def fake_run(command, **_kwargs):
@@ -278,7 +280,7 @@ def test_a_segment_is_encoded_for_its_own_place_in_the_film(
 
     monkeypatch.setattr(downloaded.subprocess, "run", fake_run)
 
-    out = downloaded.hls_segment(file, "film.avi", 10, audio=1)
+    out = hls_encode.hls_segment(file, "film.avi", 10, audio=1)
 
     assert out is not None and out.read_bytes() == b"segment"
     command = commands[0]
@@ -295,7 +297,7 @@ def test_a_segment_is_encoded_for_its_own_place_in_the_film(
     assert command[command.index("-ac") + 1] == "2"
 
     # Built once; asking again is served from disk without running ffmpeg.
-    assert downloaded.hls_segment(file, "film.avi", 10, audio=1) == out
+    assert hls_encode.hls_segment(file, "film.avi", 10, audio=1) == out
     assert len(commands) == 1
 
 
@@ -311,8 +313,8 @@ def test_a_lighter_rung_is_scaled_and_capped(tmp_path: Path, monkeypatch):
     file.write_bytes(b"x")
     monkeypatch.setattr(downloaded, "duration_of", lambda _f: 600.0)
     monkeypatch.setattr(downloaded, "tracks_of", lambda _f: _tracks())
-    monkeypatch.setattr(downloaded, "_hls_dir", lambda: tmp_path / "hls")
-    monkeypatch.setattr(downloaded, "ffmpeg_binary", lambda: "ffmpeg")
+    monkeypatch.setattr(hls_encode, "_hls_dir", lambda: tmp_path / "hls")
+    monkeypatch.setattr(hls_encode, "ffmpeg_binary", lambda: "ffmpeg")
     commands: list[list[str]] = []
 
     def fake_run(command, **_kwargs):
@@ -322,8 +324,8 @@ def test_a_lighter_rung_is_scaled_and_capped(tmp_path: Path, monkeypatch):
 
     monkeypatch.setattr(downloaded.subprocess, "run", fake_run)
 
-    light = downloaded.hls_segment(file, "film.mkv", 10, rung=360)
-    source = downloaded.hls_segment(file, "film.mkv", 10)
+    light = hls_encode.hls_segment(file, "film.mkv", 10, rung=360)
+    source = hls_encode.hls_segment(file, "film.mkv", 10)
 
     command = commands[0]
     assert command[command.index("-vf") + 1] == "scale=-2:360"
@@ -345,31 +347,31 @@ def test_no_rung_scales_the_picture_up(tmp_path: Path, monkeypatch):
         downloaded.subprocess, "run", lambda *a, **k: pytest.fail("ran ffmpeg")
     )
 
-    assert downloaded.hls_segment(file, "film.mkv", 0, rung=1440) is None
-    assert downloaded.hls_segment(file, "film.mkv", 0, rung=1080) is None
-    assert downloaded.hls_segment(file, "film.mkv", 0, rung=555) is None
+    assert hls_encode.hls_segment(file, "film.mkv", 0, rung=1440) is None
+    assert hls_encode.hls_segment(file, "film.mkv", 0, rung=1080) is None
+    assert hls_encode.hls_segment(file, "film.mkv", 0, rung=555) is None
 
 
 def test_qsv_caps_in_its_bitrate_mode():
     """QSV's constant-quality mode ignores a cap, so a capped rung leaves it."""
-    args = downloaded._h264_args("h264_qsv", 23, 2500)
+    args = hls_encode._h264_args("h264_qsv", 23, 2500)
 
     assert "-global_quality" not in args
     assert args[args.index("-b:v") + 1] == "2500k"
 
 
 def test_a_tv_rung_is_a_smaller_frame_at_its_bitrate():
-    command = downloaded.tv_stream_command(Path("film.mkv"), 0.0, 0, None, False, 480)
+    command = tv_encode.tv_stream_command(Path("film.mkv"), 0.0, 0, None, False, 480)
 
     graph = command[command.index("-filter_complex") + 1]
     assert "scale=854:480:" in graph and "pad=854:480:" in graph
     assert command[command.index("-maxrate") + 1] == "1200k"
     # Without a rung a TV gets 1080p, uncapped, whatever the source is.
-    best = downloaded.tv_stream_command(Path("film.mkv"), 0.0, 0, None, False)
+    best = tv_encode.tv_stream_command(Path("film.mkv"), 0.0, 0, None, False)
     assert "pad=1920:1080:" in best[best.index("-filter_complex") + 1]
     assert "-maxrate" not in best
     # A rung above that is its own frame, for a source that big.
-    big = downloaded.tv_stream_command(Path("film.mkv"), 0.0, 0, None, False, 1440)
+    big = tv_encode.tv_stream_command(Path("film.mkv"), 0.0, 0, None, False, 1440)
     assert "pad=2560:1440:" in big[big.index("-filter_complex") + 1]
     assert big[big.index("-maxrate") + 1] == "9000k"
 
@@ -382,8 +384,8 @@ def test_there_is_no_segment_past_the_end(tmp_path: Path, monkeypatch):
         downloaded.subprocess, "run", lambda *a, **k: pytest.fail("ran ffmpeg")
     )
 
-    assert downloaded.hls_segment(file, "film.avi", 10) is None
-    assert downloaded.hls_segment(file, "film.avi", -1) is None
+    assert hls_encode.hls_segment(file, "film.avi", 10) is None
+    assert hls_encode.hls_segment(file, "film.avi", -1) is None
 
 
 def test_a_first_track_no_browser_plays_is_rebuilt(tmp_path: Path, monkeypatch):
@@ -439,13 +441,13 @@ def test_a_pq_transfer_reads_as_hdr():
 
 def test_filter_value_survives_both_unescapes():
     # Graph level, then option level: `\\:` → `\:` → `:`.
-    assert downloaded._filter_value("R:/Films/L'x[1].mkv") == (
+    assert tv_encode._filter_value("R:/Films/L'x[1].mkv") == (
         "R\\\\:/Films/L\\\\\\'x\\[1\\].mkv"
     )
 
 
 def test_tv_stream_overlays_a_picture_subtitle_from_a_second_read(monkeypatch):
-    monkeypatch.setattr(downloaded, "ffmpeg_binary", lambda: "ffmpeg")
+    monkeypatch.setattr(tv_encode, "ffmpeg_binary", lambda: "ffmpeg")
     pgs = downloaded.Track(
         index=5,
         codec="hdmv_pgs_subtitle",
@@ -454,7 +456,7 @@ def test_tv_stream_overlays_a_picture_subtitle_from_a_second_read(monkeypatch):
         default=False,
         text=False,
     )
-    command = downloaded.tv_stream_command(Path("film.mkv"), 600.0, 1, pgs, hdr=True)
+    command = tv_encode.tv_stream_command(Path("film.mkv"), 600.0, 1, pgs, hdr=True)
     assert command.count("-i") == 2
     graph = command[command.index("-filter_complex") + 1]
     assert "[1:s:5]" in graph and "overlay" in graph and "tonemap" in graph
@@ -463,9 +465,9 @@ def test_tv_stream_overlays_a_picture_subtitle_from_a_second_read(monkeypatch):
 
 
 def test_tv_stream_renders_a_text_subtitle_on_the_films_clock(monkeypatch):
-    monkeypatch.setattr(downloaded, "ffmpeg_binary", lambda: "ffmpeg")
+    monkeypatch.setattr(tv_encode, "ffmpeg_binary", lambda: "ffmpeg")
     srt = downloaded.Track(index=2, codec="subrip", lang="fre", title="", default=False)
-    command = downloaded.tv_stream_command(Path("film.mkv"), 90.0, 0, srt, hdr=False)
+    command = tv_encode.tv_stream_command(Path("film.mkv"), 90.0, 0, srt, hdr=False)
     graph = command[command.index("-filter_complex") + 1]
     assert command.count("-i") == 1
     assert "setpts=PTS+90.000/TB" in graph and ":si=2" in graph
@@ -473,7 +475,7 @@ def test_tv_stream_renders_a_text_subtitle_on_the_films_clock(monkeypatch):
 
 
 def test_the_first_gpu_encoder_that_encodes_is_used(monkeypatch):
-    monkeypatch.setattr(downloaded, "ffmpeg_binary", lambda: "ffmpeg")
+    monkeypatch.setattr(hls_encode, "ffmpeg_binary", lambda: "ffmpeg")
     tried: list[str] = []
 
     def fake_run(command, **_kwargs):
@@ -488,7 +490,7 @@ def test_the_first_gpu_encoder_that_encodes_is_used(monkeypatch):
 
 
 def test_no_working_gpu_encoder_falls_back_to_libx264(monkeypatch):
-    monkeypatch.setattr(downloaded, "ffmpeg_binary", lambda: "ffmpeg")
+    monkeypatch.setattr(hls_encode, "ffmpeg_binary", lambda: "ffmpeg")
 
     def fake_run(command, **_kwargs):
         raise OSError("no device")
@@ -498,9 +500,9 @@ def test_no_working_gpu_encoder_falls_back_to_libx264(monkeypatch):
 
 
 def test_the_tv_stream_encodes_with_the_detected_gpu(monkeypatch):
-    monkeypatch.setattr(downloaded, "ffmpeg_binary", lambda: "ffmpeg")
-    monkeypatch.setattr(downloaded, "h264_encoder", lambda: "h264_nvenc")
-    command = downloaded.tv_stream_command(Path("film.mkv"), 0.0, 0, None, hdr=False)
+    monkeypatch.setattr(tv_encode, "ffmpeg_binary", lambda: "ffmpeg")
+    monkeypatch.setattr(hls_encode, "h264_encoder", lambda: "h264_nvenc")
+    command = tv_encode.tv_stream_command(Path("film.mkv"), 0.0, 0, None, hdr=False)
     assert command[command.index("-c:v") + 1] == "h264_nvenc"
     assert command[command.index("-cq") + 1] == "21"
 
@@ -552,8 +554,8 @@ def test_a_stream_segment_reads_through_the_proxy_at_the_best_variant(
     probe = downloaded._parse_stream_probe(_MASTER_REPORT, hls=True)
     monkeypatch.setattr(downloaded, "probe_stream", lambda url, hls: probe)
     monkeypatch.setattr(downloaded, "_extension_picky", lambda: True)
-    monkeypatch.setattr(downloaded, "_hls_dir", lambda: tmp_path / "hls")
-    monkeypatch.setattr(downloaded, "ffmpeg_binary", lambda: "ffmpeg")
+    monkeypatch.setattr(hls_encode, "_hls_dir", lambda: tmp_path / "hls")
+    monkeypatch.setattr(hls_encode, "ffmpeg_binary", lambda: "ffmpeg")
     commands: list[list[str]] = []
 
     def fake_run(command, **_kwargs):
@@ -564,7 +566,7 @@ def test_a_stream_segment_reads_through_the_proxy_at_the_best_variant(
     monkeypatch.setattr(downloaded.subprocess, "run", fake_run)
 
     url = "http://127.0.0.1:8080/api/stream/proxy?token=x"
-    assert downloaded.stream_segment(url, 3, 480, hls=True) is not None
+    assert hls_encode.stream_segment(url, 3, 480, hls=True) is not None
 
     command = commands[0]
     assert command[command.index("-i") + 1] == url
@@ -576,10 +578,10 @@ def test_a_stream_segment_reads_through_the_proxy_at_the_best_variant(
     ]
     # The first is read from the start, not sought to 0: on a stream whose clock
     # starts past zero that seek throws its video and audio seconds apart.
-    downloaded.stream_segment(url, 0, 0, hls=True)
+    hls_encode.stream_segment(url, 0, 0, hls=True)
     assert "-ss" not in commands[1]
-    assert downloaded.stream_segment(url, 999, 0, hls=True) is None
-    assert downloaded.stream_segment(url, 0, 1080, hls=True) is None
+    assert hls_encode.stream_segment(url, 999, 0, hls=True) is None
+    assert hls_encode.stream_segment(url, 0, 1080, hls=True) is None
 
 
 def test_segments_and_audio_copies_share_one_budget_and_the_new_file_stays(
@@ -589,9 +591,9 @@ def test_segments_and_audio_copies_share_one_budget_and_the_new_file_stays(
     kept even when it alone is over budget. Clearing empties both."""
     import os
 
-    monkeypatch.setattr(downloaded, "_hls_dir", lambda: tmp_path / "hls")
+    monkeypatch.setattr(hls_encode, "_hls_dir", lambda: tmp_path / "hls")
     monkeypatch.setattr(downloaded, "_audio_dir", lambda: tmp_path / "audio")
-    monkeypatch.setattr(downloaded, "_video_cache_bytes", lambda: 100)
+    monkeypatch.setattr(hls_encode, "_video_cache_bytes", lambda: 100)
     (tmp_path / "hls").mkdir()
     (tmp_path / "audio").mkdir()
     files = [
@@ -602,17 +604,17 @@ def test_segments_and_audio_copies_share_one_budget_and_the_new_file_stays(
     for age, f in enumerate(files):
         f.write_bytes(b"x" * 40)
         os.utime(f, (age, age))
-    downloaded._prune_video_cache(keep=files[2])
+    hls_encode._prune_video_cache(keep=files[2])
     assert [f.exists() for f in files] == [False, True, True]  # 120 -> 80
 
     huge = tmp_path / "audio" / "film.mp4"
     huge.write_bytes(b"x" * 500)
-    downloaded._prune_video_cache(keep=huge)
+    hls_encode._prune_video_cache(keep=huge)
     assert huge.exists() and not files[1].exists() and not files[2].exists()
 
-    assert downloaded.video_cache_size() == 500
-    assert downloaded.clear_video_cache() == 500
-    assert downloaded.video_cache_size() == 0
+    assert hls_encode.video_cache_size() == 500
+    assert hls_encode.clear_video_cache() == 500
+    assert hls_encode.video_cache_size() == 0
 
 
 def test_a_wav_is_never_cast_as_it_is(tmp_path: Path):

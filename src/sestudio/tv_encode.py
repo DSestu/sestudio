@@ -1,0 +1,375 @@
+"""TV encoding: a stored file re-encoded for a TV, and the stills of the library."""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import subprocess
+import threading
+from pathlib import Path
+
+from sestudio import downloaded, hls_encode
+from sestudio.config import config_dir
+from sestudio.downloaded import StreamProbe, Track
+from sestudio.media import ffmpeg_binary
+from sestudio.remotefs import media_input
+
+
+#: What the TV stream is sent as. MPEG-TS is the one container every DLNA TV
+#: takes, and the only one that can be written front to back to a pipe and
+#: still be joined part way through.
+TV_MEDIA_TYPE = "video/mpeg"
+
+#: Time-seek only (OP=10): there are no bytes to range over in a stream that
+#: does not exist yet. CI=1 says it is converted, so the TV expects no index.
+TV_CONTENT_FEATURES = (
+    "DLNA.ORG_OP=10;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+)
+
+#: Height of the frame a TV is sent by default. A rung is its own frame, above
+#: this too when the source is bigger.
+TV_HEIGHT = 1080
+
+
+def tv_frame(rung: int) -> tuple[int, int]:
+    """The 16:9 frame for *rung* (a height from ``hls_encode.HLS_LADDER``), 1080p for 0."""
+    height = rung if rung > 0 else TV_HEIGHT
+    return round(height * 16 / 9 / 2) * 2, height
+
+
+def _tv_fit(width: int, height: int) -> str:
+    # Into a fixed frame, letterboxed, the way the TV would show it anyway. A
+    # fixed frame is also what a picture subtitle's canvas is drawn against.
+    return (
+        f"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+        f"pad={width}:{height}:-1:-1"
+    )
+
+
+# HDR to SDR. Without it a PQ picture on an SDR stream is grey and flat.
+_TV_TONEMAP = (
+    "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,"
+    "tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv"
+)
+
+
+def _same_lang(a: str, b: str) -> bool:
+    # shortcut: two-letter prefix, so fr/fre/fra meet but de/ger do not; map the
+    # ISO 639-2 B/T pairs if a language that differs between them turns up.
+    a, b = a.lower(), b.lower()
+    return bool(a) and bool(b) and (a == b or a[:2] == b[:2])
+
+
+def tv_subtitle(file: Path, lang: str) -> Track | Path | None:
+    """The subtitle to burn into the TV stream for *lang*.
+
+    An embedded track first — text or picture, since burning in takes either —
+    else a `.vtt` beside the file. None when the file has nothing in *lang*.
+    """
+    for track in downloaded.tracks_of(file).subtitles:
+        if _same_lang(track.lang, lang):
+            return track
+    for found, path in downloaded.sidecar_subtitles(file):
+        if _same_lang(found, lang):
+            return path
+    return None
+
+
+def _filter_value(value: str) -> str:
+    """*value* escaped for a filter option inside a filtergraph.
+
+    ffmpeg unescapes twice — once for the graph, once for the option — so a
+    Windows drive colon or an apostrophe in a title has to survive both.
+    """
+    for special in ("\\", "'", ":"):
+        value = value.replace(special, "\\" + special)
+    for special in ("\\", "'", "[", "]", ",", ";"):
+        value = value.replace(special, "\\" + special)
+    return value
+
+
+def tv_stream_command(
+    file: Path | str,
+    start: float,
+    audio: int,
+    subtitle: Track | Path | None,
+    hdr: bool,
+    rung: int = 0,
+    stream: StreamProbe | None = None,
+    fps: int = 0,
+    raw: bool = False,
+) -> list[str]:
+    """ffmpeg, re-encoding *file* from *start* for a TV, to stdout.
+
+    H.264 and stereo AAC in MPEG-TS at 1080p: what every DLNA TV decodes, and
+    what one core keeps ahead of playback even from a 4K HDR source. Nothing is
+    written to disk — seeking is a new run from the new *start*.
+
+    A *rung* sends that rung's frame capped at its bitrate: smaller for a TV on
+    a link that cannot keep up, larger than 1080p when the source is.
+
+    With *stream*, *file* is a URL of a provider's stream that it describes, and
+    its best picture and the audio beside it are what is sent.
+
+    An *fps* below the source's drops frames down to it. With *raw*, the
+    picture is written as raw RGB frames instead, picture only, for frames to
+    be drawn between them (see :func:`tv_drawn_encode`).
+    """
+    width, height = tv_frame(rung)
+    kbps = dict(hls_encode.HLS_LADDER).get(height, 0) if rung else 0
+    # None from the very start, as for a segment (see ``_encode_segment``).
+    seek = ["-ss", f"{start:.3f}"] if start else []
+    opts = downloaded.stream_input_opts(stream, hls=False) if stream else []
+    v = stream.video if stream else 0
+    audio = stream.audio if stream else audio
+    inputs = [*seek, *opts, "-i", media_input(file)]
+    video = (
+        f"{_tv_fit(width, height)},{_TV_TONEMAP + ',' if hdr else ''}"
+        f"{f'fps={fps},' if fps else ''}format={'rgb24' if raw else 'yuv420p'}"
+    )
+    if isinstance(subtitle, Track) and not subtitle.text:
+        # A picture subtitle is overlaid from a second reading of the same file.
+        # Read from the first, its sparse packets stall the demuxer behind the
+        # audio: a TrueHD film then encodes at a fifth of real time.
+        inputs += [*seek, "-i", media_input(file)]
+        graph = (
+            f"[0:v:{v}]{video}[b];[1:s:{subtitle.index}]scale={width}:{height}[s];"
+            "[b][s]overlay=eof_action=pass[v]"
+        )
+    elif subtitle is not None:
+        source = file if isinstance(subtitle, Track) else subtitle
+        # Forward slashes: ffmpeg takes them on Windows, and they need no escape.
+        name = _filter_value(str(source).replace("\\", "/"))
+        index = f":si={subtitle.index}" if isinstance(subtitle, Track) else ""
+        # The input seek restarts the clock at zero, and libass times cues by it,
+        # so the film's own time is put back for the render and taken off after.
+        graph = (
+            f"[0:v:{v}]setpts=PTS+{start:.3f}/TB,{video},"
+            f"subtitles=filename={name}{index},setpts=PTS-STARTPTS[v]"
+        )
+    else:
+        graph = f"[0:v:{v}]{video}[v]"
+    head = [ffmpeg_binary(), "-nostdin", "-hide_banner", "-loglevel", "error"]
+    if raw:
+        return [
+            *head,
+            *inputs,
+            "-filter_complex",
+            graph,
+            "-map",
+            "[v]",
+            "-an",
+            "-f",
+            "rawvideo",
+            "pipe:1",
+        ]
+    return [
+        *head,
+        *inputs,
+        "-filter_complex",
+        graph,
+        "-map",
+        "[v]",
+        "-map",
+        f"0:a:{audio}?",
+        *hls_encode._h264_args(hls_encode.h264_encoder(), 21, kbps),
+        # Frames in display order, so a change mid-stream can continue right
+        # after the last one sent (see web/tv.py `_live_piped`).
+        "-bf",
+        "0",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "96k" if kbps and kbps <= 700 else "192k",
+        "-ac",
+        "2",
+        # Timestamps on the film's own clock, so a seek reads as that position.
+        "-output_ts_offset",
+        f"{start:.3f}",
+        "-f",
+        "mpegts",
+        "pipe:1",
+    ]
+
+
+def tv_drawn_encode(
+    file: Path | str,
+    start: float,
+    audio: int,
+    rung: int,
+    fps: int,
+    source_fps: float,
+    stream: StreamProbe | None = None,
+) -> list[str]:
+    """ffmpeg encoding raw RGB frames on stdin at *fps* — the picture of
+    :func:`tv_stream_command` with ``raw``, frames drawn between — with the
+    audio read again from *file*, for a TV, to stdout."""
+    width, height = tv_frame(rung)
+    kbps = dict(hls_encode.HLS_LADDER).get(height, 0) if rung else 0
+    if kbps:
+        kbps = int(kbps * (fps / source_fps) ** 0.5)
+    seek = ["-ss", f"{start:.3f}"] if start else []
+    opts = downloaded.stream_input_opts(stream, hls=False) if stream else []
+    audio = stream.audio if stream else audio
+    return [
+        ffmpeg_binary(),
+        "-nostdin",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "rgb24",
+        "-s",
+        f"{width}x{height}",
+        "-r",
+        str(fps),
+        "-i",
+        "pipe:0",
+        *seek,
+        *opts,
+        "-i",
+        media_input(file),
+        "-map",
+        "0:v",
+        "-map",
+        f"1:a:{audio}?",
+        "-vf",
+        "scale=out_color_matrix=bt709:out_range=tv",
+        "-colorspace",
+        "bt709",
+        "-color_primaries",
+        "bt709",
+        "-color_trc",
+        "bt709",
+        *hls_encode._h264_args(hls_encode.h264_encoder(), 21, kbps),
+        # Frames in display order, so a change mid-stream can continue right
+        # after the last one sent (see web/tv.py `_live_piped`).
+        "-bf",
+        "0",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "96k" if kbps and kbps <= 700 else "192k",
+        "-ac",
+        "2",
+        "-output_ts_offset",
+        f"{start:.3f}",
+        "-f",
+        "mpegts",
+        "pipe:1",
+    ]
+
+
+def tv_fps(fps: int, source_fps: float) -> tuple[int, bool]:
+    """The rate a TV is sent for an asked *fps*, and whether it is drawn by AI.
+
+    The source's own (0) where it would be drawn on a machine that cannot draw
+    fast enough. Not capped at what a TV decodes: that is the viewer's call.
+    """
+    fps = hls_encode._drawable(fps, source_fps)
+    return fps, bool(fps and source_fps and fps > source_fps + 0.5)
+
+
+def _thumb_dir() -> Path:
+    return config_dir() / "thumbs"
+
+
+def _thumb_path(file: Path, relative: str) -> Path | None:
+    """Where the still for *file* lives, made or not; None if the file is gone.
+
+    Keyed on the file's path, size and mtime, so replacing a file makes a new
+    still and nothing has to be invalidated by hand.
+    """
+    try:
+        stat = file.stat()
+    except OSError:
+        return None
+    key = hashlib.sha1(
+        f"{relative}|{int(stat.st_mtime)}|{stat.st_size}".encode()
+    ).hexdigest()
+    return _thumb_dir() / f"{key}.jpg"
+
+
+def drop_thumbnails(files: list[tuple[str, float, int]]) -> None:
+    """Delete the stills of *files* (``(key, mtime, size)``), made or not: what a
+    disconnected share leaves behind (SPEC-storage §10, B16)."""
+    for relative, mtime, size in files:
+        key = hashlib.sha1(f"{relative}|{int(mtime)}|{size}".encode()).hexdigest()
+        (_thumb_dir() / f"{key}.jpg").unlink(missing_ok=True)
+
+
+def cached_thumbnail(file: Path, relative: str) -> Path | None:
+    """The still for *file* if it has already been made, else None. No ffmpeg."""
+    out = _thumb_path(file, relative)
+    if out is not None and out.is_file() and out.stat().st_size > 0:
+        return out
+    return None
+
+
+def thumbnail(file: Path, relative: str) -> Path | None:
+    """A cached still from *file*, or None when one cannot be made.
+
+    Most of a personal collection is not on TMDB — a rip with an odd name, a
+    title that never had an English release — and a wall of blank posters is a
+    poor shelf. A frame from the file itself is always available and always
+    right, so it stands in wherever a real poster is missing.
+    """
+    out = _thumb_path(file, relative)
+    if out is None:
+        return None
+    if out.is_file() and out.stat().st_size > 0:
+        return out
+    key = out.stem
+
+    try:
+        binary = ffmpeg_binary()
+    except RuntimeError:
+        return None  # no ffmpeg — the shelf falls back to a blank poster
+    out.parent.mkdir(parents=True, exist_ok=True)
+
+    # Two minutes in avoids studio logos and black cold-opens; a short file has
+    # nothing there, so a five-second seek is tried before giving up.
+    for offset in ("120", "5"):
+        # Written aside and moved into place: several cards asking for the same
+        # still at once should waste work at worst, never serve a torn file.
+        # Keeps the .jpg on the end: ffmpeg picks its encoder from the output
+        # extension, and a bare .tmp leaves it with nothing to choose.
+        tmp = out.with_name(f"{key}.{os.getpid()}.{threading.get_ident()}.tmp.jpg")
+        command = [
+            binary,
+            "-nostdin",
+            "-loglevel",
+            "error",
+            # Before -i, so the seek is by keyframe and costs the same on a 40GB
+            # file as on a small one.
+            "-ss",
+            offset,
+            "-i",
+            media_input(file),
+            "-frames:v",
+            "1",
+            "-vf",
+            "scale=400:-2",
+            "-q:v",
+            "5",
+            "-y",
+            str(tmp),
+        ]
+        try:
+            subprocess.run(
+                command,
+                timeout=30,
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            if tmp.is_file() and tmp.stat().st_size > 0:
+                os.replace(tmp, out)
+                return out
+        except (OSError, subprocess.SubprocessError):
+            return None
+        finally:
+            tmp.unlink(missing_ok=True)
+    return None

@@ -1,0 +1,296 @@
+"""The HLS build scheduler: segments made in pools, read ahead, drawn by AI."""
+
+from __future__ import annotations
+
+import asyncio
+import threading
+import time
+from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
+from pathlib import Path
+
+from sestudio import hls_encode, interpolate
+
+
+class Builds:
+    """Segments being made in one pool, of each video at one setting at a time.
+
+    Coalesced per segment, so a read-ahead, a retry and a playlist's warm-up
+    never start the same encode twice. And the first segment asked for at new
+    settings (a quality, a frame rate, a voice) calls off what is still being
+    made of that video at others: the player has moved on, and AI frames nobody
+    will watch would hold the GPU from the ones it is waiting for. Those not
+    started yet answer None; one being drawn stops at its next frame.
+    """
+
+    def __init__(self, workers: int, name: str) -> None:
+        self.pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix=name)
+        #: Each segment being built: its future, and the event that calls it off.
+        self.pending: dict[
+            tuple[str, tuple[int, ...], int],
+            tuple[Future[Path | None], threading.Event],
+        ] = {}
+        #: Per video: the settings it was last asked at, its segments built at
+        #: them, and which of those a player has been sent.
+        self.built: dict[str, tuple[tuple[int, ...], dict[int, Path], set[int]]] = {}
+        #: Segments that could not be built, and when: not tried again for
+        #: ``RETRY_AFTER`` seconds (see ``failing``).
+        self.failed: dict[tuple[str, tuple[int, ...], int], float] = {}
+
+    def failing(self, media: str) -> bool:
+        """Whether a segment of *media* failed lately: a host refusing, or a
+        source gone. Then nothing more is read ahead of it, and one that failed
+        answers None at once — every retry of a player, and each segment
+        queued ahead, would otherwise start an encode the host refuses again."""
+        now = time.monotonic()
+        return any(
+            other == media and now - at < RETRY_AFTER
+            for (other, _, _), at in list(self.failed.items())
+        )
+
+    def queue(
+        self,
+        media: str,
+        settings: tuple[int, ...],
+        index: int,
+        build: Callable[[], Path | None],
+    ) -> Future[Path | None]:
+        """The running build of segment *index*, started if it is not going."""
+        key = (media, settings, index)
+        found = self.pending.get(key)
+        if found is not None and not found[1].is_set():
+            return found[0]
+        self.mark(media, settings)
+        # Built already: answered at once rather than in line behind the others.
+        # Failed lately: answered at once too, as it was.
+        path = self.ready(media, settings, index)
+        if path is not None or time.monotonic() - self.failed.get(key, 0) < RETRY_AFTER:
+            made: Future[Path | None] = Future()
+            made.set_result(path)
+            return made
+        stop = threading.Event()
+        entry = (self.pool.submit(interpolate.cancellable, stop, build), stop)
+        self.pending[key] = entry
+
+        def forget(done: Future[Path | None]) -> None:
+            # Not a later build of the same segment, started after this was stopped.
+            if self.pending.get(key) is entry:
+                del self.pending[key]
+            built = self.built.get(media)
+            path = None if done.exception() else done.result()
+            if built and built[0] == settings and path:
+                built[1][index] = path
+            # Called off is not failed: the player moved on.
+            if path is None and not stop.is_set():
+                self.failed[key] = time.monotonic()
+            else:
+                self.failed.pop(key, None)
+
+        entry[0].add_done_callback(forget)
+        return entry[0]
+
+    def mark(self, media: str, settings: tuple[int, ...]) -> None:
+        """Take *settings* as those *media* is now played at."""
+        if self.built.get(media, (None,))[0] == settings:
+            return
+        for (other, was, _), (_, stop) in list(self.pending.items()):
+            if other == media and was != settings:
+                stop.set()
+        self.built[media] = (settings, {}, set())
+
+    def keep(self, media: str, first: int, last: int) -> None:
+        """Call off what is being made of *media* outside *first*..*last*: after
+        a seek, the read-ahead of where the player was."""
+        for (other, _, index), (_, stop) in list(self.pending.items()):
+            if other == media and not first <= index <= last:
+                stop.set()
+
+    def call_off(self, media: str) -> None:
+        """Call off everything being made of *media*, and forget what was."""
+        self.keep(media, 0, -1)
+        self.built.pop(media, None)
+
+    def ready(self, media: str, settings: tuple[int, ...], index: int) -> Path | None:
+        """Segment *index* of *media* at *settings*, if built and still there."""
+        built = self.built.get(media)
+        path = built[1].get(index) if built and built[0] == settings else None
+        return path if path is not None and path.is_file() else None
+
+    def ahead(self, media: str, position: float) -> float:
+        """Seconds of *media* built from *position* on, one segment after another."""
+        built = self.built.get(media, ((), {}, set()))[1]
+        end = int(position // hls_encode.HLS_SEGMENT_SECONDS)
+        while end in built:
+            end += 1
+        return max(0.0, end * hls_encode.HLS_SEGMENT_SECONDS - position)
+
+    def beyond(self, media: str, position: float) -> float:
+        """Seconds of *media* built past *position*, wherever they fall: drawn
+        ones lie past what the player has buffered, not right after it."""
+        built = self.built.get(media, ((), {}, set()))[1]
+        step = hls_encode.HLS_SEGMENT_SECONDS
+        return sum(max(0.0, min(step, (i + 1) * step - position)) for i in built)
+
+    def sent_within(self, media: str, start: float, end: float) -> float:
+        """Seconds between *start* and *end* sent to the player from here."""
+        sent = self.built.get(media, ((), {}, set()))[2]
+        step = hls_encode.HLS_SEGMENT_SECONDS
+        return sum(
+            max(0.0, min(end, (i + 1) * step) - max(start, i * step)) for i in sent
+        )
+
+
+#: Segments at the source's rate, scaled to the quality asked, as the player
+#: asks for them and read ahead of it. Not on a GPU's queue: a segment is
+#: about a second of work, and three at a time keep one viewer's read-ahead
+#: from being serialised without letting two take the machine.
+RAW = Builds(3, "hls")
+#: The same segments at a rate above the source's, drawn by AI from those —
+#: one at a time, nearest first. Drawn side by side they share the GPU and
+#: each takes as many times longer: a GPU that keeps up overall still finishes
+#: each one after the player has gone past it, and none is ever shown.
+DRAWN = Builds(1, "hls-ai")
+
+#: Seconds a segment that could not be built is not tried again.
+RETRY_AFTER = 10.0
+
+#: Segments made ahead of the one asked for, at the source's rate: the next
+#: ones the player asks for answer at once, so its measure of the connection is
+#: the connection's and not the encode's, and AI frames have their source at
+#: hand. Half a minute, as much as a player buffers.
+READ_AHEAD = 5
+#: And drawn by AI: as many as the GPU can be asked to make before they are due.
+DRAW_AHEAD = 3
+
+
+#: Where each video plays and when that was said: (position, monotonic time).
+PLAYHEAD: dict[str, tuple[float, float]] = {}
+#: How long a playhead is believed for: the player says it every few seconds
+#: while it waits for AI frames, and stops once they are on screen.
+PLAYHEAD_FRESH = 5.0
+
+
+def playing_segment(media: str) -> int | None:
+    """The segment of *media* the player last said it plays, if lately."""
+    found = PLAYHEAD.get(media)
+    if found is None or time.monotonic() - found[1] > PLAYHEAD_FRESH:
+        return None
+    return int(found[0] // hls_encode.HLS_SEGMENT_SECONDS)
+
+
+def playhead(media: str, position: float) -> tuple[bool, float, bool]:
+    """Note that *media* plays at *position*.
+
+    Says whether to swap: the two segments after the one playing are drawn by
+    AI, and the player was sent neither so — it is to fetch them again, and
+    show AI frames from the next one on. Neither, not just the first: the
+    player may keep that one as it was and refetch from the one after, and a
+    swap that has happened must not be asked for again. And says how many
+    seconds past the one playing are drawn one after another: as far as the
+    player can read ahead without outrunning the GPU. And whether the one
+    playing was sent drawn: whether AI frames are on screen.
+    """
+    PLAYHEAD[media] = (position, time.monotonic())
+    index = int(position // hls_encode.HLS_SEGMENT_SECONDS)
+    built = DRAWN.built.get(media)
+    if not built:
+        return False, 0.0, False
+    settings, _, sent = built
+    end = index + 1
+    while DRAWN.ready(media, settings, end) is not None:
+        end += 1
+    ready = (end - index - 1) * hls_encode.HLS_SEGMENT_SECONDS
+    swap = ready >= 2 * hls_encode.HLS_SEGMENT_SECONDS and not (
+        {index + 1, index + 2} & sent
+    )
+    return swap, ready, index in sent
+
+
+def warm(
+    media: str,
+    settings: tuple[int, ...],
+    draws: bool,
+    count: int,
+    raw: Callable[[int], Path | None],
+) -> None:
+    """Start the opening segments of *media* before they are asked for, at the
+    source's rate. Not while it plays: a playlist read then — another quality's,
+    as the player weighs a switch — would call off what is being made for where
+    it plays."""
+    if any(other == media for other, _, _ in list(RAW.pending)):
+        return
+    plain = (*settings[:-1], 0) if draws else settings
+    for index in range(min(3, count)):
+        RAW.queue(media, plain, index, lambda i=index: raw(i))
+
+
+async def serve_segment(
+    media: str,
+    count: int,
+    index: int,
+    settings: tuple[int, ...],
+    draws: bool,
+    raw: Callable[[int], Path | None],
+    drawn: Callable[[int], Path | None],
+) -> Path | None:
+    """Segment *index* of *media* (of *count*) for a player, at *settings* —
+    whose last is the frame rate.
+
+    With *draws* — a rate above the source's that this machine draws — it is
+    the AI one when that is ready, and the source's rate otherwise, at once:
+    the player never waits on the GPU, so it never stalls nor reads the wait
+    as a slow connection and drops quality. A seek plays at once at the
+    source's rate while the frames past it are drawn. The AI one is taken only
+    with the next ready too, unless the last was AI already, so playback does
+    not flick between the two each segment when the GPU barely keeps up.
+    """
+    last = min(count - 1, index + READ_AHEAD)
+    RAW.keep(media, index - 1, last)
+    # Drawn at any rate, from the same segments at the source's: switching
+    # between AI rates keeps them.
+    plain = (*settings[:-1], 0) if draws else settings
+
+    def raw_build(j: int) -> Future[Path | None]:
+        return RAW.queue(media, plain, j, lambda: raw(j))
+
+    asked = raw_build(index)
+    if RAW.failing(media):
+        # Nothing more asked of a source that is refusing: just this one.
+        return await asyncio.wrap_future(asked)
+    for j in range(index + 1, last + 1):
+        raw_build(j)
+    if not draws:
+        DRAWN.call_off(media)
+        return await asyncio.wrap_future(asked)
+
+    def drawn_build(j: int) -> Callable[[], Path | None]:
+        sources = [raw_build(k) for k in (j, j + 1) if k < count]
+
+        def build() -> Path | None:
+            for source in sources:
+                source.result()  # on disk, then drawn from there
+            return drawn(j)
+
+        return build
+
+    DRAWN.mark(media, settings)
+    # From just past what plays, where the player says (see ``playhead``): it
+    # swaps what it buffered at the source's rate for these as they are ready.
+    # Else from just past what it asked for.
+    playing = playing_segment(media)
+    first = (index if playing is None else min(index, playing)) + 1
+    end = index + DRAW_AHEAD
+    DRAWN.keep(media, first, end)
+    for j in range(first, min(count, end + 1)):
+        DRAWN.queue(media, settings, j, drawn_build(j))
+    found = DRAWN.ready(media, settings, index)
+    sent = DRAWN.built[media][2]
+    if found and (
+        index - 1 in sent
+        or index + 1 >= count
+        or DRAWN.ready(media, settings, index + 1)
+    ):
+        sent.add(index)
+        return found
+    sent.discard(index)
+    return await asyncio.wrap_future(asked)

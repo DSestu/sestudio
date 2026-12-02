@@ -386,12 +386,10 @@ def _bridge_close(s: dict[str, Any]) -> None:
 
 def _drop_listing(s: dict[str, Any]) -> None:
     """Nothing of theirs is kept after a disconnect (B16): the listing and the stills."""
-    from sestudio import downloaded
+    from sestudio import tv_encode
 
     files = _entry(s)["files"] or _kept(s["id"])
-    downloaded.drop_thumbnails(
-        [(f"{s['id']}:{f.path}", f.mtime, f.size) for f in files]
-    )
+    tv_encode.drop_thumbnails([(f"{s['id']}:{f.path}", f.mtime, f.size) for f in files])
     _forget(s["id"])
 
 

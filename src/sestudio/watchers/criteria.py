@@ -10,7 +10,7 @@ from sestudio.config import load_config
 from sestudio.sites.base import ContentSite
 from sestudio.watchers.keys import tmdb_item_key
 from sestudio.watchers.models import Hit, Watcher
-from sestudio import library
+from sestudio.watchers import store as watcher_store
 
 logger = logging.getLogger(__name__)
 
@@ -131,15 +131,17 @@ def collect_criteria_hits(watcher: Watcher, sites: dict[str, ContentSite]) -> li
     now = int(time.time())
     # Housekeeping first: a poll that finds no candidates is still a poll, and
     # aged-out candidates should not survive on the strength of a quiet day.
-    library.watcher_drop_stale_pending(watcher.id, now - _PENDING_TTL_SECONDS)
+    watcher_store.watcher_drop_stale_pending(watcher.id, now - _PENDING_TTL_SECONDS)
 
     candidates = _candidates(config)
     if not candidates:
         return []
 
-    already = library.watcher_seen_keys(watcher.id, "seen")
-    due_pending = set(library.watcher_pending_keys(watcher.id, now - _RECHECK_SECONDS))
-    known_pending = library.watcher_seen_keys(watcher.id, "pending")
+    already = watcher_store.watcher_seen_keys(watcher.id, "seen")
+    due_pending = set(
+        watcher_store.watcher_pending_keys(watcher.id, now - _RECHECK_SECONDS)
+    )
+    known_pending = watcher_store.watcher_seen_keys(watcher.id, "pending")
 
     cfg = load_config()
     enabled = [

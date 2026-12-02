@@ -522,6 +522,7 @@ def test_the_stream_master_is_built_from_what_ffmpeg_reads_through_the_proxy(
     monkeypatch,
 ):
     from sestudio import downloaded
+    from sestudio import hls_encode
 
     client = _client()
     token = sign(
@@ -537,7 +538,7 @@ def test_the_stream_master_is_built_from_what_ffmpeg_reads_through_the_proxy(
         return downloaded.StreamProbe(30.0, 1280, 720, 1, 1, False, hls)
 
     monkeypatch.setattr(downloaded, "probe_stream", fake_probe)
-    monkeypatch.setattr(downloaded, "stream_segment", lambda *a, **k: None)
+    monkeypatch.setattr(hls_encode, "stream_segment", lambda *a, **k: None)
     quoted = urllib.parse.urlencode({"token": token})
 
     master = client.get(f"/api/stream/hls?{quoted}")

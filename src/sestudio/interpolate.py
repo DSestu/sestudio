@@ -771,7 +771,7 @@ def speed() -> float | None:
     return _speed[0] if _speed else None
 
 
-#: Segments drawn at once (routes/downloaded.py `DRAWN`): measured as they run,
+#: Segments drawn at once (web/hls.py `DRAWN`): measured as they run,
 #: one at a time, so a rate is offered only if a segment is drawn in time.
 _BENCH_THREADS = 1
 

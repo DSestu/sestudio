@@ -10,26 +10,34 @@ the path is the whole of what is known about it.
 from __future__ import annotations
 
 import asyncio
-import subprocess
-import threading
-import time
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse
 
-from sestudio import downloaded, interpolate, library
+from sestudio import downloaded, library
+from sestudio import hls_encode
+from sestudio import tv_encode
 from sestudio import remotefs
 from sestudio import storage as storages
 from sestudio.web.ranged import ranged
 from sestudio.web.routes.music_libraries import require_token
 from sestudio.music import runner
 from sestudio.config import load_config
+from sestudio.web.hls import serve_segment, warm
 from sestudio.web.streaming import ClosingStreamingResponse
+from sestudio.web.tv import (
+    _CORS_HEADERS,
+    _npt_seconds,
+    live_settings,
+    tv_run_from,
+    tv_seek,
+    tv_stream,
+)
 
 router = APIRouter()
 
@@ -47,15 +55,6 @@ _THUMB_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="thumb")
 # What is being made right now, so a card that asks again while it waits does
 # not queue a second ffmpeg run for the same still.
 _THUMBS_PENDING: dict[str, Future[Path | None]] = {}
-
-
-# The Google Cast receiver refuses media served without CORS headers, exactly as
-# for the stream proxy; DLNA renderers are indifferent. Harmless for browsers.
-_CORS_HEADERS = {
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "*",
-    "Access-Control-Expose-Headers": "*",
-}
 
 
 def video_storages() -> list[dict[str, Any]]:
@@ -323,28 +322,6 @@ def _resolved_peer(root: dict[str, Any], path: str) -> remotefs.ServerFile:
     )
 
 
-def _npt_seconds(value: str) -> float | None:
-    """Start position out of a ``TimeSeekRange.dlna.org: npt=…`` header.
-
-    Renderers send either plain seconds or ``HH:MM:SS.mmm``, so both are read.
-    """
-    text = value.strip()
-    if text.lower().startswith("npt="):
-        text = text[4:]
-    start = text.split("-", 1)[0].strip()
-    if not start:
-        return None
-    try:
-        if ":" in start:
-            parts = [float(p) for p in start.split(":")]
-            while len(parts) < 3:
-                parts.insert(0, 0.0)
-            return parts[-3] * 3600 + parts[-2] * 60 + parts[-1]
-        return float(start)
-    except ValueError:
-        return None
-
-
 def _from_offset(target: Path, offset: int) -> Iterator[bytes]:
     with target.open("rb") as handle:
         handle.seek(offset)
@@ -450,231 +427,11 @@ async def get_downloaded_file(
     )
 
 
-#: An MPEG-TS packet, and the PID ffmpeg gives the first video stream.
-_TS_PACKET = 188
-_TS_VIDEO_PID = 0x100
-
-
-def frame_starts(data: bytes) -> list[tuple[int, int]]:
-    """Where each video frame starts in the whole MPEG-TS packets at the head
-    of *data*, as (byte offset, timestamp at 90 kHz).
-
-    Read off the bytes, as that is what a TV has been sent: an encode runs
-    ahead of it, by more than any position ffmpeg reports.
-    """
-    found: list[tuple[int, int]] = []
-    for at in range(0, len(data) - _TS_PACKET + 1, _TS_PACKET):
-        packet = data[at : at + _TS_PACKET]
-        pid = ((packet[1] & 0x1F) << 8) | packet[2]
-        # A frame's first packet, for the video stream, with a payload.
-        if packet[0] != 0x47 or pid != _TS_VIDEO_PID or not packet[1] & 0x40:
-            continue
-        control = (packet[3] >> 4) & 0x3
-        if not control & 0x1:
-            continue
-        payload = 4 + (1 + packet[4] if control & 0x2 else 0)
-        pes = packet[payload:]
-        if len(pes) < 14 or pes[:3] != b"\x00\x00\x01" or not pes[7] & 0x80:
-            continue
-        pts = (
-            ((pes[9] >> 1) & 0x07) << 30
-            | pes[10] << 22
-            | (pes[11] >> 1) << 15
-            | pes[12] << 7
-            | pes[13] >> 1
-        )
-        found.append((at, pts))
-    return found
-
-
-class _TvRun:
-    """One encode of a TV stream from a point in the film: a single ffmpeg, or
-    one decoding to raw frames, AI drawing those in between, and one encoding."""
-
-    def __init__(
-        self,
-        encode: list[str],
-        decode: list[str] | None = None,
-        size: tuple[int, int] = (0, 0),
-        source_fps: float = 0.0,
-        fps: int = 0,
-        hold: int = 0,
-    ) -> None:
-        self._fps = fps
-        self._hold = hold
-        self._dec: subprocess.Popen[bytes] | None = None
-        if decode is None:
-            self._enc = subprocess.Popen(
-                encode, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
-            )
-        else:
-            self._dec = subprocess.Popen(
-                decode, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
-            )
-            self._enc = subprocess.Popen(
-                encode,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-            )
-            threading.Thread(
-                target=self._feed, args=(size, source_fps), daemon=True
-            ).start()
-
-    def _feed(self, size: tuple[int, int], source_fps: float) -> None:
-        from sestudio import interpolate
-
-        assert self._dec is not None and self._dec.stdout is not None
-        assert self._enc.stdin is not None
-        try:
-            frames = interpolate.read_frames(self._dec.stdout, *size)
-            for frame in interpolate.frames_at(
-                frames, source_fps, self._fps, 10**9, self._hold
-            ):
-                self._enc.stdin.write(frame.tobytes())
-            self._enc.stdin.close()
-        except (OSError, ValueError):  # stopped mid-write
-            pass
-
-    def read(self, size: int) -> bytes:
-        assert self._enc.stdout is not None
-        return self._enc.stdout.read(size)
-
-    def stop(self) -> None:
-        for proc in (self._enc, self._dec):
-            if proc is not None:
-                proc.kill()
-                proc.wait()
-
-
-#: How far into the film the TV stream has been sent, in seconds.
-tv_sent = [0.0]
-
-
-async def _live_piped(
-    start: float,
-    settings: Callable[[], TvSettings],
-    run_from: Callable[[float, TvSettings], _TvRun],
-) -> AsyncIterator[bytes]:
-    """A TV stream, chunk by chunk, that follows its settings as they change.
-
-    Each frame is held back until the next one starts, so the TV is only ever
-    sent whole frames. *settings* is read between chunks; when it differs, the
-    frame held is dropped, the run in progress stopped, and a new one started at
-    that frame, its timestamps on the film's clock — the TV sees one stream go
-    on: no reconnect, no black, no frame twice or missing. It shows once the TV
-    has played what it had buffered.
-
-    Async so a disconnect cancels it at the ``await`` and the ``finally`` runs
-    there and then — a TV seeks by dropping the connection and opening another,
-    and each one left running would be a 4K decode nobody is watching.
-    """
-    current = settings()
-    tv_sent[0] = start
-    run = await asyncio.to_thread(run_from, start, current)
-    # Bytes from the frame being held on; this run's first frame's timestamp,
-    # which is *start*; and the held frame's.
-    held = b""
-    first: int | None = None
-    holding: int | None = None
-    try:
-        while chunk := await asyncio.to_thread(run.read, 64 * 1024):
-            held += chunk
-            starts = frame_starts(held)
-            if starts and first is None:
-                first = starts[0][1]
-            if len(starts) > 1 or (starts and starts[0][0] > 0):
-                at, holding = starts[-1]
-                yield held[:at]
-                held = held[at:]
-                if first is not None:
-                    tv_sent[0] = start + (holding - first) / 90_000
-            wanted = settings()
-            if wanted != current:
-                if first is not None and holding is not None:
-                    start += (holding - first) / 90_000
-                await asyncio.to_thread(run.stop)
-                current, held, first, holding = wanted, b"", None, None
-                run = await asyncio.to_thread(run_from, start, current)
-        if held:
-            yield held  # the run's end: its last frame is whole
-    finally:
-        await asyncio.to_thread(run.stop)
-
-
-#: What a TV is sent at: rung, frame rate, audio track, and the language of
-#: the captions burnt in (None for none).
-TvSettings = tuple[int, int, int, str | None]
-
-
-def live_settings(
-    request: Request,
-    live: str | None,
-    rung: int,
-    fps: int,
-    audio: int = 0,
-    lang: str | None = None,
-) -> Callable[[], TvSettings]:
-    """What a cast with live id *live* is to be sent at now: its settings if
-    they were changed while it played, else those it was asked for."""
-
-    def now() -> TvSettings:
-        changed = request.app.state.live.get(live) if live else None
-        if not changed:
-            return rung, fps, audio, lang
-        return (
-            rung if changed.get("rung") is None else changed["rung"],
-            changed.get("fps", fps),
-            changed.get("audio", audio),
-            changed["lang"] if "lang" in changed else lang,
-        )
-
-    return now
-
-
 def live_audio(request: Request, live: str | None, audio: int) -> int:
     """The audio track a cast with live id *live* is to hear now: changed
     while it played, or *audio* as its URL asks."""
     changed = request.app.state.live.get(live) if live else None
     return audio if not changed else changed.get("audio", audio)
-
-
-def tv_run_from(
-    file: Path | str,
-    hdr: bool,
-    source_fps: float,
-    stream: downloaded.StreamProbe | None = None,
-    subtitle_of: Callable[[str], downloaded.Track | Path | None] | None = None,
-) -> Callable[[float, TvSettings], _TvRun]:
-    """How to start a TV run of *file* from a point, at given settings: the
-    captions burnt in are *subtitle_of* their language."""
-
-    def run_from(start: float, settings: TvSettings) -> _TvRun:
-        rung, asked, audio, lang = settings
-        subtitle = subtitle_of(lang) if lang and subtitle_of else None
-        fps, drawn = downloaded.tv_fps(asked, source_fps)
-        if drawn:
-            return _TvRun(
-                downloaded.tv_drawn_encode(
-                    file, start, audio, rung, fps, source_fps, stream
-                ),
-                downloaded.tv_stream_command(
-                    file, start, audio, subtitle, hdr, rung, stream, raw=True
-                ),
-                downloaded.tv_frame(rung),
-                source_fps,
-                fps,
-                load_config().ai_max_hold,
-            )
-        # Below the source's rate, frames are dropped; at it, nothing to do.
-        drop = fps if fps and source_fps and fps < source_fps - 0.5 else 0
-        return _TvRun(
-            downloaded.tv_stream_command(
-                file, start, audio, subtitle, hdr, rung, stream, fps=drop
-            )
-        )
-
-    return run_from
 
 
 @router.api_route("/downloaded/tv", methods=["GET", "HEAD"])
@@ -707,67 +464,17 @@ async def get_downloaded_tv(
     duration = await asyncio.to_thread(downloaded.duration_of, target)
     start, headers = tv_seek(request, duration)
     if request.method == "HEAD":
-        return Response(media_type=downloaded.TV_MEDIA_TYPE, headers=headers)
+        return Response(media_type=tv_encode.TV_MEDIA_TYPE, headers=headers)
 
     tracks = await asyncio.to_thread(downloaded.tracks_of, target)
     run_from = tv_run_from(
         target,
         tracks.video_hdr,
         tracks.video_fps,
-        subtitle_of=lambda wanted: downloaded.tv_subtitle(target, wanted),
+        subtitle_of=lambda wanted: tv_encode.tv_subtitle(target, wanted),
     )
     settings = live_settings(request, live, rung, fps, audio, lang)
     return tv_stream(request, start, settings, run_from, headers)
-
-
-def tv_seek(request: Request, duration: float | None) -> tuple[float, dict[str, str]]:
-    """Where a TV asked a re-encoded stream to start, and the DLNA headers that
-    answer it."""
-    asked = request.headers.get("TimeSeekRange.dlna.org")
-    start = (_npt_seconds(asked) if asked else None) or 0.0
-    headers = {
-        **_CORS_HEADERS,
-        "contentFeatures.dlna.org": downloaded.TV_CONTENT_FEATURES,
-        "transferMode.dlna.org": request.headers.get(
-            "transferMode.dlna.org", "Streaming"
-        ),
-    }
-    if duration:
-        start = min(start, max(0.0, duration - 1))
-        if asked:
-            headers["TimeSeekRange.dlna.org"] = (
-                f"npt={start:.3f}-{duration:.3f}/{duration:.3f}"
-            )
-    return start, headers
-
-
-def tv_stream(
-    request: Request,
-    start: float,
-    settings: Callable[[], TvSettings],
-    run_from: Callable[[float, TvSettings], _TvRun],
-    headers: dict[str, str],
-) -> StreamingResponse:
-    """A TV stream from *start*, answered the way TVs want a seek answered."""
-    try:
-        downloaded.ffmpeg_binary()
-    except RuntimeError as exc:  # no ffmpeg
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    # LG webOS seeks with a byte range beside the time range, and drops an
-    # answer that is not 206 as unseekable. The bytes are those of the asked
-    # time, not that offset — the TV reads its position from the stream — and
-    # the end is open, since the stream's length is not known until it ends.
-    status = 200
-    first = request.headers.get("Range", "").removeprefix("bytes=").split("-")[0]
-    if first.isdigit() and int(first) > 0:
-        status = 206
-        headers["Content-Range"] = f"bytes {first}-{int(first) + 10**12 - 1}/*"
-    return ClosingStreamingResponse(
-        _live_piped(start, settings, run_from),
-        status_code=status,
-        media_type=downloaded.TV_MEDIA_TYPE,
-        headers=headers,
-    )
 
 
 def _track_payload(track: downloaded.Track) -> dict[str, Any]:
@@ -779,290 +486,6 @@ def _track_payload(track: downloaded.Track) -> dict[str, Any]:
         "default": track.default,
         "text": track.text,
     }
-
-
-class Builds:
-    """Segments being made in one pool, of each video at one setting at a time.
-
-    Coalesced per segment, so a read-ahead, a retry and a playlist's warm-up
-    never start the same encode twice. And the first segment asked for at new
-    settings (a quality, a frame rate, a voice) calls off what is still being
-    made of that video at others: the player has moved on, and AI frames nobody
-    will watch would hold the GPU from the ones it is waiting for. Those not
-    started yet answer None; one being drawn stops at its next frame.
-    """
-
-    def __init__(self, workers: int, name: str) -> None:
-        self.pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix=name)
-        #: Each segment being built: its future, and the event that calls it off.
-        self.pending: dict[
-            tuple[str, tuple[int, ...], int],
-            tuple[Future[Path | None], threading.Event],
-        ] = {}
-        #: Per video: the settings it was last asked at, its segments built at
-        #: them, and which of those a player has been sent.
-        self.built: dict[str, tuple[tuple[int, ...], dict[int, Path], set[int]]] = {}
-        #: Segments that could not be built, and when: not tried again for
-        #: ``RETRY_AFTER`` seconds (see ``failing``).
-        self.failed: dict[tuple[str, tuple[int, ...], int], float] = {}
-
-    def failing(self, media: str) -> bool:
-        """Whether a segment of *media* failed lately: a host refusing, or a
-        source gone. Then nothing more is read ahead of it, and one that failed
-        answers None at once — every retry of a player, and each segment
-        queued ahead, would otherwise start an encode the host refuses again."""
-        now = time.monotonic()
-        return any(
-            other == media and now - at < RETRY_AFTER
-            for (other, _, _), at in list(self.failed.items())
-        )
-
-    def queue(
-        self,
-        media: str,
-        settings: tuple[int, ...],
-        index: int,
-        build: Callable[[], Path | None],
-    ) -> Future[Path | None]:
-        """The running build of segment *index*, started if it is not going."""
-        key = (media, settings, index)
-        found = self.pending.get(key)
-        if found is not None and not found[1].is_set():
-            return found[0]
-        self.mark(media, settings)
-        # Built already: answered at once rather than in line behind the others.
-        # Failed lately: answered at once too, as it was.
-        path = self.ready(media, settings, index)
-        if path is not None or time.monotonic() - self.failed.get(key, 0) < RETRY_AFTER:
-            made: Future[Path | None] = Future()
-            made.set_result(path)
-            return made
-        stop = threading.Event()
-        entry = (self.pool.submit(interpolate.cancellable, stop, build), stop)
-        self.pending[key] = entry
-
-        def forget(done: Future[Path | None]) -> None:
-            # Not a later build of the same segment, started after this was stopped.
-            if self.pending.get(key) is entry:
-                del self.pending[key]
-            built = self.built.get(media)
-            path = None if done.exception() else done.result()
-            if built and built[0] == settings and path:
-                built[1][index] = path
-            # Called off is not failed: the player moved on.
-            if path is None and not stop.is_set():
-                self.failed[key] = time.monotonic()
-            else:
-                self.failed.pop(key, None)
-
-        entry[0].add_done_callback(forget)
-        return entry[0]
-
-    def mark(self, media: str, settings: tuple[int, ...]) -> None:
-        """Take *settings* as those *media* is now played at."""
-        if self.built.get(media, (None,))[0] == settings:
-            return
-        for (other, was, _), (_, stop) in list(self.pending.items()):
-            if other == media and was != settings:
-                stop.set()
-        self.built[media] = (settings, {}, set())
-
-    def keep(self, media: str, first: int, last: int) -> None:
-        """Call off what is being made of *media* outside *first*..*last*: after
-        a seek, the read-ahead of where the player was."""
-        for (other, _, index), (_, stop) in list(self.pending.items()):
-            if other == media and not first <= index <= last:
-                stop.set()
-
-    def call_off(self, media: str) -> None:
-        """Call off everything being made of *media*, and forget what was."""
-        self.keep(media, 0, -1)
-        self.built.pop(media, None)
-
-    def ready(self, media: str, settings: tuple[int, ...], index: int) -> Path | None:
-        """Segment *index* of *media* at *settings*, if built and still there."""
-        built = self.built.get(media)
-        path = built[1].get(index) if built and built[0] == settings else None
-        return path if path is not None and path.is_file() else None
-
-    def ahead(self, media: str, position: float) -> float:
-        """Seconds of *media* built from *position* on, one segment after another."""
-        built = self.built.get(media, ((), {}, set()))[1]
-        end = int(position // downloaded.HLS_SEGMENT_SECONDS)
-        while end in built:
-            end += 1
-        return max(0.0, end * downloaded.HLS_SEGMENT_SECONDS - position)
-
-    def beyond(self, media: str, position: float) -> float:
-        """Seconds of *media* built past *position*, wherever they fall: drawn
-        ones lie past what the player has buffered, not right after it."""
-        built = self.built.get(media, ((), {}, set()))[1]
-        step = downloaded.HLS_SEGMENT_SECONDS
-        return sum(max(0.0, min(step, (i + 1) * step - position)) for i in built)
-
-    def sent_within(self, media: str, start: float, end: float) -> float:
-        """Seconds between *start* and *end* sent to the player from here."""
-        sent = self.built.get(media, ((), {}, set()))[2]
-        step = downloaded.HLS_SEGMENT_SECONDS
-        return sum(
-            max(0.0, min(end, (i + 1) * step) - max(start, i * step)) for i in sent
-        )
-
-
-#: Segments at the source's rate, scaled to the quality asked, as the player
-#: asks for them and read ahead of it. Not on a GPU's queue: a segment is
-#: about a second of work, and three at a time keep one viewer's read-ahead
-#: from being serialised without letting two take the machine.
-RAW = Builds(3, "hls")
-#: The same segments at a rate above the source's, drawn by AI from those —
-#: one at a time, nearest first. Drawn side by side they share the GPU and
-#: each takes as many times longer: a GPU that keeps up overall still finishes
-#: each one after the player has gone past it, and none is ever shown.
-DRAWN = Builds(1, "hls-ai")
-
-#: Seconds a segment that could not be built is not tried again.
-RETRY_AFTER = 10.0
-
-#: Segments made ahead of the one asked for, at the source's rate: the next
-#: ones the player asks for answer at once, so its measure of the connection is
-#: the connection's and not the encode's, and AI frames have their source at
-#: hand. Half a minute, as much as a player buffers.
-READ_AHEAD = 5
-#: And drawn by AI: as many as the GPU can be asked to make before they are due.
-DRAW_AHEAD = 3
-
-
-#: Where each video plays and when that was said: (position, monotonic time).
-PLAYHEAD: dict[str, tuple[float, float]] = {}
-#: How long a playhead is believed for: the player says it every few seconds
-#: while it waits for AI frames, and stops once they are on screen.
-PLAYHEAD_FRESH = 5.0
-
-
-def playing_segment(media: str) -> int | None:
-    """The segment of *media* the player last said it plays, if lately."""
-    found = PLAYHEAD.get(media)
-    if found is None or time.monotonic() - found[1] > PLAYHEAD_FRESH:
-        return None
-    return int(found[0] // downloaded.HLS_SEGMENT_SECONDS)
-
-
-def playhead(media: str, position: float) -> tuple[bool, float, bool]:
-    """Note that *media* plays at *position*.
-
-    Says whether to swap: the two segments after the one playing are drawn by
-    AI, and the player was sent neither so — it is to fetch them again, and
-    show AI frames from the next one on. Neither, not just the first: the
-    player may keep that one as it was and refetch from the one after, and a
-    swap that has happened must not be asked for again. And says how many
-    seconds past the one playing are drawn one after another: as far as the
-    player can read ahead without outrunning the GPU. And whether the one
-    playing was sent drawn: whether AI frames are on screen.
-    """
-    PLAYHEAD[media] = (position, time.monotonic())
-    index = int(position // downloaded.HLS_SEGMENT_SECONDS)
-    built = DRAWN.built.get(media)
-    if not built:
-        return False, 0.0, False
-    settings, _, sent = built
-    end = index + 1
-    while DRAWN.ready(media, settings, end) is not None:
-        end += 1
-    ready = (end - index - 1) * downloaded.HLS_SEGMENT_SECONDS
-    swap = ready >= 2 * downloaded.HLS_SEGMENT_SECONDS and not (
-        {index + 1, index + 2} & sent
-    )
-    return swap, ready, index in sent
-
-
-def warm(
-    media: str,
-    settings: tuple[int, ...],
-    draws: bool,
-    count: int,
-    raw: Callable[[int], Path | None],
-) -> None:
-    """Start the opening segments of *media* before they are asked for, at the
-    source's rate. Not while it plays: a playlist read then — another quality's,
-    as the player weighs a switch — would call off what is being made for where
-    it plays."""
-    if any(other == media for other, _, _ in list(RAW.pending)):
-        return
-    plain = (*settings[:-1], 0) if draws else settings
-    for index in range(min(3, count)):
-        RAW.queue(media, plain, index, lambda i=index: raw(i))
-
-
-async def serve_segment(
-    media: str,
-    count: int,
-    index: int,
-    settings: tuple[int, ...],
-    draws: bool,
-    raw: Callable[[int], Path | None],
-    drawn: Callable[[int], Path | None],
-) -> Path | None:
-    """Segment *index* of *media* (of *count*) for a player, at *settings* —
-    whose last is the frame rate.
-
-    With *draws* — a rate above the source's that this machine draws — it is
-    the AI one when that is ready, and the source's rate otherwise, at once:
-    the player never waits on the GPU, so it never stalls nor reads the wait
-    as a slow connection and drops quality. A seek plays at once at the
-    source's rate while the frames past it are drawn. The AI one is taken only
-    with the next ready too, unless the last was AI already, so playback does
-    not flick between the two each segment when the GPU barely keeps up.
-    """
-    last = min(count - 1, index + READ_AHEAD)
-    RAW.keep(media, index - 1, last)
-    # Drawn at any rate, from the same segments at the source's: switching
-    # between AI rates keeps them.
-    plain = (*settings[:-1], 0) if draws else settings
-
-    def raw_build(j: int) -> Future[Path | None]:
-        return RAW.queue(media, plain, j, lambda: raw(j))
-
-    asked = raw_build(index)
-    if RAW.failing(media):
-        # Nothing more asked of a source that is refusing: just this one.
-        return await asyncio.wrap_future(asked)
-    for j in range(index + 1, last + 1):
-        raw_build(j)
-    if not draws:
-        DRAWN.call_off(media)
-        return await asyncio.wrap_future(asked)
-
-    def drawn_build(j: int) -> Callable[[], Path | None]:
-        sources = [raw_build(k) for k in (j, j + 1) if k < count]
-
-        def build() -> Path | None:
-            for source in sources:
-                source.result()  # on disk, then drawn from there
-            return drawn(j)
-
-        return build
-
-    DRAWN.mark(media, settings)
-    # From just past what plays, where the player says (see ``playhead``): it
-    # swaps what it buffered at the source's rate for these as they are ready.
-    # Else from just past what it asked for.
-    playing = playing_segment(media)
-    first = (index if playing is None else min(index, playing)) + 1
-    end = index + DRAW_AHEAD
-    DRAWN.keep(media, first, end)
-    for j in range(first, min(count, end + 1)):
-        DRAWN.queue(media, settings, j, drawn_build(j))
-    found = DRAWN.ready(media, settings, index)
-    sent = DRAWN.built[media][2]
-    if found and (
-        index - 1 in sent
-        or index + 1 >= count
-        or DRAWN.ready(media, settings, index + 1)
-    ):
-        sent.add(index)
-        return found
-    sent.discard(index)
-    return await asyncio.wrap_future(asked)
 
 
 @router.get("/downloaded/hls")
@@ -1078,7 +501,7 @@ async def get_downloaded_hls(
     """A playlist for a downloaded file, transcoded as it is played.
 
     Without *rung*, the master: one entry per quality (see
-    ``downloaded.hls_variants``), so the player can drop to a lighter one when
+    ``hls_encode.hls_variants``), so the player can drop to a lighter one when
     the link slows and climb back when it recovers. With it, that quality's own
     list of segments.
 
@@ -1095,7 +518,7 @@ async def get_downloaded_hls(
     """
     target = await asyncio.to_thread(_resolved, path, storage_id)
     check_fps(fps)
-    durations = await asyncio.to_thread(downloaded.hls_segment_durations, target)
+    durations = await asyncio.to_thread(hls_encode.hls_segment_durations, target)
     if durations is None:
         raise HTTPException(status_code=404, detail="Length of that file is unknown")
     quoted = quote(path) + _on(storage_id)
@@ -1103,7 +526,7 @@ async def get_downloaded_hls(
     rate = f"&fps={fps}" if fps else ""
     # A cast's id, carried down to its segments (see ``segment_settings``).
     rate += f"&live={quote(live)}" if live else ""
-    variants = await asyncio.to_thread(downloaded.hls_variants, target)
+    variants = await asyncio.to_thread(hls_encode.hls_variants, target)
     if rung is None:
         tracks = await asyncio.to_thread(downloaded.tracks_of, target)
         return master_playlist(
@@ -1131,9 +554,9 @@ async def get_downloaded_hls(
     warm(
         media_key(storage_id, path),
         (audio, rung, fps),
-        downloaded.draws(fps, tracks.video_fps),
+        hls_encode.draws(fps, tracks.video_fps),
         len(durations),
-        lambda i: downloaded.hls_segment(
+        lambda i: hls_encode.hls_segment(
             target, media_key(storage_id, path), i, audio, rung, fps
         ),
     )
@@ -1170,7 +593,7 @@ LIVE_CACHE = "no-store"
 
 
 def check_fps(fps: int) -> None:
-    if fps and fps not in downloaded.FRAME_RATES:
+    if fps and fps not in hls_encode.FRAME_RATES:
         raise HTTPException(status_code=422, detail="No such frame rate")
 
 
@@ -1215,7 +638,7 @@ def media_playlist(durations: list[float], uri: str) -> Response:
     lines = [
         "#EXTM3U",
         "#EXT-X-VERSION:3",
-        f"#EXT-X-TARGETDURATION:{int(downloaded.HLS_SEGMENT_SECONDS) + 1}",
+        f"#EXT-X-TARGETDURATION:{int(hls_encode.HLS_SEGMENT_SECONDS) + 1}",
         "#EXT-X-MEDIA-SEQUENCE:0",
         # Says the whole film is there and will not grow, which is what lets the
         # player offer a scrub bar over the full duration.
@@ -1256,21 +679,21 @@ async def get_downloaded_segment(
     target = await asyncio.to_thread(_resolved, path, storage_id)
     check_fps(fps)
     rung, fps = await segment_settings(
-        request, live, rung, fps, lambda: downloaded.hls_variants(target)
+        request, live, rung, fps, lambda: hls_encode.hls_variants(target)
     )
     audio = live_audio(request, live, audio)
-    durations = await asyncio.to_thread(downloaded.hls_segment_durations, target)
+    durations = await asyncio.to_thread(hls_encode.hls_segment_durations, target)
     tracks = await asyncio.to_thread(downloaded.tracks_of, target) if fps else None
     segment = await serve_segment(
         media_key(storage_id, path),
         len(durations or ()),
         index,
         (audio, rung, fps),
-        bool(tracks and downloaded.draws(fps, tracks.video_fps)),
-        lambda i: downloaded.hls_segment(
+        bool(tracks and hls_encode.draws(fps, tracks.video_fps)),
+        lambda i: hls_encode.hls_segment(
             target, media_key(storage_id, path), i, audio, rung, fps
         ),
-        lambda i: downloaded.hls_drawn(
+        lambda i: hls_encode.hls_drawn(
             target, media_key(storage_id, path), i, audio, rung, fps
         ),
     )
@@ -1410,10 +833,10 @@ def get_downloaded_thumb(
     """
     target = _resolved(path, storage_id)
     key = media_key(storage_id, path)
-    thumb = downloaded.cached_thumbnail(target, key)
+    thumb = tv_encode.cached_thumbnail(target, key)
     if thumb is None:
         if key not in _THUMBS_PENDING:
-            future = _THUMB_POOL.submit(downloaded.thumbnail, target, key)
+            future = _THUMB_POOL.submit(tv_encode.thumbnail, target, key)
             _THUMBS_PENDING[key] = future
             future.add_done_callback(lambda _f, k=key: _THUMBS_PENDING.pop(k, None))
         raise HTTPException(

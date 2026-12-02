@@ -125,10 +125,10 @@ def test_frame_interpolation_defaults_on_and_persists(client):
 def test_ai_max_hold_persists_and_drops_segments_drawn_with_the_old_one(
     client, tmp_path
 ):
-    from sestudio.web.routes import downloaded as downloaded_route
+    from sestudio.web import hls
 
     assert client.get("/api/settings").json()["ai_max_hold"] == 0
-    drawn = downloaded_route.DRAWN
+    drawn = hls.DRAWN
     drawn.built["film.mkv"] = ((0, 0, 60), {3: tmp_path / "seg.ts"}, set())
 
     resp = client.put("/api/settings", json={"ai_max_hold": 3})

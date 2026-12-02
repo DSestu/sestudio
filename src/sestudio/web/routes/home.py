@@ -11,6 +11,7 @@ from typing import Any
 from fastapi import APIRouter, Request
 
 from sestudio import library, tmdb
+from sestudio.watchers import store as watcher_store
 from sestudio.catalogs import TtlCache, parallel
 from sestudio.config import load_config
 from sestudio.sites import ContentSite
@@ -63,7 +64,7 @@ def _followed() -> dict[str, dict[str, Any]]:
                 latest.get("lang"),
             )
 
-    for w in library.watcher_list():
+    for w in watcher_store.watcher_list():
         config = w["config"]
         if w["kind"] in ("series_episodes", "title_lang") and config.get("series_name"):
             langs = config.get("langs") or []
@@ -126,7 +127,7 @@ def _upcoming() -> list[dict[str, Any]]:
     if not followed:
         return []
     # shortcut: only the latest 500 events are read, enough while they are pruned.
-    events = library.watcher_event_list(limit=500)
+    events = watcher_store.watcher_event_list(limit=500)
     findings = [_vf_findings(f.get("watcher_ids", set()), events) for f in followed]
     airing = parallel(
         [

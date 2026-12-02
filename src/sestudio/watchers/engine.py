@@ -4,7 +4,7 @@ import logging
 import time
 from typing import Any
 
-from sestudio import library
+from sestudio.watchers import store as watcher_store
 from sestudio.sites.base import ContentSite
 from sestudio.watchers.kinds import COLLECTORS
 from sestudio.watchers.models import SNAPSHOT_KINDS, Hit, Watcher
@@ -76,7 +76,7 @@ def poll_once(watcher: Watcher, sites: dict[str, ContentSite]) -> list[dict[str,
     if (
         not by_key
         and watcher.kind in SNAPSHOT_KINDS
-        and library.watcher_seen_count(watcher.id) > 0
+        and watcher_store.watcher_seen_count(watcher.id) > 0
     ):
         raise TransientEmptyResult(
             f"Watcher {watcher.id} found nothing but has seen items before"
@@ -88,11 +88,11 @@ def poll_once(watcher: Watcher, sites: dict[str, ContentSite]) -> list[dict[str,
     # Ready first, deliberately: the ready call is the one that stamps the
     # baseline, and on a first poll it must be the one that returns nothing. If
     # the pending call baselined instead, every ready hit would fire immediately.
-    new_keys = library.watcher_record_seen(watcher.id, ready)
+    new_keys = watcher_store.watcher_record_seen(watcher.id, ready)
     if parked:
         # Recorded but never reported. These become news on the poll where a site
         # finally carries them, which is when they are re-recorded as 'seen'.
-        library.watcher_record_seen(watcher.id, parked, state="pending")
+        watcher_store.watcher_record_seen(watcher.id, parked, state="pending")
     if not new_keys:
         return []
 
@@ -100,7 +100,7 @@ def poll_once(watcher: Watcher, sites: dict[str, ContentSite]) -> list[dict[str,
     created_at = int(time.time())
     for key in new_keys:
         hit = by_key[key]
-        event_id = library.watcher_add_event(
+        event_id = watcher_store.watcher_add_event(
             watcher_id=watcher.id,
             watcher_kind=watcher.kind,
             event_type="new_item",
