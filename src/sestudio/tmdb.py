@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import atexit
 import json
 import logging
 import re
@@ -84,19 +85,51 @@ def _load_cache() -> dict[str, Any]:
     return loaded
 
 
+_FLUSH_EVERY = 5.0  # seconds: a burst of lookups writes the cache file once
+_dirty = False
+_timer: threading.Timer | None = None
+
+
 def _save_cache(cache: dict[str, Any]) -> None:
-    path = _cache_path()
-    try:
-        write_json_atomic(path, cache)
-    except OSError as exc:  # pragma: no cover — cache is best-effort
-        logger.debug("Could not write TMDB cache: %s", exc)
+    """Mark the cache (always ``_memory``) dirty; a timer writes it soon.
+
+    Called with ``_lock`` held. The file is rewritten whole, so writing it per
+    lookup made a page of search results rewrite it dozens of times.
+    """
+    global _dirty, _timer
+    _dirty = True
+    if _timer is None:
+        _timer = threading.Timer(_FLUSH_EVERY, flush_cache)
+        _timer.daemon = True
+        _timer.start()
+
+
+def flush_cache() -> None:
+    """Write the cache now if it changed since the last write."""
+    global _dirty, _timer
+    with _lock:
+        _timer = None
+        if not _dirty or _memory is None:
+            return
+        _dirty = False
+        try:
+            write_json_atomic(_cache_path(), _memory)
+        except OSError as exc:  # pragma: no cover — cache is best-effort
+            logger.debug("Could not write TMDB cache: %s", exc)
+
+
+atexit.register(flush_cache)
 
 
 def clear_cache() -> None:
     """Drop the in-memory caches (used by tests)."""
-    global _memory
+    global _memory, _dirty, _timer
     with _lock:
         _memory = None
+        _dirty = False
+        if _timer is not None:
+            _timer.cancel()
+            _timer = None
         _genre_cache.clear()
 
 

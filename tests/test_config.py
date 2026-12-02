@@ -131,3 +131,42 @@ def test_concurrent_updates_do_not_lose_each_other(tmp_path, monkeypatch):
     for t in threads:
         t.join()
     assert sorted(load_config().disabled_sites) == [f"s{i}" for i in range(8)]
+
+
+def test_a_load_sees_an_edit_made_on_disk(tmp_path, monkeypatch):
+    path = tmp_path / "config.json"
+    monkeypatch.setenv("SESTUDIO_CONFIG", str(path))
+    path.write_text('{"lang": "vf"}')
+    assert load_config().lang == "vf"
+    path.write_text('{"lang": "vostfr"}')  # a different size: the cache key changes
+    assert load_config().lang == "vostfr"
+
+
+def test_mutating_a_loaded_config_does_not_leak(tmp_path, monkeypatch):
+    monkeypatch.setenv("SESTUDIO_CONFIG", str(tmp_path / "config.json"))
+    save_config(AppConfig(lang="vf"))
+    load_config().disabled_sites.append("x")
+    load_config().lang = "changed"
+    again = load_config()
+    assert again.lang == "vf"
+    assert again.disabled_sites == []
+
+
+def test_a_save_is_seen_by_the_next_load(tmp_path, monkeypatch):
+    monkeypatch.setenv("SESTUDIO_CONFIG", str(tmp_path / "config.json"))
+    save_config(AppConfig(lang="vf"))
+    assert load_config().lang == "vf"
+    save_config(AppConfig(lang="vo"))
+    assert load_config().lang == "vo"
+
+
+def test_a_corrupt_file_is_not_served_from_the_cache(tmp_path, monkeypatch):
+    path = tmp_path / "config.json"
+    monkeypatch.setenv("SESTUDIO_CONFIG", str(path))
+    save_config(AppConfig(lang="vf"))
+    load_config()
+    path.write_text("{not json")
+    assert load_config().lang == "vf"  # defaults, flagged unreadable
+    with pytest.raises(RuntimeError):
+        save_config(AppConfig(lang="vo"))
+    assert path.read_text() == "{not json"
