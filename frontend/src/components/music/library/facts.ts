@@ -1,6 +1,6 @@
 import { EXOTIC, MOOD_LADDER, moodOf, type Mood } from '../../../harmony'
 import type { MusicTrack } from '../../../musicLibrary'
-import type { Summary } from '../../../musicMeta'
+import { isLoading, type Summary } from '../../../musicMeta'
 
 // What the Music page knows about a track beyond its tags: read once from its summary
 // (SPEC-music-library §2.2, §2.4). Everything that groups, sorts or colours uses this.
@@ -26,6 +26,8 @@ export interface TrackFacts {
   balance?: [number, number, number]
   energyIn?: number
   energyOut?: number
+  /** The summary was asked for and has not come yet: not the same as unread. */
+  loading?: boolean
 }
 
 export type Level = (typeof LEVELS)[number]
@@ -61,7 +63,10 @@ export function factsOf(s: Summary | undefined, t?: MusicTrack): TrackFacts {
 
 /** A facts getter over a summary getter, so views ask for one thing. */
 export const factsFrom = (get: (id: string) => Summary | undefined, byId?: ReadonlyMap<string, MusicTrack>): Facts =>
-  id => factsOf(get(id), byId?.get(id))
+  id => {
+    const f = factsOf(get(id), byId?.get(id))
+    return isLoading(id) ? { ...f, loading: true } : f
+  }
 
 /** A track's colour: its mood by default, else a quiet grey until its key is read. */
 export const UNREAD_COLOR = 'oklch(45% .02 240)'

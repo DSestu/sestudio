@@ -27,12 +27,15 @@ export const hueOf = (s: string): number => {
 }
 
 export const UNREAD = 'oklch(45% .02 240)'
+/** A track whose summary has not come yet: a neutral silhouette, apart from UNREAD. */
+export const LOADING = 'oklch(30% .015 240)'
 /** Calm blue to intense red-orange, the energy legend's gradient. */
 export const energyColor = (e: number) => `oklch(${55 + (e / 100) * 28}% ${0.1 + (e / 100) * 0.08} ${250 - (e / 100) * 225})`
 export const genreColor = (g?: string) => (g ? `oklch(72% .13 ${hueOf(g)})` : 'oklch(50% .02 240)')
 
 /** A track's colour by the chosen axis; grey until its key is read. */
 export function trackColor(f: TrackFacts, by: Colour): string {
+  if (f.loading) return LOADING
   if (by === 'energy') return f.energy == null ? UNREAD : energyColor(f.energy)
   if (by === 'genre') return genreColor(f.genre)
   return f.mood?.color ?? UNREAD

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dominantGenre, factsLine, genreColor, genreShort, metaLine, pending } from './musicMeta'
+import { countAnswered, dominantGenre, factsLine, genreColor, genreShort, metaLine, pending } from './musicMeta'
 
 describe('pending', () => {
   it('is true until the harmony is read', () => {
@@ -29,5 +29,13 @@ describe('track facts', () => {
     expect(factsLine(list)).toBe('172–175 BPM · Liquid')
     expect(factsLine([undefined])).toBe('')
     expect(dominantGenre([{ genre: 'A' }])).toBe('A')
+  })
+})
+
+describe('countAnswered', () => {
+  it('counts the ids the server has answered for', () => {
+    const has = new Set(['a', 'c'])
+    expect(countAnswered(['a', 'b', 'c', 'd'], id => has.has(id))).toBe(2)
+    expect(countAnswered([], () => true)).toBe(0)
   })
 })
