@@ -61,7 +61,7 @@ export default function TrackInfo({ track, selected, facts, colour, libraries, o
         <p className="text-xs text-base-content/65">{[track.artist, track.album || track.albumName].filter(Boolean).join(' · ')}</p>
       </div>
       {!folded && <>
-        <p className="flex items-center gap-1 truncate text-xs text-base-content/65" title={path}><Ic name="folder" size={11} />{path}</p>
+        <p className="flex min-w-0 items-center gap-1 text-xs text-base-content/65" title={path}><Ic name="folder" size={11} /><span className="truncate">{path}</span></p>
         <Block label="Energy and sections"><Sections curve={f.curve} sections={a?.structure} colour={c} /></Block>
         <div className="grid grid-cols-3 gap-x-3 gap-y-2">
           <Fact k="Tempo" v={f.bpm ? `${Math.round(f.bpm)} BPM` : q} />
@@ -117,7 +117,7 @@ function Fold({ id, label, gist, children }: { id: string; label: string; gist?:
         <span>{label}</span>
         <span className="flex-1" />
         {gist && <span className="truncate text-xs text-base-content/65">{gist}</span>}
-        <span aria-hidden="true" className="text-base-content/65">{open ? '⌄' : '›'}</span>
+        <Ic name={open ? 'down' : 'right'} size={12} width={2} className="text-base-content/65" />
       </button>
       {open && <div className="px-3 pb-3">{children}</div>}
     </div>

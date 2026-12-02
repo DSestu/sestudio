@@ -205,6 +205,7 @@ export default function MusicView({ params, navigate }: { params: URLSearchParam
       ) : phoneList ? null : (
         <PageHeader
           as="h1"
+          bellDot
           title="Music"
           status={<><em>{all.length}</em> tracks</>}
           action={{ label: 'New playlist', onClick: () => newPlaylist() }}
