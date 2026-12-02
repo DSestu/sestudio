@@ -2,6 +2,7 @@
 const PATHS = {
   right: 'M9 6l6 6-6 6',
   plus: 'M12 5v14M5 12h14',
+  minus: 'M5 12h14',
   close: 'M6 6l12 12M18 6L6 18',
   up: 'M12 19V5M5 12l7-7 7 7',
   album: 'M4 4h16v16H4zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',

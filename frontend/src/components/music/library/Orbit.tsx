@@ -17,6 +17,8 @@ import { silhouette, trackColor, type Colour } from './sigil'
 const FITS_RING = 0.17
 const RINGS: [number, string][] = [[FITS_RING, 'Fits next'], [0.42, 'Close'], [0.7, 'A step away'], [1, 'Far']]
 const W = 330, R0 = 34, R = W / 2 - 10
+/** Room left of the outer ring (leftmost x = 10) for the ring labels, so no arc crosses one. */
+const GUTTER = 62
 const jit = (id: string) => (parseInt(id.slice(0, 6), 16) % 1000) / 1000 || 0.5
 
 export default function Orbit({ focus, all, facts, get, colour, inSet, onFocus, onAdd }: {
@@ -49,11 +51,11 @@ export default function Orbit({ focus, all, facts, get, colour, inSet, onFocus, 
   return (
     <section className="flex flex-col gap-2 p-3">
       <div className="relative overflow-hidden rounded-2xl" style={{ background: 'radial-gradient(60% 60% at 50% 50%, oklch(21% .035 250), oklch(15% .02 245) 85%)' }}>
-        <svg viewBox={`0 0 ${W} ${W}`} className="block w-full" aria-label="Tracks around the focused one">
+        <svg viewBox={`${-GUTTER} 0 ${W + GUTTER} ${W}`} className="block w-full" aria-label="Tracks around the focused one">
           {RINGS.map(([f, label], k) => (
             <g key={label}>
               <circle cx={W / 2} cy={W / 2} r={R0 + f * (R - R0)} fill="none" stroke={`oklch(60% .03 240 / ${k ? 0.16 : 0.5})`} strokeDasharray={k ? '2 5' : undefined} />
-              <text x={W / 2 + 4} y={W / 2 - (R0 + f * (R - R0)) + 12} fontSize="11" fill="oklch(70% .02 240 / .5)">{label}</text>
+              <text x={8 - GUTTER} y={W / 2 - (R0 + f * (R - R0)) + 12} fontSize="11" textAnchor="start" fill="oklch(78% .02 240)">{label}</text>
             </g>
           ))}
           {placed.map(({ t, f, d, x, y }) => (

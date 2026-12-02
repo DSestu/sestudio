@@ -3,6 +3,7 @@ import { MOOD_LADDER } from '../../../harmony'
 import type { MusicTrack } from '../../../musicLibrary'
 import type { LibraryStatus } from '../../../musicLibraries'
 import { itemsOf, usePlaylists } from '../../../musicPlaylists'
+import { addTracks, nextIndex } from '../adding'
 import { fmtTime } from '../format'
 import { coarseBands, useFullAnalysis, type Section } from './analysisFull'
 import type { Facts } from './facts'
@@ -27,7 +28,7 @@ export default function TrackInfo({ track, selected, facts, colour, libraries, o
   onClear: () => void
   onPlay: () => void
   /** The set action: label and handler (Add to / Remove from playlist). */
-  action: { label: string; onClick: () => void; /** Takes the track out: a × and the destructive colour, not a +. */ remove?: boolean }
+  action: { label: string; onClick: () => void; /** Takes the track out: a − instead of a +. */ remove?: boolean }
 }) {
   const [folded, setFolded] = useState(false)
   const f = facts(track.id)
@@ -36,8 +37,17 @@ export default function TrackInfo({ track, selected, facts, colour, libraries, o
   const lists = usePlaylists().filter(n => itemsOf(n).some(i => i.track_id === track.id)).map(n => n.name)
   const path = track.path ?? [libraries.find(l => l.id === track.library)?.path, track.folder, track.title].filter(Boolean).join('\\')
   const h = f.key ? { tonic: sharp(f.key.split(' ')[0]), notes: new Set((f.notes ?? []).map(sharp)) } : undefined
+  const bal = [0, 1, 2].map(i => Math.round((f.balance?.[i] ?? 0) * 100))
   const q = f.loading ? <i className="inline-block h-3 w-12 rounded bg-white/8 align-middle" /> : '?'
   const sub = f.mode ? `${h?.tonic ?? ''} ${f.mode}` : ''
+  const actions = (
+    <div className="flex flex-wrap items-center gap-2">
+      <button onClick={onPlay} className="btn btn-primary btn-sm rounded-xl gap-1"><svg className="size-3.5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>Play</button>
+      <button onClick={() => void addTracks([{ library: track.library, track_id: track.id }], nextIndex(), `${track.title} plays next`)} className="btn btn-sm rounded-xl">Play next</button>
+      <span className="flex-1" />
+      <button onClick={action.onClick} className="btn btn-ghost btn-sm gap-1 rounded-xl px-2"><Ic name={action.remove ? 'minus' : 'plus'} size={13} width={2.2} />{action.label}</button>
+    </div>
+  )
   return (
     <section className="flex flex-col gap-2.5 p-3 text-sm">
       <div className="flex items-center gap-1 text-[11px] uppercase tracking-wider text-base-content/50">
@@ -53,7 +63,6 @@ export default function TrackInfo({ track, selected, facts, colour, libraries, o
       {!folded && <>
         <p className="flex items-center gap-1 truncate text-[11px] text-base-content/45" title={path}><Ic name="folder" size={11} />{path}</p>
         <Block label="Energy and sections"><Sections curve={f.curve} sections={a?.structure} colour={c} /></Block>
-        <Block label="Spectrum" hint="low → high, over time">{a?.bands ? <Spectrum bands={a.bands} colour={c} /> : <p className="text-[11px] text-base-content/40">Reading…</p>}</Block>
         <div className="grid grid-cols-3 gap-x-3 gap-y-2">
           <Fact k="Tempo" v={f.bpm ? `${Math.round(f.bpm)} BPM` : q} />
           <Fact k="Key" v={f.key ?? q} sub={f.camelot} />
@@ -62,35 +71,56 @@ export default function TrackInfo({ track, selected, facts, colour, libraries, o
           <Fact k="Genre" v={f.genre ?? q} />
           <Fact k="Length" v={fmtTime(track.duration)} />
         </div>
-        <Block label="Balance">
-          <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1 text-[11px]">
-            {(['Bass', 'Mids', 'Highs'] as const).map((k, i) => {
-              const v = Math.round((f.balance?.[i] ?? 0) * 100)
-              return <FragmentRow key={k} k={k} v={v} colour={c} />
-            })}
-          </div>
-        </Block>
-        {h && (
-          <Block label="Harmony" hint={f.notes?.join(' ')}>
-            <div className="grid grid-cols-12 gap-0.5">
-              {PCS.map(n => (
-                <span key={n} className={`grid h-6 place-items-center rounded text-[10px] ${n === h.tonic ? 'font-semibold text-base-100' : h.notes.has(n) ? 'text-base-content' : 'text-base-content/30'}`} style={{ background: n === h.tonic ? c : h.notes.has(n) ? `color-mix(in oklch, ${c} 30%, transparent)` : 'rgb(255 255 255 / .04)' }}>{n}</span>
-              ))}
+        {actions}
+        <div className="-mx-3 flex flex-col">
+          <Fold id="spectrum" label="Spectrum" gist="low → high">{a?.bands ? <Spectrum bands={a.bands} colour={c} /> : <p className="text-[11px] text-base-content/40">Reading…</p>}</Fold>
+          <Fold id="balance" label="Balance" gist={`Bass ${bal[0]} · Mids ${bal[1]} · Highs ${bal[2]}`}>
+            <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1 text-[11px]">
+              {(['Bass', 'Mids', 'Highs'] as const).map((k, i) => <FragmentRow key={k} k={k} v={bal[i]} colour={c} />)}
             </div>
-            <div className="mt-1 flex gap-0.5">
-              {MOOD_LADDER.map(m => (
-                <span key={m.mode} title={m.mode} className={`flex-1 truncate rounded px-0.5 text-center text-[9px] leading-5 ${m.mode === f.mode ? 'font-semibold text-base-100' : 'text-base-content/40'}`} style={{ background: m.mode === f.mode ? m.color : 'rgb(255 255 255 / .04)' }}>{m.word}</span>
-              ))}
-            </div>
-          </Block>
-        )}
+          </Fold>
+          {h && (
+            <Fold id="harmony" label="Harmony" gist={f.key}>
+              <div className="grid grid-cols-12 gap-0.5">
+                {PCS.map(n => (
+                  <span key={n} className={`grid h-6 place-items-center rounded text-[10px] ${n === h.tonic ? 'font-semibold text-base-100' : h.notes.has(n) ? 'text-base-content' : 'text-base-content/30'}`} style={{ background: n === h.tonic ? c : h.notes.has(n) ? `color-mix(in oklch, ${c} 30%, transparent)` : 'rgb(255 255 255 / .04)' }}>{n}</span>
+                ))}
+              </div>
+              <div className="mt-1 flex gap-0.5">
+                {MOOD_LADDER.map(m => (
+                  <span key={m.mode} title={m.mode} className={`flex-1 truncate rounded px-0.5 text-center text-[9px] leading-5 ${m.mode === f.mode ? 'font-semibold text-base-100' : 'text-base-content/40'}`} style={{ background: m.mode === f.mode ? m.color : 'rgb(255 255 255 / .04)' }}>{m.word}</span>
+                ))}
+              </div>
+            </Fold>
+          )}
+        </div>
         {lists.length > 0 && <p className="text-[11px] text-base-content/55">In {lists.join(', ')}</p>}
       </>}
-      <div className="flex gap-2">
-        <button onClick={onPlay} className="btn btn-primary btn-sm rounded-xl gap-1"><svg className="size-3.5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>Play</button>
-        <button onClick={action.onClick} className={`btn btn-sm rounded-xl gap-1 ${action.remove ? 'text-error' : ''}`}><Ic name={action.remove ? 'close' : 'plus'} size={13} width={2.2} />{action.label}</button>
-      </div>
     </section>
+  )
+}
+
+const FOLD_KEY = 'sestudio.trackinfo.folded'
+const readOpen = (): string[] => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) ?? '[]') } catch { return [] } }
+
+/** A fold row: name left, gist right; closed by default, and remembers being opened. */
+function Fold({ id, label, gist, children }: { id: string; label: string; gist?: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(() => readOpen().includes(id))
+  const toggle = () => {
+    const now = !open
+    setOpen(now)
+    try { localStorage.setItem(FOLD_KEY, JSON.stringify([...readOpen().filter(k => k !== id), ...(now ? [id] : [])])) } catch { /* private mode: not kept */ }
+  }
+  return (
+    <div className="border-t border-white/6">
+      <button onClick={toggle} aria-expanded={open} className="flex h-10 w-full items-center gap-2 px-3 text-left text-sm hover:bg-white/5">
+        <span>{label}</span>
+        <span className="flex-1" />
+        {gist && <span className="truncate text-xs text-base-content/65">{gist}</span>}
+        <span aria-hidden="true" className="text-base-content/65">{open ? '⌄' : '›'}</span>
+      </button>
+      {open && <div className="px-3 pb-3">{children}</div>}
+    </div>
   )
 }
 

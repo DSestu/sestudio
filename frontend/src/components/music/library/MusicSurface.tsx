@@ -162,7 +162,7 @@ export default function MusicSurface({ all, libraries, get, v, wide, right, open
       <TrackInfo
         track={focusTrack} selected={!!selectedId} facts={facts} colour={colour} libraries={libraries}
         onClear={() => setSelectedId(undefined)} onPlay={() => void playFrom(inView.some(t => t.id === focusTrack.id) ? inView : [focusTrack], focusTrack)}
-        action={{ label: inSet.has(focusTrack.id) ? 'Remove from playlist' : 'Add to playlist', onClick: () => toggleOne(focusTrack), remove: inSet.has(focusTrack.id) }}
+        action={{ label: `${inSet.has(focusTrack.id) ? 'Remove from' : 'Add to'} ${openList?.draft ? 'Queue' : openList?.name ?? 'playlist'}`, onClick: () => toggleOne(focusTrack), remove: inSet.has(focusTrack.id) }}
       />
       {rowSelected && openList
         ? <SwapFor node={openList} view={view} trackId={focusTrack.id} library={all} facts={facts} onDone={() => setSelectedId(undefined)} />
