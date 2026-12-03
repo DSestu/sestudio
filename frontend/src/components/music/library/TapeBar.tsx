@@ -34,7 +34,7 @@ export function Seg<T extends string | number | boolean>({ options, value, onPic
   )
 }
 
-export default function TapeBar({ source, onClearSource, tracks, grouping, order, onOrder, shape, onShape, colour, facts, blendLine, onAddAll, addLabel, wide, children }: {
+export default function TapeBar({ source, onClearSource, tracks, grouping, order, onOrder, shape, onShape, colour, facts, blendLine, onAddAll, onPlayAll, addLabel, wide, children }: {
   source?: { kind: string; name: string }
   onClearSource: () => void
   tracks: MusicTrack[]
@@ -48,6 +48,8 @@ export default function TapeBar({ source, onClearSource, tracks, grouping, order
   /** Best blend's summary, once the server answered. */
   blendLine?: string
   onAddAll: () => void
+  /** Plays the tape's tracks in its order, from the first. */
+  onPlayAll: () => void
   /** Where Add all sends the tracks: "Queue" or the open playlist's name. */
   addLabel: string
   wide: boolean
@@ -66,6 +68,9 @@ export default function TapeBar({ source, onClearSource, tracks, grouping, order
   const addAll = (cls: string, close?: boolean) => (
     <button onClick={() => { if (close) setOpen(false); onAddAll() }} className={`btn gap-1 rounded-xl ${cls}`}><Ic name="plus" size={14} width={2.2} />Add all to {addLabel}</button>
   )
+  const playAll = (cls: string, close?: boolean) => (
+    <button disabled={!tracks.length} onClick={() => { if (close) setOpen(false); onPlayAll() }} className={`btn gap-1 rounded-xl ${cls}`}><Ic name="play" size={12} />Play all</button>
+  )
   const secs = tracks.reduce((s, t) => s + t.duration, 0)
   const label = 'mr-1.5 text-xs text-base-content/65'
   return (
@@ -76,6 +81,7 @@ export default function TapeBar({ source, onClearSource, tracks, grouping, order
             {chip('h-8')}
             <span className="text-[13px] text-base-content/65"><b className="font-semibold text-base-content">{tracks.length}</b> tracks · {totalTime(secs)}</span>
             <span className="flex-1" />
+            {playAll('btn-sm')}
             {addAll('btn-sm')}
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -104,6 +110,7 @@ export default function TapeBar({ source, onClearSource, tracks, grouping, order
               {order === 'blend' && <Term k="shape"><Seg big label="Shape" options={SHAPES.map(s => [s, s] as const)} value={shape} onPick={onShape} /></Term>}
               <h3 className="text-xs font-medium text-base-content/65">Colour</h3>
               <Seg big label="Colour tracks by" options={colours} value={colour} onPick={setColour} />
+              {playAll('h-11 w-full', true)}
               {addAll('h-11 w-full', true)}
               <button onClick={() => setOpen(false)} className="btn btn-ghost min-h-11">Close</button>
             </ResponsiveModal>,

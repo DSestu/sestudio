@@ -110,12 +110,20 @@ export default function Explorer({ tree, total, libraries, h, dir, onList, onNew
         <b className="text-sm">Explorer</b>
         <small className="truncate text-xs text-base-content/65">{cut ? `${cut.hits} of ${total} tracks` : `${total} tracks`}</small>
         <span className="flex-1" />
-        {h.addTo && (
+        {h.addTo && (h.onTarget ? (
+          // No playlist open: + goes to what plays (Queue) or to the Draft; a tap switches.
+          <button onClick={h.onTarget} title={`+ adds to ${h.addTo === 'Queue' ? 'the Queue (what plays)' : 'the Draft'}. Click to switch.`}
+            className="flex h-6 min-w-0 max-w-1/2 items-center gap-1 rounded-full bg-primary/15 px-2 text-xs text-primary hover:bg-primary/25 pointer-coarse:h-9 pointer-coarse:px-3">
+            <span className="shrink-0">Adds to</span>
+            <b className="truncate font-medium">{h.addTo}</b>
+            <Ic name="sort" size={11} width={2} className="rotate-90" />
+          </button>
+        ) : (
           <span title={`+ and drops add to ${h.addTo}`} className="flex min-w-0 max-w-1/2 items-center gap-1 rounded-full bg-primary/15 px-2 h-6 text-xs text-primary">
             <span className="shrink-0 text-primary">Adds to</span>
             <b className="truncate font-medium">{h.addTo}</b>
           </span>
-        )}
+        ))}
         {onClose && <button onClick={onClose} aria-label="Close" className="btn btn-ghost btn-circle size-11 shrink-0 -my-2 -mr-2"><Ic name="close" size={16} /></button>}
       </div>
       <label className={`input input-sm mx-3 mb-2 flex w-auto items-center gap-1.5 ${text ? 'input-primary' : ''}`}>

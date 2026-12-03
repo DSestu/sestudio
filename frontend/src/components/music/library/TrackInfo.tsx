@@ -3,7 +3,7 @@ import { MOOD_LADDER } from '../../../harmony'
 import type { MusicTrack } from '../../../musicLibrary'
 import type { LibraryStatus } from '../../../musicLibraries'
 import { itemsOf, usePlaylists } from '../../../musicPlaylists'
-import { addTracks, nextIndex } from '../adding'
+import { addTracks, nextIndex, queueEnd } from '../adding'
 import { fmtTime } from '../format'
 import { coarseBands, useFullAnalysis, type Section } from './analysisFull'
 import type { Facts } from './facts'
@@ -44,8 +44,8 @@ export default function TrackInfo({ track, selected, facts, colour, libraries, o
     <div className="flex flex-wrap items-center gap-2">
       <button onClick={onPlay} className="btn btn-primary btn-sm rounded-xl gap-1"><svg className="size-3.5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>Play</button>
       <button onClick={() => void addTracks([{ library: track.library, track_id: track.id }], nextIndex(), `${track.title} plays next`)} className="btn btn-sm rounded-xl">Play next</button>
-      <span className="flex-1" />
-      <button onClick={action.onClick} className="btn btn-ghost btn-sm gap-1 rounded-xl px-2"><Ic name={action.remove ? 'minus' : 'plus'} size={13} width={2.2} />{action.label}</button>
+      <button onClick={() => void queueEnd([track])} className="btn btn-sm rounded-xl">Add to queue</button>
+      <button onClick={action.onClick} className="btn btn-ghost btn-sm basis-full justify-start gap-1 rounded-xl px-2"><Ic name={action.remove ? 'minus' : 'plus'} size={13} width={2.2} />{action.label}</button>
     </div>
   )
   return (

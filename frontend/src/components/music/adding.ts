@@ -1,4 +1,5 @@
-import { getQueue, post, queueActions, type AddPayload, type QueueItem } from '../../musicQueue'
+import { addPayload, getQueue, post, queueActions, type AddPayload, type QueueItem } from '../../musicQueue'
+import type { MusicTrack } from '../../musicLibrary'
 import { sourceLabel } from '../../musicSearch'
 import { toast } from './toast'
 
@@ -27,6 +28,25 @@ export async function addTracks(refs: Ref[], index: number | undefined, label: s
   toast(label, () => {
     for (const i of getQueue().items) if (!before.has(i.item_id)) void queueActions.remove(i.item_id)
   })
+}
+
+const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
+
+/** Library tracks to the end of what plays, in the order given; the toast says where they landed. */
+export function queueEnd(ts: MusicTrack[], label = ts.length === 1 ? ts[0].title : `${ts.length} tracks`) {
+  const { items, current } = getQueue()
+  const at = items.length - current // the first one's place after the playing track
+  return addTracks(addPayload(ts, 'append').tracks, undefined, current < 0 ? `Added ${label}` : `Added ${label} · ${ordinal(at)} up next`)
+}
+
+/** A shuffled copy (Fisher–Yates). */
+export function shuffled<T>(xs: readonly T[]): T[] {
+  const a = [...xs]
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]]
+  }
+  return a
 }
 
 export const refOf = (i: QueueItem): Ref => i.library === 'online'

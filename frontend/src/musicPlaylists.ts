@@ -155,7 +155,9 @@ const listeners = new Set<() => void>()
 export async function loadPlaylists(): Promise<void> {
   const all = await call<PlaylistNode[]>('', 'GET')
   nodes = all.filter(n => !n.draft)
-  draft = all.find(n => n.draft)
+  // The draft is "Draft" whatever the server calls it: "Queue" is what plays (older drafts were named Queue).
+  const d = all.find(n => n.draft)
+  draft = d && { ...d, name: 'Draft' }
   loaded = true
   listeners.forEach(l => l())
   if (!draft) void ensureDraft()
@@ -163,20 +165,20 @@ export async function loadPlaylists(): Promise<void> {
 
 let asked = false
 /**
- * One empty Queue waits on the Music page, made when the tree comes back without one: once, until
+ * One empty Draft waits on the Music page, made when the tree comes back without one: once, until
  * the next save. A server too old to keep the draft flag would show it as a playlist: undone, no Queue.
  */
 async function ensureDraft() {
   if (asked) return
   asked = true
   try {
-    const n = await call<PlaylistNode>('', 'POST', { kind: 'playlist', name: 'Queue', draft: true })
+    const n = await call<PlaylistNode>('', 'POST', { kind: 'playlist', name: 'Draft', draft: true })
     if (!n.draft) { await call(`/${n.id}`, 'DELETE'); return }
     await loadPlaylists()
   } catch { /* no Queue this visit */ }
 }
 
-/** The Queue: the playlist being built that has no name yet. */
+/** The Draft: the playlist being built that has no name yet. */
 export function useDraft(): PlaylistNode | undefined {
   usePlaylists()
   return useSyncExternalStore(l => { listeners.add(l); return () => listeners.delete(l) }, () => draft)
