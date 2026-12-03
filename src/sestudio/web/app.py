@@ -219,20 +219,23 @@ class _TextGZip(GZipResponder):
     """Starlette's gzip, but only for text bodies: never media (already
     compressed, and a ranged read must keep its byte offsets), never a 206."""
 
+    passthrough = False
+
     async def send_with_compression(self, message):
-        start = message["type"] == "http.response.start"
-        skip = False
-        if start:
+        if message["type"] == "http.response.start":
             headers = Headers(raw=message["headers"])
             kind = headers.get("content-type", "").split(";")[0].strip().lower()
-            skip = (
+            self.passthrough = (
                 kind not in _GZIP_TYPES
                 or message["status"] == 206
                 or "content-range" in headers
             )
-        await super().send_with_compression(message)
-        if skip:  # the parent just reset this from the content type alone
-            self.content_type_is_excluded = True
+        # Skipped responses bypass the parent entirely: Starlette 1.10 holds the
+        # start message back, so flagging it afterwards dropped it (500s).
+        if self.passthrough:
+            await self.send(message)
+        else:
+            await super().send_with_compression(message)
 
 
 class _GZipText:

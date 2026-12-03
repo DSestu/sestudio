@@ -57,6 +57,25 @@ def test_media_is_never_compressed():
     assert r.content == b"\0" * 5000
 
 
+def test_a_small_non_text_response_keeps_its_start_message():
+    # Starlette 1.10 holds the start back and then sent the body alone: 500s on
+    # every m3u8, vtt, icon and manifest behind a http middleware.
+    app = FastAPI()
+    app.add_middleware(_GZipText)
+
+    @app.middleware("http")
+    async def passthrough(request, call_next):
+        return await call_next(request)
+
+    @app.get("/m3u8")
+    def playlist():
+        return Response("#EXTM3U\n", media_type="application/vnd.apple.mpegurl")
+
+    r = TestClient(app).get("/m3u8")
+    assert r.status_code == 200
+    assert r.text == "#EXTM3U\n"
+
+
 def test_a_ranged_response_is_untouched():
     r = _client().get("/range")
     assert r.status_code == 206

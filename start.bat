@@ -13,6 +13,11 @@ rem requires-python (>=3.11,<3.13) and lands on 3.13.
 rem Rebuild the frontend first, so the server serves the current source.
 call "%~dp0build.bat" || exit /b 1
 
-uvx --python 3.12 --with-editable ".[station]" sestudio serve --host 0.0.0.0 --http-port 8081 %*
+rem uvx ignores uv.lock, so pin to it through constraints: a newer Starlette
+rem once turned every playlist, subtitle and icon into a 500.
+set "PINS=%TEMP%\sestudio-constraints.txt"
+uv export --frozen --no-hashes --no-emit-project --no-dev --no-header -o "%PINS%" >nul || exit /b 1
+
+uvx --python 3.12 -c "%PINS%" --with-editable ".[station]" sestudio serve --host 0.0.0.0 --http-port 8081 %*
 
 endlocal
