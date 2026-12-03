@@ -13,8 +13,9 @@ import { itemsOf, type PlaylistNode } from '../../../musicPlaylists'
 import { toast } from '../toast'
 import { totalTime } from '../format'
 import { clearSelection, idsIn, useSelection } from './selection'
-import { playFrom } from '../player'
-import { addTracks, nextIndex } from '../adding'
+import { openPlayer, playAll, playFrom } from '../player'
+import { addTracks, nextIndex, queueEnd, shuffled } from '../adding'
+import { addPayload } from '../../../musicQueue'
 import { openFitsFor } from '../../../musicFits'
 import { trackColor, type Colour } from './sigil'
 import Explorer from './Explorer'
@@ -73,8 +74,17 @@ export default function MusicSurface({ all, libraries, get, v, wide, right, open
   rightTop?: ReactNode
 }) {
   const grouping = useGrouping()
-  // + and drops go to the open playlist, else to the Queue.
+  // The board shows the open playlist, else the Draft; drops go there.
   const openList = pickedList ?? draft
+  // + goes to the open playlist, else to what plays (the Queue) or the Draft, as the Explorer's chip says.
+  const [target, setTarget] = useState<'queue' | 'draft'>(() => { try { return localStorage.getItem(TARGET_KEY) === 'draft' ? 'draft' : 'queue' } catch { return 'queue' } })
+  const switchTarget = () => {
+    const t = target === 'queue' ? 'draft' : 'queue'
+    setTarget(t)
+    try { localStorage.setItem(TARGET_KEY, t) } catch { /* private mode: this visit only */ }
+  }
+  const addList = pickedList ?? (target === 'draft' ? draft : undefined)
+  const addLabel = addList?.name ?? 'Queue'
   const byId = useMemo(() => new Map(all.map(t => [t.id, t])), [all])
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `v` stands for the summaries behind `get`
   const facts = useMemo(() => factsFrom(get, byId), [get, byId, v])
@@ -130,6 +140,9 @@ export default function MusicSurface({ all, libraries, get, v, wide, right, open
   const [fillRef, fillStyle] = useFillHeight(wide)
   const [door, setDoor] = useState<{ at: DOMRect; name: string; source: Source } | null>(null)
   const picked = idsIn(useSelection(), 'tape')
+  // A phone's ⋯ on an Explorer group: its actions in a sheet.
+  const [groupSheet, setGroupSheet] = useState<{ name: string; tracks: MusicTrack[]; key: string } | null>(null)
+  useModalBack(groupSheet !== null && !wide, () => setGroupSheet(null))
   const h: TreeHandlers = {
     sourceKey,
     facts,
@@ -138,9 +151,18 @@ export default function MusicSurface({ all, libraries, get, v, wide, right, open
     hoverProps: t => hc.props(t),
     onFlowDoor: (n, at) => setDoor({ at, name: n.name, source: n.kind === 'genre' ? { kind: 'genre', value: n.name, rule: 'lean' } : n.kind === 'library' ? { kind: 'library', value: n.all[0]?.library ?? n.name, label: n.name, rule: 'only' } : { kind: n.kind === 'artist' ? 'artist' : 'album', value: n.name, rule: 'only' } }),
     onOpen: n => { setSourceKey(n.key); setBrowse(false) },
-    addTo: openList?.name,
-    onAdd: (ts, label) => { if (openList) void addTo(openList, ts, label); else toast('Open a playlist, or start a New playlist, to add tracks') },
-    onTrack: (t, list) => void playFrom(list, t),
+    addTo: addLabel,
+    onTarget: pickedList ? undefined : switchTarget,
+    onAdd: (ts, label) => { if (addList) void addTo(addList, ts, label); else void queueEnd(ts, label) },
+    onPlay: ts => void playAll(ts),
+    // A phone taps a track into the Queue (▶ plays it now); a desktop click plays from it.
+    onTrack: (t, list) => { if (wide) void playFrom(list, t); else void queueEnd([t]) },
+    ...(!wide && { onMore: n => setGroupSheet({ name: n.name, tracks: n.all, key: n.key }), onPlayTrack: (t, list) => { setBrowse(false); void playFrom(list, t) } }),
+  }
+  const onGroup = {
+    play: (ts: MusicTrack[]) => void playAll(ts),
+    shuffle: (ts: MusicTrack[]) => void playAll(shuffled(ts)),
+    queue: (ts: MusicTrack[], name: string) => void queueEnd(ts, name),
   }
   const hc = useHoverCard()
   const focusTrack = (selectedId && byId.get(selectedId)) || (playingId && byId.get(playingId)) || undefined
@@ -177,7 +199,8 @@ export default function MusicSurface({ all, libraries, get, v, wide, right, open
   const toggleOne = (t: MusicTrack) => {
     const item = openList && itemsOf(openList).find(i => i.track_id === t.id)
     if (openList && item) void removeItems(openList, [item.item_id])
-    else h.onAdd([t], t.title)
+    else if (openList) void addTo(openList, [t], t.title)
+    else toast('Open a playlist, or start a New playlist, to add tracks')
   }
   // A join of the playlist asked for its Fix panel; it belongs to that playlist only.
   const [join, setJoin] = useState<{ pl: string; key: string } | null>(null)
@@ -191,7 +214,7 @@ export default function MusicSurface({ all, libraries, get, v, wide, right, open
       <TrackInfo
         track={focusTrack} selected={!!selectedId} facts={facts} colour={colour} libraries={libraries}
         onClear={() => setSelectedId(undefined)} onPlay={() => void playFrom(inView.some(t => t.id === focusTrack.id) ? inView : [focusTrack], focusTrack)}
-        action={{ label: `${inSet.has(focusTrack.id) ? 'Remove from' : 'Add to'} ${openList?.draft ? 'Queue' : openList?.name ?? 'playlist'}`, onClick: () => toggleOne(focusTrack), remove: inSet.has(focusTrack.id) }}
+        action={{ label: `${inSet.has(focusTrack.id) ? 'Remove from' : 'Add to'} ${openList?.name ?? 'playlist'}`, onClick: () => toggleOne(focusTrack), remove: inSet.has(focusTrack.id) }}
       />
       {rowSelected && openList
         ? <SwapFor node={openList} view={view} trackId={focusTrack.id} library={all} facts={facts} onDone={() => setSelectedId(undefined)} />
@@ -244,12 +267,12 @@ export default function MusicSurface({ all, libraries, get, v, wide, right, open
         onClearSource={() => (source ? setSourceKey('') : setMusicQuery(''))}
         tracks={inView} grouping={grouping} order={order} onOrder={setOrder} shape={shape} onShape={setShape} colour={colour} facts={facts}
         blendLine={order === 'blend' ? (blend ? `${blend.score} blend · ${blend.rough} rough ${blend.rough === 1 ? 'join' : 'joins'}${inView.length > BLEND_CAP ? ` · first ${BLEND_CAP}` : ''}` : 'ordering…') : undefined}
-        onAddAll={() => h.onAdd(inView, sourceName)} addLabel={openList?.draft ? 'Queue' : openList?.name ?? 'playlist'} wide={wide}
+        onAddAll={() => h.onAdd(inView, sourceName)} onPlayAll={() => void playAll(order === 'blend' && blend ? blend.tracks : inView)} addLabel={addLabel} wide={wide}
       >
         {picked.size > 1 && (
           <span className="flex h-8 items-center gap-1 rounded-[10px] bg-primary/15 pl-3 pr-1 text-xs text-primary">
             <b>{picked.size}</b> selected · drag them, or
-            <button onClick={() => { h.onAdd(inView.filter(t => picked.has(t.id)), `${picked.size} tracks`); clearSelection() }} className="btn btn-xs rounded-lg">Add to playlist</button>
+            <button onClick={() => { h.onAdd(inView.filter(t => picked.has(t.id)), `${picked.size} tracks`); clearSelection() }} className="btn btn-xs rounded-lg">Add to {addLabel}</button>
             <button onClick={clearSelection} className="btn btn-ghost btn-xs rounded-lg">Clear</button>
           </span>
         )}
@@ -257,12 +280,15 @@ export default function MusicSurface({ all, libraries, get, v, wide, right, open
       <Tape
         groups={order === 'blend' && blendGroups ? blendGroups : groups} facts={facts} colour={colour}
         joins={order === 'blend' ? blend?.joins : undefined} selectedId={selectedId} playingId={playingId}
-        onSelect={t => { setSelectedId(t.id); if (!wide) setSheet('main') }} onPlay={t => void playFrom(order === 'blend' && blend ? blend.tracks : inView, t)} hoverProps={hc.props} picked={picked}
+        onSelect={t => { setSelectedId(t.id); if (!wide) setSheet('main') }} onPlay={t => void playFrom(order === 'blend' && blend ? blend.tracks : inView, t)} onGroup={onGroup} hoverProps={hc.props} picked={picked}
         folded={folded} onFold={foldable ? on => fold(on, true) : undefined}
       />
-      {openList && !wide ? (
-        // A phone keeps the Queue to one line under the tape; a tap opens it as a page.
-        <QueueLine node={openList} tracks={view.tracks} onOpen={onOpenDraft} onSave={onSaveDraft} />
+      {!wide ? (
+        // A phone keeps what plays to one line under the tape (a tap opens the player), and the Draft to another while it has tracks.
+        <>
+          <UpNextLine />
+          {openList && (view.tracks.length > 0 || target === 'draft') && <QueueLine node={openList} tracks={view.tracks} onOpen={onOpenDraft} onSave={onSaveDraft} />}
+        </>
       ) : openList ? (
         <div className="contents" onPointerDownCapture={() => { if (foldable && !folded) fold(true) }}>
           <PlaylistBoard node={openList} view={view} byId={byId} wide={wide} facts={facts} colour={colour} selectedId={selectedId} openJoin={openJoin} onJoin={k => setJoin(k ? { pl: openList.id, key: k } : null)}
@@ -283,12 +309,24 @@ export default function MusicSurface({ all, libraries, get, v, wide, right, open
           <ResponsiveModal onClose={() => setSheet(null)} boxClassName="flex flex-col gap-3">
             {sheet === 'details' ? <>{rightColumn}<button onClick={() => setSheet('main')} className="btn btn-ghost min-h-11">Back</button></> : (
               <TrackSheet
-                t={focusTrack} facts={facts} loading={!get(focusTrack.id)} colour={colour} inSet={inSet.has(focusTrack.id)} listName={openList?.draft ? 'Queue' : openList?.name ?? 'playlist'}
+                t={focusTrack} facts={facts} loading={!get(focusTrack.id)} colour={colour} inSet={inSet.has(focusTrack.id)} listName={openList?.name ?? 'playlist'}
                 onPlay={() => { setSheet(null); void playFrom(inView.some(x => x.id === focusTrack.id) ? inView : [focusTrack], focusTrack) }}
                 onNext={() => { setSheet(null); void addTracks([{ library: focusTrack.library, track_id: focusTrack.id }], nextIndex(), `${focusTrack.title} plays next`) }}
+                onQueue={() => void queueEnd([focusTrack])}
                 onToggle={() => toggleOne(focusTrack)} onFits={() => openFitsFor(focusTrack.id)} onDetails={() => setSheet('details')} onClose={() => setSheet(null)}
               />
             )}
+          </ResponsiveModal>,
+          document.body,
+        )}
+        {groupSheet && createPortal(
+          <ResponsiveModal onClose={() => setGroupSheet(null)} boxClassName="flex flex-col gap-3">
+            <GroupSheet {...groupSheet} draft={openList?.name} done={() => setGroupSheet(null)}
+              onPlay={ts => { setBrowse(false); onGroup.play(ts) }} onShuffle={ts => { setBrowse(false); onGroup.shuffle(ts) }}
+              onNext={ts => void addTracks(addPayload(ts, 'append').tracks, nextIndex(), `${groupSheet.name} plays next`)}
+              onQueue={ts => void queueEnd(ts, groupSheet.name)}
+              onDraft={openList ? ts => void addTo(openList, ts, groupSheet.name) : undefined}
+              onOpen={() => { setSourceKey(groupSheet.key); setBrowse(false) }} />
           </ResponsiveModal>,
           document.body,
         )}
@@ -312,9 +350,9 @@ export default function MusicSurface({ all, libraries, get, v, wide, right, open
 
 
 /** The phone's track sheet: who it is, its three facts, and the two taps that matter. */
-function TrackSheet({ t, facts, loading, colour, inSet, listName, onPlay, onNext, onToggle, onFits, onDetails, onClose }: {
+function TrackSheet({ t, facts, loading, colour, inSet, listName, onPlay, onNext, onQueue, onToggle, onFits, onDetails, onClose }: {
   t: MusicTrack; facts: Facts; loading: boolean; colour: Colour; inSet: boolean; listName: string
-  onPlay: () => void; onNext: () => void; onToggle: () => void; onFits: () => void; onDetails: () => void; onClose: () => void
+  onPlay: () => void; onNext: () => void; onQueue: () => void; onToggle: () => void; onFits: () => void; onDetails: () => void; onClose: () => void
 }) {
   const f = facts(t.id)
   const cell = (k: string, v?: string) => (
@@ -337,21 +375,65 @@ function TrackSheet({ t, facts, loading, colour, inSet, listName, onPlay, onNext
         {cell('Key', f.key)}
         {cell('Mood', f.mood?.word)}
       </div>
+      {/* What plays: now, next, or at the end (the sheet stays open to keep adding). */}
       <div className="grid grid-cols-3 gap-2">
-        <button onClick={onPlay} className="btn btn-primary h-11 rounded-xl">Play</button>
-        <button onClick={onNext} className="btn h-11 rounded-xl">Play next</button>
-        <button onClick={onToggle} className="btn h-11 min-w-0 rounded-xl"><span className="truncate">{inSet ? '−' : '+'} {listName}</span></button>
+        <button onClick={onPlay} className="btn btn-primary h-11 whitespace-nowrap rounded-xl px-2">Play</button>
+        <button onClick={onNext} className="btn h-11 whitespace-nowrap rounded-xl px-2">Play next</button>
+        <button onClick={onQueue} className="btn h-11 whitespace-nowrap rounded-xl px-2">Add to queue</button>
       </div>
       <div className="flex gap-2">
+        <button onClick={onToggle} className="btn btn-ghost min-h-11 min-w-0 flex-1 gap-1 rounded-xl"><Ic name={inSet ? 'minus' : 'plus'} size={13} width={2.2} /><span className="truncate">{listName}</span></button>
         <span className="flex flex-1"><Term k="fits"><button onClick={onFits} className="btn btn-ghost min-h-11 w-full gap-1 rounded-xl">Fits next<Ic name="right" size={12} width={2} /></button></Term></span>
-        <button onClick={onDetails} className="btn btn-ghost min-h-11 flex-1 gap-1 rounded-xl">All details<Ic name="right" size={12} width={2} /></button>
       </div>
+      <button onClick={onDetails} className="btn btn-ghost min-h-11 gap-1 rounded-xl">All details<Ic name="right" size={12} width={2} /></button>
       <button onClick={onClose} className="btn btn-ghost min-h-11">Close</button>
     </>
   )
 }
 
 const FOLD_KEY = 'sestudio.tape.folded'
+const TARGET_KEY = 'sestudio.music.addTarget'
+
+/** A phone's ⋯ on an Explorer group: play it, or put it in the Queue or the Draft. */
+function GroupSheet({ name, tracks, draft, done, onPlay, onShuffle, onNext, onQueue, onDraft, onOpen }: {
+  name: string; tracks: MusicTrack[]; draft?: string; done: () => void
+  onPlay: (ts: MusicTrack[]) => void; onShuffle: (ts: MusicTrack[]) => void; onNext: (ts: MusicTrack[]) => void; onQueue: (ts: MusicTrack[]) => void
+  onDraft?: (ts: MusicTrack[]) => void; onOpen: () => void
+}) {
+  const secs = tracks.reduce((a, t) => a + t.duration, 0)
+  const act = (f: (ts: MusicTrack[]) => void) => () => { done(); f(tracks) }
+  return (
+    <>
+      <div className="min-w-0">
+        <h2 className="truncate text-[17px] font-semibold tracking-tight">{name}</h2>
+        <p className="text-sm text-base-content/65">{tracks.length} {tracks.length === 1 ? 'track' : 'tracks'} · {totalTime(secs)}</p>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <button onClick={act(onPlay)} className="btn btn-primary h-11 gap-1.5 rounded-xl"><Ic name="play" size={12} />Play</button>
+        <button onClick={act(onShuffle)} className="btn h-11 gap-1.5 rounded-xl"><Ic name="shuffle" size={14} />Shuffle</button>
+        <button onClick={act(onNext)} className="btn h-11 rounded-xl">Play next</button>
+        <button onClick={act(onQueue)} className="btn h-11 rounded-xl">Add to queue</button>
+      </div>
+      {onDraft && <button onClick={act(onDraft)} className="btn btn-ghost min-h-11 gap-1 rounded-xl"><Ic name="plus" size={13} width={2.2} />Add to {draft}</button>}
+      <button onClick={() => { done(); onOpen() }} className="btn btn-ghost min-h-11 gap-1 rounded-xl">Open on the tape<Ic name="right" size={12} width={2} /></button>
+      <button onClick={done} className="btn btn-ghost min-h-11">Close</button>
+    </>
+  )
+}
+
+/** What plays after this track, as one line under the tape; a tap opens the player. */
+function UpNextLine() {
+  const q = useMusicQueue()
+  const left = q.current >= 0 ? q.items.length - q.current - 1 : q.items.length
+  if (!q.items.length) return null
+  return (
+    <button onClick={openPlayer} className="flex min-h-11 items-center gap-2 rounded-2xl bg-white/4 p-2 pl-4 text-left">
+      <b className="text-sm">Up next</b>
+      <span className="min-w-0 flex-1 truncate text-xs text-base-content/65">{left ? `${left} ${left === 1 ? 'track' : 'tracks'}` : 'Nothing after this track'}</span>
+      <span className="flex shrink-0 items-center gap-0.5 pr-2 text-xs text-primary">Open<Ic name="right" size={12} width={2} /></span>
+    </button>
+  )
+}
 
 /** The Queue on a phone: its size, a tap to open it, and Save as playlist. */
 function QueueLine({ node, tracks, onOpen, onSave }: { node: PlaylistNode; tracks: MusicTrack[]; onOpen: () => void; onSave: () => void }) {

@@ -23,12 +23,16 @@ const PATHS = {
   search: 'M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM20 20l-5.5-5.5',
   pin: 'M12 16v6M8 3h8l-1.5 6L18 13H6l3.5-4z',
   check: 'M5 12.5l4.5 4.5L19 7.5',
+  play: 'M8 5.5v13l10.5-6.5z',
+  shuffle: 'M3 7h3.5l9 10H21M3 17h3.5l3-3.4M14.5 10.4l1-1.4H21M18 4l3 3-3 3M18 14l3 3-3 3',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  next: 'M4 7h10M4 12h10M4 17h6M17 14v6M14 17h6',
 } as const
 export type IconName = keyof typeof PATHS
 
 export function Ic({ name, size = 14, className = '', width = 1.8 }: { name: IconName; size?: number; className?: string; width?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 ${className}`} aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={name === 'play' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 ${className}`} aria-hidden="true">
       <path d={PATHS[name]} />
     </svg>
   )

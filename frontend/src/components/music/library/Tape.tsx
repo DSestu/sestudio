@@ -18,7 +18,7 @@ import { nextTapeIndex, TYPEAHEAD_MS, typeAhead } from './tapeKeys'
 import { Ic } from './icons'
 
 
-export default function Tape({ groups, facts, colour, joins, selectedId, playingId, onSelect, onPlay, hoverProps, picked, folded = false, onFold }: {
+export default function Tape({ groups, facts, colour, joins, selectedId, playingId, onSelect, onPlay, onGroup, hoverProps, picked, folded = false, onFold }: {
   groups: TapeGroup[]
   facts: Facts
   colour: Colour
@@ -28,6 +28,8 @@ export default function Tape({ groups, facts, colour, joins, selectedId, playing
   playingId?: string
   onSelect: (t: MusicTrack) => void
   onPlay: (t: MusicTrack) => void
+  /** A group header's Play, Shuffle and Add to queue. */
+  onGroup?: { play: (ts: MusicTrack[]) => void; shuffle: (ts: MusicTrack[]) => void; queue: (ts: MusicTrack[], name: string) => void }
   hoverProps?: (t: MusicTrack) => object
   /** The tracks selected on the tape. */
   picked: ReadonlySet<string>
@@ -159,10 +161,13 @@ export default function Tape({ groups, facts, colour, joins, selectedId, playing
             return (
               <div key={h.key} className="contents">
                 <span className="absolute w-px bg-white/15" style={{ left: h.x - 12, top: 48, height: 128 }} />
-              <div {...carryProps(h.tracks, h.name || h.head)} className={`absolute cursor-grab ${pinned ? 'z-10 rounded-lg bg-base-100/85 pr-2 backdrop-blur-sm' : ''}`} style={{ left, top: 12, maxWidth: end - left + 10 }} title="Drag the group into the open playlist">
-                <span className="block h-7 truncate text-[22px] font-semibold tracking-tight leading-7 text-base-content/70">{showHead ? h.head : ''}</span>
-                <b className="block truncate text-[13px] font-semibold">{h.name}</b>
-                <small className="block truncate text-xs text-base-content/65">{headLine(h.tracks, facts)}</small>
+              <div {...carryProps(h.tracks, h.name || h.head)} className={`absolute flex cursor-grab items-end gap-2 ${pinned ? 'z-10 rounded-lg bg-base-100/85 pr-2 backdrop-blur-sm' : ''}`} style={{ left, top: 12, maxWidth: end - left + 10 }} title="Drag the group into the open playlist">
+                <div className="min-w-0">
+                  <span className="block h-7 truncate text-[22px] font-semibold tracking-tight leading-7 text-base-content/70">{showHead ? h.head : ''}</span>
+                  <b className="block truncate text-[13px] font-semibold">{h.name}</b>
+                  <small className="block truncate text-xs text-base-content/65">{headLine(h.tracks, facts)}</small>
+                </div>
+                {onGroup && end - left > 200 && <GroupTools name={h.name && h.name !== 'Top level' ? h.name : h.head} tracks={h.tracks} on={onGroup} />}
               </div>
               </div>
             )
@@ -215,6 +220,18 @@ function name(t: MusicTrack, f: TrackFacts): string {
 }
 
 /** `n · length · bpm range` under a group's name. */
+/** Play, Shuffle and Add to queue on a group header: the whole group in one tap. */
+function GroupTools({ name, tracks, on }: { name: string; tracks: MusicTrack[]; on: NonNullable<Parameters<typeof Tape>[0]['onGroup']> }) {
+  const btn = 'grid size-8 shrink-0 place-items-center rounded-[10px] cursor-pointer'
+  return (
+    <div className="flex shrink-0 gap-1 pb-0.5" onPointerDown={e => e.stopPropagation()} draggable={false} onDragStart={e => { e.preventDefault(); e.stopPropagation() }}>
+      <button onClick={() => on.play(tracks)} aria-label={`Play ${name}`} title="Play" className={`${btn} bg-primary text-primary-content hover:brightness-110`}><Ic name="play" size={13} /></button>
+      <button onClick={() => on.shuffle(tracks)} aria-label={`Shuffle ${name}`} title="Shuffle" className={`${btn} bg-white/8 hover:bg-white/14`}><Ic name="shuffle" size={14} /></button>
+      <button onClick={() => on.queue(tracks, name)} aria-label={`Add ${name} to the queue`} title="Add to queue" className={`${btn} bg-white/8 hover:bg-white/14`}><Ic name="plus" size={14} width={2.2} /></button>
+    </div>
+  )
+}
+
 function headLine(ts: MusicTrack[], facts: Facts): string {
   const secs = ts.reduce((s, t) => s + t.duration, 0)
   const m = Math.round(secs / 60)

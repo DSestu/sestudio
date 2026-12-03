@@ -38,8 +38,22 @@ export interface TreeHandlers {
   /** Play a group as a flow (Â§2.2 doors): albums, artists, libraries and genres. */
   onFlowDoor?: (n: GroupNode, at: DOMRect) => void
   hoverProps?: (t: MusicTrack) => object
-  /** The open playlist + and drops add to; none: + is disabled. */
+  /** Where + and drops add: the Queue (what plays), the Draft or the open playlist; none: + is disabled. */
   addTo?: string
+  /** Switches + between the Queue and the Draft (no playlist open). */
+  onTarget?: () => void
+  /** ▶ on a group row: play its tracks now. */
+  onPlay?: (tracks: MusicTrack[]) => void
+  /** A phone: ⋯ on a group row opens its actions; a track row has ▶ and a tap adds it to the Queue. */
+  onMore?: (n: GroupNode) => void
+  onPlayTrack?: (t: MusicTrack, list: MusicTrack[]) => void
+}
+
+const TOOL = 'grid size-6 shrink-0 place-items-center rounded-md pointer-coarse:size-10'
+
+/** ▶ on a row: what it holds plays now. */
+function PlayTool({ name, onClick }: { name: string; onClick: () => void }) {
+  return <button onClick={onClick} aria-label={`Play ${name}`} title="Play" className={`${TOOL} text-primary hover:bg-primary/15`}><Ic name="play" size={12} /></button>
 }
 
 export function Row({ depth, chevron, onChevron, name, icon, label, count, onClick, onDouble, onAdd, addTo, active, dim, drag, title, extra, tool }: {
@@ -67,7 +81,7 @@ export function Row({ depth, chevron, onChevron, name, icon, label, count, onCli
 }) {
   return (
     <div
-      className={`group flex h-8 items-center gap-1 rounded-lg pr-1 text-[13px] ${active ? 'bg-primary/15 text-primary' : 'hover:bg-white/5'} ${dim ? 'text-base-content/65' : ''}`}
+      className={`group flex h-8 items-center gap-1 rounded-lg pr-1 text-[13px] pointer-coarse:h-11 ${active ? 'bg-primary/15 text-primary' : 'hover:bg-white/5'} ${dim ? 'text-base-content/65' : ''}`}
       style={{ paddingLeft: 4 + depth * 14 }}
       {...drag}
       {...extra}
@@ -85,7 +99,7 @@ export function Row({ depth, chevron, onChevron, name, icon, label, count, onCli
       {count !== undefined && <span className={`shrink-0 tabular-nums text-xs text-base-content/65 ${onAdd ? 'group-hover:hidden group-focus-within:hidden' : ''}`}>{count}</span>}
       {onAdd && (
         <button onClick={onAdd} disabled={!addTo} aria-label={addTo ? `Add to ${addTo}` : 'Add: open a playlist first'} title={addTo ? `Add to ${addTo}` : 'Open a playlist first'}
-          className="hidden size-6 shrink-0 place-items-center rounded-md text-base-content/70 hover:bg-white/10 hover:text-base-content disabled:opacity-40 disabled:hover:bg-transparent group-hover:grid group-focus-within:grid pointer-coarse:grid">
+          className="hidden size-6 shrink-0 place-items-center rounded-md pointer-coarse:size-10 text-base-content/70 hover:bg-white/10 hover:text-base-content disabled:opacity-40 disabled:hover:bg-transparent group-hover:grid group-focus-within:grid pointer-coarse:grid">
           <Ic name="plus" size={13} width={2.2} />
         </button>
       )}
@@ -112,8 +126,9 @@ export function TrackRow({ t, depth, list, file, h, terms, sub }: { t: MusicTrac
       </>}
       count={fmtTime(t.duration)}
       onClick={() => h.onTrack(t, list)}
-      onAdd={() => h.onAdd([t], t.title)}
+      onAdd={h.onPlayTrack ? undefined : () => h.onAdd([t], t.title)}
       addTo={h.addTo}
+      tool={h.onPlayTrack && <PlayTool name={t.title} onClick={() => h.onPlayTrack!(t, list)} />}
       active={h.playingId === t.id}
       drag={dragProps(t)}
       title={t.path}
@@ -159,11 +174,15 @@ export function Nodes({ nodes, depth, prefix, h, filter }: { nodes: GroupNode[];
               label={<Lit text={n.name} terms={filter?.words} />}
               count={n.all.length}
               onClick={() => h.onOpen(n)}
-              onAdd={() => h.onAdd(n.all, n.name)}
+              onAdd={h.onMore ? undefined : () => h.onAdd(n.all, n.name)}
               addTo={h.addTo}
-              tool={h.onFlowDoor && FLOW_KINDS.has(n.kind) ? (
-                <button onClick={e => h.onFlowDoor!(n, e.currentTarget.getBoundingClientRect())} aria-label={`Play ${n.name} as a flow`} title="Play as a flow" className="grid size-6 shrink-0 place-items-center rounded-md text-base-content/70 hover:bg-white/10 hover:text-base-content"><Ic name="flow" size={13} /></button>
-              ) : undefined}
+              tool={<>
+                {h.onFlowDoor && FLOW_KINDS.has(n.kind) && (
+                  <button onClick={e => h.onFlowDoor!(n, e.currentTarget.getBoundingClientRect())} aria-label={`Play ${n.name} as a flow`} title="Play as a flow" className={`${TOOL} text-base-content/70 hover:bg-white/10 hover:text-base-content`}><Ic name="flow" size={13} /></button>
+                )}
+                {h.onPlay && <PlayTool name={n.name} onClick={() => h.onPlay!(n.all)} />}
+                {h.onMore && <button onClick={() => h.onMore!(n)} aria-label={`More for ${n.name}`} className={`${TOOL} text-base-content/70 hover:bg-white/10`}><Ic name="more" size={16} width={3} /></button>}
+              </>}
               active={h.sourceKey === n.key}
               drag={carryProps(n.all, n.name)}
             />
