@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.15.0](https://github.com/DSestu/sestudio/compare/v1.14.0...v1.15.0) (2026-12-05)
+
+
+### New features
+
+* play straight from the Music library, and + fills what plays ([#634](https://github.com/DSestu/sestudio/issues/634)) ([8ddf03f](https://github.com/DSestu/sestudio/commit/8ddf03f6794e40536aa1f5851a22c545de212ba1))
+
+
+### Bug fixes
+
+* a TV slow to start playing is still cast and shown, and every page finds a DLNA cast it lost or did not start ([#637](https://github.com/DSestu/sestudio/issues/637)) ([6b68afc](https://github.com/DSestu/sestudio/commit/6b68afc1fee8598ad6602a5ad61514df64a3dd2e))
+* streams, subtitles and icons load again on newer Starlette, and start scripts pin dependencies to uv.lock ([#636](https://github.com/DSestu/sestudio/issues/636)) ([60206e6](https://github.com/DSestu/sestudio/commit/60206e6273545781dedd4e83104258541b601023))
+
 ## [1.14.0](https://github.com/DSestu/sestudio/compare/v1.13.0...v1.14.0) (2026-12-02)
 
 
