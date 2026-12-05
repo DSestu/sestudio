@@ -42,6 +42,13 @@ export function useDlnaState(): DlnaState {
 let timer: number | null = null
 function startPolling() { if (timer === null) timer = window.setInterval(refreshDlna, 2000) }
 function stopPolling() { if (timer !== null) { window.clearInterval(timer); timer = null } }
+// With no cast, look now and then: one started from another device, or one the
+// server took back, shows up on a page already open.
+let idle: number | null = null
+function startIdle() {
+  if (idle === null) idle = window.setInterval(() => { if (!document.hidden) void refreshDlna() }, 15000)
+}
+function stopIdle() { if (idle !== null) { window.clearInterval(idle); idle = null } }
 
 // Track whether the current media actually started, so a STOPPED state only
 // counts as "ended" (autoplay next) after it has been playing — not at startup.
@@ -53,7 +60,7 @@ export async function refreshDlna(): Promise<void> {
   try {
     const res = await fetch('/api/cast/dlna/status')
     const d = await res.json()
-    if (!d.connected) { emit(EMPTY); stopPolling(); endCastSession('dlna'); return }
+    if (!d.connected) { emit(EMPTY); stopPolling(); startIdle(); endCastSession('dlna'); return }
     const state: string = typeof d.state === 'string' ? d.state : ''
     emit({
       connected: true,
@@ -65,6 +72,7 @@ export async function refreshDlna(): Promise<void> {
       muted: Boolean(d.muted),
       mediaUrl: d.media ?? '',
     })
+    stopIdle()
     startPolling()
     // Watch-state: persist progress (throttled) for the casting episode while
     // this cast owns the cast session.
@@ -89,6 +97,7 @@ export async function refreshDlna(): Promise<void> {
   } catch {
     emit(EMPTY)
     stopPolling()
+    startIdle()
   }
 }
 
