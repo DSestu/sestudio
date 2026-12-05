@@ -99,9 +99,15 @@ async def discover_renderers(timeout: int = 4) -> list[dict[str, str]]:
     return renderers
 
 
-async def make_device(location: str) -> DmrDevice:
+#: How long a TV may take to answer while it loads what it was sent: some (LG
+#: webOS) answer Play only once the stream has started, and a TV encode that
+#: draws frames takes well over the 5 s every other call is given.
+PLAY_TIMEOUT = 60
+
+
+async def make_device(location: str, timeout: int = 5) -> DmrDevice:
     """Build a DmrDevice for a renderer's description URL (for control/status)."""
-    factory = UpnpFactory(AiohttpRequester())
+    factory = UpnpFactory(AiohttpRequester(timeout=timeout))
     device = await factory.async_create_device(location)
     return DmrDevice(device, event_handler=None)
 
@@ -122,7 +128,7 @@ async def play_on_renderer(
     renderers — e.g. LG webOS — reject SetAVTransportURI without it. The mime
     type is overridden so metadata construction does not probe the URL itself.
     """
-    dmr = await make_device(location)
+    dmr = await make_device(location, PLAY_TIMEOUT)
     # Reset the transport first: strict renderers (e.g. LG webOS) reject
     # SetAVTransportURI with UPnP 701 "transition not available" when they are
     # already playing, so stop any current session before loading the new URI.
@@ -156,4 +162,5 @@ async def play_on_renderer(
         )
     await dmr.async_set_transport_uri(media_url, title, meta_data=metadata)
     await dmr.async_play()
-    return dmr
+    # The session is polled every 2 s: a TV gone must not hold each poll 60 s.
+    return await make_device(location)

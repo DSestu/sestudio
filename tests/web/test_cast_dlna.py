@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import time
 from pathlib import Path
 
 import pytest
@@ -9,6 +11,7 @@ from sestudio.web.app import create_app
 from sestudio.web.proxy import sign
 from sestudio.web.routes import cast
 from sestudio.web.routes.stream import short_token
+from tests.fake_dlna_tv import FakeTv
 
 
 @pytest.fixture()
@@ -630,3 +633,73 @@ def test_a_cast_s_voice_and_captions_change_in_place(client, monkeypatch):
     client.post("/api/cast/tracks", json={"id": "dlna", "lang": ""})
     assert now() == (0, 0, 1, None)
     client.app.state.live.clear()
+
+
+def test_a_tv_slow_to_answer_play_is_still_cast_and_known(client, monkeypatch):
+    """A TV answers Play only once the stream it was sent has started, and an
+    encode that draws frames takes longer than 5 s to start: the cast must
+    still succeed and be remembered, or the page never learns the TV plays."""
+    tv = FakeTv("127.0.0.1", port=0, ssdp=False, delays={"Play": 6})
+    try:
+        client.app.state.dlna_renderers = {"uuid:tv-1": tv.location}
+        monkeypatch.setattr(cast, "_local_ip_for", lambda host: "127.0.0.1")
+        resp = client.post(
+            "/api/cast/dlna/play",
+            json={"renderer_udn": "uuid:tv-1", "proxy_url": _proxied(client)},
+        )
+        assert resp.status_code == 200, resp.text
+        assert client.get("/api/cast/dlna/status").json()["connected"] is True
+    finally:
+        tv.close()
+
+
+def _playing_tv(uri: str, state: str = "PLAYING") -> FakeTv:
+    tv = FakeTv("127.0.0.1", port=0, ssdp=False)
+    tv.uri, tv.state, tv.started = uri, state, time.time()
+    return tv
+
+
+def test_a_cast_this_server_lost_is_taken_back(client, monkeypatch):
+    """A TV still playing this server's stream, with no session held (a Play
+    that timed out, a restart), becomes the session again."""
+    tv = _playing_tv("http://127.0.0.1:8080/api/stream/tv?token=abc&live=dlna")
+    try:
+        client.app.state.dlna_renderers = {"uuid:tv-1": tv.location}
+        monkeypatch.setattr(cast, "_local_ip_for", lambda host: "127.0.0.1")
+        asyncio.run(cast.adopt_lost_cast(client.app))
+        assert client.get("/api/cast/dlna/status").json()["connected"] is True
+    finally:
+        tv.close()
+
+
+@pytest.mark.parametrize(
+    ("uri", "state"),
+    [
+        ("http://127.0.0.1:9999/api/stream/tv?token=abc", "PLAYING"),  # another server
+        ("http://192.168.1.77:8080/api/stream/tv?token=abc", "PLAYING"),  # another host
+        ("http://127.0.0.1:8080/api/stream/tv?token=abc", "STOPPED"),  # stopped
+    ],
+)
+def test_a_tv_playing_something_else_is_left_alone(client, monkeypatch, uri, state):
+    tv = _playing_tv(uri, state)
+    try:
+        client.app.state.dlna_renderers = {"uuid:tv-1": tv.location}
+        monkeypatch.setattr(cast, "_local_ip_for", lambda host: "127.0.0.1")
+        asyncio.run(cast.adopt_lost_cast(client.app))
+        assert client.app.state.dlna_dmr is None
+    finally:
+        tv.close()
+
+
+def test_status_without_a_session_looks_for_one_without_waiting(client, monkeypatch):
+    """The look runs in the background, at most once per 30 s."""
+    started = []
+
+    def fake_adopt(app):
+        started.append(app)
+        return asyncio.sleep(0)
+
+    monkeypatch.setattr(cast, "adopt_lost_cast", fake_adopt)
+    assert client.get("/api/cast/dlna/status").json() == {"connected": False}
+    assert client.get("/api/cast/dlna/status").json() == {"connected": False}
+    assert len(started) == 1

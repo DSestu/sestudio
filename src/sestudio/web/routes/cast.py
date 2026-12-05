@@ -4,6 +4,7 @@ import asyncio
 import datetime
 import logging
 import socket
+import time
 import urllib.parse
 from typing import Any
 
@@ -11,6 +12,8 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
+
+from async_upnp_client.profiles.dlna import TransportState
 
 from sestudio import dlna, downloaded, interpolate, metrics
 from sestudio import hls_encode
@@ -592,12 +595,70 @@ def _active_dmr(request: Request):
     return dmr
 
 
+#: How often a lost cast is looked for, and the TVs discovered for it.
+_ADOPT_EVERY = 30.0
+_DISCOVER_EVERY = 300.0
+
+
+def _look_for_lost_cast(app) -> None:
+    """Start :func:`adopt_lost_cast` in the background, at most once per
+    ``_ADOPT_EVERY``: a status request never waits on a TV."""
+    state = app.state
+    task = state.dlna_adopt_task
+    if (task is not None and not task.done()) or (
+        time.monotonic() - state.dlna_adopt_at < _ADOPT_EVERY
+    ):
+        return
+    state.dlna_adopt_at = time.monotonic()
+    state.dlna_adopt_task = asyncio.create_task(adopt_lost_cast(app))
+
+
+async def adopt_lost_cast(app) -> None:
+    """Take back a cast this server sent but no longer holds (a Play that timed
+    out, a restart): the first known TV playing or paused on a URI of this
+    server becomes the session. A cast started meanwhile wins."""
+    state = app.state
+    if not state.dlna_renderers and (
+        time.monotonic() - state.dlna_discovered_at >= _DISCOVER_EVERY
+    ):
+        state.dlna_discovered_at = time.monotonic()
+        found = await dlna.discover_renderers()
+        state.dlna_renderers = {r["udn"]: r["location"] for r in found}
+    ports = {state.http_port, state.https_port} - {None}
+    for location in list(state.dlna_renderers.values()):
+        try:
+            dmr = await dlna.make_device(location)
+            await dmr.async_update()
+            ours = _local_ip_for(urllib.parse.urlparse(location).hostname or "")
+        except Exception as exc:  # noqa: BLE001 — a TV off or gone
+            logger.debug("DLNA %s not answering: %s", location, exc)
+            continue
+        if dmr.transport_state not in (
+            TransportState.PLAYING,
+            TransportState.PAUSED_PLAYBACK,
+        ):
+            continue
+        uri = urllib.parse.urlparse(dmr.av_transport_uri or dmr.current_track_uri or "")
+        if (
+            uri.hostname != ours
+            or uri.port not in ports
+            or not uri.path.startswith("/api/")
+        ):
+            continue
+        if state.dlna_dmr is None:
+            state.dlna_dmr, state.dlna_title = dmr, ""
+            # What it was sent is not known again: no quality or rate changes.
+            state.dlna_play, state.dlna_live = None, False
+        return
+
+
 @router.get("/cast/dlna/status")
 async def dlna_status(request: Request) -> dict[str, Any]:
     """Current DLNA session state for the control UI. Reports disconnected when
     there is no session or the renderer is unreachable."""
     dmr = getattr(request.app.state, "dlna_dmr", None)
     if dmr is None:
+        _look_for_lost_cast(request.app)
         return {"connected": False}
     try:
         await dmr.async_update()
