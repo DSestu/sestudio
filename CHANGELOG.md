@@ -1,5 +1,36 @@
 # Changelog
 
+## [1.16.0](https://github.com/DSestu/sestudio/compare/v1.15.0...v1.16.0) (2026-12-07)
+
+
+### New features
+
+* a title's watch, watchlist and favourite toggles sit in its header instead of behind ⋯ ([#653](https://github.com/DSestu/sestudio/issues/653)) ([caff3d9](https://github.com/DSestu/sestudio/commit/caff3d95d772484a1a9faaeb2de7975796e45e97))
+* default source order is anime sites first and bflix hosts first, and Reset restores it for sites too ([#647](https://github.com/DSestu/sestudio/issues/647)) ([21a626d](https://github.com/DSestu/sestudio/commit/21a626d50683dedbf0696a0f0c897aafc26ba518))
+* Settings › Storage switches between Video and Music, sorted by where files live, and Servers is now Remote sestudio servers ([#640](https://github.com/DSestu/sestudio/issues/640)) ([c2dc731](https://github.com/DSestu/sestudio/commit/c2dc7316c8e71d034d49ced2b4d250e8b9a64f7b))
+* **watch:** one pill for language and source, and the sources panel lists where to watch ([#654](https://github.com/DSestu/sestudio/issues/654)) ([6da63f2](https://github.com/DSestu/sestudio/commit/6da63f2f561fc044826698852172c3fa4416ede3))
+
+
+### Bug fixes
+
+* a restart frees watcher downloads left queued by the last run again: the tidy-up called the reset where it no longer lives ([#645](https://github.com/DSestu/sestudio/issues/645)) ([d75625c](https://github.com/DSestu/sestudio/commit/d75625c8c1b7a7a95bd9a3e85113626f39db08e2))
+* AI frames no longer tremble: TensorRT draws in half precision again, as INT8 put five times the error into each frame ([#650](https://github.com/DSestu/sestudio/issues/650)) ([943fa30](https://github.com/DSestu/sestudio/commit/943fa30891ba3018ab574a2fe5db5fd00d3dc517))
+* AI frames ready on the server reach the player: a swap that came back at the source's rate is asked again a segment later ([#642](https://github.com/DSestu/sestudio/issues/642)) ([07a64a3](https://github.com/DSestu/sestudio/commit/07a64a3b2d051d5ce6932388a311ba73cc6eec36))
+* BFlix loads: browser plays flixhq/allmovies/yflix qualities directly, dead servers replaced, re-encode capped at 1080p, 429 retried ([#646](https://github.com/DSestu/sestudio/issues/646)) ([3aeadad](https://github.com/DSestu/sestudio/commit/3aeadad393e03304e53a71ada7e381507e6566ea))
+* **frontend:** lint passes again ([#655](https://github.com/DSestu/sestudio/issues/655)) ([78321d3](https://github.com/DSestu/sestudio/commit/78321d3bfbe194a563b88098a69483d52b7dafc9))
+* fstream's uqload, voe and filmoon links resolve again: the fsprotect.link wrapper is unwrapped ([#649](https://github.com/DSestu/sestudio/issues/649)) ([621d264](https://github.com/DSestu/sestudio/commit/621d264a37cb7217c83adeeff5c8d775a2bb0561))
+* fsvid streams play again: the proxy asks for br like a browser, and refuses a playlist that lists itself ([#638](https://github.com/DSestu/sestudio/issues/638)) ([d367ff3](https://github.com/DSestu/sestudio/commit/d367ff37c3ab0c156fe37125b9787d0c4f5c686b))
+* luluvid resolves again on its live domain, and voe slots holding a MixDrop link play ([#651](https://github.com/DSestu/sestudio/issues/651)) ([4231331](https://github.com/DSestu/sestudio/commit/4231331e0ee004794d53d3f8bb967054915d29b9))
+* **music:** skip the library scan at startup once mixes are migrated ([#652](https://github.com/DSestu/sestudio/issues/652)) ([c0c5b61](https://github.com/DSestu/sestudio/commit/c0c5b619f7d2bafefb3e740b36605ccb1ff933a8))
+* still shots no longer tremble with AI frames: a picture that does not change is repeated, not redrawn softer by RIFE ([#643](https://github.com/DSestu/sestudio/issues/643)) ([13db59f](https://github.com/DSestu/sestudio/commit/13db59fed250da583dd29a9f412764cf98f24fb7))
+
+
+### Performance improvements
+
+* a title on disk opens at once: its episodes come from the client's listing, and the player skips the playlist check ([#644](https://github.com/DSestu/sestudio/issues/644)) ([37c5cba](https://github.com/DSestu/sestudio/commit/37c5cba50555182dfee60808af2fff33e15d353c))
+* AI frames at 1080p 120 fps: INT8 TensorRT, threaded pipeline, speed judged at 1080p ([#641](https://github.com/DSestu/sestudio/issues/641)) ([cd0557a](https://github.com/DSestu/sestudio/commit/cd0557aabeb3e279026ee8a65b71f05cfc29f1ca))
+* UniqueStream plays its own 720p and 1080p in the browser instead of a server re-encode ([#648](https://github.com/DSestu/sestudio/issues/648)) ([f0315f1](https://github.com/DSestu/sestudio/commit/f0315f1feb86f3adeee5f3ccc5171b0b3fba6fcf))
+
 ## [1.15.0](https://github.com/DSestu/sestudio/compare/v1.14.0...v1.15.0) (2026-12-05)
 
 
