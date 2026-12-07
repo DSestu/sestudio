@@ -115,6 +115,9 @@ class UniqueStreamSite(ContentSite, Catalog):
     label = "UniqueStream"
     description = "Anime · plays directly"
     is_anime = True
+    # Its masters hold 720p and 1080p in H.264: the browser picks between them
+    # rather than the server decoding 1080p to re-encode it (routes/stream.py).
+    source_qualities = True
 
     def __init__(self) -> None:
         self._series = TtlCache(600)
