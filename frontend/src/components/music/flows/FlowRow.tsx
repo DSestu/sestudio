@@ -16,6 +16,7 @@ const blur = () => (document.activeElement as HTMLElement | null)?.blur()
 const artistOf = (t?: MusicTrack) => (t?.artist && t.artist !== UNKNOWN_ARTIST ? t.artist : '')
 
 /** A flow's shape from a real render (SPEC-blend S1): each pick's energy along the flow; null until it is in. */
+// eslint-disable-next-line react-refresh/only-export-components -- a helper beside its component; only costs a full reload in dev
 export function useRenderedShape(flow: Pick<Flow, 'id'>, scope: ScopeBody = {}): Curve | null {
   const [mix, setMix] = useState<Slot[] | null>(null)
   const sk = JSON.stringify(scope)

@@ -37,6 +37,7 @@ function api(): DocumentPiP | null {
     .documentPictureInPicture ?? null
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- a helper beside its component; only costs a full reload in dev
 export function isDocumentPiPSupported(): boolean {
   return api() !== null
 }
@@ -155,6 +156,7 @@ function bridgeDragEvents(win: Window): void {
  *
  * Resolves to false when unsupported or when the user declines.
  */
+// eslint-disable-next-line react-refresh/only-export-components -- a helper beside its component; only costs a full reload in dev
 export async function openDocumentPiP(aspect = 16 / 9): Promise<boolean> {
   const pip = api()
   if (!pip) return false

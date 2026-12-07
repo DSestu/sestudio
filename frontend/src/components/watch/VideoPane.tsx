@@ -141,7 +141,7 @@ export default function VideoPane({
     url: ladderUrl, untouched, fps: playingFps, live: Math.random().toString(36).slice(2),
   }))
   if (loaded.url !== ladderUrl || loaded.untouched !== untouched) {
-    setLoaded({ url: ladderUrl, untouched, fps: playingFps, live: Math.random().toString(36).slice(2) })
+    setLoaded(() => ({ url: ladderUrl, untouched, fps: playingFps, live: Math.random().toString(36).slice(2) }))
   }
   // Reloads of the source shown after an error (see `handleError`). A reload
   // is a new URL — the server ignores the extra parameter — which the player

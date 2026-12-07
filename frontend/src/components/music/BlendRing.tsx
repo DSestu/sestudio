@@ -1,6 +1,7 @@
 import { blendWord } from '../../blend'
 
 /** Green, amber, red: blends well, fairly, roughly. */
+// eslint-disable-next-line react-refresh/only-export-components -- a helper beside its component; only costs a full reload in dev
 export const blendColor = (s: number) => (s >= 0.75 ? 'oklch(76% .17 155)' : s >= 0.5 ? 'oklch(82% .11 75)' : 'oklch(70% .17 25)')
 
 /** How well a join blends (SPEC-blend story 8): a ring filled to the score, coloured by its word. */
