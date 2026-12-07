@@ -100,8 +100,6 @@ _setup: dict[str, Any] = {
     "step": "idle",
     "progress": None,
     "error": None,
-    # "int8" where TensorRT draws in 8-bit integers (see _INT8_TABLE).
-    "precision": None,
 }
 _BUSY = ("starting", "runtime", "model", "measure")
 
@@ -671,25 +669,9 @@ _TENSORRT_SHAPES = {
     "trt_profile_max_shapes": "a:2160x5120x3,b:2160x5120x3,t:1",
 }
 
-#: The range each of RIFE's tensors takes on real pictures, for TensorRT to
-#: draw in 8-bit integers where that is faster; built by
-#: ``scripts/calibrate_rife_int8.py``. 6.0 against 6.6 ms an in-between at 1080p
-#: on an RTX 4090, the picture 0.1 to 2.3 dB further from the real frame.
-_INT8_TABLE = Path(__file__).with_name("rife_v4.26_int8.flatbuffers")
-
-
-def _int8_options(cache: Path) -> dict[str, Any]:
-    """TensorRT's options for 8-bit integers, the table copied where it reads it
-    from (beside its engines); none without the table."""
-    if not _INT8_TABLE.is_file():
-        return {}
-    cache.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(_INT8_TABLE, cache / _INT8_TABLE.name)
-    return {
-        "trt_int8_enable": True,
-        "trt_int8_calibration_table_name": _INT8_TABLE.name,
-        "trt_int8_use_native_calibration_table": False,
-    }
+# Not in 8-bit integers: calibrated INT8 was 8% faster on an RTX 4090 but five
+# times as far from full precision as half (mean error 2.0 against 0.4 at
+# 1080p), differently in each frame drawn, so edges trembled at 120 fps.
 
 
 def _new_session() -> Any | None:
@@ -722,30 +704,25 @@ def _new_session() -> Any | None:
         return None
 
     cache = model.parent / "tensorrt"
-
-    def providers_with(**tensorrt: Any) -> list[Any]:
-        provider_options = {
-            "TensorrtExecutionProvider": {
-                "trt_fp16_enable": True,
-                "trt_engine_cache_enable": True,
-                "trt_engine_cache_path": str(cache),
-                "trt_timing_cache_enable": True,
-                **_TENSORRT_SHAPES,
-                **tensorrt,
-            },
-            # The default NeuralNetwork format lacks ops RIFE needs (GridSample),
-            # which then run on the CPU; ML Program has them.
-            "CoreMLExecutionProvider": {
-                "ModelFormat": "MLProgram",
-                "MLComputeUnits": "ALL",
-            },
-        }
-        return [
-            (name, provider_options[name]) if name in provider_options else name
-            for name in chosen
-        ]
-
-    providers = providers_with()
+    provider_options = {
+        "TensorrtExecutionProvider": {
+            "trt_fp16_enable": True,
+            "trt_engine_cache_enable": True,
+            "trt_engine_cache_path": str(cache),
+            "trt_timing_cache_enable": True,
+            **_TENSORRT_SHAPES,
+        },
+        # The default NeuralNetwork format lacks ops RIFE needs (GridSample),
+        # which then run on the CPU; ML Program has them.
+        "CoreMLExecutionProvider": {
+            "ModelFormat": "MLProgram",
+            "MLComputeUnits": "ALL",
+        },
+    }
+    providers = [
+        (name, provider_options[name]) if name in provider_options else name
+        for name in chosen
+    ]
 
     options = ort.SessionOptions()
     if "DmlExecutionProvider" in chosen:
@@ -769,17 +746,6 @@ def _new_session() -> Any | None:
                 return session
         except Exception as exc:  # noqa: BLE001 — whole, then, as before
             logger.warning("RIFE runs whole: %s", exc)
-    _setup["precision"] = None
-    if "TensorrtExecutionProvider" in chosen and (int8 := _int8_options(cache)):
-        try:
-            session = ort.InferenceSession(
-                str(wrapped), options, providers=providers_with(**int8)
-            )
-            _setup["precision"] = "int8"
-            return session
-        except Exception as exc:  # noqa: BLE001 — half precision, then
-            # A GPU without 8-bit support, or one too full to build the engine.
-            logger.warning("RIFE in 8-bit integers unavailable: %s", exc)
     try:
         return ort.InferenceSession(str(wrapped), options, providers=providers)
     except Exception as exc:  # noqa: BLE001 — a provider that will not load
