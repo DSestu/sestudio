@@ -860,7 +860,12 @@ def test_a_restart_leaves_no_download_stuck_queued():
             job_id=f"j-{state}",
             download_state=state,
         )
-    assert watcher_store.watcher_reset_lost_downloads({"j-queued"}) == 1
+    from types import SimpleNamespace
+
+    from sestudio.web.app import _tidy_after_restart
+
+    job_store = SimpleNamespace(all_jobs=lambda: [SimpleNamespace(id="j-queued")])
+    _tidy_after_restart(SimpleNamespace(state=SimpleNamespace(job_store=job_store)))
     got = {e["id"]: e["download_state"] for e in watcher_store.watcher_event_list()}
     assert got[ids["queued"]] == "queued"  # its job is still in the store
     assert got[ids["downloading"]] == "error"
