@@ -381,7 +381,7 @@ export default function Layer({ tv = false }: { tv?: boolean }) {
   // Desktops: the crate deploys on hover. The bottom edge (or a rest on Add to queue) peeks, the pointer on the crate
   // opens it, and 400 ms away it falls back; a press in it, or its search taking focus, pins it.
   const revealNow = useRef(reveal)
-  revealNow.current = reveal
+  useLayoutEffect(() => { revealNow.current = reveal }, [reveal])
   // Phones: while a library row is held (rowDrag's data-libdrag), the stage falls back over the crate so the row drops into the queue sheet or on a join.
   useEffect(() => {
     if (tv) return

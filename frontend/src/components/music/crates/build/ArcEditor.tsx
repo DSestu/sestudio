@@ -44,7 +44,7 @@ export default function ArcEditor({ arc, picked, onPick, pickedLean, onPickLean,
   const drag = useRef<Drag | null>(null)
   const a = arc
 
-  const start = (d: Drag) => (e: React.PointerEvent) => {
+  const start = (d: Drag, e: React.PointerEvent) => {
     e.preventDefault()
     svg.current?.setPointerCapture(e.pointerId)
     drag.current = d
@@ -76,7 +76,7 @@ export default function ArcEditor({ arc, picked, onPick, pickedLean, onPickLean,
   })
   const RIB = { y: ENERGY.y + ENERGY.h - 24, h: 20 }
   const dots = (pts: number[], lane: 'mood', y: (v: number) => number, color: string) => pts.map((v, i) => (
-    <g key={i} onPointerDown={start({ lane, k: i })} className="cursor-grab touch-none">
+    <g key={i} onPointerDown={e => start({ lane, k: i }, e)} className="cursor-grab touch-none">
       <circle cx={x(i / (pts.length - 1))} cy={y(v)} r={16} fill="transparent" />
       <circle cx={x(i / (pts.length - 1))} cy={y(v)} r={6.5} fill="var(--color-base-100)" stroke={color} strokeWidth={2.2} />
     </g>
@@ -109,7 +109,7 @@ export default function ArcEditor({ arc, picked, onPick, pickedLean, onPickLean,
             <path d={`M${x0 + 8} ${RIB.y + ya} L${x0 + 22} ${RIB.y + yb}`} stroke={AMBER} strokeWidth={2} strokeLinecap="round" pointerEvents="none" />
             <text x={x0 + 28} y={RIB.y + 14} fontSize={11} fill="currentColor" pointerEvents="none">{x1 - x0 > 70 ? LEAN_WORD[s.lean] : ''}</text>
             {k < a.energy.length - 1 && (
-              <g onPointerDown={start({ lane: 'lean', k })} className="cursor-ew-resize touch-none">
+              <g onPointerDown={e => start({ lane: 'lean', k }, e)} className="cursor-ew-resize touch-none">
                 <rect x={x1 - 12} y={RIB.y - 2} width={24} height={RIB.h + 4} fill="transparent" />
                 <rect x={x1 - 3} y={RIB.y - 2} width={6} height={RIB.h + 4} rx={3} fill={AMBER} />
               </g>
@@ -117,7 +117,7 @@ export default function ArcEditor({ arc, picked, onPick, pickedLean, onPickLean,
           </g>
         )
       })}
-      <g onPointerDown={start({ lane: 'start', k: 0 })} className="cursor-ns-resize touch-none" aria-label="Where the energy starts">
+      <g onPointerDown={e => start({ lane: 'start', k: 0 }, e)} className="cursor-ns-resize touch-none" aria-label="Where the energy starts">
         <circle cx={x(0)} cy={yEnergy(a.start)} r={16} fill="transparent" />
         <circle cx={x(0)} cy={yEnergy(a.start)} r={6.5} fill="var(--color-base-100)" stroke={AMBER} strokeWidth={2.2} />
         <text x={x(0) + 11} y={yEnergy(a.start) - 9} fontSize={9} fill="currentColor" opacity={0.6}>start</text>
@@ -132,7 +132,7 @@ export default function ArcEditor({ arc, picked, onPick, pickedLean, onPickLean,
             <rect x={x0 + 1} y={GENRE.y + 2} width={Math.max(4, x1 - x0 - 2)} height={GENRE.h - 4} rx={6} fill={genreColor(s.g)} opacity={picked === k ? 0.6 : 0.3} className="cursor-pointer" onClick={() => onPick(k)} />
             <text x={(x0 + x1) / 2} y={GENRE.y + 19} textAnchor="middle" fontSize={11} fill="currentColor" pointerEvents="none">{genreShort(s.g)}</text>
             {k < a.genre.length - 1 && (
-              <g onPointerDown={start({ lane: 'genre', k })} className="cursor-ew-resize touch-none">
+              <g onPointerDown={e => start({ lane: 'genre', k }, e)} className="cursor-ew-resize touch-none">
                 <rect x={x1 - 12} y={GENRE.y - 2} width={24} height={GENRE.h + 4} fill="transparent" />
                 <rect x={x1 - 3} y={GENRE.y - 2} width={6} height={GENRE.h + 4} rx={3} fill="currentColor" />
               </g>
