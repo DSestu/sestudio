@@ -174,6 +174,8 @@ def test_proxy_forwards_range_and_relays_206(httpx_mock: HTTPXMock):
     sent = httpx_mock.get_requests()[0]
     assert sent.headers["Range"] == "bytes=0-1023"
     assert sent.headers["Referer"] == "https://uqload.is/"
+    # fsvid's CDN serves a decoy to any request that doesn't accept br.
+    assert "br" in sent.headers["Accept-Encoding"]
 
 
 def test_proxy_head_mp4_reports_real_size_and_dlna_features(httpx_mock: HTTPXMock):
@@ -644,3 +646,46 @@ def test_resolve_lets_youtube_be_played_at_its_own_qualities():
 
     assert body["kind"] == "hls"
     assert "transcode_url" not in body
+
+
+def test_proxy_relays_a_compressed_body_decoded_without_its_length(
+    httpx_mock: HTTPXMock,
+):
+    import gzip
+
+    from pytest_httpx import IteratorStream
+
+    client = _client()
+    secret = client.app.state.proxy_secret
+    token = sign(secret, "https://cdn.example/v.mp4", "https://uqload.is/", "uqload")
+    body = b"x" * 1024
+    packed = gzip.compress(body)
+    httpx_mock.add_response(
+        url="https://cdn.example/v.mp4",
+        headers={
+            "Content-Type": "video/mp4",
+            "Content-Encoding": "gzip",
+            "Content-Length": str(len(packed)),
+        },
+        stream=IteratorStream([packed]),
+    )
+
+    resp = client.get("/api/stream/proxy", params={"token": token})
+    assert resp.content == body
+    assert resp.headers.get("content-length") != str(len(packed))
+
+
+def test_proxy_refuses_a_playlist_that_lists_itself(httpx_mock: HTTPXMock):
+    # fsvid's decoy: a master whose only variant is its own URL looped ffmpeg.
+    client = _client()
+    secret = client.app.state.proxy_secret
+    url = "https://cdn.example/hls/index.m3u8"
+    token = sign(secret, url, "https://fsvid.lol/", "premium")
+    httpx_mock.add_response(
+        url=url,
+        headers={"Content-Type": "application/vnd.apple.mpegurl"},
+        text="#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1400000\nindex.m3u8\n",
+    )
+
+    resp = client.get("/api/stream/proxy", params={"token": token})
+    assert resp.status_code == 502
