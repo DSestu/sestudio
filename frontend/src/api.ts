@@ -910,7 +910,9 @@ export interface AiSetup {
   runtime: string | null
   /** Execution providers of the session, the one in use first. */
   providers: string[]
-  /** Frames drawn a second at 720p; null until measured. */
+  /** "int8" where TensorRT draws in 8-bit integers; null otherwise. */
+  precision: 'int8' | null
+  /** Frames drawn a second at 1080p; null until measured. */
   speed: number | null
 }
 

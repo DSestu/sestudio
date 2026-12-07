@@ -392,12 +392,11 @@ def test_options_say_when_ai_is_still_being_fetched(client, monkeypatch):
         # A film: every rate is above it, drawn by AI — only with a GPU.
         (23.976, True, 1000.0, [30, 60, 70, 90, 120, 144]),
         (23.976, False, 1000.0, []),
-        # Judged at the film's own 1080p, 2.25 times 720p: a GPU drawing 200
-        # frames a second at 720p has 150 to spend, so 90 (66 drawn a second,
-        # 149 at 1080p) holds and 120 (96, 216) would fall behind. 100 a second
-        # would hold only 30.
-        (23.976, True, 200.0, [30, 60, 70, 90]),
-        (23.976, True, 100.0, [30]),
+        # Judged at the film's own 1080p: a GPU drawing 100 frames a second
+        # there has 75 to spend, so 90 (66 drawn a second) holds and 120 (96)
+        # would fall behind. 20 a second (15 to spend) holds only 30 (6).
+        (23.976, True, 100.0, [30, 60, 70, 90]),
+        (23.976, True, 20.0, [30]),
         # 60 fps: 30 is a drop and needs nothing; 60 is the source itself.
         (60.0, False, 1000.0, [30]),
         (60.0, True, 1000.0, [30, 70, 90, 120, 144]),
@@ -420,7 +419,8 @@ def test_frame_rates_offered_depend_on_the_source_and_the_gpu(
         cast, "_resolved", lambda path, _storage="local": Path("/films") / path
     )
     monkeypatch.setattr(cast.interpolate, "status", lambda: {"gpu": gpu})
-    monkeypatch.setattr(cast.interpolate, "speed", lambda: speed)
+    # Drawing alone, at 1080p: *speed* in-betweens a second.
+    monkeypatch.setattr(cast.interpolate, "costs", lambda: (0.0, 1 / speed))
 
     body = client.get(
         "/api/media/options", params={"url": "/api/downloaded/hls?path=x.mkv"}
