@@ -276,6 +276,7 @@ _PROVIDER_URL_HINTS: tuple[tuple[str, str], ...] = (
     ("luluvid", "luluvid"),
     ("lulustream", "luluvid"),
     ("vidhsareup", "luluvid"),
+    ("lplaygo", "luluvid"),
     ("voe", "voe"),
     ("vidaraa", "filmoon"),
     ("filmoon", "filmoon"),

@@ -70,7 +70,7 @@ _CHAR_SHIFT = 3
 # API, so the stream is reachable *only* through this slot — failing here would
 # lose it entirely, with nothing for the resolver's fallback chain to try. Detect
 # the hand-off and delegate rather than reporting a dead provider.
-_LULUVID_HOSTS = ("luluvdo.com", "luluvid.com", "lulustream.com")
+_LULUVID_HOSTS = ("luluvdo.com", "luluvid.com", "lulustream.com", "lplaygo.com")
 
 
 def _b64_decode_loose(text: str) -> str:
