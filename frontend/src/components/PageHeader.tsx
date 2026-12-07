@@ -123,6 +123,12 @@ interface Props<T extends string> {
   onBack?: () => void
   /** The page's actions, behind the ⋯ button. */
   menu?: ReactNode
+  /**
+   * A few toggles kept in sight instead of behind ⋯: in the desktop header,
+   * and as a row of the phone card. Called once per layout, since a phone row
+   * wants labelled cells where the desktop header has room for icons.
+   */
+  actions?: (layout: 'phone' | 'desk') => ReactNode
   /** The page's one primary action: a plus icon button on the phone card, a labelled button on desktop. */
   action?: { label: string; onClick: () => void; icon?: ReactNode }
   tabs?: HeaderTab<T>[]
@@ -141,7 +147,7 @@ interface Props<T extends string> {
   bellDot?: boolean
 }
 
-export default function PageHeader<T extends string>({ title, status, onBack, menu, action, tabs, tab, onTab, away, wrapTitle, scope, as, bellDot }: Props<T>) {
+export default function PageHeader<T extends string>({ title, status, onBack, menu, actions, action, tabs, tab, onTab, away, wrapTitle, scope, as, bellDot }: Props<T>) {
   useEffect(() => { pageHeaderMounted(1); return () => pageHeaderMounted(-1) }, [])
   const desk = useDeskSlots()
   const back = onBack && (
@@ -164,6 +170,7 @@ export default function PageHeader<T extends string>({ title, status, onBack, me
           {!onBack && <ActivityBell dot={bellDot} />}
           {!onBack && <SettingsButton />}
         </div>
+        {actions && <div className="mt-2.5 -ml-2.5 flex gap-1.5">{actions('phone')}</div>}
         {scope && <div className="mt-2 -ml-2.5">{scope}</div>}
         {segmented && <div className="mt-2.5 -ml-2.5">{segmented}</div>}
       </TopCard>
@@ -176,8 +183,9 @@ export default function PageHeader<T extends string>({ title, status, onBack, me
         </div>,
         desk.title,
       )}
-      {(menu || action) && desk.menu && createPortal(
+      {(menu || action || actions) && desk.menu && createPortal(
         <>
+          {actions && <div className="flex items-center gap-1.5 shrink-0">{actions('desk')}</div>}
           {action && <button onClick={action.onClick} className="btn btn-primary btn-sm gap-1.5 shrink-0">{action.icon ?? plus}{action.label}</button>}
           {menu && <Menu>{menu}</Menu>}
         </>,
