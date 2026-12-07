@@ -71,6 +71,10 @@ function pickQuality(qualities: readonly VideoQuality[], height: number): void {
   if (!pick.selected) pick.selected = true
 }
 
+/** Least time between two swaps: a segment's length (the server's 6 s), so
+ *  the first refetch has landed before a second is asked for. */
+const SWAP_EVERY_MS = 6000
+
 /** Drop what hls.js buffered past the next segment and fetch it again: the
  *  same level (or Auto again) asked for, which it takes as a switch. */
 function refetchAhead(player: MediaPlayerInstance | null): void {
@@ -172,8 +176,11 @@ export default function VideoPane({
   // AI frames show from the next segment rather than after that plays out —
   // and whether the segment playing was sent drawn, which is what the frame
   // rate's LIVE mark shows: the server knows what it sent each segment as.
-  // Swapped once until they show: a refetch empties the buffer past the next
-  // segment, and asked twice it would empty it again before it refilled.
+  // Not swapped again within a segment's length: a refetch empties the buffer
+  // past the next segment, and asked twice it would empty it again before it
+  // refilled. But asked again after: a swap whose refetch came back at the
+  // source's rate (the next one not drawn in time) is otherwise never retried,
+  // and AI frames pile up on the server unsent.
   const aiShown = useBrowserAiShown()
   const drawing = Boolean(ladderUrl && sourceFps && playingFps > sourceFps)
   useEffect(() => {
@@ -182,7 +189,7 @@ export default function VideoPane({
       return
     }
     let live = true
-    let swapped = false
+    let swappedAt = -Infinity
     const tell = async () => {
       const p = playerRef.current
       if (!p || p.paused) return
@@ -190,8 +197,8 @@ export default function VideoPane({
       if (!live) return
       setBrowserAiShown(shown)
       setReadAhead(p, Math.min(30, Math.max(8, ready - 6)))
-      if (swap && !swapped && !aiShown) {
-        swapped = true
+      if (swap && !aiShown && performance.now() - swappedAt > SWAP_EVERY_MS) {
+        swappedAt = performance.now()
         refetchAhead(p)
       }
     }
