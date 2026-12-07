@@ -6,6 +6,7 @@ import hashlib
 import http.cookiejar
 import logging
 import threading
+import time
 import urllib.parse
 from collections.abc import Iterator
 from typing import Any
@@ -140,15 +141,29 @@ def _proxy_url(secret: bytes, target_url: str, referer: str, provider: str) -> s
     return "/api/stream/proxy?" + urllib.parse.urlencode({"token": token})
 
 
+# The tallest variant of a master the server reads to re-encode, unless a
+# height is asked for: flixhq's 2160p is 16 Mbps, too much to decode and encode
+# as it plays, and every lighter rung was encoded down from it.
+_READ_HEIGHT = 1080
+
+
+def _own_qualities(site: Any, provider: str) -> bool:
+    """Whether *site* plays *provider*'s masters with their own qualities: True
+    for all of them, or a tuple of the providers that do."""
+    own = getattr(site, "source_qualities", False)
+    return own is True or (isinstance(own, tuple) and provider in own)
+
+
 def source_qualities(request: Request, token: str) -> bool:
     """Whether the stream behind *token* carries its own qualities (YouTube,
     Twitch): a quality is then picked from them, read alone, rather than
     re-encoded down from the best one."""
+    provider = _verify(request, token)["p"]
     try:
-        site = site_for(request.app.state.sites, _verify(request, token)["p"])
+        site = site_for(request.app.state.sites, provider)
     except KeyError:
         return False
-    return getattr(site, "source_qualities", False)
+    return _own_qualities(site, provider)
 
 
 def transcode_source(request: Request, token: str, height: int = 0) -> tuple[str, bool]:
@@ -161,6 +176,8 @@ def transcode_source(request: Request, token: str, height: int = 0) -> tuple[str
     a playlist's segments and keys to come back through it.
     """
     payload = _verify(request, token)
+    if not height and not source_qualities(request, token):
+        height = _READ_HEIGHT
     # shortcut: loopback, so a server bound to one LAN address only cannot
     # reach itself here; pass the bound host through app state if that happens.
     port = request.app.state.http_port
@@ -215,7 +232,7 @@ async def resolve_stream(body: ResolveRequest, request: Request) -> dict[str, An
         # The same stream re-encoded as it plays, at every quality from the
         # source down, for a player on a link too slow for the source. Not for
         # a master that holds its qualities already: the player picks one.
-        own = kind == "hls" and getattr(site, "source_qualities", False)
+        own = kind == "hls" and _own_qualities(site, cand.provider)
         result = {
             "proxy_url": proxy_url,
             "kind": kind,
@@ -360,6 +377,11 @@ def proxy_stream(
     client = _upstream_client(provider in IMPERSONATE_PROVIDERS)
     req = client.build_request("GET", target_url, headers=upstream_headers)
     upstream = client.send(req, stream=True)
+    if upstream.status_code == 429:
+        # Relays like ophim's answer 429 in short bursts: one retry rides most out.
+        upstream.close()
+        time.sleep(1)
+        upstream = client.send(req, stream=True)
 
     # SubRip sidecars are served as WebVTT: that is all a <track> loads.
     if is_srt_url(target_url):

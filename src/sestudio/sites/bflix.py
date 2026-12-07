@@ -47,10 +47,19 @@ TMDB = "https://api.themoviedb.org/3"
 # The constant vidnest's bundle shipped when this was written; refresh() keeps it current.
 DEFAULT_SECRET = "K3p8vQ2mX9rL5wZ0fN7bG1sH4tJ6dC9_y8S3wM1nQ5pL2"
 # vidnest's backends that play without a browser, best first: flixhq goes up
-# to 2160p. Its others are left out: Hindi audio (allmovies), Hindi-first MKV
-# (vidzee), a nonce-gated relative URL (onehd), or a CDN that was dead when
-# tested (yflix, rogflix, klikxxi, vidlink).
-SERVERS = ("flixhq", "nextgencloudfabric", "rpmvid", "ophim")
+# to 2160p, allmovies to 1080p (its English stream, listed after Hindi and
+# Tamil dubs), yflix 720p. ophim is last: HEVC, and its relays answer 429 in
+# bursts. Left out: Hindi-first MKV (vidzee), and backends that answered 502
+# when tested (nextgencloudfabric, rpmvid, onehd, klikxxi, vidlink; rogflix
+# for episodes).
+SERVERS = ("flixhq", "allmovies", "yflix", "ophim")
+# Masters the browser plays as they are, picking among their own qualities:
+# H.264 at every height (flixhq, allmovies), or segments ffmpeg cannot read
+# (yflix hides TS behind a PNG header, which hls.js skips). ophim's HEVC still
+# goes through the server's re-encode. See routes/stream.py.
+SOURCE_QUALITIES = ("flixhq", "allmovies", "yflix")
+# The stream to take when a backend lists several dubs: the original audio.
+_ORIGINAL = (None, "English", "Original Audio")
 # shortcut: only French and English subtitles are kept; widen if another
 # language is ever wanted.
 _SUB_LANGS = {"fr": "Français", "en": "English"}
@@ -105,6 +114,7 @@ class BflixSite(ContentSite, TmdbCatalog):
     home_url = f"{BASE}/home"
     label = "BFlix"
     description = "Films & series · original audio, French subtitles"
+    source_qualities = SOURCE_QUALITIES
 
     def __init__(self) -> None:
         super().__init__()
@@ -327,7 +337,13 @@ class BflixSite(ContentSite, TmdbCatalog):
         streams = got.get("streams") if isinstance(got.get("streams"), list) else [got]
         # Relative URLs point back at vidnest's own proxy, which wants a nonce per request.
         stream = next(
-            (s for s in streams if str(s.get("url") or "").startswith("http")), None
+            (
+                s
+                for s in streams
+                if str(s.get("url") or "").startswith("http")
+                and s.get("language") in _ORIGINAL
+            ),
+            None,
         )
         if stream is None:
             raise SiteError(

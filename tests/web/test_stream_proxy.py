@@ -11,6 +11,7 @@ from sestudio.models import StreamSource
 from sestudio.providers.base import ProviderError
 from sestudio.web.app import create_app
 from sestudio.web.proxy import TokenError, rewrite_playlist, sign, verify
+from sestudio.web.routes import stream as stream_route
 from sestudio.web.routes.stream import short_token
 
 SECRET = b"0123456789abcdef0123456789abcdef"
@@ -176,6 +177,40 @@ def test_proxy_forwards_range_and_relays_206(httpx_mock: HTTPXMock):
     assert sent.headers["Referer"] == "https://uqload.is/"
     # fsvid's CDN serves a decoy to any request that doesn't accept br.
     assert "br" in sent.headers["Accept-Encoding"]
+
+
+def test_proxy_retries_a_rate_limited_segment_once(
+    httpx_mock: HTTPXMock, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(stream_route.time, "sleep", lambda _s: None)
+    client = _client()
+    token = sign(client.app.state.proxy_secret, "https://cdn.example/s.ts", "", "ophim")
+    httpx_mock.add_response(url="https://cdn.example/s.ts", status_code=429)
+    httpx_mock.add_response(
+        url="https://cdn.example/s.ts",
+        content=b"G" * 188,
+        headers={"Content-Type": "video/mp2t"},
+    )
+    resp = client.get("/api/stream/proxy", params={"token": token})
+    assert (resp.status_code, len(httpx_mock.get_requests())) == (200, 2)
+
+
+@pytest.mark.parametrize(
+    ("own", "provider", "expected"),
+    [
+        (True, "anything", True),
+        (False, "flixhq", False),
+        (("flixhq", "yflix"), "flixhq", True),
+        (("flixhq", "yflix"), "ophim", False),
+    ],
+)
+def test_a_site_picks_its_own_qualities_for_all_or_some_providers(
+    own, provider, expected
+):
+    class Site:
+        source_qualities = own
+
+    assert stream_route._own_qualities(Site(), provider) is expected
 
 
 def test_proxy_head_mp4_reports_real_size_and_dlna_features(httpx_mock: HTTPXMock):
@@ -548,8 +583,12 @@ def test_the_stream_master_is_built_from_what_ffmpeg_reads_through_the_proxy(
 
     assert master.status_code == 200
     # ffmpeg reads the server's own proxy, which carries the host's headers,
-    # asking for a master's best variant only.
-    assert read[0] == (f"http://127.0.0.1:8080/api/stream/proxy?{quoted}&best=1", True)
+    # asking for a master's best variant only, at most 1080p: a 2160p source
+    # is too heavy to decode and re-encode as it plays.
+    assert read[0] == (
+        f"http://127.0.0.1:8080/api/stream/proxy?{quoted}&best=1&height=1080",
+        True,
+    )
     uris = [line for line in master.text.splitlines() if not line.startswith("#")]
     assert uris == [f"hls?{quoted}&rung={r}" for r in (0, 480, 360, 240, 144)]
     assert media.text.splitlines()[-2] == f"segment?{quoted}&rung=360&index=4"
