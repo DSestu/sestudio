@@ -97,9 +97,21 @@ def test_a_drawing_held_on_twos_is_drawn_across_as_one(drawn):
 
 
 def test_without_a_hold_repeats_stay_as_they_were(drawn):
-    list(interpolate.frames_at(iter(_frames([0, 0, 10])), 24, 48, 4))
+    out = list(interpolate.frames_at(iter(_frames([0, 0, 10])), 24, 48, 4))
 
-    assert drawn == [(0, 0, 0.5), (0, 10, 0.5)]
+    assert [int(f[0, 0, 0]) for f in out] == [0, 0, 0, 255]
+    assert drawn == [(0, 10, 0.5)]
+
+
+def test_a_still_picture_is_repeated_not_redrawn(drawn):
+    """RIFE between two copies of a picture draws it softer: the lines would
+    pulse with each source frame. Compression noise (under _HELD) is a copy."""
+    frames = _frames([50, 50, 50])
+    frames[1][0, 0, 0] = 51
+    out = list(interpolate.frames_at(iter(frames), 24, 120, 10))
+
+    assert drawn == []
+    assert all(f is frames[0] for f in out[:5])
 
 
 def test_a_pause_longer_than_the_hold_stays_still(drawn):
@@ -108,8 +120,7 @@ def test_a_pause_longer_than_the_hold_stays_still(drawn):
     out = list(interpolate.frames_at(iter(_frames([0, 0, 0, 0, 10])), 24, 48, 8, 2))
 
     assert len(out) == 8
-    assert (0, 10, 0.5) == drawn[-1]
-    assert all(right == 0 for _, right, _ in drawn[:-1])
+    assert drawn == [(0, 10, 0.5)]
 
 
 def test_a_drawing_started_before_the_segment_is_drawn_from_there(drawn):

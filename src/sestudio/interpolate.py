@@ -965,6 +965,9 @@ def frames_at(
     on a source frame is that frame, one between two is drawn by RIFE, and one
     across a cut repeats the frame before it. *source* must run at least one
     frame past the last output time, so the final in-between has its right side.
+    Between two frames of the same picture (a still shot, a pause) it repeats
+    the first too: RIFE redraws a still picture a little softer, so lines would
+    pulse sharp and soft with each source frame.
     With *hold*, drawings repeated for up to that many frames are drawn between
     as one: see :func:`_drawings`, and *before* there.
     """
@@ -973,20 +976,21 @@ def frames_at(
     right = next(drawings, None)
     recent: deque[float] = deque(maxlen=_SPIKE_WINDOW)
 
-    def across_a_cut() -> bool:
+    def not_drawn() -> bool:
+        """Whether *left* and *right* are across a cut, or the same picture."""
         if left is None or right is None:
             return False
         diff = _differ(left[1], right[1])
         spike = bool(recent) and diff > max(_SPIKE_FLOOR, _SPIKE * max(recent))
         recent.append(diff)
-        return diff > _SCENE_CUT or spike
+        return diff > _SCENE_CUT or spike or diff < _HELD
 
-    cut = across_a_cut()
+    repeat = not_drawn()
     for k in range(count):
         position = k * src_fps / out_fps
         while right is not None and position >= right[0]:
             left, right = right, next(drawings, None)
-            cut = across_a_cut()
+            repeat = not_drawn()
         # Past the source's last frame: the end, however many were asked for.
         if left is None or (right is None and position >= left[0] + 1):
             return
@@ -997,7 +1001,7 @@ def frames_at(
         if t < 1e-3:
             yield left[1]
             continue
-        yield left[1] if cut else interpolate(left[1], right[1], t)
+        yield left[1] if repeat else interpolate(left[1], right[1], t)
 
 
 def ahead(items: Iterator[Any], depth: int = 4) -> Iterator[Any]:
