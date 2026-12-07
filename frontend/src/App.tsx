@@ -404,7 +404,8 @@ export default function App() {
                 if (owner) {
                   setPlayingWatch({
                     u: params.u, t: params.t, p: params.p, lang: params.lang, ep: params.ep,
-                    alt: undefined, src: params.src, altsrc: undefined,
+                    // A site switch carries the other sites along; a season switch has none.
+                    alt: params.alt, src: params.src, altsrc: params.altsrc,
                   })
                 }
                 navigate('watch', params)
