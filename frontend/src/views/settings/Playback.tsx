@@ -87,12 +87,12 @@ function AiSection({ settings, onUpdate }: SettingsProps) {
       : setup.step === 'ready' ? ['Ready', 'text-success']
         : setup.step === 'failed' ? ['Failed', 'text-error']
           : ['Not set up', 'text-warning']
-  // What the setup found, as one line: "NVIDIA GeForce RTX 4090 · TensorRT · onnxruntime 1.31.1 · 160 fps at 720p".
+  // What the setup found, as one line: "NVIDIA GeForce RTX 4090 · TensorRT · onnxruntime 1.31.1 · 160 frames drawn a second at 1080p".
   const found = setup && [
     setup.nvidia_gpu ?? 'No NVIDIA GPU',
-    engine && engineName(engine),
+    engine && `${engineName(engine)}${setup.precision === 'int8' ? ' INT8' : ''}`,
     setup.runtime,
-    setup.speed && `${Math.round(setup.speed)} frames drawn a second at 720p`,
+    setup.speed && `${Math.round(setup.speed)} frames drawn a second at 1080p`,
   ].filter(Boolean).join(' · ')
 
   function run() {

@@ -124,9 +124,10 @@ class _TvRun:
         assert self._dec is not None and self._dec.stdout is not None
         assert self._enc.stdin is not None
         try:
-            frames = interpolate.read_frames(self._dec.stdout, *size)
-            for frame in interpolate.frames_at(
-                frames, source_fps, self._fps, 10**9, self._hold
+            # Each in a thread of its own: reading, drawing and writing overlap.
+            frames = interpolate.ahead(interpolate.read_frames(self._dec.stdout, *size))
+            for frame in interpolate.ahead(
+                interpolate.frames_at(frames, source_fps, self._fps, 10**9, self._hold)
             ):
                 self._enc.stdin.write(frame.tobytes())
             self._enc.stdin.close()
