@@ -112,11 +112,11 @@ async def _refresh_loop(app: FastAPI) -> None:
 def _tidy_after_restart(app: FastAPI) -> None:
     """Nothing a dead process left behind stays stuck: downloads recorded as
     queued under jobs that no longer exist (before the poller can queue new ones)."""
-    from sestudio import library as library_db
+    from sestudio.watchers import store as watcher_store
 
     try:
         live = {j.id for j in app.state.job_store.all_jobs()}
-        library_db.watcher_reset_lost_downloads(live)
+        watcher_store.watcher_reset_lost_downloads(live)
     except Exception:
         logger.exception("Tidying up after the last run failed")
 
