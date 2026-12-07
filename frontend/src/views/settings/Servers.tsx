@@ -217,7 +217,7 @@ function AddSheet({ open, onClose, onAdded }: { open: boolean; onClose: () => vo
           Address
           <input className="input input-sm w-full bg-base-100 font-mono text-sm text-base-content" value={url} onChange={e => setUrl(e.target.value)} inputMode="url" autoCapitalize="off" spellCheck={false} required />
         </label>
-        <p className="text-xs leading-snug text-base-content/50">Its Settings › Servers page shows the address. Over Tailscale, use the 100.x address.</p>
+        <p className="text-xs leading-snug text-base-content/50">Its Settings › Remote sestudio servers page shows the address. Over Tailscale, use the 100.x address.</p>
         {error && <p role="alert" className="text-sm text-error">{error}</p>}
         <div className="flex justify-end gap-2">
           <button type="button" className="btn btn-sm" onClick={onClose}>Cancel</button>
@@ -236,7 +236,7 @@ function TrustSheet({ row, onClose, onTrusted }: { row: ServerRow | null; onClos
       {row && (
         <div className="flex flex-col gap-3">
           <State row={{ ...row, trusted: true }} />
-          <p className="text-xs leading-snug text-base-content/60">It uses a self-signed certificate. Compare with Settings › Servers on that machine:</p>
+          <p className="text-xs leading-snug text-base-content/60">It uses a self-signed certificate. Compare with Settings › Remote sestudio servers on that machine:</p>
           <p className="rounded-[10px] bg-base-100 p-3 font-mono text-xs break-all text-base-content/70">SHA-256 {fingerprint(row.fingerprint)}</p>
           <p className="text-xs leading-snug text-base-content/50">If it changes later, the server is blocked until you accept again.</p>
           {error && <p role="alert" className="text-sm text-error">{error}</p>}

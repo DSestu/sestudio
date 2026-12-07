@@ -156,3 +156,24 @@ export function parseAddress(text: string): NearbyRow | null {
   const bare = t.replace(/^\\\\/, '').split(/[\\/]/)[0]
   return /^[\w.-]+$/.test(bare) ? { name: bare, kind: 'smb', host: bare, port: null } : null
 }
+
+/** The two sides of Settings › Storage. */
+export type Side = 'video' | 'music'
+
+/** A folder or a server read in the app: both hold video (SPEC-storage §9). */
+export const holdsFiles = (s: StorageInfo) =>
+  s.kind === 'folder' || NETWORK_KINDS.includes(s.kind) || s.kind === 'remote_sestudio' || s.kind === 'upnp'
+
+/** Whether a storage can be given this role: a media server holds video only, an account music only. */
+export function canHold(s: StorageInfo, side: Side): boolean {
+  return side === 'video' ? holdsFiles(s) : s.kind !== 'upnp'
+}
+
+/** Where a storage lives, which picks its section on the page. */
+export type Place = 'here' | 'network' | 'devices' | 'accounts'
+export function placeOf(s: StorageInfo): Place {
+  if (s.kind === 'folder') return 'here'
+  if (s.kind === 'remote_sestudio') return 'devices'
+  if (s.kind === 'ytmusic_account') return 'accounts'
+  return 'network'
+}

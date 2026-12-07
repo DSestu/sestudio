@@ -44,7 +44,7 @@ export default function Downloads({ settings, onUpdate }: SettingsProps) {
             </span>
           }
         >
-          <a href="#/settings?s=storage" className="btn btn-ghost btn-sm">Storage ›</a>
+          <a href="#/settings?s=storage&as=video" className="btn btn-ghost btn-sm">Storage ›</a>
         </SettingRow>
       </SettingsGroup>
 

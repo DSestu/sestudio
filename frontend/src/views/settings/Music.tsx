@@ -69,7 +69,7 @@ export default function Music({ settings, onUpdate }: SettingsProps) {
                 : 'Added, renamed and removed in Storage'
           }
         >
-          <a href="#/settings?s=storage" className="btn btn-ghost btn-sm">Storage ›</a>
+          <a href="#/settings?s=storage&as=music" className="btn btn-ghost btn-sm">Storage ›</a>
         </SettingRow>
         {modes && (
           <SettingRow label="Reading tonic and mode" help={`${modes.done} of ${modes.total} tracks`}>

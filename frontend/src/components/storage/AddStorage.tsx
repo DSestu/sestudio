@@ -41,7 +41,7 @@ export default function AddStorage({ onClose, onAdded, initial }: {
   onClose: () => void
   onAdded: () => void
   /** Where it opens: a phone card's Look around opens Nearby from that phone. */
-  initial?: { kind?: Kind; from?: string }
+  initial?: { kind?: Kind; from?: string; holds?: 'video' | 'music' }
 }) {
   const [kind, setKind] = useState<Kind>(initial?.kind ?? 'folder')
   const [from, setFrom] = useState(initial?.from ?? '')
@@ -54,7 +54,7 @@ export default function AddStorage({ onClose, onAdded, initial }: {
   const [path, setPath] = useState('')
   const [browsing, setBrowsing] = useState(false)
   const [label, setLabel] = useState('')
-  const [holds, setHolds] = useState<(typeof HOLDS)[number]['id'] | ''>('')
+  const [holds, setHolds] = useState<(typeof HOLDS)[number]['id'] | ''>(initial?.holds ?? '')
   const [download, setDownload] = useState(false)
   const [url, setUrl] = useState('')
   const [bridge, setBridge] = useState(false)

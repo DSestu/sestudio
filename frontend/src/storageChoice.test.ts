@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DownloadedTitle, StorageInfo } from './api'
-import { ALL_STORAGES, effectiveChoice, onStorage, storageIcon, titleCounts } from './storageChoice'
+import { ALL_STORAGES, canHold, effectiveChoice, onStorage, placeOf, storageIcon, titleCounts } from './storageChoice'
 
 const st = (id: string, extra: Partial<StorageInfo> = {}): StorageInfo => ({
   id, kind: 'folder', label: id, path: `/${id}`, roles: ['video'], download: false, state: 'online', ...extra,
@@ -93,4 +93,20 @@ it('a typed address becomes something to open', async () => {
   expect(parseAddress('192.168.1.31')).toMatchObject({ kind: 'smb', host: '192.168.1.31' })
   expect(parseAddress('  ')).toBeNull()
   expect(parseAddress('not an address!')).toBeNull()
+})
+
+describe('storage sides and places', () => {
+  it('keeps a media server off the music side and an account off the video side', () => {
+    expect(canHold(st('f'), 'video')).toBe(true)
+    expect(canHold(st('f'), 'music')).toBe(true)
+    expect(canHold(st('u', { kind: 'upnp' }), 'music')).toBe(false)
+    expect(canHold(st('y', { kind: 'ytmusic_account' }), 'video')).toBe(false)
+  })
+  it('sorts storages by where they live', () => {
+    expect(placeOf(st('f'))).toBe('here')
+    expect(placeOf(st('n', { kind: 'smb' }))).toBe('network')
+    expect(placeOf(st('u', { kind: 'upnp' }))).toBe('network')
+    expect(placeOf(st('r', { kind: 'remote_sestudio' }))).toBe('devices')
+    expect(placeOf(st('y', { kind: 'ytmusic_account' }))).toBe('accounts')
+  })
 })

@@ -129,7 +129,7 @@ export default function Nearby({ from, onFrom, bridges, onOpen }: {
             <p className="font-semibold">Let {home.name} reach {SELF_LABEL.toLowerCase()}?</p>
             <p className="text-sm text-base-content/60 mt-0.5">
               To look around this Wi-Fi and open the shares it finds, {home.name} reaches {SELF_LABEL.toLowerCase()} over
-              Tailscale. This turns on its sharing, for {home.name} only. Stop it any time here or in Settings › Servers.
+              Tailscale. This turns on its sharing, for {home.name} only. Stop it any time here or in Settings › Remote sestudio servers.
             </p>
             {asking && asking !== 'busy' && <p role="alert" className="text-sm text-error mt-1">{asking}</p>}
             <div className="flex gap-2 mt-2.5">
