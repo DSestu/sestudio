@@ -14,6 +14,8 @@ interface Props {
    * bell sitting between other unlabelled icons reads as decoration.
    */
   variant?: 'icon' | 'button'
+  /** Extra classes for the labelled variant (the phone header row stretches it). */
+  className?: string
 }
 
 /**
@@ -31,6 +33,7 @@ export default function WatchToggle({
   isFilm,
   size = 'md',
   variant = 'icon',
+  className = '',
 }: Props) {
   const watchers = useWatchers()
   const existing = watcherForPage(watchers, pageUrl)
@@ -66,8 +69,11 @@ export default function WatchToggle({
   const sizing = size === 'sm' ? 'btn-sm' : 'btn-md sm:btn-sm'
   const btn = labelled
     ? // Outlined-primary when off, solid when on: the control has to read as an
-      // offer before it has been used, not as a dimmed icon.
-      `btn gap-2 ${sizing} ${existing ? 'btn-primary' : 'btn-outline btn-primary'}`
+      // offer before it has been used, not as a dimmed icon. Sized like the
+      // header's glass buttons it sits among.
+      `inline-flex items-center justify-center gap-2 h-10 px-3.5 rounded-xl border text-[13px] font-semibold whitespace-nowrap transition-[background-color,color,scale] duration-100 active:scale-96 disabled:opacity-60 ${
+        existing ? 'bg-primary text-primary-content border-transparent' : 'border-primary/70 text-primary hover:bg-primary/10'
+      } ${className}`
     : `btn btn-ghost btn-square ${sizing} ${
         existing ? 'text-primary' : 'text-base-content/40 hover:text-primary'
       }`

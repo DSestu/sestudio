@@ -1168,9 +1168,8 @@ export default function WatchView({
           // URL) is restored exactly; fall back to search on a deep link.
           onBack={() => { if (history.length > 1) history.back(); else navigate('search') }}
           status={statusLine}
-          menu={detail && (
+          actions={detail ? (layout => (
             <>
-              {/* Labelled, not an icon: a bare bell read as decoration. */}
               {!isVideo && <WatchToggle
                 pageUrl={sourceUrl}
                 source={sourceId}
@@ -1178,8 +1177,10 @@ export default function WatchView({
                 posterUrl={posterUrl}
                 isFilm={Boolean(detail.is_film)}
                 variant="button"
+                className={layout === 'phone' ? 'flex-1 px-1! text-xs! gap-1.5!' : ''}
               />}
               <SaveToggles
+                variant={layout === 'phone' ? 'chip' : 'glass'}
                 entry={{
                   series: seriesName,
                   season,
@@ -1191,7 +1192,7 @@ export default function WatchView({
                 }}
               />
             </>
-          )}
+          )) : undefined}
         />
       )}
 
