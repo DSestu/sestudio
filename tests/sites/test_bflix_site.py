@@ -158,13 +158,15 @@ def _subtitle_lists(httpx_mock: HTTPXMock, vdrk: list, wyzie: list) -> None:
 
 def test_resolve_decrypts_the_stream_and_merges_subtitles(site, httpx_mock: HTTPXMock):
     httpx_mock.add_response(
-        url=_vidnest("rpmvid/tv/1399/1/1"),
+        url=_vidnest("allmovies/tv/1399/1/1"),
         json=_sealed(
             {
                 "streams": [
                     {"url": "/hls/relative", "type": "hls"},
+                    {"url": "https://cdn.test/hindi.m3u8", "language": "Hindi"},
                     {
                         "url": "https://cdn.test/master.m3u8",
+                        "language": "English",
                         "headers": {"Referer": "https://moviesapi.to/"},
                     },
                 ]
@@ -187,11 +189,11 @@ def test_resolve_decrypts_the_stream_and_merges_subtitles(site, httpx_mock: HTTP
             {"language": "en", "url": "https://vidcore.io/wyzie/en"},
         ],
     )
-    source = site.resolve_candidate(StreamCandidate("rpmvid", "tv/1399/1/1"), {})
+    source = site.resolve_candidate(StreamCandidate("allmovies", "tv/1399/1/1"), {})
     assert (source.url, source.referer, source.provider) == (
         "https://cdn.test/master.m3u8",
         "https://moviesapi.to/",
-        "rpmvid",
+        "allmovies",
     )
     # French first and on; vdrk's WebVTT wins over wyzie's SubRip for English.
     assert [(s.lang, s.url, s.default) for s in source.subtitles] == [
@@ -277,11 +279,20 @@ def test_a_dead_api_host_the_bundle_still_names_fails_cleanly(
 
 
 def test_a_server_side_502_does_not_reread_the_bundle(site, httpx_mock: HTTPXMock):
-    httpx_mock.add_response(
-        url=_vidnest("nextgencloudfabric/movie/550"), status_code=502
-    )
+    httpx_mock.add_response(url=_vidnest("ophim/movie/550"), status_code=502)
     with pytest.raises(SiteError, match="502"):
-        site.resolve_candidate(StreamCandidate("nextgencloudfabric", "movie/550"), {})
+        site.resolve_candidate(StreamCandidate("ophim", "movie/550"), {})
+
+
+def test_a_backend_with_only_dubs_has_no_stream(site, httpx_mock: HTTPXMock):
+    httpx_mock.add_response(
+        url=_vidnest("allmovies/movie/550"),
+        json=_sealed(
+            {"streams": [{"url": "https://cdn.test/hi.m3u8", "language": "Hindi"}]}
+        ),
+    )
+    with pytest.raises(SiteError, match="no stream"):
+        site.resolve_candidate(StreamCandidate("allmovies", "movie/550"), {})
 
 
 def test_without_a_tmdb_key_search_says_so(site, monkeypatch: pytest.MonkeyPatch):
