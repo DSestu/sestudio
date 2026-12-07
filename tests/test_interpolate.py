@@ -485,24 +485,8 @@ def test_a_graph_without_rife_s_encoder_is_not_split():
     assert interpolate.split(plain) is None
 
 
-# --- TensorRT in 8-bit integers ------------------------------------------- #
-
-
-def test_the_int8_table_ships_and_is_copied_beside_the_engines(tmp_path):
-    assert interpolate._INT8_TABLE.is_file()
-
-    options = interpolate._int8_options(tmp_path / "tensorrt")
-
-    assert options["trt_int8_enable"] is True
-    name = options["trt_int8_calibration_table_name"]
-    copied = tmp_path / "tensorrt" / name
-    assert copied.read_bytes() == interpolate._INT8_TABLE.read_bytes()
-
-
-@pytest.fixture()
-def tensorrt_here(tmp_path, monkeypatch):
-    """A machine with TensorRT, the model on disk, and sessions that record
-    the TensorRT options they were made with."""
+def test_tensorrt_draws_in_half_precision_not_8_bit(tmp_path, monkeypatch):
+    """INT8 made edges tremble at 120 fps: half precision only."""
     ort = pytest.importorskip("onnxruntime")
     made: list[dict] = []
     monkeypatch.setattr(interpolate.sys, "platform", "win32")
@@ -516,39 +500,17 @@ def tensorrt_here(tmp_path, monkeypatch):
         lambda: ["TensorrtExecutionProvider", "CPUExecutionProvider"],
     )
 
-    class Session:
-        refuse_int8 = False
+    def session(_path, _options, providers):
+        made.append(
+            next(p[1] for p in providers if p[0] == "TensorrtExecutionProvider")
+        )
 
-        def __init__(self, _path, _options, providers):
-            tensorrt = next(
-                p[1] for p in providers if p[0] == "TensorrtExecutionProvider"
-            )
-            made.append(tensorrt)
-            if Session.refuse_int8 and tensorrt.get("trt_int8_enable"):
-                raise RuntimeError("no 8-bit kernels on this GPU")
+    monkeypatch.setattr(ort, "InferenceSession", session)
 
-    monkeypatch.setattr(ort, "InferenceSession", Session)
-    return made, Session
+    interpolate._new_session()
 
-
-def test_tensorrt_draws_in_8_bit_integers(tensorrt_here):
-    made, _ = tensorrt_here
-
-    assert interpolate._new_session() is not None
-
-    assert [m.get("trt_int8_enable", False) for m in made] == [True]
-    assert made[0]["trt_fp16_enable"] is True
-    assert interpolate._setup["precision"] == "int8"
-
-
-def test_a_gpu_that_cannot_build_int8_draws_in_half_precision(tensorrt_here):
-    made, session = tensorrt_here
-    session.refuse_int8 = True
-
-    assert interpolate._new_session() is not None
-
-    assert [m.get("trt_int8_enable", False) for m in made] == [True, False]
-    assert interpolate._setup["precision"] is None
+    assert made and all(m["trt_fp16_enable"] for m in made)
+    assert not any(k.startswith("trt_int8") for m in made for k in m)
 
 
 # --- each stage in a thread of its own --------------------------------------- #
