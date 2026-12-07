@@ -25,6 +25,7 @@ from sestudio.web.proxy import (
     PROXY_TOKEN_TTL,
     TokenError,
     best_variant,
+    lists_itself,
     rewrite_playlist,
     sign,
     verify,
@@ -45,9 +46,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# Headers sent to the upstream stream host on the client's behalf. Accept-Encoding
-# is pinned to identity so the relayed Content-Length stays accurate (we forward
-# raw bytes without re-encoding).
+# Headers sent to the upstream stream host on the client's behalf.
 _UA = BROWSER_UA
 
 # Response headers worth relaying from upstream so seeking and content typing work.
@@ -304,7 +303,10 @@ def proxy_stream(
     upstream_headers = {
         "User-Agent": _UA,
         "Referer": referer,
-        "Accept-Encoding": "identity",
+        # A browser's: fsvid's CDN answers anything without "br" with a decoy
+        # (a master listing itself, playlists for segments), which looped
+        # ffmpeg forever. httpx decodes all three (br through brotli).
+        "Accept-Encoding": "gzip, deflate, br",
         # Some CDN nodes (e.g. vidzy's u*.vidzy.cc) 403 requests that lack the
         # Sec-Fetch-* headers a real browser sends; without these the master
         # playlist / segments are rejected even with a valid token and referer.
@@ -383,6 +385,11 @@ def proxy_stream(
             _release(client)
         if fix is not None and upstream.is_success:
             raw = fix.transform(raw)
+        if lists_itself(raw.decode("utf-8", errors="replace"), str(upstream.url)):
+            logger.warning("%s sent a playlist that lists itself", provider)
+            raise HTTPException(
+                status_code=502, detail="The source sent a playlist that loops"
+            )
         if best or height:
             raw = best_variant(raw.decode("utf-8", errors="replace"), height).encode()
         secret_bytes = request.app.state.proxy_secret
@@ -421,6 +428,8 @@ def proxy_stream(
         )
 
     relay = {h: upstream.headers[h] for h in _RELAY_HEADERS if h in upstream.headers}
+    if "content-encoding" in upstream.headers:  # the body is relayed decoded
+        relay.pop("content-length", None)
     relay.update(_DLNA_MP4_HEADERS)
     relay.update(_CORS_HEADERS)
     chunks = upstream.iter_bytes()

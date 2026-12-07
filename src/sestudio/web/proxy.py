@@ -138,6 +138,17 @@ def _variant_lines(text: str) -> list[tuple[int, dict[str, str]]]:
     ]
 
 
+def lists_itself(text: str, base_url: str) -> bool:
+    """Whether a master names its own URL as a variant: a CDN's decoy that
+    would send a player round the same playlist forever."""
+    lines = text.splitlines()
+    for i, _attrs in _variant_lines(text):
+        uri = next((x.strip() for x in lines[i + 1 :] if x.strip()), "")
+        if not uri.startswith("#") and urllib.parse.urljoin(base_url, uri) == base_url:
+            return True
+    return False
+
+
 def _size(attrs: dict[str, str]) -> tuple[int, int, int]:
     width, _, height = attrs.get("RESOLUTION", "0x0").partition("x")
     return int(width or 0), int(height or 0), int(attrs.get("BANDWIDTH", "0") or 0)
