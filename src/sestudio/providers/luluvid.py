@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
+from urllib.parse import urlparse
 
 import httpx
 
@@ -12,11 +13,13 @@ from sestudio.providers.vidzy import _unpack
 
 logger = logging.getLogger(__name__)
 
-# fstream stores luluvid links under rotating alias domains (e.g. vidhsareup.io)
-# that die over time; the embed *code* stays valid on the canonical hosts, so we
-# extract the code and fetch from a live luluvid domain by /e/<code>.
-_CANONICAL_HOSTS = ("luluvdo.com", "luluvid.com")
-REFERER = "https://luluvdo.com/"
+# fstream stores luluvid links under rotating alias domains (lplaygo.com,
+# vidhsareup.io) that die over time; the embed *code* stays valid on every live
+# alias, so we extract it and fetch /e/<code>: the link's own host first (the
+# next rotation heals itself), then the canonical ones. luluvdo.com and
+# luluvid.com no longer resolve; lulustream.com redirects to the current alias.
+_CANONICAL_HOSTS = ("lulustream.com", "lplaygo.com")
+REFERER = "https://lulustream.com/"
 
 _CODE_RE = re.compile(r"(?:embed[-/]|/e/|/d/|/f/)([A-Za-z0-9]+)")
 _FILE_RE = re.compile(r'file\s*:\s*["\']([^"\']+\.m3u8[^"\']*)["\']')
@@ -41,7 +44,9 @@ class LuluvidProvider(StreamProvider):
         code = m.group(1)
 
         last_error = "no candidate host responded"
-        for host in _CANONICAL_HOSTS:
+        own_host = urlparse(embed_url).hostname
+        hosts = dict.fromkeys(([own_host] if own_host else []) + [*_CANONICAL_HOSTS])
+        for host in hosts:
             url = f"https://{host}/e/{code}"
             try:
                 with new_client(headers=HEADERS) as client:

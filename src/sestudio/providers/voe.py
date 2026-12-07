@@ -40,6 +40,7 @@ from sestudio.http_client import BROWSER_UA, new_client
 from sestudio.models import StreamSource
 from sestudio.providers.base import ProviderError, StreamProvider
 from sestudio.providers.luluvid import LuluvidProvider
+from sestudio.providers.vidzy import _unpack
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +71,14 @@ _CHAR_SHIFT = 3
 # API, so the stream is reachable *only* through this slot — failing here would
 # lose it entirely, with nothing for the resolver's fallback chain to try. Detect
 # the hand-off and delegate rather than reporting a dead provider.
-_LULUVID_HOSTS = ("luluvdo.com", "luluvid.com", "lulustream.com")
+_LULUVID_HOSTS = ("luluvdo.com", "luluvid.com", "lulustream.com", "lplaygo.com")
+
+# Likewise, fstream now files some MixDrop embeds (mixdrop.ag, which redirects to
+# mxdrop.click) under "voe". Its player packs `MDCore.wurl`, a direct mp4, with
+# the same Dean-Edwards packer as vidzy/uqload. A deleted file has no packed script.
+_MIXDROP_HOSTS = ("mixdrop", "mxdrop")
+_PACKED_RE = re.compile(r"eval\(function\(p,a,c,k.*?</script>", re.DOTALL)
+_WURL_RE = re.compile(r"""MDCore\.wurl\s*=\s*["']([^"']+)["']""")
 
 
 def _b64_decode_loose(text: str) -> str:
@@ -114,6 +122,19 @@ def _extract_payload(html: str) -> str | None:
     return blob if isinstance(parsed, str) else None
 
 
+def _mixdrop_source(html: str, page_url: str) -> StreamSource:
+    packed = _PACKED_RE.search(html)
+    wurl = _WURL_RE.search(_unpack(packed.group(0))) if packed else None
+    if not wurl:
+        raise ProviderError(f"No stream in MixDrop embed (file removed?): {page_url}")
+    return StreamSource(
+        url=str(httpx.URL(page_url).join(wurl.group(1))),
+        referer=page_url,
+        provider="voe",
+        user_agent=BROWSER_UA,
+    )
+
+
 class VoeProvider(StreamProvider):
     def get_stream_url(self, embed_url: str) -> StreamSource:
         logger.debug("Fetching VOE embed: %s", embed_url)
@@ -145,6 +166,9 @@ class VoeProvider(StreamProvider):
                             final_url,
                         )
                         return LuluvidProvider().get_stream_url(final_url)
+
+                    if any(host in final_url for host in _MIXDROP_HOSTS):
+                        return _mixdrop_source(resp.text, final_url)
 
                     next_hop = _JS_LOCATION_RE.search(resp.text)
                     if not next_hop:

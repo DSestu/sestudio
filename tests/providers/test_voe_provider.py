@@ -152,3 +152,41 @@ def test_voe_delegates_mislabelled_luluvid_slot(httpx_mock: HTTPXMock):
     )
     assert src.url == lulu_stream
     assert src.provider == "luluvid"
+
+
+def _mixdrop_page(wurl: str) -> str:
+    packed = (
+        "<script>eval(function(p,a,c,k,e,d){}("
+        f"'MDCore.furl=\" \";MDCore.wurl=\"{wurl}\";',10,10,''.split('|')))</script>"
+    )
+    return f"<html><body>{packed}</body></html>"
+
+
+def test_voe_resolves_mislabelled_mixdrop_slot(httpx_mock: HTTPXMock):
+    """A "voe" slot holding a MixDrop link (mixdrop.ag -> mxdrop.click) reads MDCore.wurl."""
+    httpx_mock.add_response(
+        url="https://mixdrop.example/e/abc",
+        method="GET",
+        status_code=302,
+        headers={"Location": "https://mxdrop.example/e/abc"},
+    )
+    httpx_mock.add_response(
+        url="https://mxdrop.example/e/abc",
+        method="GET",
+        text=_mixdrop_page("//cdn.mxcontent.example/v2/abc.mp4?s=k&e=1"),
+    )
+    src = VoeProvider().get_stream_url("https://mixdrop.example/e/abc")
+    assert src.url == "https://cdn.mxcontent.example/v2/abc.mp4?s=k&e=1"
+    assert src.referer == "https://mxdrop.example/e/abc"
+    assert src.provider == "voe"
+
+
+def test_voe_reports_removed_mixdrop_file(httpx_mock: HTTPXMock):
+    """A deleted MixDrop file serves a "WE ARE SORRY" page with no packed script."""
+    httpx_mock.add_response(
+        url="https://mxdrop.example/e/gone",
+        method="GET",
+        text="<html><h2>WE ARE SORRY</h2></html>",
+    )
+    with pytest.raises(ProviderError, match="MixDrop"):
+        VoeProvider().get_stream_url("https://mxdrop.example/e/gone")
