@@ -154,3 +154,43 @@ def test_schema_lists_the_genres_of_the_chosen_kind():
         "genre",
         "list",
     ]
+
+
+# The token of a real fsprotect link, carrying an uqload embed.
+FSPROTECT = (
+    "https://fsprotect.link/protect/embed.php?t=dXJsOmFIUjBjSE02THk5MWNXeHZZV1F1ZG1NdlpXM"
+    "WlaV1F0ZW1zNWFqazRNVzR5YW5kcUxtaDBiV3d8ZFhGc2IyRmt8MTc5NjY4NzIwMnxtUGpHaTBZbW93b2Z"
+    "VUUowMUlyaGkxVnhhUzN4US1uV29KME9qRFVhcll3"
+)
+
+
+@pytest.mark.parametrize(
+    ("link", "expected"),
+    [
+        (FSPROTECT, "https://uqload.vc/embed-zk9j981n2jwj.html"),
+        ("https://vidzy.org/embed-x.html", "https://vidzy.org/embed-x.html"),
+        # Not the token it should carry: passed on for the host to fail on.
+        ("https://fsprotect.link/protect/embed.php?t=%%%", None),
+        ("https://fsprotect.link/protect/embed.php", None),
+    ],
+)
+def test_fsprotect_links_are_unwrapped_to_the_host_they_carry(link, expected):
+    from sestudio.sites.fstream import unwrap
+
+    assert unwrap(link) == (expected or link)
+
+
+def test_a_wrapped_candidate_reaches_its_host_resolver_unwrapped():
+    from sestudio.models import StreamSource
+    from sestudio.sites.base import StreamCandidate
+
+    seen: list[str] = []
+
+    class Uqload:
+        def get_stream_url(self, url: str) -> StreamSource:
+            seen.append(url)
+            return StreamSource(url="https://cdn/x.m3u8", referer="", provider="uqload")
+
+    site = FstreamSite("fstream", "FStream", BASE)
+    site.resolve_candidate(StreamCandidate("uqload", FSPROTECT), {"uqload": Uqload()})
+    assert seen == ["https://uqload.vc/embed-zk9j981n2jwj.html"]

@@ -1,15 +1,18 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import base64
+import binascii
+from dataclasses import dataclass, field, replace
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from sestudio import scraper
 from sestudio.catalogs import Catalog, FilterField, TtlCache, parallel
 from sestudio.catalogs import card as catalog_card
 from sestudio.http_client import new_client
-from sestudio.models import SeasonCard
-from sestudio.sites.base import ContentSite, PageResult, SiteError
+from sestudio.models import SeasonCard, StreamSource
+from sestudio.providers.base import StreamProvider
+from sestudio.sites.base import ContentSite, PageResult, SiteError, StreamCandidate
 
 # DLE's own list orders; a title sort reads A–Z only ascending.
 _SORTS = [
@@ -19,6 +22,25 @@ _SORTS = [
     ("comm_num", "Most commented"),
     ("title", "Title A–Z"),
 ]
+
+
+def _b64(text: str) -> str:
+    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4)).decode()
+
+
+def unwrap(embed_url: str) -> str:
+    """The host link behind fstream's fsprotect.link wrapper, which shows a
+    Turnstile page before forwarding. Its ``t`` parameter carries the target
+    itself: base64 of ``url:<base64 link>|<base64 host>|<expiry>|<signature>``.
+    Any other link, or one that does not read that way, comes back as it is."""
+    parts = urlsplit(embed_url)
+    if parts.hostname != "fsprotect.link":
+        return embed_url
+    try:
+        head = _b64(parse_qs(parts.query)["t"][0]).split("|", 1)[0]
+        return _b64(head.removeprefix("url:")) if head.startswith("url:") else embed_url
+    except (KeyError, binascii.Error, UnicodeDecodeError):
+        return embed_url
 
 
 @dataclass(frozen=True)
@@ -80,6 +102,16 @@ class FstreamSite(ContentSite, Catalog):
             episodes=episodes,
             is_film=is_film,
             available_langs=available_langs,
+        )
+
+    def resolve_candidate(
+        self,
+        candidate: StreamCandidate,
+        host_resolvers: dict[str, StreamProvider],
+    ) -> StreamSource:
+        # Here, the one step the player, downloads and watchers all go through.
+        return super().resolve_candidate(
+            replace(candidate, embed_url=unwrap(candidate.embed_url)), host_resolvers
         )
 
     def owns_url(self, url: str) -> bool:
