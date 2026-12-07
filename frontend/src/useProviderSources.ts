@@ -207,7 +207,8 @@ export function useProviderSources(
       setStatus(prev => ({ ...prev, [p]: 'ok' }))
     }
 
-    const probeLocal = local?.kind === 'hls' ? playlistLoads : canDecode
+    const probeLocal = local?.ready ? () => Promise.resolve(true)
+      : local?.kind === 'hls' ? playlistLoads : canDecode
     const localProbe = local
       ? probeLocal(local.proxy_url, controller.signal).then(ok => {
           if (cancelled) return

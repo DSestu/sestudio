@@ -997,6 +997,19 @@ def test_tracks_say_whether_a_browser_plays_the_file_as_it_is(client, out, monke
         assert resp.json()["playable"] is playable
 
 
+def test_tracks_say_whether_the_hls_playlist_can_be_built(client, out, monkeypatch):
+    """Then the player starts without fetching the playlist first to check."""
+    _write(out / "Film.mp4")
+    downloaded.invalidate()
+    monkeypatch.setattr(downloaded, "tracks_of", lambda _f: _hd_tracks())
+    monkeypatch.setattr(downloaded, "sidecar_subtitles", lambda _f: [])
+    monkeypatch.setattr(downloaded, "browser_can_play", lambda _f: False)
+    for duration, hls in ((1200.0, True), (None, False)):
+        monkeypatch.setattr(downloaded, "duration_of", lambda _f, d=duration: d)
+        resp = client.get("/api/downloaded/tracks", params={"path": "Film.mp4"})
+        assert resp.json()["hls"] is hls
+
+
 def test_a_segment_already_built_is_answered_without_queueing_again(tmp_path):
     """Drawn one at a time, a segment asked for again must not wait in line —
     nor make the one the player needs next wait behind it."""

@@ -466,6 +466,9 @@ export interface StreamSource {
    *  when `proxy_url` is the server's re-encoding of it. Played at the
    *  source's quality and frame rate, which need no encode at all. */
   direct?: { url: string; kind: 'hls' | 'mp4' }
+  /** Already known to load (a stored file the server has just read), so it
+   *  is played without the check every other source gets first. */
+  ready?: boolean
 }
 
 /**
@@ -1280,6 +1283,8 @@ export interface DownloadedTracks {
   subtitles: DownloadedTrack[]
   /** A browser plays the file as it is, its first voice included. */
   playable?: boolean
+  /** Its HLS playlist can be built. Absent from servers that predate it. */
+  hls?: boolean
 }
 
 /** What is inside a downloaded file.
