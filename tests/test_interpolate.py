@@ -335,15 +335,250 @@ def test_no_model_offline_means_no_interpolation(
 
 
 def test_a_rate_is_sustained_when_drawing_it_fits_the_measured_speed(monkeypatch):
-    monkeypatch.setattr(interpolate, "speed", lambda: 100.0)
+    # At 1080p: 2 ms to encode a frame, 5 ms to draw an in-between.
+    monkeypatch.setattr(interpolate, "costs", lambda: (0.002, 0.005))
 
-    # 24 → 60 at 720p: 36 drawn a second, within 75% of 100.
-    assert interpolate.sustains(60, 24, 1280, 720)
-    # The same at 1080p costs 2.25 times as much: 81, past the budget.
-    assert not interpolate.sustains(60, 24, 1920, 1080)
+    # 24 → 120 at 1080p: 24 encoded and 96 drawn a second, 0.528 s of work,
+    # within 75% of each second.
+    assert interpolate.sustains(120, 24, 1920, 1080)
+    # 24 → 240 is 0.048 + 1.08 s: past the budget.
+    assert not interpolate.sustains(240, 24, 1920, 1080)
+    # And at 4K, four times the area, 24 → 120 is too.
+    assert not interpolate.sustains(120, 24, 3840, 2160)
     # And nothing is sustained where nothing can be drawn.
-    monkeypatch.setattr(interpolate, "speed", lambda: None)
+    monkeypatch.setattr(interpolate, "costs", lambda: None)
     assert not interpolate.sustains(30, 24, 640, 360)
+
+
+def test_the_speed_shown_is_doubling_at_1080p(monkeypatch):
+    monkeypatch.setattr(interpolate, "costs", lambda: (0.002, 0.008))
+    assert interpolate.speed() == pytest.approx(100.0)
+
+
+# --- RIFE split around its encoder ------------------------------------------ #
+
+
+def _rife_like():
+    """A stand-in shaped as RIFE v4 is around its encoder: the padded 7-channel
+    input split into the frame pair and the time plane, the pair encoded as a
+    batch of two, and the features joined back with both."""
+    onnx = pytest.importorskip("onnx")
+    from onnx import TensorProto
+    from onnx import helper as h
+
+    rng = np.random.default_rng(5)
+
+    def weight(name, *dims):
+        return h.make_tensor(
+            name, TensorProto.FLOAT, dims, rng.normal(size=dims).ravel()
+        )
+
+    def ints(name, values):
+        return h.make_tensor(name, TensorProto.INT64, [len(values)], values)
+
+    nodes = [
+        h.make_node("Split", ["input", "sizes"], ["pair6", "time"], axis=1),
+        h.make_node("Reshape", ["pair6", "as_pair"], ["pair"]),
+        h.make_node("Conv", ["pair", "enc_w"], ["feat"], name="/encode/cnn0/Conv"),
+        h.make_node("Reshape", ["feat", "as_one"], ["feat4"]),
+        h.make_node("Concat", ["pair6", "feat4", "time"], ["joined"], axis=1),
+        h.make_node("Conv", ["joined", "blk_w"], ["output"], name="/block0/Conv"),
+    ]
+    graph = h.make_graph(
+        nodes,
+        "rife_like",
+        [h.make_tensor_value_info("input", TensorProto.FLOAT, [1, 7, "h", "w"])],
+        [h.make_tensor_value_info("output", TensorProto.FLOAT, [1, 3, "h", "w"])],
+        [
+            ints("sizes", [6, 1]),
+            ints("as_pair", [2, 3, 0, 0]),
+            ints("as_one", [1, 4, 0, 0]),
+            weight("enc_w", 2, 3, 1, 1),
+            weight("blk_w", 3, 11, 1, 1),
+        ],
+    )
+    model = h.make_model(graph, opset_imports=[h.make_opsetid("", 16)], ir_version=8)
+    onnx.checker.check_model(model)
+    return model
+
+
+def test_rife_split_around_its_encoder_draws_what_the_whole_does(tmp_path):
+    onnx = pytest.importorskip("onnx")
+    ort = pytest.importorskip("onnxruntime")
+    wrapped = tmp_path / "rife_u8.onnx"
+    onnx.save(interpolate.wrap(_rife_like()), str(wrapped))
+
+    halves = interpolate._halves(wrapped)
+
+    assert halves is not None
+    encode_at, draw_at = halves
+    assert encode_at.is_file() and draw_at.is_file()
+    # Built once: read back from disk the next time.
+    assert interpolate._halves(wrapped) == halves
+    cpu = ["CPUExecutionProvider"]
+    whole = ort.InferenceSession(str(wrapped), providers=cpu)
+    split = interpolate._SplitSession(
+        ort.InferenceSession(str(encode_at), providers=cpu),
+        ort.InferenceSession(str(draw_at), providers=cpu),
+        "cpu",
+    )
+    rng = np.random.default_rng(6)
+    a, b = (rng.integers(0, 256, (9, 13, 3), dtype=np.uint8) for _ in range(2))
+    feed = {"a": a, "b": b, "t": np.array([0.25], np.float32)}
+    assert np.array_equal(split.run(None, feed)[0], whole.run(None, feed)[0])
+
+
+def test_a_frame_is_encoded_once_however_many_in_betweens_it_is_in(tmp_path):
+    onnx = pytest.importorskip("onnx")
+    ort = pytest.importorskip("onnxruntime")
+    wrapped = tmp_path / "rife_u8.onnx"
+    onnx.save(interpolate.wrap(_rife_like()), str(wrapped))
+    encode_at, draw_at = interpolate._halves(wrapped)
+    cpu = ["CPUExecutionProvider"]
+    encode = ort.InferenceSession(str(encode_at), providers=cpu)
+    encoded: list[bool] = []
+
+    class Counting:
+        def io_binding(self):
+            return encode.io_binding()
+
+        def run_with_iobinding(self, io):
+            encoded.append(True)
+            encode.run_with_iobinding(io)
+
+    split = interpolate._SplitSession(
+        Counting(), ort.InferenceSession(str(draw_at), providers=cpu), "cpu"
+    )
+    frames = [np.full((8, 8, 3), v, np.uint8) for v in (0, 50, 100)]
+    for left, right in zip(frames, frames[1:]):
+        for t in (0.2, 0.4, 0.6, 0.8):
+            split.run(None, {"a": left, "b": right, "t": np.array([t], np.float32)})
+
+    # Three frames, eight in-betweens: three encodes, not sixteen.
+    assert len(encoded) == 3
+
+
+def test_a_graph_without_rife_s_encoder_is_not_split():
+    pytest.importorskip("onnx")
+    from onnx import TensorProto
+    from onnx import helper as h
+
+    plain = h.make_model(
+        h.make_graph(
+            [h.make_node("Identity", ["x"], ["y"])],
+            "plain",
+            [h.make_tensor_value_info("x", TensorProto.FLOAT, [1])],
+            [h.make_tensor_value_info("y", TensorProto.FLOAT, [1])],
+        )
+    )
+    assert interpolate.split(plain) is None
+
+
+# --- TensorRT in 8-bit integers ------------------------------------------- #
+
+
+def test_the_int8_table_ships_and_is_copied_beside_the_engines(tmp_path):
+    assert interpolate._INT8_TABLE.is_file()
+
+    options = interpolate._int8_options(tmp_path / "tensorrt")
+
+    assert options["trt_int8_enable"] is True
+    name = options["trt_int8_calibration_table_name"]
+    copied = tmp_path / "tensorrt" / name
+    assert copied.read_bytes() == interpolate._INT8_TABLE.read_bytes()
+
+
+@pytest.fixture()
+def tensorrt_here(tmp_path, monkeypatch):
+    """A machine with TensorRT, the model on disk, and sessions that record
+    the TensorRT options they were made with."""
+    ort = pytest.importorskip("onnxruntime")
+    made: list[dict] = []
+    monkeypatch.setattr(interpolate.sys, "platform", "win32")
+    monkeypatch.setattr(interpolate, "ensure_runtime", lambda: True)
+    monkeypatch.setattr(interpolate, "ensure_model", lambda: tmp_path / "rife.onnx")
+    monkeypatch.setattr(interpolate, "_wrapped", lambda m: tmp_path / "rife_u8.onnx")
+    monkeypatch.setattr(interpolate, "_setup", dict(interpolate._setup))
+    monkeypatch.setattr(
+        ort,
+        "get_available_providers",
+        lambda: ["TensorrtExecutionProvider", "CPUExecutionProvider"],
+    )
+
+    class Session:
+        refuse_int8 = False
+
+        def __init__(self, _path, _options, providers):
+            tensorrt = next(
+                p[1] for p in providers if p[0] == "TensorrtExecutionProvider"
+            )
+            made.append(tensorrt)
+            if Session.refuse_int8 and tensorrt.get("trt_int8_enable"):
+                raise RuntimeError("no 8-bit kernels on this GPU")
+
+    monkeypatch.setattr(ort, "InferenceSession", Session)
+    return made, Session
+
+
+def test_tensorrt_draws_in_8_bit_integers(tensorrt_here):
+    made, _ = tensorrt_here
+
+    assert interpolate._new_session() is not None
+
+    assert [m.get("trt_int8_enable", False) for m in made] == [True]
+    assert made[0]["trt_fp16_enable"] is True
+    assert interpolate._setup["precision"] == "int8"
+
+
+def test_a_gpu_that_cannot_build_int8_draws_in_half_precision(tensorrt_here):
+    made, session = tensorrt_here
+    session.refuse_int8 = True
+
+    assert interpolate._new_session() is not None
+
+    assert [m.get("trt_int8_enable", False) for m in made] == [True, False]
+    assert interpolate._setup["precision"] is None
+
+
+# --- each stage in a thread of its own --------------------------------------- #
+
+
+def test_ahead_keeps_the_order_and_raises_what_went_wrong():
+    assert list(interpolate.ahead(iter(range(50)), depth=3)) == list(range(50))
+
+    def failing():
+        yield 1
+        raise RuntimeError("decoder died")
+
+    taken = interpolate.ahead(failing())
+    assert next(taken) == 1
+    with pytest.raises(RuntimeError, match="decoder died"):
+        next(taken)
+
+
+def test_closing_ahead_stops_making_items():
+    import threading
+    import time
+
+    made: list[int] = []
+    finished = threading.Event()
+
+    def endless():
+        try:
+            for i in range(10**9):
+                made.append(i)
+                yield i
+        finally:
+            finished.set()
+
+    taken = interpolate.ahead(endless(), depth=2)
+    assert next(taken) == 0
+    taken.close()
+
+    assert finished.wait(2)
+    count = len(made)
+    time.sleep(0.3)
+    assert len(made) == count
 
 
 # --- the runtime, installed on first need ---------------------------------- #

@@ -96,7 +96,13 @@ _model_lock = threading.Lock()
 #: Where the first-use setup is, for the web UI: ``step`` is "idle" before it
 #: ever ran, one of :data:`_BUSY` while it runs, then "ready" or "failed";
 #: ``progress`` is 0..1 where a step can tell (the model download), else None.
-_setup: dict[str, Any] = {"step": "idle", "progress": None, "error": None}
+_setup: dict[str, Any] = {
+    "step": "idle",
+    "progress": None,
+    "error": None,
+    # "int8" where TensorRT draws in 8-bit integers (see _INT8_TABLE).
+    "precision": None,
+}
 _BUSY = ("starting", "runtime", "model", "measure")
 
 
@@ -456,6 +462,205 @@ def _wrapped(model: Path) -> Path:
     return out
 
 
+def _prune(graph: Any, outputs: Sequence[str]) -> None:
+    """Drop from *graph* every node and weight *outputs* do not need."""
+    need = set(outputs)
+    keep = []
+    for node in reversed(graph.node):
+        if any(o in need for o in node.output):
+            keep.append(node)
+            need.update(i for i in node.input if i)
+    del graph.node[:]
+    graph.node.extend(reversed(keep))
+    weights = [w for w in graph.initializer if w.name in need]
+    del graph.initializer[:]
+    graph.initializer.extend(weights)
+
+
+def split(model: Any) -> tuple[Any, Any] | None:
+    """*model*, wrapped (see :func:`wrap`), cut in two around RIFE's encoder.
+
+    The encoder turns both frames into features at full size: half of each
+    call's work on CUDA or DirectML, and the same whatever the time point.
+    Going 24 to 120 frames a second, each frame is in eight in-betweens, so
+    whole, RIFE encodes it eight times. Cut out, it is encoded once:
+
+    * ``encode`` takes a frame (``a``) and gives its ``features``;
+    * ``draw`` takes ``a``, ``b``, ``t`` as before, and ``fa``, ``fb``, the two
+      frames' features, in place of encoding them.
+
+    None when the graph is not shaped as RIFE v4's is: one encoder
+    (``/encode/``) over the pair of frames as a batch.
+    """
+    import copy
+
+    import numpy as np
+    from onnx import TensorProto, checker, numpy_helper
+    from onnx import helper as h
+
+    graph = model.graph
+    head = [n for n in graph.node if n.name.startswith("/encode/")]
+    names = {n.name for n in head}
+    made = {o for n in head for o in n.output}
+    weights = {w.name for w in graph.initializer}
+    feeds = {i for n in head for i in n.input if i and i not in made | weights}
+    after = {i for n in graph.node if n.name not in names for i in n.input}
+    outs = made & after
+    if len(feeds) != 1 or len(outs) != 1:
+        return None
+    (pair,), (features,) = feeds, outs
+    shape = [1, "channels", "padded_height", "padded_width"]
+
+    draw = copy.deepcopy(model)
+    g = draw.graph
+    rest = [n for n in g.node if n.name not in names]
+    del g.node[:]
+    # The pair is a batch of two, frame A first.
+    g.node.extend([h.make_node("Concat", ["fa", "fb"], [features], axis=0), *rest])
+    g.input.extend(
+        h.make_tensor_value_info(n, TensorProto.FLOAT, shape) for n in ("fa", "fb")
+    )
+    _prune(g, [o.name for o in g.output])
+    checker.check_model(draw)
+
+    encode = copy.deepcopy(model)
+    g = encode.graph
+    # Frame A twice, at time 0: the encoder sees the frame as it would in a
+    # pair, padded the same way, and only frame A's half is kept.
+    for node in g.node:
+        for k, name in enumerate(node.input):
+            if name == "b":
+                node.input[k] = "a"
+    frame = next(i for i in g.input if i.name == "a")
+    del g.input[:]
+    g.input.append(frame)
+    g.initializer.append(numpy_helper.from_array(np.zeros(1, np.float32), "t"))
+    g.initializer.extend(
+        numpy_helper.from_array(np.array([v], np.int64), f"e_{v}") for v in (0, 1)
+    )
+    g.node.append(h.make_node("Slice", [pair, "e_0", "e_1", "e_0"], ["e_first"]))
+    rename = {pair: "e_first", features: "features"}
+    for node in head:
+        copied = copy.deepcopy(node)
+        copied.name = f"e{node.name}"
+        for k, name in enumerate(copied.input):
+            if name in made or name == pair:
+                copied.input[k] = rename.get(name, f"e{name}")
+        for k, name in enumerate(copied.output):
+            copied.output[k] = rename.get(name, f"e{name}")
+        g.node.append(copied)
+    del g.output[:]
+    g.output.append(h.make_tensor_value_info("features", TensorProto.FLOAT, shape))
+    _prune(g, ["features"])
+    checker.check_model(encode)
+    return encode, draw
+
+
+def _halves(wrapped: Path) -> tuple[Path, Path] | None:
+    """*wrapped* cut in two (see :func:`split`), built beside it once and
+    checked first: on the CPU, the halves must draw what the whole does. None
+    where they cannot, and RIFE then runs whole."""
+    import numpy as np
+    import onnx
+    import onnxruntime as ort
+
+    encode_at = wrapped.with_name(f"{wrapped.stem}_encode.onnx")
+    draw_at = wrapped.with_name(f"{wrapped.stem}_draw.onnx")
+    if encode_at.is_file() and draw_at.is_file():
+        return encode_at, draw_at
+    parts = split(onnx.load(str(wrapped)))
+    if parts is None:
+        logger.info("RIFE runs whole: its encoder is not where it was looked for")
+        return None
+    encode, draw = parts
+    cpu = ["CPUExecutionProvider"]
+
+    def on_cpu(model: Any) -> Any:
+        return ort.InferenceSession(model.SerializeToString(), providers=cpu)
+
+    whole = ort.InferenceSession(str(wrapped), providers=cpu)
+    halves = on_cpu(encode), on_cpu(draw)
+    rng = np.random.default_rng(0)
+    # Sizes no multiple of the padding, so it is checked too.
+    a, b = (rng.integers(0, 256, (70, 90, 3), dtype=np.uint8) for _ in range(2))
+    t = np.array([0.3], np.float32)
+    (expected,) = whole.run(None, {"a": a, "b": b, "t": t})
+    (fa,) = halves[0].run(None, {"a": a})
+    (fb,) = halves[0].run(None, {"a": b})
+    (got,) = halves[1].run(None, {"a": a, "b": b, "t": t, "fa": fa, "fb": fb})
+    if np.abs(got.astype(np.int16) - expected).max() > 1:
+        logger.warning("RIFE runs whole: its halves draw another frame")
+        return None
+    for model, at in ((encode, encode_at), (draw, draw_at)):
+        building = at.with_suffix(".part")
+        onnx.save(model, str(building))
+        building.replace(at)
+    return encode_at, draw_at
+
+
+#: Where each provider keeps tensors between calls: the frames and features a
+#: split RIFE (see :class:`_SplitSession`) reuses. Any other provider runs
+#: RIFE whole, handed each frame: moving the features through the CPU costs
+#: more than it saves. TensorRT gains nothing from the split, nor from frames
+#: kept on the GPU (7.4 ms an in-between at 1080p whole on an RTX 4090, 7.4
+#: split, 8.0 kept: its encoder is cheap already, and the cut costs it
+#: fusions), where CUDA alone draws in 22 ms split rather than 30 whole.
+_DEVICES = {
+    "CUDAExecutionProvider": "cuda",
+    "DmlExecutionProvider": "dml",
+    "CPUExecutionProvider": "cpu",
+}
+#: Frames a split RIFE keeps encoded, per thread: the pair being drawn between
+#: and the next, with room for a held drawing's first.
+_KEPT = 4
+
+
+class _SplitSession:
+    """RIFE in two halves (see :func:`split`), answering as the ONNX Runtime
+    session does. A frame is uploaded and encoded on its first use, then kept
+    on the device, features and all, for the in-betweens it is in after."""
+
+    def __init__(self, encode: Any, draw: Any, device: str) -> None:
+        self._encode = encode
+        self._draw = draw
+        self._device = device
+        # Per thread, as each draws from frames of its own.
+        self._kept = threading.local()
+
+    def get_providers(self) -> list[str]:
+        return self._draw.get_providers()
+
+    def on_device(self, frame: Any) -> tuple[Any, Any]:
+        """*frame* and its features, where the model runs: kept from an earlier
+        call when *frame* is the same array, else uploaded and encoded now."""
+        import onnxruntime as ort
+
+        kept = getattr(self._kept, "frames", [])
+        for known, value, features in kept:
+            if known is frame:
+                return value, features
+        value = ort.OrtValue.ortvalue_from_numpy(frame, self._device, 0)
+        io = self._encode.io_binding()
+        io.bind_ortvalue_input("a", value)
+        io.bind_output("features", self._device)
+        self._encode.run_with_iobinding(io)
+        features = io.get_outputs()[0]
+        # The array is kept with them: its identity is what finds them again.
+        self._kept.frames = [*kept[1 - _KEPT :], (frame, value, features)]
+        return value, features
+
+    def run(self, _outputs: Any, feed: dict[str, Any]) -> list[Any]:
+        a, fa = self.on_device(feed["a"])
+        b, fb = self.on_device(feed["b"])
+        io = self._draw.io_binding()
+        for name, value in (("a", a), ("b", b), ("fa", fa), ("fb", fb)):
+            io.bind_ortvalue_input(name, value)
+        io.bind_cpu_input("t", feed["t"])
+        io.bind_output("frame")
+        self._draw.run_with_iobinding(io)
+        return io.copy_outputs_to_cpu()
+
+
 #: TensorRT, in half precision: one engine for every frame size from 144p to
 #: 4K, compiled once — minutes — and kept beside the model. The floor sits well
 #: below 144x256: a 144p rung of a narrower picture (254 wide, or 192 at 4:3)
@@ -466,6 +671,26 @@ _TENSORRT_SHAPES = {
     "trt_profile_max_shapes": "a:2160x5120x3,b:2160x5120x3,t:1",
 }
 
+#: The range each of RIFE's tensors takes on real pictures, for TensorRT to
+#: draw in 8-bit integers where that is faster; built by
+#: ``scripts/calibrate_rife_int8.py``. 6.0 against 6.6 ms an in-between at 1080p
+#: on an RTX 4090, the picture 0.1 to 2.3 dB further from the real frame.
+_INT8_TABLE = Path(__file__).with_name("rife_v4.26_int8.flatbuffers")
+
+
+def _int8_options(cache: Path) -> dict[str, Any]:
+    """TensorRT's options for 8-bit integers, the table copied where it reads it
+    from (beside its engines); none without the table."""
+    if not _INT8_TABLE.is_file():
+        return {}
+    cache.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(_INT8_TABLE, cache / _INT8_TABLE.name)
+    return {
+        "trt_int8_enable": True,
+        "trt_int8_calibration_table_name": _INT8_TABLE.name,
+        "trt_int8_use_native_calibration_table": False,
+    }
+
 
 def _new_session() -> Any | None:
     if sys.platform == "darwin":
@@ -475,6 +700,7 @@ def _new_session() -> Any | None:
         _setup["error"] = None
     if not ensure_runtime():
         return None
+    import numpy as np
     import onnxruntime as ort
 
     model = ensure_model()
@@ -494,31 +720,66 @@ def _new_session() -> Any | None:
     except Exception as exc:  # noqa: BLE001 — onnx missing, or a model it rejects
         _failed("Interpolation unavailable", exc)
         return None
-    provider_options = {
-        "TensorrtExecutionProvider": {
-            "trt_fp16_enable": True,
-            "trt_engine_cache_enable": True,
-            "trt_engine_cache_path": str(model.parent / "tensorrt"),
-            "trt_timing_cache_enable": True,
-            **_TENSORRT_SHAPES,
-        },
-        # The default NeuralNetwork format lacks ops RIFE needs (GridSample),
-        # which then run on the CPU; ML Program has them.
-        "CoreMLExecutionProvider": {
-            "ModelFormat": "MLProgram",
-            "MLComputeUnits": "ALL",
-        },
-    }
-    providers: list[Any] = [
-        (name, provider_options[name]) if name in provider_options else name
-        for name in chosen
-    ]
+
+    cache = model.parent / "tensorrt"
+
+    def providers_with(**tensorrt: Any) -> list[Any]:
+        provider_options = {
+            "TensorrtExecutionProvider": {
+                "trt_fp16_enable": True,
+                "trt_engine_cache_enable": True,
+                "trt_engine_cache_path": str(cache),
+                "trt_timing_cache_enable": True,
+                **_TENSORRT_SHAPES,
+                **tensorrt,
+            },
+            # The default NeuralNetwork format lacks ops RIFE needs (GridSample),
+            # which then run on the CPU; ML Program has them.
+            "CoreMLExecutionProvider": {
+                "ModelFormat": "MLProgram",
+                "MLComputeUnits": "ALL",
+            },
+        }
+        return [
+            (name, provider_options[name]) if name in provider_options else name
+            for name in chosen
+        ]
+
+    providers = providers_with()
+
     options = ort.SessionOptions()
     if "DmlExecutionProvider" in chosen:
         # DirectML requires both off: it cannot reuse memory patterns across
         # the varying shapes, nor run nodes in parallel.
         options.enable_mem_pattern = False
         options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+    if (device := _DEVICES.get(chosen[0])) is not None:
+        try:
+            if (halves := _halves(wrapped)) is not None:
+                encode_at, draw_at = halves
+                encode = ort.InferenceSession(
+                    str(encode_at), options, providers=providers
+                )
+                draw = ort.InferenceSession(str(draw_at), options, providers=providers)
+                session = _SplitSession(encode, draw, device)
+                # A device this runtime cannot keep tensors on fails here.
+                probe = np.zeros((64, 64, 3), np.uint8)
+                t = np.array([0.5], np.float32)
+                session.run(None, {"a": probe, "b": probe.copy(), "t": t})
+                return session
+        except Exception as exc:  # noqa: BLE001 — whole, then, as before
+            logger.warning("RIFE runs whole: %s", exc)
+    _setup["precision"] = None
+    if "TensorrtExecutionProvider" in chosen and (int8 := _int8_options(cache)):
+        try:
+            session = ort.InferenceSession(
+                str(wrapped), options, providers=providers_with(**int8)
+            )
+            _setup["precision"] = "int8"
+            return session
+        except Exception as exc:  # noqa: BLE001 — half precision, then
+            # A GPU without 8-bit support, or one too full to build the engine.
+            logger.warning("RIFE in 8-bit integers unavailable: %s", exc)
     try:
         return ort.InferenceSession(str(wrapped), options, providers=providers)
     except Exception as exc:  # noqa: BLE001 — a provider that will not load
@@ -559,12 +820,14 @@ def setup() -> None:
     if _setup["step"] in _BUSY:
         return
     _session_cache.clear()
-    _speed.clear()
+    _costs.clear()
     if "onnxruntime" not in sys.modules:
         for folder in (config_dir() / "runtime").glob(f"{runtime_dir().name}*"):
             shutil.rmtree(folder, ignore_errors=True)
-    # Only RIFE's files: the music genre model lives beside them.
-    model_path().unlink(missing_ok=True)
+    # Only RIFE's files, and what is built from them (wrapped, split): the
+    # music genre model lives beside them.
+    for built in (config_dir() / "models").glob("rife_*.onnx"):
+        built.unlink(missing_ok=True)
     shutil.rmtree(ncnn_model_path(), ignore_errors=True)
     with _prepare_lock:
         _prepared_at[:] = [time.monotonic()]
@@ -605,7 +868,7 @@ def info() -> dict[str, Any]:
         "nvidia_gpu": _gpu_name(),
         "runtime": runtime,
         "providers": session.get_providers() if session else [],
-        "speed": _speed[0] if _speed else None,
+        "speed": speed() if _costs else None,
     }
 
 
@@ -617,7 +880,7 @@ def status() -> dict[str, Any]:
     it is never available and fetches nothing."""
     if not load_config().frame_interpolation:
         return {"available": False, "provider": None, "disabled": True}
-    session = _session_cache[0] if _session_cache and _speed else None
+    session = _session_cache[0] if _session_cache and _costs else None
     if session is None:
         with _prepare_lock:
             now = time.monotonic()
@@ -737,6 +1000,53 @@ def frames_at(
         yield left[1] if cut else interpolate(left[1], right[1], t)
 
 
+def ahead(items: Iterator[Any], depth: int = 4) -> Iterator[Any]:
+    """*items*, made in a thread of their own up to *depth* ahead of the one
+    taken. Reading the decoder, drawing and writing to the encoder then run at
+    once, rather than each waiting on the others in turn. An error making them
+    is raised here; closing this stops making them."""
+    import queue
+
+    made: queue.Queue[tuple[Any, BaseException | None, bool]] = queue.Queue(depth)
+    done = threading.Event()
+
+    def put(entry: tuple[Any, BaseException | None, bool]) -> bool:
+        while not done.is_set():
+            try:
+                made.put(entry, timeout=0.1)
+                return True
+            except queue.Full:
+                continue
+        return False
+
+    def make() -> None:
+        try:
+            for item in items:
+                if not put((item, None, False)):
+                    return
+            put((None, None, True))
+        except BaseException as exc:  # noqa: BLE001 — raised again in the taker
+            put((None, exc, True))
+        finally:
+            # In this thread, where *items* runs: so it ends, a pipe it reads
+            # closed with it.
+            close = getattr(items, "close", None)
+            if close is not None:
+                close()
+
+    threading.Thread(target=make, daemon=True).start()
+    try:
+        while True:
+            item, exc, end = made.get()
+            if exc is not None:
+                raise exc
+            if end:
+                return
+            yield item
+    finally:
+        done.set()
+
+
 def read_frames(stdout: Any, width: int, height: int) -> Iterator[Any]:
     """Raw RGB frames off an ffmpeg pipe, as HxWx3 uint8 arrays."""
     import numpy as np
@@ -749,74 +1059,96 @@ def read_frames(stdout: Any, width: int, height: int) -> Iterator[Any]:
         yield np.frombuffer(raw, dtype=np.uint8).reshape(height, width, 3)
 
 
-#: The frame drawing speed is measured at, and the share of it a rate may use.
-_BENCH_SIZE = (1280, 720)
-# shortcut: one flat 25% margin for decoding, encoding and the three segments
-# built at once; measure the whole pipeline if offered rates still stutter.
+#: The frame size drawing is timed at: the one 120 frames a second is wanted at.
+_BENCH_SIZE = (1920, 1080)
+# shortcut: one flat 25% margin for decoding, encoding and the segments built
+# while one is drawn; measure the whole pipeline if offered rates still stutter.
 _HEADROOM = 0.75
 
-_speed: list[float] = []
-_speed_lock = threading.Lock()
+#: Seconds to encode a frame and to draw one in-between at :data:`_BENCH_SIZE`:
+#: a split RIFE (see :func:`split`) does the first once per frame, the second
+#: per in-between. Whole, encoding is part of each drawing, and costs 0 alone.
+_costs: list[tuple[float, float]] = []
+_costs_lock = threading.Lock()
+
+
+def costs() -> tuple[float, float] | None:
+    """(encode, draw) seconds a frame at 1080p; None when this machine cannot
+    draw at all. Measured once, on first ask: the first run is not timed, as
+    that is where a provider compiles for the shape."""
+    if _costs:
+        return _costs[0]
+    with _costs_lock:
+        if not _costs and _session() is not None:
+            _costs.append(_measure())
+    return _costs[0] if _costs else None
 
 
 def speed() -> float | None:
-    """In-between frames this machine draws a second at 720p; None when it
-    cannot draw at all. Measured once, on first ask: the first run is not timed,
-    as that is where a provider compiles for the shape."""
-    if _speed:
-        return _speed[0]
-    with _speed_lock:
-        if not _speed and _session() is not None:
-            _speed.append(_measure())
-    return _speed[0] if _speed else None
+    """In-betweens drawn a second at 1080p doubling the rate, each from a new
+    frame: what the settings show. None when this machine cannot draw at all."""
+    found = costs()
+    return None if found is None else 1 / sum(found)
 
 
-#: Segments drawn at once (web/hls.py `DRAWN`): measured as they run,
-#: one at a time, so a rate is offered only if a segment is drawn in time.
-_BENCH_THREADS = 1
+def _measure(pairs: int = 6, rounds: int = 3) -> tuple[float, float]:
+    """(encode, draw) seconds a frame, timed as a segment draws: four
+    in-betweens between each pair of frames, as 24 to 120 frames a second does.
 
-
-def _measure(pairs: int = 6) -> float:
-    """Frames drawn a second by threads drawing at once, each between source
-    frames of its own in turn — as a segment does, converting each once."""
+    The fastest of *rounds*: what this machine draws at, rather than what it
+    did while something else had the GPU a moment (one burst of another
+    program's work once took a round from 5.8 to 10.7 ms a frame)."""
     import numpy as np
 
     width, height = _BENCH_SIZE
     rng = np.random.default_rng(0)
-    # Shape compiled for, outside the timing.
-    warm = rng.integers(0, 255, (height, width, 3), dtype=np.uint8)
-    interpolate(warm, warm, 0.5)
 
-    def work(frames: list[Any]) -> None:
-        for left, right in zip(frames, frames[1:]):
-            interpolate(left, right, 0.5)
-
-    # Made here: a generator is not to be shared between threads.
-    sources = [
-        [
+    def frames(count: int) -> list[Any]:
+        return [
             rng.integers(0, 255, (height, width, 3), dtype=np.uint8)
-            for _ in range(pairs + 1)
+            for _ in range(count)
         ]
-        for _ in range(_BENCH_THREADS)
-    ]
-    threads = [threading.Thread(target=work, args=(f,)) for f in sources]
-    start = time.perf_counter()
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
-    return _BENCH_THREADS * pairs / (time.perf_counter() - start)
+
+    # Shape compiled for, outside the timing.
+    warm = frames(2)
+    interpolate(warm[0], warm[1], 0.5)
+    session = _session()
+    split = isinstance(session, _SplitSession)
+    steps = (0.2, 0.4, 0.6, 0.8)
+    encode = draw = float("inf")
+    for _ in range(rounds):
+        source = frames(2)
+        if split:
+            # Uploading and encoding: once a frame. New frames each round, as
+            # the ones encoded already are kept.
+            fresh = frames(pairs)
+            start = time.perf_counter()
+            for frame in fresh:
+                with _run_lock:
+                    session.on_device(frame)
+            encode = min(encode, (time.perf_counter() - start) / pairs)
+            # Drawn from the frames just encoded, still kept: drawing alone.
+            source = fresh[-2:]
+        start = time.perf_counter()
+        for _ in range(pairs):
+            for t in steps:
+                interpolate(source[0], source[1], t)
+        draw = min(draw, (time.perf_counter() - start) / (pairs * len(steps)))
+    return (encode if split else 0.0), draw
 
 
 def sustains(fps: float, source_fps: float, width: int, height: int) -> bool:
     """Whether drawing *source_fps* up to *fps* at *width* x *height* keeps up
-    with playback here. Each second of video needs about *fps* − *source_fps*
-    frames drawn, at a cost that grows with the picture's area."""
-    drawn = speed()
-    if drawn is None:
+    with playback here. Each second of video needs about *source_fps* frames
+    encoded and *fps* − *source_fps* drawn, at a cost that grows with the
+    picture's area."""
+    found = costs()
+    if found is None:
         return False
+    encode, draw = found
     area = (width * height) / (_BENCH_SIZE[0] * _BENCH_SIZE[1])
-    return (fps - source_fps) * area <= drawn * _HEADROOM
+    busy = area * (source_fps * encode + (fps - source_fps) * draw)
+    return busy <= _HEADROOM
 
 
 _stop = threading.local()
@@ -856,11 +1188,13 @@ def run_pipeline(
     enc = subprocess.Popen(encode, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
     watchdog = threading.Timer(timeout, lambda: (dec.kill(), enc.kill()))
     watchdog.start()
+    drawn: Iterator[Any] | None = None
     try:
         assert dec.stdout is not None and enc.stdin is not None
-        frames = read_frames(dec.stdout, width, height)
+        frames = ahead(read_frames(dec.stdout, width, height))
+        drawn = ahead(frames_at(frames, src_fps, out_fps, count, hold, before))
         stop = getattr(_stop, "event", None)
-        for frame in frames_at(frames, src_fps, out_fps, count, hold, before):
+        for frame in drawn:
             if stop is not None and stop.is_set():
                 return False
             enc.stdin.write(frame.tobytes())
@@ -869,6 +1203,8 @@ def run_pipeline(
     except (OSError, ValueError):  # a pipe closed by the watchdog or a crash
         return False
     finally:
+        if drawn is not None:
+            drawn.close()
         watchdog.cancel()
         dec.kill()
         dec.wait()
