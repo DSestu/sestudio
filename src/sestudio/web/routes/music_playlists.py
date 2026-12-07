@@ -366,4 +366,4 @@ def play(node_id: str, body: PlayBody) -> dict[str, Any]:
 
 def migrate_mixes() -> int:
     """At startup: carry the old mixes over as blend playlists (once)."""
-    return playlists.migrate_mixes(_flows_pool())
+    return playlists.migrate_mixes(_flows_pool)

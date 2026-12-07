@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import time
 import uuid
+from collections.abc import Callable
 from typing import Any
 
 from sestudio import errors, library
@@ -531,16 +532,18 @@ def save_mix(mix: dict[str, Any], pool: list[dict[str, Any]]) -> None:
     _mix_playlist(_mixes_folder(), mix, pool)
 
 
-def migrate_mixes(pool: list[dict[str, Any]]) -> int:
+def migrate_mixes(get_pool: Callable[[], list[dict[str, Any]]]) -> int:
     """Turn each ``music_mixes`` row into a blend playlist in a "Mixes" folder, once.
 
     A mix already carried over (``from_mix``) is skipped, and a flag keeps a deleted
-    playlist from coming back. A live mix needs the analysed *pool*: with none, the
-    run waits for the next start. Returns how many playlists it made.
+    playlist from coming back. A live mix needs the analysed pool, read through
+    *get_pool* only when there is something to carry over (it walks every library):
+    with none, the run waits for the next start. Returns how many playlists it made.
     """
     old = mixes.mixes_list()
     if library.get_pref("mixes_migrated") or not old:
         return 0
+    pool = get_pool()
     if not pool and any(m.get("frozen") is None for m in old):
         return 0
     done = {n.get("from_mix") for n in tree()}

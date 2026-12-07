@@ -194,9 +194,8 @@ def test_mixes_become_blend_playlists_once(client):
     flow = mixes.flow_create("Rise", {"chunks": [{"id": "a", "layers": {}}]})
     live = mixes.mix_create("Live", flow["id"], minutes=20, pins={"1": IDS[3]})
     mixes.mix_create("Hand", None, tracks=IDS[:3])
-    pool = music_playlists._flows_pool()
-    assert playlists.migrate_mixes(pool) == 2
-    assert playlists.migrate_mixes(pool) == 0
+    assert playlists.migrate_mixes(music_playlists._flows_pool) == 2
+    assert playlists.migrate_mixes(music_playlists._flows_pool) == 0
     nodes = client.get("/api/music/playlists").json()
     folder = next(n for n in nodes if n["kind"] == "folder")
     assert folder["name"] == "Mixes"
