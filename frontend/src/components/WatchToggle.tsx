@@ -71,7 +71,7 @@ export default function WatchToggle({
     ? // Outlined-primary when off, solid when on: the control has to read as an
       // offer before it has been used, not as a dimmed icon. Sized like the
       // header's glass buttons it sits among.
-      `inline-flex items-center justify-center gap-2 h-10 px-3.5 rounded-xl border text-[13px] font-semibold whitespace-nowrap transition-[background-color,color,scale] duration-100 active:scale-96 disabled:opacity-60 ${
+      `inline-flex items-center justify-center gap-2 h-10 px-3.5 rounded-xl border text-[13px] font-semibold whitespace-nowrap transition-[background-color,border-color,color,scale] duration-200 ease-smooth active:scale-96 aria-busy:cursor-wait ${
         existing ? 'bg-primary text-primary-content border-transparent' : 'border-primary/70 text-primary hover:bg-primary/10'
       } ${className}`
     : `btn btn-ghost btn-square ${sizing} ${
@@ -95,9 +95,12 @@ export default function WatchToggle({
           ? `Watching for ${label} — new ones are reported under Activity`
           : `Watch for ${label}, reported under Activity`
       }
+      aria-busy={busy}
       className={btn}
     >
-      {busy ? (
+      {/* The labelled button keeps its bell while saving: a spinner swap and a
+          dimmed state, then the colour change, read as a blink. */}
+      {busy && !labelled ? (
         <span className="loading loading-spinner loading-xs" />
       ) : (
         /* Filled bell when watching, outline when not — the shape changes too, so
