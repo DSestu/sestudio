@@ -1554,6 +1554,7 @@ export default function WatchView({
           preferredHosts={settings.preferred_hosts}
           hostOptions={settings.known_hosts}
           defaultHosts={settings.default_hosts}
+          defaultSites={settings.default_sites}
           onPreferences={patch => void onUpdateSettings(patch)}
           onConfirm={confirmDownload}
           onCancel={() => setPendingItems(null)}
