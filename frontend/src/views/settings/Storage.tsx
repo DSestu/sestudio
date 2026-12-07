@@ -3,8 +3,9 @@ import { storagesApi, type StorageInfo } from '../../api'
 import AddStorage, { type Kind } from '../../components/storage/AddStorage'
 import { StorageGlyph } from '../../components/downloaded/StorageSwitcher'
 import { fmtSize, refreshDownloadedLibrary, useDownloadedLibrary } from '../../downloadedLibrary'
-import { librariesApi, reloadLibraries, useLibraries } from '../../musicLibraries'
-import { NETWORK_KINDS, refreshStorages, sinceLabel, titleCounts, useStorages, whereOf } from '../../storageChoice'
+import { librariesApi, reloadLibraries, useLibraries, type LibraryStatus } from '../../musicLibraries'
+import { currentParams, patchParams } from '../../nav'
+import { canHold, holdsFiles, placeOf, refreshStorages, sinceLabel, titleCounts, useStorages, whereOf, type Place, type Side } from '../../storageChoice'
 
 const KIND_LINE: Record<string, string> = {
   ytmusic_account: 'YouTube Music · likes',
@@ -15,11 +16,48 @@ async function refreshAll() {
   await Promise.all([refreshStorages(), refreshDownloadedLibrary(), reloadLibraries().catch(() => {})])
 }
 
-function DiskCard({ s, titles, tracks, onLookAround, opened = [], titleCounts: openedTitles }: {
+const PLACES: { id: Place; title: string; add: { kind: Kind; label: string } }[] = [
+  { id: 'here', title: 'On this server', add: { kind: 'folder', label: 'Add a folder' } },
+  { id: 'network', title: 'On your network', add: { kind: 'server', label: 'Add a server' } },
+  { id: 'devices', title: 'Other devices', add: { kind: 'remote_sestudio', label: 'Add a sestudio' } },
+  { id: 'accounts', title: 'Accounts', add: { kind: 'ytmusic_account', label: 'Add an account' } },
+]
+
+const SIDE_KEY = 'sestudio.settings.storageSide'
+
+/** The side opened: the link's `as`, else the one last picked here, else Video. */
+function initialSide(): Side {
+  const as = currentParams().get('as')
+  if (as === 'music' || as === 'video') return as
+  try { return localStorage.getItem(SIDE_KEY) === 'music' ? 'music' : 'video' } catch { return 'video' }
+}
+
+const plural = (n: number, one: string) => `${n.toLocaleString()} ${n === 1 ? one : `${one}s`}`
+
+const SIDE_ICON: Record<Side, string> = {
+  video: 'M5 5h14a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2zM8 20h8',
+  music: 'M9 18V6l11-2v12M6.5 15.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM17.5 13.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z',
+}
+
+function SideIcon({ side, className }: { side: Side; className: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={SIDE_ICON[side]} />
+    </svg>
+  )
+}
+
+function DiskCard({ s, side, titles, tracks, lib, onLookAround, onSide, opened = [], titleCounts: openedTitles }: {
   s: StorageInfo
+  /** The side shown: a card keeps to that side's numbers and actions. */
+  side: Side
   titles: number
   tracks?: number
+  /** Its music library, for the analysis line. */
+  lib?: LibraryStatus
   onLookAround: () => void
+  /** Opens the other side, from the "Also in …" link. */
+  onSide: (side: Side) => void
   /** For a bridge: the shares opened through it (SPEC-storage §10.5, K1). */
   opened?: StorageInfo[]
   titleCounts?: Map<string, number>
@@ -30,28 +68,25 @@ function DiskCard({ s, titles, tracks, onLookAround, opened = [], titleCounts: o
   const [error, setError] = useState('')
   const menu = useRef<HTMLDetailsElement>(null)
   const folder = s.kind === 'folder'
-  // A folder or a server read in the app: both hold video (SPEC-storage §9).
-  const files = folder || NETWORK_KINDS.includes(s.kind) || s.kind === 'remote_sestudio' || s.kind === 'upnp'
   const away = s.state === 'offline'
+  const video = side === 'video'
+  const other: Side = video ? 'music' : 'video'
+  const both = s.roles.includes(other)
 
   const act = (p: Promise<unknown>) =>
     p.then(refreshAll, e => setError((e as Error).message))
   const close = () => { if (menu.current) menu.current.open = false }
-  function toggleRole(role: 'video' | 'music') {
-    const roles = s.roles.includes(role) ? s.roles.filter(r => r !== role) : [...s.roles, role]
-    if (!roles.length) { setError('A storage holds video, music, or both.'); return }
-    setError('')
-    void act(storagesApi.edit(s.id, { roles: (['video', 'music'] as const).filter(r => roles.includes(r)) }))
-  }
 
   const used = s.usage ? s.usage.total - s.usage.free : 0
-  const counts = [
-    s.roles.includes('video') && files ? `${titles} ${titles === 1 ? 'title' : 'titles'}` : '',
-    s.roles.includes('music') && tracks !== undefined ? `${tracks} ${tracks === 1 ? 'track' : 'tracks'}` : '',
-  ].filter(Boolean).join(' · ')
+  const count = video
+    ? (holdsFiles(s) ? plural(titles, 'title') : '')
+    : (tracks !== undefined ? plural(tracks, 'track') : '')
+  const otherCount = video
+    ? (tracks !== undefined ? plural(tracks, 'track') : '')
+    : (holdsFiles(s) ? plural(titles, 'title') : '')
 
   return (
-    <div className={`rounded-[14px] bg-base-200 p-4 flex flex-col gap-2.5 border-[1.5px] ${s.download ? 'border-success/60' : 'border-transparent'} ${away ? 'opacity-80' : ''}`}>
+    <div className={`rounded-[14px] bg-base-200 p-4 flex flex-col gap-2.5 border-[1.5px] ${video && s.download ? 'border-success/60' : 'border-transparent'} ${away ? 'opacity-80' : ''}`}>
       <div className="flex items-center gap-2.5 min-h-8">
         <StorageGlyph storage={s} className="w-5 h-5 text-base-content/70" />
         {renaming ? (
@@ -71,15 +106,18 @@ function DiskCard({ s, titles, tracks, onLookAround, opened = [], titleCounts: o
           : <span className="size-2 rounded-full bg-success shrink-0" aria-label="Online" />}
         <details ref={menu} className="dropdown dropdown-end">
           <summary className="btn btn-ghost btn-sm btn-square list-none" aria-label={`More for ${s.label}`}>⋯</summary>
-          <ul className="menu dropdown-content z-20 mt-1 w-44 p-1 bg-base-300 rounded-box shadow-lg">
+          <ul className="menu dropdown-content z-20 mt-1 w-52 p-1 bg-base-300 rounded-box shadow-lg">
             <li><button type="button" onClick={() => { close(); setName(s.label); setRenaming(true) }}>Rename</button></li>
             {s.kind === 'remote_sestudio' && (
               <li><button type="button" onClick={() => { close(); void act(storagesApi.edit(s.id, { bridge: !s.bridge })) }}>
                 {s.bridge ? 'Stop using as a bridge' : 'Use as a bridge'}
               </button></li>
             )}
-            {folder && s.roles.includes('music') && (
-              <li><button type="button" onClick={() => { close(); void act(librariesApi.reanalyse(s.id)) }}>Reanalyse music</button></li>
+            {/* A storage holds video, music, or both: a role is dropped only while the other stays. */}
+            {both && (
+              <li><button type="button" onClick={() => { close(); void act(storagesApi.edit(s.id, { roles: [other] })) }}>
+                {video ? 'Stop holding video' : 'Stop holding music'}
+              </button></li>
             )}
             {s.id !== 'local' && (
               <li><button type="button" className="text-error" onClick={() => { close(); setRemoving(true) }}>Remove</button></li>
@@ -88,7 +126,7 @@ function DiskCard({ s, titles, tracks, onLookAround, opened = [], titleCounts: o
         </details>
       </div>
 
-      {s.bridge && !away && (
+      {video && s.bridge && !away && (
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex-1 min-w-48"><BridgeNetworkLine s={s} /></div>
           <button type="button" onClick={onLookAround} className="btn btn-sm btn-primary gap-1.5 max-sm:w-full">
@@ -104,37 +142,30 @@ function DiskCard({ s, titles, tracks, onLookAround, opened = [], titleCounts: o
           <div className="h-2 rounded bg-base-300 overflow-hidden" role="meter" aria-label="Disk used" aria-valuemin={0} aria-valuemax={s.usage?.total ?? 1} aria-valuenow={used}>
             {s.usage && <div className="h-full bg-primary" style={{ width: `${(100 * used) / s.usage.total}%` }} />}
           </div>
-          <div className="flex justify-between gap-2 text-xs text-base-content/55">
-            <span>{counts}</span>
+          <div className="flex justify-between gap-2 text-xs text-base-content/55 tabular-nums">
+            <span>{count}</span>
             <span>{away ? 'away' : s.usage ? `${fmtSize(s.usage.free)} free of ${fmtSize(s.usage.total)}` : ''}</span>
           </div>
         </>
       )}
-      {!folder && (counts || away) && (
-        <div className="flex justify-between gap-2 text-xs text-base-content/55">
-          <span>{counts}</span>
+      {!folder && (count || away) && (
+        <div className="flex justify-between gap-2 text-xs text-base-content/55 tabular-nums">
+          <span>{count}</span>
           {away && <span>away</span>}
         </div>
       )}
 
-      <div className="flex gap-1.5" role="group" aria-label="What it holds">
-        {(['video', 'music'] as const).map(role => (
-          <button
-            key={role}
-            type="button"
-            aria-pressed={s.roles.includes(role)}
-            disabled={(!files && role === 'video') || (s.kind === 'upnp' && role === 'music')}
-            title={!files && role === 'video' ? 'This kind of storage holds music only, for now'
-              : s.kind === 'upnp' && role === 'music' ? 'A media server holds video only, for now' : undefined}
-            onClick={() => toggleRole(role)}
-            className={`btn btn-sm flex-1 ${s.roles.includes(role) ? 'btn-primary btn-soft' : 'btn-ghost bg-base-300'}`}
-          >
-            {role === 'video' ? 'Video' : 'Music'}
-          </button>
-        ))}
-      </div>
+      {!video && lib && lib.indexed !== null && lib.count > 0 && (
+        <div className="flex items-center gap-2 text-xs text-base-content/55 tabular-nums">
+          <span>{lib.indexing ? 'Analysing' : 'Analysed'}</span>
+          <div className="flex-1 h-1.5 rounded bg-base-300 overflow-hidden" role="meter" aria-label="Tracks analysed" aria-valuemin={0} aria-valuemax={lib.count} aria-valuenow={lib.indexed}>
+            <div className="h-full bg-accent" style={{ width: `${Math.min(100, (100 * lib.indexed) / lib.count)}%` }} />
+          </div>
+          <span>{lib.indexed.toLocaleString()} / {lib.count.toLocaleString()}</span>
+        </div>
+      )}
 
-      {folder && (
+      {video && folder && (
         <label className={`flex items-center gap-2 text-sm ${s.download ? 'text-success' : 'text-base-content/60'}`}>
           <input
             type="radio"
@@ -147,7 +178,21 @@ function DiskCard({ s, titles, tracks, onLookAround, opened = [], titleCounts: o
         </label>
       )}
 
-      {s.bridge && opened.length > 0 && (
+      {((!video && folder) || both) && (
+        <div className="flex items-center gap-2 min-h-8">
+          {!video && folder && (
+            <button type="button" onClick={() => void act(librariesApi.reanalyse(s.id))} className="btn btn-sm btn-outline">Reanalyse</button>
+          )}
+          {both && (
+            <button type="button" onClick={() => onSide(other)} className="ml-auto flex items-center gap-1 text-xs text-primary min-h-8 hover:underline underline-offset-2">
+              Also in {video ? 'Music' : 'Video'}{otherCount ? ` · ${otherCount}` : ''}
+              <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+            </button>
+          )}
+        </div>
+      )}
+
+      {video && s.bridge && opened.length > 0 && (
         <div className="flex flex-col gap-2">
           <p className="text-xs text-base-content/55">Opened through {s.label}</p>
           {opened.map(o => <OpenedRow key={o.id} o={o} titles={openedTitles?.get(o.id) ?? 0} bridge={s} onError={setError} />)}
@@ -233,35 +278,136 @@ function BridgeNetworkLine({ s }: { s: StorageInfo }) {
   )
 }
 
-/** Settings › Storage (SPEC-storage §8.2): every place files live, as disk cards. */
+/** A storage that could hold this side's files but doesn't yet: one tap adds the role. */
+function CouldHoldRow({ s, side }: { s: StorageInfo; side: Side }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const add = () => {
+    setBusy(true)
+    setError('')
+    storagesApi.edit(s.id, { roles: (['video', 'music'] as const).filter(r => r === side || s.roles.includes(r)) })
+      .then(refreshAll, e => setError((e as Error).message))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <li className="mx-3 min-h-14 py-2 flex items-center gap-3 border-base-300 not-first:border-t">
+      <StorageGlyph storage={s} className="w-5 h-5 text-base-content/60" />
+      <div className="flex-1 min-w-0">
+        <p className="text-[15px] font-medium truncate">{s.label}</p>
+        <p className="text-xs text-base-content/50">{error ? <span className="text-error">{error}</span> : `${s.roles.includes('video') ? 'Video' : 'Music'} only`}</p>
+      </div>
+      <button type="button" disabled={busy} onClick={add} className="btn btn-sm btn-ghost text-primary">
+        {busy ? 'Adding…' : side === 'video' ? 'Add video' : 'Add music'}
+      </button>
+    </li>
+  )
+}
+
+/**
+ * Settings › Storage (SPEC-storage §8.2): every place files live, as disk
+ * cards, seen from one side at a time (Video or Music) and sorted by where
+ * they live. A storage that holds both is on both sides, each time with that
+ * side's numbers and actions. The side is in the link (`as=music`) and kept.
+ */
 export default function Storage() {
   const list = useStorages()
   const counts = titleCounts(useDownloadedLibrary())
-  const tracks = new Map(useLibraries().map(l => [l.id, l.count]))
-  const [adding, setAdding] = useState<{ kind?: Kind; from?: string } | null>(null)
+  const libs = new Map(useLibraries().map(l => [l.id, l]))
+  const [adding, setAdding] = useState<{ kind?: Kind; from?: string; holds?: Side } | null>(null)
+  const [side, setSideState] = useState<Side>(initialSide)
+
+  function setSide(next: Side) {
+    setSideState(next)
+    patchParams({ as: next === 'music' ? 'music' : undefined })
+    try { localStorage.setItem(SIDE_KEY, next) } catch { /* private mode: the side isn't kept */ }
+  }
+
+  // A share opened through a bridge sits inside the bridge's card (K1).
+  const top = list.filter(s => s.kind !== 'bridged')
+  const on = (x: Side) => top.filter(s => s.roles.includes(x))
+  const shown = on(side)
+  const could = top.filter(s => !s.roles.includes(side) && canHold(s, side))
 
   return (
     <>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-        {/* A share opened through a bridge sits inside the bridge's card (K1). */}
-        {list.filter(s => s.kind !== 'bridged').map(s => (
-          <DiskCard
-            key={`${s.id}:${s.label}`}
-            s={s}
-            titles={counts.get(s.id) ?? 0}
-            tracks={tracks.get(s.id)}
-            onLookAround={() => setAdding({ kind: 'nearby', from: s.id })}
-            opened={list.filter(o => o.kind === 'bridged' && o.via === s.id)}
-            titleCounts={counts}
-          />
+      <div role="tablist" aria-label="Storage for" className="flex gap-1 p-1 rounded-xl bg-base-200">
+        {(['video', 'music'] as const).map(x => (
+          <button
+            key={x}
+            type="button"
+            role="tab"
+            aria-selected={side === x}
+            onClick={() => setSide(x)}
+            className={`flex-1 flex items-center justify-center gap-2 min-h-10 rounded-[9px] text-sm font-semibold transition-colors ${
+              side === x ? 'bg-base-300 text-base-content' : 'text-base-content/60 hover:text-base-content'
+            }`}
+          >
+            <SideIcon side={x} className={`size-[17px] ${side === x ? 'text-primary' : ''}`} />
+            {x === 'video' ? 'Video' : 'Music'}
+            <span className="text-xs font-medium text-base-content/45 tabular-nums">{on(x).length}</span>
+          </button>
         ))}
       </div>
+
+      {shown.length === 0 && (
+        <p className="text-sm text-base-content/60 px-1.5">No storage holds {side} yet.</p>
+      )}
+
+      {PLACES.map(place => {
+        const here = shown.filter(s => placeOf(s) === place.id)
+        if (!here.length) return null
+        return (
+          <section key={place.id} aria-label={place.title} className="flex flex-col">
+            <div className="flex items-center gap-1 px-1.5 pb-1.5">
+              <h3 className="flex-1 text-xs font-semibold text-base-content/50">{place.title}</h3>
+              {place.id === 'network' && side === 'video' && (
+                <button type="button" onClick={() => setAdding({ kind: 'nearby' })} className="btn btn-ghost btn-xs text-primary font-medium">Look around</button>
+              )}
+              <button type="button" onClick={() => setAdding({ kind: place.add.kind, holds: side })} className="btn btn-ghost btn-xs text-primary font-medium gap-1">
+                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true"><path strokeLinecap="round" d="M12 5v14M5 12h14" /></svg>
+                {place.add.label}
+              </button>
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              {here.map(s => (
+                <DiskCard
+                  key={`${s.id}:${s.label}:${side}`}
+                  s={s}
+                  side={side}
+                  titles={counts.get(s.id) ?? 0}
+                  tracks={libs.get(s.id)?.count}
+                  lib={libs.get(s.id)}
+                  onLookAround={() => setAdding({ kind: 'nearby', from: s.id })}
+                  onSide={setSide}
+                  opened={list.filter(o => o.kind === 'bridged' && o.via === s.id)}
+                  titleCounts={counts}
+                />
+              ))}
+            </div>
+            {place.id === 'devices' && (
+              <p className="text-xs leading-relaxed text-base-content/50 px-2 pt-1.5">
+                Pair and trust them in <a href="#/settings?s=servers" className="link">Settings › Remote sestudio servers</a>.
+              </p>
+            )}
+          </section>
+        )
+      })}
+
+      {could.length > 0 && (
+        <section aria-label={`Could hold ${side}`} className="flex flex-col">
+          <h3 className="text-xs font-semibold text-base-content/50 px-1.5 pb-1.5">Could hold {side}</h3>
+          <ul className="rounded-[14px] bg-base-200">
+            {could.map(s => <CouldHoldRow key={`${s.id}:${side}`} s={s} side={side} />)}
+          </ul>
+        </section>
+      )}
+
       <button
-        onClick={() => setAdding({})}
+        onClick={() => setAdding({ holds: side })}
         className="self-start flex items-center gap-2 min-h-12 px-1.5 text-[15px] font-medium text-primary"
       >
         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true"><path strokeLinecap="round" d="M12 5v14M5 12h14" /></svg>
-        Add a storage
+        Add {side} storage
       </button>
       {adding && <AddStorage initial={adding} onClose={() => setAdding(null)} onAdded={() => void refreshAll()} />}
     </>
