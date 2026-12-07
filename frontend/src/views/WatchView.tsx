@@ -500,7 +500,7 @@ export default function WatchView({
   // episode is never read as this one's — and so the reset on switching happens
   // during render rather than in the effect, which would cost an extra pass.
   const [subs, setSubs] = useState<{
-    path?: string; list: StreamSubtitle[]; audio: DownloadedTrack[]; playable?: boolean
+    path?: string; list: StreamSubtitle[]; audio: DownloadedTrack[]; playable?: boolean; hls?: boolean
   }>({ list: NO_SUBTITLES, audio: NO_AUDIO })
   useEffect(() => {
     if (!downloadedPath) return
@@ -511,6 +511,7 @@ export default function WatchView({
         path: downloadedPath,
         audio: tracks.audio,
         playable: tracks.playable,
+        hls: tracks.hls,
         list: tracks.subtitles
           // A picture-based track has no text to show; it is reported so the
           // reason is knowable, and skipped so the menu holds nothing dead.
@@ -559,9 +560,12 @@ export default function WatchView({
         direct: subs.playable && audioTrack === 0
           ? { url: downloadedFileUrl(downloadedPath), kind: 'mp4' as const }
           : undefined,
+        // The tracks answer read the file and its length: the playlist loads,
+        // so the player starts now rather than after fetching it to check.
+        ready: subs.hls,
       }
       : null),
-    [downloadedPath, fresh, audioTrack, downloadedSubs, subs.playable],
+    [downloadedPath, fresh, audioTrack, downloadedSubs, subs.playable, subs.hls],
   )
 
   const { providers, status, sources, active, select, markFailed, retry, probing, failure } =

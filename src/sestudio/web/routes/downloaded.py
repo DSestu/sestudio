@@ -760,6 +760,9 @@ async def get_downloaded_tracks(
         # Whether a browser plays the file as it is, its first voice included:
         # then the source's own quality needs no re-encoding at all.
         "playable": await asyncio.to_thread(downloaded.browser_can_play, target),
+        # Whether its HLS playlist can be built (the length is known): the client
+        # then starts the player without first fetching the playlist to check.
+        "hls": await asyncio.to_thread(downloaded.duration_of, target) is not None,
     }
 
 
