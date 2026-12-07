@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import RankRow from '../../components/RankRow'
 import type { AppSettings, SiteInfo } from '../../api'
 import { getSites } from '../../api'
-import { DEFAULT_HOST_ORDER } from '../../downloadPrefs'
+import { DEFAULT_HOST_ORDER, DEFAULT_SITE_ORDER } from '../../downloadPrefs'
 import { useStorages } from '../../storageChoice'
 import { Choice, SettingRow, SettingsGroup, ToggleRow } from './rows'
 import type { SettingsProps } from './SettingsView'
@@ -56,7 +56,7 @@ export default function Downloads({ settings, onUpdate }: SettingsProps) {
             <button
               onClick={() =>
                 void onUpdate({
-                  preferred_sites: ['fstream'],
+                  preferred_sites: settings.default_sites ?? DEFAULT_SITE_ORDER,
                   preferred_hosts: settings.default_hosts ?? DEFAULT_HOST_ORDER,
                 })
               }

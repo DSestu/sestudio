@@ -3,7 +3,7 @@ import { useStorages } from '../storageChoice'
 import type { DownloadDestination, DownloadItem } from '../api'
 import { useModalBack } from '../useModalBack'
 import ResponsiveModal from './ResponsiveModal'
-import { DEFAULT_HOST_ORDER } from '../downloadPrefs'
+import { DEFAULT_HOST_ORDER, DEFAULT_SITE_ORDER } from '../downloadPrefs'
 import RankRow from './RankRow'
 
 export interface SiteOption {
@@ -23,6 +23,7 @@ interface Props {
   /** Every host that can be ranked, and the order "Reset" restores. */
   hostOptions?: string[]
   defaultHosts?: string[]
+  defaultSites?: string[]
   /** Persist a changed ranking; absent hides the whole preference block. */
   onPreferences?: (patch: { preferred_sites?: string[]; preferred_hosts?: string[] }) => void
   /** Default destination from settings. */
@@ -62,7 +63,7 @@ function buildTree(items: DownloadItem[]): FileTree {
 export default function ConfirmDownloadModal({
   items, outputRoot, existingFiles, destination, audioOption, onConfirm, onCancel,
   siteOptions = [], preferredSites = [], preferredHosts = [], onPreferences,
-  hostOptions: knownHosts, defaultHosts = DEFAULT_HOST_ORDER,
+  hostOptions: knownHosts, defaultHosts = DEFAULT_HOST_ORDER, defaultSites = DEFAULT_SITE_ORDER,
 }: Props) {
   useModalBack(true, onCancel)
   // Where server downloads land: a storage (SPEC-storage §8.2).
@@ -188,7 +189,7 @@ export default function ConfirmDownloadModal({
               <button
                 onClick={() =>
                   onPreferences({
-                    preferred_sites: ['fstream'],
+                    preferred_sites: defaultSites,
                     preferred_hosts: defaultHosts,
                   })
                 }

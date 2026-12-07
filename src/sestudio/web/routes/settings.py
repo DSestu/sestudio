@@ -15,7 +15,13 @@ from sestudio import interpolate, restart
 from sestudio.watchers import store as watcher_store
 from sestudio import hls_encode
 from sestudio.web import hls as hls_builds
-from sestudio.config import DEFAULT_DOWNLOAD_ORDER, load_config, tmdb_key, update_config
+from sestudio.config import (
+    DEFAULT_DOWNLOAD_ORDER,
+    DEFAULT_SITE_ORDER,
+    load_config,
+    tmdb_key,
+    update_config,
+)
 from sestudio.dlna import _local_ipv4s
 from sestudio.downloader import js_runtime
 from sestudio.logging_config import LOG_BUFFER
@@ -91,6 +97,7 @@ def _public(cfg, request: Request) -> dict[str, Any]:
     # What the client can offer to rank, and what "reset" restores.
     data["known_hosts"] = _known_hosts(request)
     data["default_hosts"] = list(DEFAULT_DOWNLOAD_ORDER)
+    data["default_sites"] = list(DEFAULT_SITE_ORDER)
     # Empty when YouTube can't be extracted properly; Settings warns about it.
     data["js_runtime"] = js_runtime()
     # Unfinished pages (the music lab) show only on an instance started for them.

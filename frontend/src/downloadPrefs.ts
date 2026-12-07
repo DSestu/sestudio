@@ -2,7 +2,11 @@
  *  DEFAULT_DOWNLOAD_ORDER: the most reliable hosts first.
  *  The server sends its own copy as `default_hosts`; this is the fallback for
  *  a client that asked before settings arrived. */
-export const DEFAULT_HOST_ORDER = ['premium', 'uqload', 'vidzy', 'netu', 'voe']
+export const DEFAULT_HOST_ORDER = ['flixhq', 'allmovies', 'yflix', 'ophim', 'uniquestream', 'uqload', 'vidzy', 'premium', 'netu', 'luluvid', 'filmoon', 'voe', 'kisskh', 'youtube', 'twitch']
+
+/** The shipped site ranking. Mirrors the backend's DEFAULT_SITE_ORDER; the
+ *  server sends its own copy as `default_sites`. */
+export const DEFAULT_SITE_ORDER = ['french-manga', 'uniquestream', 'fstream', 'bflix', 'kisskh', 'youtube', 'twitch']
 
 /**
  * The host to download an episode from: the viewer's ranking first, then the

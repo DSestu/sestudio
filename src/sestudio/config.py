@@ -39,11 +39,32 @@ except ImportError:
 # that have proved most reliable. Anything not listed still runs as
 # fallback, after these.
 DEFAULT_DOWNLOAD_ORDER: list[str] = [
-    "premium",
+    "flixhq",
+    "allmovies",
+    "yflix",
+    "ophim",
+    "uniquestream",
     "uqload",
     "vidzy",
+    "premium",
     "netu",
+    "luluvid",
+    "filmoon",
     "voe",
+    "kisskh",
+    "youtube",
+    "twitch",
+]
+
+# Which site a title is taken from when several carry it, most-wanted first.
+DEFAULT_SITE_ORDER: list[str] = [
+    "french-manga",
+    "uniquestream",
+    "fstream",
+    "bflix",
+    "kisskh",
+    "youtube",
+    "twitch",
 ]
 
 
@@ -77,7 +98,7 @@ class AppConfig:
         default_factory=lambda: list(DEFAULT_DOWNLOAD_ORDER)
     )
     # Which site a title is taken from when several carry it.
-    preferred_sites: list[str] = field(default_factory=lambda: ["fstream"])
+    preferred_sites: list[str] = field(default_factory=lambda: list(DEFAULT_SITE_ORDER))
     # Start playing as soon as a title is opened, unless something is already
     # playing — that keeps the floor. Off means opening a title only browses it:
     # the description and episode list, nothing started until you press play.
@@ -230,7 +251,9 @@ def load_config() -> AppConfig:
             preferred_hosts=[
                 str(h) for h in data.get("preferred_hosts", DEFAULT_DOWNLOAD_ORDER)
             ],
-            preferred_sites=[str(s) for s in data.get("preferred_sites", ["fstream"])],
+            preferred_sites=[
+                str(s) for s in data.get("preferred_sites", DEFAULT_SITE_ORDER)
+            ],
             autoplay_on_open=bool(data.get("autoplay_on_open", True)),
             collapse_seasons=bool(data.get("collapse_seasons", True)),
             watcher_max_concurrent=int(data.get("watcher_max_concurrent", 2)),

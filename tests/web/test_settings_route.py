@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from sestudio.config import DEFAULT_DOWNLOAD_ORDER
+from sestudio.config import DEFAULT_DOWNLOAD_ORDER, DEFAULT_SITE_ORDER
 from sestudio.web.app import create_app
 
 
@@ -93,10 +93,11 @@ def test_collapse_seasons_defaults_on_and_persists(client):
 def test_download_preferences_default_to_the_shipped_order_and_persist(client):
     body = client.get("/api/settings").json()
     assert body["preferred_hosts"] == DEFAULT_DOWNLOAD_ORDER
-    assert body["preferred_sites"] == ["fstream"]
+    assert body["preferred_sites"] == DEFAULT_SITE_ORDER
     # The client needs both to render the ranking: what can be ranked, and
     # what "reset" goes back to.
     assert body["default_hosts"] == DEFAULT_DOWNLOAD_ORDER
+    assert body["default_sites"] == DEFAULT_SITE_ORDER
     assert set(DEFAULT_DOWNLOAD_ORDER).issubset(body["known_hosts"])
 
     resp = client.put(
