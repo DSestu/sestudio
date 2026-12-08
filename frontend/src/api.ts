@@ -464,6 +464,9 @@ export interface StreamSource {
   /** A provider's stream re-encoded by the server as it plays, at every
    *  quality from the source down (an HLS master). Absent for a stored file. */
   transcode_url?: string
+  /** That re-encoding for a master holding its own qualities (YouTube,
+   *  Twitch): played only at another frame rate, AI frames among them. */
+  frames_url?: string
   /** The same video untouched — the host's own stream, or the file as it is —
    *  when `proxy_url` is the server's re-encoding of it. Played at the
    *  source's quality and frame rate, which need no encode at all. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isOwnQualityCut, withHeight } from './frameRates'
+import { framesUrlOf, isOwnQualityCut, withHeight } from './frameRates'
 
 describe('withHeight', () => {
   const master = 'http://h:8080/api/stream/proxy?token=a%2Bb'
@@ -17,5 +17,14 @@ describe('withHeight', () => {
   it('leaves the server ladders and the bare master out', () => {
     expect(isOwnQualityCut(master)).toBe(false)
     expect(isOwnQualityCut('http://h/api/stream/hls?token=x&live=1')).toBe(false)
+  })
+})
+
+describe('framesUrlOf', () => {
+  it('is the re-encoding played, else the one a master switches to for frame rates', () => {
+    const ladder = '/api/stream/hls?token=t'
+    expect(framesUrlOf({ kind: 'hls', proxy_url: ladder })).toBe(ladder)
+    expect(framesUrlOf({ kind: 'hls', proxy_url: '/api/stream/proxy?token=t', frames_url: ladder })).toBe(ladder)
+    expect(framesUrlOf({ kind: 'hls', proxy_url: '/api/stream/proxy?token=t' })).toBeNull()
   })
 })

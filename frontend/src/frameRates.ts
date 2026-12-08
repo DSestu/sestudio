@@ -47,3 +47,9 @@ export function ladderUrlOf(source: { kind: string; proxy_url: string } | null |
     ? source.proxy_url
     : null
 }
+
+/** The re-encoded playlist a source can be played from at another frame rate:
+ *  the one it plays from, or one it switches to for that alone. */
+export function framesUrlOf(source: { kind: string; proxy_url: string; frames_url?: string } | null | undefined): string | null {
+  return ladderUrlOf(source) ?? source?.frames_url ?? null
+}

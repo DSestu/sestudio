@@ -233,14 +233,13 @@ async def resolve_stream(body: ResolveRequest, request: Request) -> dict[str, An
         # source down, for a player on a link too slow for the source. Not for
         # a master that holds its qualities already: the player picks one.
         own = kind == "hls" and _own_qualities(site, cand.provider)
+        transcode = "/api/stream/hls?" + proxy_url.split("?", 1)[1]
         result = {
             "proxy_url": proxy_url,
             "kind": kind,
-            **(
-                {}
-                if own
-                else {"transcode_url": "/api/stream/hls?" + proxy_url.split("?", 1)[1]}
-            ),
+            # A master with its own qualities is re-encoded only for another
+            # frame rate (AI frames): the player switches to it for that alone.
+            **({"frames_url": transcode} if own else {"transcode_url": transcode}),
             "provider": cand.provider,
             # Sidecar subtitles go through the same proxy: they are fetched from
             # the stream host and need its Referer just as the segments do.

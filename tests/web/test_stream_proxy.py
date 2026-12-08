@@ -685,6 +685,8 @@ def test_resolve_lets_youtube_be_played_at_its_own_qualities():
 
     assert body["kind"] == "hls"
     assert "transcode_url" not in body
+    # Re-encoded only for another frame rate, AI frames among them.
+    assert body["frames_url"] == "/api/stream/hls?" + body["proxy_url"].split("?", 1)[1]
 
 
 def test_proxy_relays_a_compressed_body_decoded_without_its_length(
