@@ -8,7 +8,7 @@ import '@vidstack/react/player/styles/default/layouts/video.css'
 import { castLive, mediaPlayhead, type StreamSource } from '../../api'
 import { useMediaOptions } from '../../useMediaOptions'
 import { setBrowserAiShown, useBrowserAiShown, useBrowserFps, useBrowserQuality } from '../../browserFps'
-import { ladderUrlOf, withFps } from '../../frameRates'
+import { framesUrlOf, ladderUrlOf, withFps } from '../../frameRates'
 import type { PlayableEpisode } from '../../providers'
 import { getProgress, saveProgress, setWatched, watchKey } from '../../watchState'
 import { endBrowserPlayback, sameEpisode, startBrowserPlayback, updateBrowserPlayback, useCastSession } from '../../playbackSession'
@@ -118,10 +118,14 @@ export default function VideoPane({
   // stream it re-encodes) can be sent at another one. Their options say which
   // rates this source and machine allow; the saved pick applies when allowed,
   // and is tried before they are known rather than loading twice.
-  const ladderUrl = ladderUrlOf(displaySource)
-  const known = useMediaOptions(ladderUrl ?? undefined, ladderUrl !== null)
+  const framesUrl = framesUrlOf(displaySource)
+  const known = useMediaOptions(framesUrl ?? undefined, framesUrl !== null)
   const fps = useBrowserFps()
   const playingFps = !fps || !known || known.frame_rates.includes(fps) ? fps : 0
+  // A master with its own qualities (YouTube) plays as it is, and switches to
+  // the re-encoding only once another rate than its own is known to be on offer.
+  const ladderUrl = ladderUrlOf(displaySource)
+    ?? (framesUrl && known && playingFps && Math.abs(playingFps - known.fps) > 0.5 ? framesUrl : null)
   // The rate a video loads at. A change while it plays goes to the server under
   // the video's own `live` id, as a cast's does, and the player fetches again
   // what it had buffered past the next segment: no reload, no jump.
