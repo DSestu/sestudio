@@ -58,6 +58,9 @@ SEARCH = {
 }
 
 
+MASTER = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow.m3u8\n"
+
+
 def _tmdb(path: str) -> re.Pattern[str]:
     return re.compile(re.escape(f"{TMDB}/{path}") + r"\?.*")
 
@@ -189,6 +192,7 @@ def test_resolve_decrypts_the_stream_and_merges_subtitles(site, httpx_mock: HTTP
             {"language": "en", "url": "https://vidcore.io/wyzie/en"},
         ],
     )
+    httpx_mock.add_response(url="https://cdn.test/master.m3u8", text=MASTER)
     source = site.resolve_candidate(StreamCandidate("allmovies", "tv/1399/1/1"), {})
     assert (source.url, source.referer, source.provider) == (
         "https://cdn.test/master.m3u8",
@@ -211,6 +215,7 @@ def test_resolve_takes_a_top_level_url_and_survives_subtitle_failures(
     )
     httpx_mock.add_response(url="https://sub.vdrk.site/v2/movie/550", status_code=500)
     httpx_mock.add_response(url="https://vidcore.io/wyzie?id=550", status_code=500)
+    httpx_mock.add_response(url="https://w.test/hls/x.m3u8", text=MASTER)
     source = site.resolve_candidate(StreamCandidate("flixhq", "movie/550"), {})
     assert (source.url, source.referer, source.subtitles) == (
         "https://w.test/hls/x.m3u8",
@@ -235,6 +240,7 @@ def test_a_rotated_secret_is_reread_from_the_bundle(site, httpx_mock: HTTPXMock)
     )
     httpx_mock.add_response(url="https://sub.vdrk.site/v2/movie/550", json=[])
     httpx_mock.add_response(url="https://vidcore.io/wyzie?id=550", json=[])
+    httpx_mock.add_response(url="https://w.test/x.m3u8", text=MASTER)
     source = site.resolve_candidate(StreamCandidate("flixhq", "movie/550"), {})
     assert source.url == "https://w.test/x.m3u8"
     assert site._secret == secret
@@ -258,6 +264,7 @@ def test_a_moved_api_host_is_reread_from_the_bundle(site, httpx_mock: HTTPXMock)
     )
     httpx_mock.add_response(url="https://sub.vdrk.site/v2/movie/550", json=[])
     httpx_mock.add_response(url="https://vidcore.io/wyzie?id=550", json=[])
+    httpx_mock.add_response(url="https://w.test/x.m3u8", text=MASTER)
     source = site.resolve_candidate(StreamCandidate("flixhq", "movie/550"), {})
     assert (source.url, site._api) == ("https://w.test/x.m3u8", moved)
 
@@ -293,6 +300,25 @@ def test_a_backend_with_only_dubs_has_no_stream(site, httpx_mock: HTTPXMock):
     )
     with pytest.raises(SiteError, match="no stream"):
         site.resolve_candidate(StreamCandidate("allmovies", "movie/550"), {})
+
+
+@pytest.mark.parametrize(
+    ("url", "answer", "error"),
+    [
+        # yflix's master.txt: the app would not even know it is HLS.
+        ("https://cdn.test/master.txt", None, "not an .m3u8"),
+        ("https://cdn.test/master.m3u8", {"status_code": 404}, "dead master"),
+        ("https://cdn.test/master.m3u8", {"text": "<html>"}, "dead master"),
+    ],
+)
+def test_a_dead_master_is_refused_so_the_next_server_is_tried(
+    site, httpx_mock: HTTPXMock, url, answer, error
+):
+    httpx_mock.add_response(url=_vidnest("yflix/movie/550"), json=_sealed({"url": url}))
+    if answer is not None:
+        httpx_mock.add_response(url=url, **answer)
+    with pytest.raises(SiteError, match=error):
+        site.resolve_candidate(StreamCandidate("yflix", "movie/550"), {})
 
 
 def test_without_a_tmdb_key_search_says_so(site, monkeypatch: pytest.MonkeyPatch):

@@ -70,6 +70,24 @@ _SECRET_RE = re.compile(r'"([A-Za-z0-9_-]{32,})",\w+="(https://[\w.-]+\.vidnest\
 _CHUNK_RE = re.compile(r"/_next/static/chunks/[\w.-]+\.js")
 
 
+def _check_master(provider: str, url: str, referer: str) -> None:
+    """Raise unless *url* is a playlist the app can play, so the next server is
+    tried: vidnest hands out dead masters (yflix's master.txt answered 404),
+    and a player given one shows nothing."""
+    # The app tells HLS from mp4 by this suffix (routes/stream.py, downloads).
+    if ".m3u8" not in url:
+        raise SiteError(f"{provider}: master is not an .m3u8 ({url})")
+    try:
+        with new_client(
+            headers={"User-Agent": BROWSER_UA, "Referer": referer}, timeout=8
+        ) as client:
+            resp = client.get(url)
+    except httpx.HTTPError as exc:
+        raise SiteError(f"{provider}: master unreachable: {exc}") from exc
+    if not resp.is_success or not resp.text.lstrip().startswith("#EXTM3U"):
+        raise SiteError(f"{provider}: dead master (HTTP {resp.status_code})")
+
+
 def _nonce() -> str:
     return base64.urlsafe_b64encode(os.urandom(16)).decode().rstrip("=")
 
@@ -350,9 +368,11 @@ class BflixSite(ContentSite, TmdbCatalog):
                 f"{candidate.provider}: no stream for {candidate.embed_url}"
             )
         headers = stream.get("headers") or got.get("headers") or {}
+        referer = headers.get("Referer") or f"{VIDNEST}/"
+        _check_master(candidate.provider, stream["url"], referer)
         return StreamSource(
             url=stream["url"],
-            referer=headers.get("Referer") or f"{VIDNEST}/",
+            referer=referer,
             provider=candidate.provider,
             subtitles=self._subtitles(candidate.embed_url),
         )
