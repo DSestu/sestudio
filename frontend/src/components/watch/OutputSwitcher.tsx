@@ -8,6 +8,7 @@ import { fileFor, downloadedSnapshot } from '../../downloadedLibrary'
 import { castSeek, castToChromecast, describeCastError, loadCast, useCastState } from '../../cast'
 import { dlnaSeek, dlnaStarted, useDlnaState } from '../../dlnaControl'
 import { startCastQueue } from '../../castQueue'
+import { takeCastRequest } from '../../creatorsFeed'
 import { sameEpisode, startCastSession } from '../../playbackSession'
 import { useTvNow } from '../../tvNow'
 import { isLanHost, isLoopback } from '../../serverLan'
@@ -67,12 +68,13 @@ export default function OutputSwitcher({
   const [now, setNow] = useState(() => Date.now())
   // A DLNA TV that accepted the video, until it reports a position.
   const [dlnaWait, setDlnaWait] = useState<{ label: string; at: number } | null>(null)
-  const [picking, setPicking] = useState(false)
+  const ep = episodes[index]
+  // A video card's Cast opens its page with the device list already unfolded.
+  const [picking, setPicking] = useState(() => takeCastRequest(ep?.page_url))
 
   const cast = useCastState()
   const dlna = useDlnaState()
   const casting = cast.connected || dlna.connected
-  const ep = episodes[index]
   // This very episode is on the TV: the button brings it back instead.
   const tv = useTvNow()
   const onTv = tv && sameEpisode(tv.episode, ep) ? tv : null

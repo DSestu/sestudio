@@ -130,7 +130,9 @@ interface Props<T extends string> {
    */
   actions?: (layout: 'phone' | 'desk') => ReactNode
   /** The page's one primary action: a plus icon button on the phone card, a labelled button on desktop. */
-  action?: { label: string; onClick: () => void; icon?: ReactNode }
+  action?: { label: string; onClick: () => void; icon?: ReactNode
+    /** A secondary action: untinted on the phone card, a ghost button on desktop. */
+    quiet?: boolean }
   tabs?: HeaderTab<T>[]
   tab?: T
   onTab?: (id: T) => void
@@ -165,7 +167,7 @@ export default function PageHeader<T extends string>({ title, status, onBack, me
         <div className="flex items-center gap-2 min-h-11">
           {back}
           <CardTitle title={title} status={status} wrap={wrapTitle} as={as} />
-          {action && <button onClick={action.onClick} aria-label={action.label} className={`${GLASS_BUTTON} bg-primary/24 text-primary`}>{action.icon ?? plus}</button>}
+          {action && <button onClick={action.onClick} aria-label={action.label} className={`${GLASS_BUTTON} ${action.quiet ? '' : 'bg-primary/24 text-primary'}`}>{action.icon ?? plus}</button>}
           {menu && <Menu>{menu}</Menu>}
           {!onBack && <ActivityBell dot={bellDot} />}
           {!onBack && <SettingsButton />}
@@ -186,7 +188,7 @@ export default function PageHeader<T extends string>({ title, status, onBack, me
       {(menu || action || actions) && desk.menu && createPortal(
         <>
           {actions && <div className="flex items-center gap-1.5 shrink-0">{actions('desk')}</div>}
-          {action && <button onClick={action.onClick} className="btn btn-primary btn-sm gap-1.5 shrink-0">{action.icon ?? plus}{action.label}</button>}
+          {action && <button onClick={action.onClick} className={`btn btn-sm gap-1.5 shrink-0 ${action.quiet ? 'btn-ghost' : 'btn-primary'}`}>{action.icon ?? plus}{action.label}</button>}
           {menu && <Menu>{menu}</Menu>}
         </>,
         desk.menu,
