@@ -26,6 +26,7 @@ def client():
     app.state.sites.pop("kisskh")
     app.state.sites.pop("uniquestream")
     app.state.sites.pop("bflix")
+    app.state.sites.pop("flemmix")
     return TestClient(app)
 
 
