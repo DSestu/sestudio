@@ -270,6 +270,7 @@ export default function VideoPane({
         const p = playerRef.current
         return p ? bufferedAhead(p.state.buffered, p.state.currentTime) : 0
       },
+      waiting: () => playerRef.current?.state.waiting ?? false,
       height: () => playerRef.current?.state.quality?.height ?? 0,
       frames: () => {
         const q = playerRef.current?.el?.querySelector('video')?.getVideoPlaybackQuality?.()
