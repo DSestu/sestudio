@@ -348,6 +348,14 @@ export default function Layer({ tv = false }: { tv?: boolean }) {
     apply(motion.current.value(performance.now()))
     return () => cancelAnimationFrame(raf.current)
   }, [apply])
+  // A new track's title can wrap to a second line (or back) at rest: re-place the transport under it.
+  useEffect(() => {
+    const el = titleEl.current
+    if (!el) return
+    const ro = new ResizeObserver(() => kick())
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [kick])
   useEffect(() => {
     const on = () => { setVw({ W: innerWidth, H: innerHeight }); kick() }
     window.addEventListener('resize', on)
