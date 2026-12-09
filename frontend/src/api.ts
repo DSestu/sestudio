@@ -1502,6 +1502,10 @@ export interface VideoInfo {
   /** Unix seconds of the upload or the stream start; 0 when unknown. */
   timestamp: number
   view_count: number
+  /** A Twitch VOD a play found to be for subscribers only (/creators/latest). */
+  restricted?: boolean
+  /** The channel's avatar, when the list carries it (related videos). */
+  channel_avatar?: string
 }
 
 export async function fetchLink(url: string): Promise<VideoInfo> {
@@ -1706,6 +1710,21 @@ export async function searchVideos(q: string): Promise<VideoInfo[]> {
 export async function fetchCreatorsLatest(): Promise<VideoInfo[]> {
   const res = await fetch(`${BASE}/creators/latest`)
   if (!res.ok) throw new Error('Could not load the latest videos')
+  return res.json()
+}
+
+/** YouTube's own related videos for one of its videos; [] for Twitch. */
+export async function fetchRelated(url: string): Promise<VideoInfo[]> {
+  const res = await fetch(`${BASE}/videos/related?url=${encodeURIComponent(url)}`)
+  if (!res.ok) throw new Error('Could not load related videos')
+  return res.json()
+}
+
+/** Videos related to the given recently watched ones, from channels not followed yet. */
+export async function fetchForYou(urls: string[]): Promise<VideoInfo[]> {
+  if (!urls.length) return []
+  const res = await fetch(`${BASE}/creators/for-you?${urls.map(u => `u=${encodeURIComponent(u)}`).join('&')}`)
+  if (!res.ok) throw new Error('Could not load recommendations')
   return res.json()
 }
 

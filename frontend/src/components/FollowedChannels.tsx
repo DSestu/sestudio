@@ -9,7 +9,11 @@ import SourceIcon from './SourceIcon'
  * page, and carries its auto-download switch and a way to stop following.
  * *source* narrows the list to one site, as the page's filter does.
  */
-export default function FollowedChannels({ source }: { source?: string }) {
+export default function FollowedChannels({ source, inPanel = false }: {
+  source?: string
+  /** In the Manage panel: one column, under the panel's own title. */
+  inPanel?: boolean
+}) {
   const all = useWatchers().filter(w => w.kind === 'channel')
   const live = useLive(all.length)
   const [busy, setBusy] = useState<number | null>(null)
@@ -40,11 +44,11 @@ export default function FollowedChannels({ source }: { source?: string }) {
 
   return (
     <section aria-labelledby="following" className="flex flex-col gap-2">
-      <h3 id="following" className="flex items-baseline gap-2 text-lg font-semibold tracking-tight">
+      <h3 id="following" className={`flex items-baseline gap-2 text-lg font-semibold tracking-tight ${inPanel ? 'sr-only' : ''}`}>
         Following
         <span className="text-sm font-normal text-base-content/50 tabular-nums">{channels.length}</span>
       </h3>
-      <ul className="grid grid-cols-1 lg:grid-cols-2 gap-x-6 rounded-box">
+      <ul className={`grid grid-cols-1 gap-x-6 rounded-box ${inPanel ? '' : 'lg:grid-cols-2'}`}>
         {channels.map(c => {
           const onAir = live.find(s => s.page_url === c.url)
           const site = c.source === 'twitch' ? 'Twitch' : 'YouTube'
