@@ -160,4 +160,3 @@ export default function PerfMatrix({ cells, rates, pending, heights, current, li
     </div>
   )
 }
-
