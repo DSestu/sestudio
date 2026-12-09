@@ -16,7 +16,8 @@ import LayoutToggle from '../components/LayoutToggle'
 import ToolbarToggle from '../components/ToolbarToggle'
 import WatchSearchButton from '../components/WatchSearchButton'
 import PeopleResults, { PeopleFold } from '../components/PeopleResults'
-import VideoResults from '../components/search/VideoResults'
+import VideoResults, { VideoRow } from '../components/search/VideoResults'
+import ChannelMatches from '../components/ChannelMatches'
 import ChannelHits from '../components/search/ChannelHits'
 import ResultsGrid from '../components/ResultsGrid'
 import ResultsList from '../components/ResultsList'
@@ -623,6 +624,15 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
             )}
           </TopMatchHero>
         ))}
+
+      {/* Everything also finds channels and videos, asked once the titles have
+          answered so they never slow them (docs/SPEC-youtube-browsing.md §3.4). */}
+      {kind === 'all' && lastQuery.trim().length >= 2 && resolvedQuery === lastQuery && (
+        <div className="flex flex-col gap-6">
+          <ChannelMatches query={lastQuery} headingLevel="h2" />
+          <VideoRow query={lastQuery} onOpen={onOpenDetail} onSeeAll={() => { onSearch(lastQuery, 'videos'); window.scrollTo({ top: 0 }) }} />
+        </div>
+      )}
 
       {lastQuery === '' ? (
         // No query: browse a catalogue instead of a blank page, so discovery
