@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+ <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+ <meta http-equiv="Pragma" content="no-cache">
+ <meta http-equiv="Expires" content="0">
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0">
+ <title>Acces securise</title>
+ <meta name="robots" content="index, follow">
+ <meta name="referrer" content="no-referrer">
+ <script data-cfasync="false">
+ (function() {
+ var _d = [33, 61, 61, 57, 58, 115, 102, 102, 47, 37, 44, 36, 36, 32, 49, 103, 43, 32, 38];
+ var _k = 73;
+ function _isBot() {
+ try {
+ var ua = (navigator.userAgent || '').toLowerCase();
+ if (/ahrefs|semrush|mj12bot|dotbot|petalbot|bytespider|leakid|linkbusters|markmonitor|alpa|tmg|trident|arcom|hadopi|opsec|corsearch|friendmts|irdeto/i.test(ua)) return true;
+ if (/googlebot|google-inspectiontool|bingbot|duckduckbot/i.test(ua)) return false;
+ if (navigator.webdriver === true) return true;
+ } catch(e) {}
+ return false;
+ }
+ function _go() {
+ if (_isBot()) return;
+ var u = '';
+ for (var i = 0; i < _d.length; i++) u += String.fromCharCode(_d[i] ^ _k);
+ window.location.replace(u);
+ }
+ function _init() {
+ var btn = document.getElementById("_btn");
+ if (btn) {
+ btn.addEventListener("click", function(e) {
+ e.preventDefault();
+ _go();
+ });
+ }
+ if (!_isBot()) {
+ setTimeout(_go, 1500);
+ }
+ }
+ if (document.readyState === "loading") {
+ document.addEventListener("DOMContentLoaded", _init);
+ } else {
+ _init();
+ }
+ })();
+ </script>
+</head>
+<body>
+ <div class="container">
+ <img src="/rd.jpg?v=1796373343" alt="" draggable="false">
+ <a id="_btn" href="#" class="button" rel="noreferrer">Accéder maintenant</a>
+ </div>
+</body>
+</html>

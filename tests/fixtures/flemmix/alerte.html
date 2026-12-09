@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+ <title>Flemmix — Alerte Nouvelle Adresse &amp; Accès Officiel</title>
+ <meta name="robots" content="noindex, nofollow, noarchive">
+ <meta name="referrer" content="no-referrer">
+ <meta name="theme-color" content="#0b0f19">
+ <meta name="apple-mobile-web-app-capable" content="yes">
+ <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+ <meta name="apple-mobile-web-app-title" content="Flemmix">
+ <link rel="manifest" href="/alerte/manifest.json">
+ <link rel="apple-touch-icon" href="/alerte/apple-touch-icon.png">
+ <link rel="icon" type="image/png" href="/alerte/icon-192.png">
+ <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+ <div class="card">
+ <div class="brand-row">
+ <span class="brand-name">FLEMMIX</span>
+ </div>
+ <div class="center">
+ <div class="status-pill">
+ <span class="pulse-dot"></span>
+ <span>Adresse officielle active : <strong>flemmix.bio</strong></span>
+ </div>
+ </div>
+ <div id="view-pwa-launch" class="hidden">
+ <h1>Accès Direct Flemmix</h1>
+ <p class="lead" id="pwa-redirect-msg">Connexion automatique à la dernière adresse officielle non bloquée…</p>
+ <a href="https://flemmix.bio/" class="btn btn-red">
+ 🚀 Entrer sur flemmix.bio ↗
+ </a>
+ <button type="button" id="btn-pwa-stay" class="btn btn-ghost">
+ ⚙️ Gérer mon alerte de nouvelle adresse
+ </button>
+ </div>
+ <div id="view-main">
+ <h1>Ne perdez plus jamais l'adresse de Flemmix</h1>
+ <p class="lead">
+ Activez l'alerte officielle directe sur votre appareil pour recevoir automatiquement la nouvelle adresse en cas de blocage FAI.
+ </p>
+ <div class="perks" id="perks-box">
+ <div class="perk">
+ <span class="perk-ico">🔕</span>
+ <div><strong>Zéro pub, zéro dérangement :</strong> aucune notification inutile, votre écran reste 100 % tranquille.</div>
+ </div>
+ <div class="perk">
+ <span class="perk-ico">⚡</span>
+ <div><strong>Uniquement si le domaine change :</strong> vous recevez le nouveau lien officiel même si l'ancien est bloqué.</div>
+ </div>
+ <div class="perk">
+ <span class="perk-ico">🔒</span>
+ <div><strong>100 % anonyme &amp; imbannissable :</strong> aucun compte, aucun numéro de téléphone, aucun e-mail requis.</div>
+ </div>
+ </div>
+ <div id="box-subscribed" class="hidden">
+ <div class="success-box">
+ <h3>✅ Alerte Nouvelle Adresse activée !</h3>
+ <p>Cet appareil recevra automatiquement la nouvelle adresse officielle de Flemmix dès qu'un blocage opérateur survient.</p>
+ </div>
+ <a href="https://flemmix.bio/" class="btn btn-green">
+ 🎬 Retourner sur flemmix.bio ↗
+ </a>
+ <button type="button" id="btn-test-push" class="btn btn-ghost">
+ 🧪 M'envoyer une notification de test maintenant
+ </button>
+ </div>
+ <div id="box-unsubscribed">
+ <button type="button" id="btn-subscribe" class="btn btn-red">
+ 🔔 Activer l'Alerte Nouvelle Adresse (1 clic)
+ </button>
+ </div>
+ <div id="box-ios-guide" class="hidden">
+ <div class="ios-steps">
+ <div class="ios-step">
+ <span class="step-num">1</span>
+ <div>Appuyez sur le bouton <strong>Partager (⬆️)</strong> tout en bas de Safari.</div>
+ </div>
+ <div class="ios-step">
+ <span class="step-num">2</span>
+ <div>Choisissez <strong>« Sur l'écran d'accueil » (➕)</strong> puis appuyez sur <strong>Ajouter</strong>.</div>
+ </div>
+ </div>
+ <p style="font-size:0.81rem; color:#9ca3af; text-align:center; margin-bottom:14px; line-height:1.45;">
+ 💡 L'icône <strong>Flemmix</strong> ajoutée sur votre iPhone ouvrira <strong>toujours automatiquement</strong> la dernière adresse officielle active (et vous permettra d'activer les notifications iOS).
+ </p>
+ <a href="https://flemmix.bio/" class="btn btn-red">
+ 🎬 Accéder à flemmix.bio ↗
+ </a>
+ </div>
+ <div id="box-blocked" class="warn-box hidden"></div>
+ <button type="button" id="btn-install-pwa" class="btn btn-ghost hidden">
+ 📲 Installer l'icône d'accès rapide Flemmix sur mon écran
+ </button>
+ <div id="toast-msg" class="toast"></div>
+ </div>
+ <div class="divider"></div>
+ <div class="footer-links">
+ <a href="https://flemmix.bio/">← Retourner sur flemmix.bio</a>
+ <button type="button" id="btn-unsubscribe" class="link-btn hidden">Désactiver l'alerte</button>
+ </div>
+ </div>
+</body>
+</html>
