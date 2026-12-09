@@ -15,6 +15,8 @@ export interface BrowserPlayerControls {
   position: () => number
   /** Seconds buffered past that. */
   bufferedAhead: () => number
+  /** Whether it is stalled, waiting for data. */
+  waiting: () => boolean
   /** The height playing, 0 until known. */
   height: () => number
   /** Heights the source plays at, best first; empty when it has one. */

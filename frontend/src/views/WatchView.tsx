@@ -31,6 +31,7 @@ import { ChannelVideos } from '../components/watch/SideLists'
 import OutputSwitcher from '../components/watch/OutputSwitcher'
 import BrowserFrameRate from '../components/watch/BrowserFrameRate'
 import BrowserPerformance from '../components/watch/BrowserPerformance'
+import { ladderUrlOf } from '../frameRates'
 import BrowserQuality from '../components/watch/BrowserQuality'
 import SourcesPanel from '../components/watch/SourcesPanel'
 import VideoPane from '../components/watch/VideoPane'
@@ -598,6 +599,8 @@ export default function WatchView({
       downloadedSource,
     )
   const source = active ? sources[active] : null
+  // Graphs exist only for the server's re-encodings.
+  const hasPerf = ladderUrlOf(source) !== null
   const sourceFailed = playing && !probing && !source
   // The copy on disk is being read (tracks, then the decode check). On a drive
   // that spun down this takes many seconds, which a bare spinner reads as a hang.
@@ -1476,8 +1479,8 @@ export default function WatchView({
               {playing && current && playbackOpen && (
                 <div className="hidden lg:flex flex-wrap items-center gap-x-5 gap-y-2.5 rounded-box bg-base-200 px-3 py-2.5">
                   {playbackControls}
-                  <div className="ml-auto"><SmoothnessReadout details={perfDetails} onDetails={() => setPerfDetails(d => !d)} /></div>
-                  {perfDetails && <div className="basis-full"><BrowserPerformance source={source} /></div>}
+                  <div className="ml-auto"><SmoothnessReadout details={perfDetails} hasDetails={hasPerf} onDetails={() => setPerfDetails(d => !d)} /></div>
+                  {perfDetails && hasPerf && <div className="basis-full"><BrowserPerformance source={source} /></div>}
                 </div>
               )}
 
@@ -1562,11 +1565,12 @@ export default function WatchView({
               </div>}
             </div>
 
-            <BottomSheet title="Playback" open={playbackSheet && !!(playing && current)} onClose={closePlaybackSheet}>
+            {/* Clear of the pinned player: tuning playback means watching it. */}
+            <BottomSheet clear title="Playback" open={playbackSheet && !!(playing && current)} onClose={closePlaybackSheet}>
               <div className="flex flex-col gap-4 [&_select]:max-w-[60vw]">
                 {playbackControls}
-                <SmoothnessReadout details={perfDetails} onDetails={() => setPerfDetails(d => !d)} />
-                {perfDetails && <BrowserPerformance source={source} />}
+                <SmoothnessReadout details={perfDetails} hasDetails={hasPerf} onDetails={() => setPerfDetails(d => !d)} />
+                {perfDetails && hasPerf && <BrowserPerformance source={source} />}
               </div>
             </BottomSheet>
           </div>
