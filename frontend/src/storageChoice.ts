@@ -11,6 +11,7 @@ const CHOICE_KEY = 'sestudio.mediaStorage.v1'
 let storages: StorageInfo[] = []
 let loaded = false
 let inflight: Promise<void> | null = null
+let again: Promise<void> | null = null
 let choice: string | null = readChoice()
 const listeners = new Set<() => void>()
 const notify = () => listeners.forEach(l => l())
@@ -20,7 +21,8 @@ function readChoice(): string | null {
 }
 
 export function refreshStorages(): Promise<void> {
-  if (inflight) return inflight
+  // Asked while one runs: that one may predate the change being refreshed for, so run once more after it.
+  if (inflight) return (again ??= inflight.then(() => { again = null; return refreshStorages() }))
   inflight = getStorages()
     .then(next => { storages = next; loaded = true; notify() })
     .catch(() => { /* keep what was listed */ })

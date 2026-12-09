@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { Component, createRef, useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
 import { storagesApi, type StorageInfo } from '../../api'
 import AddStorage, { type Kind } from '../../components/storage/AddStorage'
 import { StorageGlyph } from '../../components/downloaded/StorageSwitcher'
@@ -9,6 +9,72 @@ import { canHold, holdsFiles, placeOf, refreshStorages, sinceLabel, titleCounts,
 
 const KIND_LINE: Record<string, string> = {
   ytmusic_account: 'YouTube Music · likes',
+}
+
+/* Motion (mockups: .impeccable/mocks/storage-motion). The first paint never animates; what
+   mounts after it (a card on the other side, a row whose text changed) arrives from opacity .4
+   in 140 ms, and a card that stays slides to its new box. Nothing waits. */
+let pageShown = false
+const EXIT_MS = 110
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+const wait = (ms: number) => new Promise(r => setTimeout(r, still() ? 0 : ms))
+
+/** Arrives when mounted after the page was shown; key it by its text so a change remounts it. */
+function Arrive({ as = 'div', className = '', ...rest }: { as?: 'div' | 'span' } & HTMLAttributes<HTMLElement>) {
+  const [on] = useState(() => pageShown)
+  const Tag = as as 'div'
+  return <Tag className={`${on ? 'st-in ' : ''}${className}`} {...rest} />
+}
+
+/** FLIP for the cards (`data-flip`): measured just before React commits and just after, so a
+ *  card that stays slides to its new place and height in 180 ms instead of jumping. */
+class Flip extends Component<{ children: ReactNode }> {
+  box = createRef<HTMLDivElement>()
+  rects() {
+    const m = new Map<string, DOMRect>()
+    this.box.current?.querySelectorAll<HTMLElement>('[data-flip]').forEach(el => m.set(el.dataset.flip!, el.getBoundingClientRect()))
+    return m
+  }
+  getSnapshotBeforeUpdate() { return this.rects() }
+  componentDidUpdate(_: unknown, __: unknown, before: Map<string, DOMRect>) {
+    if (still()) return
+    this.box.current?.querySelectorAll<HTMLElement>('[data-flip]').forEach(el => {
+      const o = before.get(el.dataset.flip!)
+      if (!o) return
+      el.getAnimations().forEach(a => { if (a.id === 'flip') a.cancel() })
+      const r = el.getBoundingClientRect()
+      const dx = o.left - r.left, dy = o.top - r.top
+      if (Math.abs(dx) + Math.abs(dy) + Math.abs(o.height - r.height) < 1) return
+      el.animate(
+        [{ translate: `${dx}px ${dy}px`, height: `${o.height}px`, overflow: 'hidden' }, { translate: '0 0', height: `${r.height}px`, overflow: 'hidden' }],
+        { duration: 180, easing: 'cubic-bezier(.2, .8, .2, 1)', id: 'flip' },
+      )
+    })
+  }
+  render() { return <div ref={this.box} className="contents">{this.props.children}</div> }
+}
+
+/** The analysed meter: follows each count update (420 ms linear), drops to 0 fast on a
+ *  reanalyse, and lights its leading edge only while analysis runs. */
+function AnalysisBar({ done, total, busy }: { done: number; total: number; busy: boolean }) {
+  const [seen, setSeen] = useState(done)
+  const [drop, setDrop] = useState(false)
+  if (done !== seen) { setSeen(done); setDrop(done < seen) }
+  return (
+    <div className="relative flex-1 h-1.5 rounded bg-base-300 overflow-hidden" role="meter" aria-label="Tracks analysed" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
+      <div className="st-bar absolute inset-0 bg-accent" data-drop={drop || undefined} data-busy={busy || undefined} style={{ transform: `scaleX(${Math.min(1, done / total)})` }} />
+    </div>
+  )
+}
+
+/** Two labels in one cell, crossfading in place (no reflow). */
+function Swap({ on, a, b }: { on: boolean; a: ReactNode; b: ReactNode }) {
+  return (
+    <span className="st-stack">
+      <span style={{ opacity: on ? 1 : 0 }} aria-hidden={!on}>{a}</span>
+      <span style={{ opacity: on ? 0 : 1 }} aria-hidden={on}>{b}</span>
+    </span>
+  )
 }
 
 /** After any change: the switcher, the shelf and the music page all read storages. */
@@ -65,7 +131,14 @@ function DiskCard({ s, side, titles, tracks, lib, onLookAround, onSide, opened =
   const [renaming, setRenaming] = useState(false)
   const [name, setName] = useState(s.label)
   const [removing, setRemoving] = useState(false)
+  const [leaving, setLeaving] = useState(false)
   const [error, setError] = useState('')
+  const [arrive] = useState(() => pageShown)
+  // Reanalyse started here: "Analysing…" until the server reports the run done.
+  const [pending, setPending] = useState(false)
+  const [ranHere, setRanHere] = useState(false)
+  if (ranHere && !pending && !lib?.indexing) setRanHere(false)
+  const analysing = pending || (ranHere && !!lib?.indexing)
   const menu = useRef<HTMLDetailsElement>(null)
   const folder = s.kind === 'folder'
   const away = s.state === 'offline'
@@ -76,6 +149,17 @@ function DiskCard({ s, side, titles, tracks, lib, onLookAround, onSide, opened =
   const act = (p: Promise<unknown>) =>
     p.then(refreshAll, e => setError((e as Error).message))
   const close = () => { if (menu.current) menu.current.open = false }
+  const reanalyse = () => {
+    setPending(true)
+    setRanHere(true)
+    librariesApi.reanalyse(s.id).then(refreshAll, e => setError((e as Error).message)).finally(() => setPending(false))
+  }
+  // The card lets go first (110 ms), then the list drops it and its neighbours slide into the gap.
+  const remove = async () => {
+    setLeaving(true)
+    await wait(EXIT_MS)
+    storagesApi.remove(s.id).then(refreshAll, e => { setLeaving(false); setError((e as Error).message) })
+  }
 
   const used = s.usage ? s.usage.total - s.usage.free : 0
   const count = video
@@ -86,7 +170,7 @@ function DiskCard({ s, side, titles, tracks, lib, onLookAround, onSide, opened =
     : (holdsFiles(s) ? plural(titles, 'title') : '')
 
   return (
-    <div className={`rounded-[14px] bg-base-200 p-4 flex flex-col gap-2.5 border-[1.5px] ${video && s.download ? 'border-success/60' : 'border-transparent'} ${away ? 'opacity-80' : ''}`}>
+    <div data-flip={s.id} className={`rounded-[14px] bg-base-200 p-4 flex flex-col gap-2.5 border-[1.5px] transition-[border-color] duration-160 ease-smooth ${video && s.download ? 'border-success/60' : 'border-transparent'} ${away ? 'opacity-80' : ''} ${arrive ? 'st-in' : ''} ${leaving ? 'st-out' : ''}`}>
       <div className="flex items-center gap-2.5 min-h-8">
         <StorageGlyph storage={s} className="w-5 h-5 text-base-content/70" />
         {renaming ? (
@@ -142,46 +226,49 @@ function DiskCard({ s, side, titles, tracks, lib, onLookAround, onSide, opened =
           <div className="h-2 rounded bg-base-300 overflow-hidden" role="meter" aria-label="Disk used" aria-valuemin={0} aria-valuemax={s.usage?.total ?? 1} aria-valuenow={used}>
             {s.usage && <div className="h-full bg-primary" style={{ width: `${(100 * used) / s.usage.total}%` }} />}
           </div>
-          <div className="flex justify-between gap-2 text-xs text-base-content/55 tabular-nums">
+          <Arrive key={`c:${count}`} className="flex justify-between gap-2 text-xs text-base-content/55 tabular-nums">
             <span>{count}</span>
             <span>{away ? 'away' : s.usage ? `${fmtSize(s.usage.free)} free of ${fmtSize(s.usage.total)}` : ''}</span>
-          </div>
+          </Arrive>
         </>
       )}
       {!folder && (count || away) && (
-        <div className="flex justify-between gap-2 text-xs text-base-content/55 tabular-nums">
+        <Arrive key={`c:${count}`} className="flex justify-between gap-2 text-xs text-base-content/55 tabular-nums">
           <span>{count}</span>
           {away && <span>away</span>}
-        </div>
+        </Arrive>
       )}
 
       {!video && lib && lib.indexed !== null && lib.count > 0 && (
-        <div className="flex items-center gap-2 text-xs text-base-content/55 tabular-nums">
-          <span>{lib.indexing ? 'Analysing' : 'Analysed'}</span>
-          <div className="flex-1 h-1.5 rounded bg-base-300 overflow-hidden" role="meter" aria-label="Tracks analysed" aria-valuemin={0} aria-valuemax={lib.count} aria-valuenow={lib.indexed}>
-            <div className="h-full bg-accent" style={{ width: `${Math.min(100, (100 * lib.indexed) / lib.count)}%` }} />
-          </div>
+        <Arrive key="analysed" className="flex items-center gap-2 text-xs text-base-content/55 tabular-nums">
+          <Swap on={lib.indexing} a="Analysing" b="Analysed" />
+          <AnalysisBar done={lib.indexed} total={lib.count} busy={lib.indexing} />
           <span>{lib.indexed.toLocaleString()} / {lib.count.toLocaleString()}</span>
-        </div>
+        </Arrive>
       )}
 
       {video && folder && (
-        <label className={`flex items-center gap-2 text-sm ${s.download ? 'text-success' : 'text-base-content/60'}`}>
-          <input
-            type="radio"
-            name="download-target"
-            className="radio radio-sm radio-success"
-            checked={s.download}
-            onChange={() => void act(storagesApi.edit(s.id, { download: true }))}
-          />
-          {s.download ? 'New downloads go here' : 'Send downloads here'}
-        </label>
+        <Arrive key="download">
+          <label className={`flex items-center gap-2 text-sm cursor-pointer transition-colors duration-160 ${s.download ? 'text-success' : 'text-base-content/60'}`}>
+            <input
+              type="radio"
+              name="download-target"
+              className="peer sr-only"
+              checked={s.download}
+              onChange={() => void act(storagesApi.edit(s.id, { download: true }))}
+            />
+            <span className="size-5 rounded-full border-[1.5px] border-current grid place-items-center peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary" aria-hidden="true">
+              <span className="st-dot size-2.5 rounded-full bg-current" data-on={s.download || undefined} />
+            </span>
+            <Swap on={s.download} a="New downloads go here" b="Send downloads here" />
+          </label>
+        </Arrive>
       )}
 
       {((!video && folder) || both) && (
-        <div className="flex items-center gap-2 min-h-8">
+        <Arrive key={`acts:${side}`} className="flex items-center gap-2 min-h-8">
           {!video && folder && (
-            <button type="button" onClick={() => void act(librariesApi.reanalyse(s.id))} className="btn btn-sm btn-outline">Reanalyse</button>
+            <button type="button" disabled={analysing} onClick={reanalyse} className="btn btn-sm btn-outline active:scale-96">{analysing ? 'Analysing…' : 'Reanalyse'}</button>
           )}
           {both && (
             <button type="button" onClick={() => onSide(other)} className="ml-auto flex items-center gap-1 text-xs text-primary min-h-8 hover:underline underline-offset-2">
@@ -189,7 +276,7 @@ function DiskCard({ s, side, titles, tracks, lib, onLookAround, onSide, opened =
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
             </button>
           )}
-        </div>
+        </Arrive>
       )}
 
       {video && s.bridge && opened.length > 0 && (
@@ -204,15 +291,18 @@ function DiskCard({ s, side, titles, tracks, lib, onLookAround, onSide, opened =
         </div>
       )}
 
-      {removing && (
-        <div className="rounded-lg bg-base-300 p-3 flex flex-col gap-2">
-          <p className="text-sm">Remove “{s.label}”? Its files are not touched; they just stop being listed.</p>
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setRemoving(false)} className="btn btn-sm btn-ghost">Cancel</button>
-            <button type="button" onClick={() => { setRemoving(false); void act(storagesApi.remove(s.id)) }} className="btn btn-sm btn-error">Remove</button>
+      {/* The confirm folds open inside the card; -mt cancels the column gap while it's shut. */}
+      <div className="st-fold -mt-2.5" data-open={removing || undefined} inert={!removing}>
+        <div>
+          <div className="mt-2.5 rounded-lg bg-base-300 p-3 flex flex-col gap-2">
+            <p className="text-sm">Remove “{s.label}”? Its files are not touched; they just stop being listed.</p>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setRemoving(false)} className="btn btn-sm btn-ghost">Cancel</button>
+              <button type="button" disabled={leaving} onClick={() => void remove()} className="btn btn-sm btn-error">Remove</button>
+            </div>
           </div>
         </div>
-      )}
+      </div>
       {error && <p role="alert" className="text-xs text-error">{error}</p>}
     </div>
   )
@@ -223,15 +313,22 @@ function DiskCard({ s, side, titles, tracks, lib, onLookAround, onSide, opened =
 function OpenedRow({ o, titles, bridge, onError }: { o: StorageInfo; titles: number; bridge: StorageInfo; onError: (e: string) => void }) {
   const [busy, setBusy] = useState(false)
   const [forgetting, setForgetting] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  const [arrive] = useState(() => pageShown)
   const act = (p: Promise<unknown>) => {
     setBusy(true)
     onError('')
     return p.then(refreshAll, e => onError((e as Error).message)).finally(() => setBusy(false))
   }
+  const forget = async () => {
+    setLeaving(true)
+    await wait(EXIT_MS)
+    void act(storagesApi.remove(o.id).catch(e => { setLeaving(false); throw e }))
+  }
   const closed = o.state === 'closed'
   const away = o.state === 'offline'
   return (
-    <div className={`rounded-[10px] border border-base-300 bg-base-100 px-3 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 ${closed ? 'opacity-75' : ''}`}>
+    <div className={`rounded-[10px] border border-base-300 bg-base-100 px-3 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 transition-opacity duration-160 ${closed ? 'opacity-75' : ''} ${arrive ? 'st-in' : ''} ${leaving ? 'st-out' : ''}`}>
       <StorageGlyph storage={o} className="w-5 h-5 text-base-content/60" />
       <div className="min-w-0 flex-1 basis-40">
         <p className="text-sm font-semibold truncate">{o.label}</p>
@@ -254,7 +351,7 @@ function OpenedRow({ o, titles, bridge, onError }: { o: StorageInfo; titles: num
               Disconnect
             </button>}
         {forgetting
-          ? <button type="button" disabled={busy} onClick={() => void act(storagesApi.remove(o.id))} className="btn btn-sm btn-error">Forget it</button>
+          ? <button type="button" disabled={busy} onClick={() => void forget()} className="btn btn-sm btn-error">Forget it</button>
           : <button type="button" onClick={() => setForgetting(true)} className="btn btn-sm btn-ghost" title="Forget this share and its login">Forget</button>}
       </div>
     </div>
@@ -282,23 +379,28 @@ function BridgeNetworkLine({ s }: { s: StorageInfo }) {
 function CouldHoldRow({ s, side }: { s: StorageInfo; side: Side }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // The row folds away at once (140 ms) while the card it becomes lands in the grid.
   const add = () => {
     setBusy(true)
     setError('')
     storagesApi.edit(s.id, { roles: (['video', 'music'] as const).filter(r => r === side || s.roles.includes(r)) })
       .then(refreshAll, e => setError((e as Error).message))
-      .finally(() => setBusy(false))
+      .finally(() => setBusy(false)) // still listed after the refresh: show the row again
   }
   return (
-    <li className="mx-3 min-h-14 py-2 flex items-center gap-3 border-base-300 not-first:border-t">
-      <StorageGlyph storage={s} className="w-5 h-5 text-base-content/60" />
-      <div className="flex-1 min-w-0">
-        <p className="text-[15px] font-medium truncate">{s.label}</p>
-        <p className="text-xs text-base-content/50">{error ? <span className="text-error">{error}</span> : `${s.roles.includes('video') ? 'Video' : 'Music'} only`}</p>
+    <li className={`st-fold border-base-300 not-first:border-t ${busy ? 'st-row-out' : ''}`} data-open>
+      <div>
+        <div className="mx-3 min-h-14 py-2 flex items-center gap-3">
+          <StorageGlyph storage={s} className="w-5 h-5 text-base-content/60" />
+          <div className="flex-1 min-w-0">
+            <p className="text-[15px] font-medium truncate">{s.label}</p>
+            <p className="text-xs text-base-content/50">{error ? <span className="text-error">{error}</span> : `${s.roles.includes('video') ? 'Video' : 'Music'} only`}</p>
+          </div>
+          <button type="button" disabled={busy} onClick={add} className="btn btn-sm btn-ghost text-primary">
+            {side === 'video' ? 'Add video' : 'Add music'}
+          </button>
+        </div>
       </div>
-      <button type="button" disabled={busy} onClick={add} className="btn btn-sm btn-ghost text-primary">
-        {busy ? 'Adding…' : side === 'video' ? 'Add video' : 'Add music'}
-      </button>
     </li>
   )
 }
@@ -315,6 +417,10 @@ export default function Storage() {
   const libs = new Map(useLibraries().map(l => [l.id, l]))
   const [adding, setAdding] = useState<{ kind?: Kind; from?: string; holds?: Side } | null>(null)
   const [side, setSideState] = useState<Side>(initialSide)
+  // After the first paint with data, what mounts arrives; that paint itself doesn't animate.
+  const loaded = list.length > 0
+  useEffect(() => { if (loaded) pageShown = true }, [loaded])
+  useEffect(() => () => { pageShown = false }, [])
 
   function setSide(next: Side) {
     setSideState(next)
@@ -329,8 +435,13 @@ export default function Storage() {
   const could = top.filter(s => !s.roles.includes(side) && canHold(s, side))
 
   return (
-    <>
-      <div role="tablist" aria-label="Storage for" className="flex gap-1 p-1 rounded-xl bg-base-200">
+    <Flip>
+      <div role="tablist" aria-label="Storage for" className="relative flex gap-1 p-1 rounded-xl bg-base-200">
+        {/* One pill that glides under the side shown (180 ms). */}
+        <span
+          aria-hidden="true"
+          className={`st-pill absolute inset-y-1 left-1 w-[calc(50%-6px)] rounded-[9px] bg-base-300 ${side === 'music' ? 'translate-x-[calc(100%+4px)]' : ''}`}
+        />
         {(['video', 'music'] as const).map(x => (
           <button
             key={x}
@@ -338,11 +449,11 @@ export default function Storage() {
             role="tab"
             aria-selected={side === x}
             onClick={() => setSide(x)}
-            className={`flex-1 flex items-center justify-center gap-2 min-h-10 rounded-[9px] text-sm font-semibold transition-colors ${
-              side === x ? 'bg-base-300 text-base-content' : 'text-base-content/60 hover:text-base-content'
+            className={`relative flex-1 flex items-center justify-center gap-2 min-h-10 rounded-[9px] text-sm font-semibold transition-colors duration-160 ${
+              side === x ? 'text-base-content' : 'text-base-content/60 hover:text-base-content'
             }`}
           >
-            <SideIcon side={x} className={`size-[17px] ${side === x ? 'text-primary' : ''}`} />
+            <SideIcon side={x} className={`size-[17px] transition-colors duration-160 ${side === x ? 'text-primary' : ''}`} />
             {x === 'video' ? 'Video' : 'Music'}
             <span className="text-xs font-medium text-base-content/45 tabular-nums">{on(x).length}</span>
           </button>
@@ -371,7 +482,7 @@ export default function Storage() {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
               {here.map(s => (
                 <DiskCard
-                  key={`${s.id}:${s.label}:${side}`}
+                  key={`${s.id}:${s.label}`}
                   s={s}
                   side={side}
                   titles={counts.get(s.id) ?? 0}
@@ -410,6 +521,6 @@ export default function Storage() {
         Add {side} storage
       </button>
       {adding && <AddStorage initial={adding} onClose={() => setAdding(null)} onAdded={() => void refreshAll()} />}
-    </>
+    </Flip>
   )
 }

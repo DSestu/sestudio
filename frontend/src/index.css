@@ -473,3 +473,31 @@
   .fl-gscroll { max-height: 30vh; }
 }
 @media (prefers-reduced-motion: reduce) { .flow-lanes * { transition: none !important; } }
+
+/* Settings › Storage (Storage.tsx): one list seen from Video or Music. The side pill glides, a
+   card on both sides stays put while only its changed rows arrive, new cards arrive in place,
+   analysis follows the count. Everything starts visible and nothing waits (≤180 ms). */
+@keyframes st-in { from { opacity: .4; translate: 0 3px; } }
+@keyframes st-fade { from { opacity: .4; } }
+@keyframes st-out { to { opacity: 0; scale: .98; } }
+.st-in { animation: st-in 140ms var(--ease-smooth) both; }
+.st-out { animation: st-out 110ms ease-in both; pointer-events: none; }
+.st-pill { transition: translate 180ms var(--ease-smooth); }
+.st-fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 160ms var(--ease-smooth); }
+.st-fold[data-open] { grid-template-rows: 1fr; }
+.st-fold > * { overflow: hidden; min-height: 0; }
+.st-fold.st-row-out { grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 140ms var(--ease-smooth), opacity 120ms; }
+.st-stack { display: inline-grid; }
+.st-stack > * { grid-area: 1 / 1; transition: opacity 160ms; }
+.st-dot { scale: 0; transition: scale 140ms var(--ease-smooth); }
+.st-dot[data-on] { scale: 1; }
+.st-bar { transform-origin: left; transition: transform 420ms linear; }
+.st-bar[data-drop] { transition-duration: 120ms; transition-timing-function: ease-out; }
+.st-bar::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 14px; background: linear-gradient(90deg, transparent, oklch(92% 0.08 180)); opacity: 0; transition: opacity 160ms; }
+.st-bar[data-busy]::after { opacity: .9; }
+@media (prefers-reduced-motion: reduce) {
+  .st-in { animation-name: st-fade; animation-duration: 120ms; }
+  .st-out { animation-duration: 0s; }
+  .st-pill, .st-fold, .st-row-out, .st-dot, .st-bar { transition-duration: 0s; }
+  .st-bar::after { display: none; }
+}
