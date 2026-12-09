@@ -23,10 +23,12 @@ from urllib.parse import urljoin, urlsplit
 import httpx
 from bs4 import BeautifulSoup, Tag
 
+from sestudio.catalogs import TtlCache
 from sestudio.http_client import new_client
 from sestudio.models import Episode, SeasonCard, StreamSource
 from sestudio.providers.base import ProviderError, StreamProvider
 from sestudio.sites.base import ContentSite, PageResult, SiteError, StreamCandidate
+from sestudio.sites.dle_catalog import DleCatalog, Kind, Listings
 
 logger = logging.getLogger(__name__)
 
@@ -294,7 +296,7 @@ def _card(
     return SeasonCard(
         newsid=m[1],
         title=title,
-        series_name=re.sub(r"\s*-\s*Saison\s+\d+\s*$", "", title, flags=re.I),
+        series_name=re.sub(r"\s*[-–]\s*Saison\s+\d+\s*$", "", title, flags=re.I),
         season_number=0 if is_film else _season_of(path),
         poster_url=urljoin(origin + "/", poster) if poster else "",
         page_url=page_url,
@@ -328,6 +330,91 @@ def parse_search(html: str, origin: str) -> list[SeasonCard]:
     return cards
 
 
+def parse_flemmix_listing(html: str, origin: str) -> list[tuple[SeasonCard, str]]:
+    """The cards of a category page (``div.mov``); upcoming titles are dropped."""
+    soup = BeautifulSoup(html, "html.parser")
+    found = []
+    for mov in soup.select("div.mov"):
+        a = mov.select_one("a.mov-t[href]")
+        if not a:
+            continue
+        img = mov.select_one("img[src]")
+        year = 0
+        for label in mov.select(".ml-label"):
+            if label.get_text(strip=True).lower().startswith("date de sortie"):
+                desc = label.find_next_sibling(class_="ml-desc")
+                text = desc.get_text(strip=True) if desc else ""
+                year = int(text) if text.isdigit() else 0
+        card = _card(
+            str(a["href"]),
+            a.get_text(strip=True),
+            str(img["src"]) if img else "",
+            year,
+            origin,
+        )
+        if card:
+            found.append((card, ""))
+    return found
+
+
+_FILM_GENRES = [
+    ("Action", "action"),
+    ("Animation", "animation"),
+    ("Arts martiaux", "arts-martiaux"),
+    ("Aventure", "aventure"),
+    ("Biopic", "biopic"),
+    ("Comédie", "comedie"),
+    ("Comédie dramatique", "comedie-dramatique"),
+    ("Crime", "crime"),
+    ("Documentaire", "documentaire"),
+    ("Drame", "drame"),
+    ("Espionnage", "espionnage"),
+    ("Exclus", "exclue"),
+    ("Famille", "famille"),
+    ("Fantastique", "fantastique"),
+    ("Guerre", "guerre"),
+    ("Historique", "historique"),
+    ("Horreur", "horreur"),
+    ("Musical", "musical"),
+    ("Policier", "policier"),
+    ("Romance", "romance"),
+    ("Science-fiction", "science-fiction"),
+    ("Spectacles", "spectacles"),
+    ("Thriller", "thriller"),
+    ("Western", "western"),
+]
+
+# /films-prochainement/ is left out: nothing in it plays yet.
+FLEMMIX_LISTINGS = Listings(
+    description="Films & séries · VF & VOSTFR",
+    kinds={
+        "films": Kind(
+            "Films",
+            "/film-en-streaming/",
+            genres=[
+                (label, f"/film-en-streaming/{slug}/") for label, slug in _FILM_GENRES
+            ],
+            collections=[("Films anciens", "/film-ancien/")],
+        ),
+        "series": Kind(
+            "Séries",
+            "/serie-en-streaming/",
+            collections=[
+                ("Saisons complètes", "/saison-complete/"),
+                ("VF", "/vf/"),
+                ("VOSTFR", "/vostfr/"),
+            ],
+            series_only=True,
+        ),
+    },
+    shelves=[
+        ("Nouveaux films", {"kind": "films"}),
+        ("Nouveaux épisodes", {"kind": "series"}),
+        ("Saisons complètes", {"kind": "series", "list": "/saison-complete/"}),
+    ],
+)
+
+
 _H_CHECK_RE = re.compile(r'h_check="\s*\+\s*\(([\d+\s]+)\)')
 
 
@@ -337,7 +424,7 @@ def h_check_cookie(home_html: str) -> str:
     return str(sum(int(n) for n in m[1].split("+"))) if m else "25"
 
 
-class FlemmixSite(ContentSite):
+class FlemmixSite(ContentSite, DleCatalog):
     id = "flemmix"
     display_name = "Flemmix"
     films_dirname = "sestudio_films"
@@ -345,6 +432,20 @@ class FlemmixSite(ContentSite):
     def __init__(self, base_url: str = FLEMMIX_SEED) -> None:
         self.base_url = base_url
         self.home_url = base_url
+        self.label = self.display_name
+        self.listings = FLEMMIX_LISTINGS
+        self.description = FLEMMIX_LISTINGS.description
+        # TTL 0: the origin is whatever refresh() last found, read every time.
+        self._origin = TtlCache(0)
+        self._shelves = TtlCache(600)
+
+    def _resolve_origin(self) -> str:
+        return self.base_url
+
+    def parse_listing(
+        self, html: str, origin: str, kind: Kind
+    ) -> list[tuple[SeasonCard, str]]:
+        return parse_flemmix_listing(html, origin)
 
     def refresh(self) -> None:
         self.base_url = self.home_url = resolve_flemmix_domain(self.base_url)

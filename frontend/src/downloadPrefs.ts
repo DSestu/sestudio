@@ -6,7 +6,7 @@ export const DEFAULT_HOST_ORDER = ['flixhq', 'allmovies', 'yflix', 'ophim', 'uni
 
 /** The shipped site ranking. Mirrors the backend's DEFAULT_SITE_ORDER; the
  *  server sends its own copy as `default_sites`. */
-export const DEFAULT_SITE_ORDER = ['french-manga', 'uniquestream', 'fstream', 'bflix', 'kisskh', 'youtube', 'twitch']
+export const DEFAULT_SITE_ORDER = ['french-manga', 'uniquestream', 'flemmix', 'fstream', 'bflix', 'kisskh', 'youtube', 'twitch']
 
 /**
  * The host to download an episode from: the viewer's ranking first, then the
