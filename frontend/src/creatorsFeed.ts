@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { DownloadItem, VideoInfo } from './api'
+import { fetchForYou } from './api'
 import { sanitizeName } from './downloadedLibrary'
 import type { WatchEntry } from './watchState'
+import { useWatchState } from './watchState'
 
 // The YouTube & Twitch page's memory of what is new (docs/SPEC-youtube-browsing.md §3.1).
 
@@ -46,6 +48,21 @@ export function recentYouTube(watch: Record<string, WatchEntry>): string[] {
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, 5)
     .map(e => e.page_url)
+}
+
+/** For you: videos related to the recently watched YouTube ones, from channels
+ *  not followed yet. Empty while loading and on failure (YouTube's rate limit
+ *  among them), so a row with nothing to show simply isn't drawn. */
+export function useForYouVideos(): VideoInfo[] {
+  const key = recentYouTube(useWatchState()).join('|')
+  const [found, setFound] = useState<{ key: string; videos: VideoInfo[] }>({ key: '', videos: [] })
+  useEffect(() => {
+    if (!key) return
+    let alive = true
+    fetchForYou(key.split('|')).then(v => { if (alive) setFound({ key, videos: v }) }, () => { if (alive) setFound({ key, videos: [] }) })
+    return () => { alive = false }
+  }, [key])
+  return found.key === key ? found.videos : []
 }
 
 /** A video queued for download the way its watch page queues it. */

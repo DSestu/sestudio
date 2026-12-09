@@ -149,7 +149,7 @@ function CardActions({ video, onOpen, row }: { video: VideoInfo; onOpen: (card: 
 }
 
 /** Follow the card's channel, in place; "Following" once done. */
-function FollowChip({ video }: { video: VideoInfo }) {
+export function FollowChip({ video }: { video: VideoInfo }) {
   const followed = !!watcherForChannel(useWatchers(), video.channel_url)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)

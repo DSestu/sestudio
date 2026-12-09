@@ -32,11 +32,22 @@ interface Fetched {
 export default function ChannelView({ url, tab, onOpen }: Props) {
   const [fetched, setFetched] = useState<Fetched | null>(null)
   const [attempt, setAttempt] = useState(0)
+  // Every video loaded on any tab so far, which the search box looks through.
+  const [seen, setSeen] = useState<{ url: string; videos: VideoInfo[] }>({ url: '', videos: [] })
+  const [search, setSearch] = useState('')
 
   useEffect(() => {
     let live = true
     fetchChannel(url, tab).then(
-      channel => { if (live) setFetched({ url, tab, channel }) },
+      channel => {
+        if (!live) return
+        setFetched({ url, tab, channel })
+        setSeen(prev => {
+          const known = prev.url === url ? prev.videos : []
+          const urls = new Set(known.map(v => v.page_url))
+          return { url, videos: [...known, ...channel.videos.filter(v => !urls.has(v.page_url))] }
+        })
+      },
       (e: Error) => { if (live) setFetched({ url, tab, error: e.message }) },
     )
     return () => { live = false }
@@ -61,6 +72,8 @@ export default function ChannelView({ url, tab, onOpen }: Props) {
     )
   }
   const channel = current.channel
+  const query = search.trim().toLowerCase()
+  const found = query && seen.url === url ? seen.videos.filter(v => v.title.toLowerCase().includes(query)) : []
   if (!channel) {
     return (
       <EmptyState
@@ -113,7 +126,8 @@ export default function ChannelView({ url, tab, onOpen }: Props) {
         </section>
       )}
 
-      <div role="tablist" aria-label="Channel" className="flex gap-5 border-b border-base-300 text-sm">
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-3 border-b border-base-300">
+      <div role="tablist" aria-label="Channel" className="flex gap-5 text-sm">
         {channel.tabs.map(t => {
           const on = t.id === (tab || channel.tabs[0]?.id)
           return (
@@ -129,8 +143,32 @@ export default function ChannelView({ url, tab, onOpen }: Props) {
           )
         })}
       </div>
+      <label className="input input-sm input-bordered mb-2 sm:ml-auto flex items-center gap-2 w-full sm:w-64 bg-base-200 border-base-300">
+        <svg className="w-4 h-4 shrink-0 opacity-60" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+          <circle cx="11" cy="11" r="7" /><path strokeLinecap="round" d="M20 20l-3.5-3.5" />
+        </svg>
+        <input
+          type="search"
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Escape') setSearch('') }}
+          placeholder={`Search ${channel.name}`}
+          aria-label={`Search ${channel.name}'s videos`}
+          className="grow min-w-0"
+        />
+      </label>
+      </div>
 
-      {!listReady ? (
+      {query ? (
+        found.length ? (
+          <>
+            <p className="text-xs text-base-content/50">{found.length} of the {seen.videos.length} videos loaded so far</p>
+            <VideoGrid videos={found} onOpen={onOpen} />
+          </>
+        ) : (
+          <EmptyState title={`Nothing matches “${search.trim()}”`} message={`Only the ${seen.videos.length} videos loaded so far are searched. Open another tab to add its videos.`} />
+        )
+      ) : !listReady ? (
         <div aria-busy="true" aria-label="Loading videos" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {Array.from({ length: 8 }, (_, i) => <div key={i} className="aspect-video rounded-box bg-base-300 animate-pulse" />)}
         </div>

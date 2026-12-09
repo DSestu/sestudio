@@ -8,6 +8,8 @@ import ContinueWidget from '../components/home/ContinueWidget'
 import LiveWidget from '../components/home/LiveWidget'
 import NewEpisodesWidget from '../components/home/NewEpisodesWidget'
 import ForYouWidget from '../components/home/ForYouWidget'
+import YouTubeForYouWidget from '../components/home/YouTubeForYouWidget'
+import { useForYouVideos } from '../creatorsFeed'
 import HealthWidget, { HealthStatusLine } from '../components/home/HealthWidget'
 import DeviceWidget from '../components/home/DeviceWidget'
 import DownloadsWidget from '../components/home/DownloadsWidget'
@@ -64,6 +66,7 @@ export default function HomeView({
   // The previous visit: what ended since then is new to the Now strip.
   const lastVisit = useLastVisit()
   const forYou = useForYou()
+  const ytForYou = useForYouVideos()
   const upcoming = useUpcoming()
   const [health, reloadHealth] = useHealth()
   const [pinned] = useState(() => new Map<WidgetId, WidgetTier>())
@@ -123,6 +126,7 @@ export default function HomeView({
     findings.length > 0 && { id: 'new-episodes', size: 'M', tier: 'fresh' },
     live.length > 0 && { id: 'live', size: 'M', tier: 'fresh' },
     forYou !== null && { id: 'for-you', size: 'L', tier: 'browse' },
+    ytForYou.length > 0 && { id: 'yt-for-you', size: 'M', tier: 'browse' },
     watchlist.length > 0 && { id: 'watchlist', size: 'M', tier: 'browse' },
     favourites.length > 0 && { id: 'favourites', size: 'M', tier: 'browse' },
     Boolean(upcoming?.length) && { id: 'upcoming', size: 'M', tier: 'browse' },
@@ -211,6 +215,16 @@ export default function HomeView({
             lang={settings.lang}
             onOpen={onOpen}
             onSeeAll={() => onNavigate('search')}
+          />
+        )
+      case 'yt-for-you':
+        return (
+          <YouTubeForYouWidget
+            key={id}
+            style={style}
+            videos={ytForYou}
+            onPlay={card => onOpen(card, 0, settings.lang)}
+            onSeeAll={() => onNavigate('creators')}
           />
         )
       case 'channels':

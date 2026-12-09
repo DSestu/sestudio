@@ -8,7 +8,7 @@ export type WidgetTier = 'continue' | 'fresh' | 'browse' | 'status'
 /** Every widget Home knows, in catalogue order (spec §3). */
 export const CATALOGUE = [
   'continue', 'new-episodes', 'live', 'channels', 'upcoming', 'downloads', 'device',
-  'for-you', 'watchlist', 'favourites', 'discover', 'health',
+  'for-you', 'yt-for-you', 'watchlist', 'favourites', 'discover', 'health',
 ] as const
 export type WidgetId = (typeof CATALOGUE)[number]
 
