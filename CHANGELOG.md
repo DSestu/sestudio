@@ -1,5 +1,33 @@
 # Changelog
 
+## [1.17.0](https://github.com/DSestu/sestudio/compare/v1.16.0...v1.17.0) (2026-12-09)
+
+
+### New features
+
+* **creators:** new since last visit, card actions, For you, channel shelves ([#663](https://github.com/DSestu/sestudio/issues/663)) ([ff4de88](https://github.com/DSestu/sestudio/commit/ff4de887cc864b1e0addd32dbe35e6fd35f53679))
+* **creators:** related videos, For you and subscriber-only marks ([#662](https://github.com/DSestu/sestudio/issues/662)) ([345571b](https://github.com/DSestu/sestudio/commit/345571b008b6afbb3b97e8044c928a32e855c8be))
+* **home:** YouTube For you widget, and search inside a channel ([#668](https://github.com/DSestu/sestudio/issues/668)) ([f0aea91](https://github.com/DSestu/sestudio/commit/f0aea91fa8302df0000831113dce70d6bba022f2))
+* **search:** channels and videos in Everything ([#667](https://github.com/DSestu/sestudio/issues/667)) ([4ccdafa](https://github.com/DSestu/sestudio/commit/4ccdafae1b5bcf733e181b879f1b89356983b305))
+* **settings:** motion on Storage, Video and Music ([#669](https://github.com/DSestu/sestudio/issues/669)) ([6894c26](https://github.com/DSestu/sestudio/commit/6894c2609b7ab2e66e3e4c6b920314e2fe04490b))
+* **sites:** add Flemmix (ex-Wiflix) as a source ([#664](https://github.com/DSestu/sestudio/issues/664)) ([59640fa](https://github.com/DSestu/sestudio/commit/59640fa6a30b4abe645ec88a7146557147f03a54))
+* **sites:** Flemmix in Discover, and ranked before FStream ([#666](https://github.com/DSestu/sestudio/issues/666)) ([fc71bff](https://github.com/DSestu/sestudio/commit/fc71bfffcdd7006f50237e8f3a400cfb337360b5))
+* **watch:** AI frames on YouTube and Twitch ([#656](https://github.com/DSestu/sestudio/issues/656)) ([5877d8b](https://github.com/DSestu/sestudio/commit/5877d8b73ea2b4e12d382781c7fc261686183ca1))
+* **watch:** performance panel as KPI cards and a quality × rate matrix ([#670](https://github.com/DSestu/sestudio/issues/670)) ([20d2bfa](https://github.com/DSestu/sestudio/commit/20d2bfa543fd0ce551d2002ef5ff1781a5d30e40))
+* **watch:** performance panel names what limits playback ([#659](https://github.com/DSestu/sestudio/issues/659)) ([6a396d1](https://github.com/DSestu/sestudio/commit/6a396d174f4bae6de4d1f15516d0a8f80d0c5f08))
+* **watch:** Up next for videos, Related tab, corner countdown ([#665](https://github.com/DSestu/sestudio/issues/665)) ([994c238](https://github.com/DSestu/sestudio/commit/994c2382481dcde01327ccbc91131bfbd16f5562))
+
+
+### Bug fixes
+
+* **bflix:** skip a dead master so the next server plays ([#658](https://github.com/DSestu/sestudio/issues/658)) ([cd81e9d](https://github.com/DSestu/sestudio/commit/cd81e9d43245f2728ad78f885d29febe9cc403d5))
+* **music:** keep the transport under a title that wraps to two lines ([#660](https://github.com/DSestu/sestudio/issues/660)) ([91ba874](https://github.com/DSestu/sestudio/commit/91ba874f0b85b5784c12273b3d0403ced7134ca0))
+
+
+### Code refactoring
+
+* **sites:** move fstream's DLE Discover code into a shared mixin ([#661](https://github.com/DSestu/sestudio/issues/661)) ([9b1c85f](https://github.com/DSestu/sestudio/commit/9b1c85f6244565b830d5bb08c6ec69eb489c8c9d))
+
 ## [1.16.0](https://github.com/DSestu/sestudio/compare/v1.15.0...v1.16.0) (2026-12-07)
 
 
