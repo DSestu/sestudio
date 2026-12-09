@@ -44,6 +44,9 @@ interface Props {
   failure?: string | null
   /** Title of the episode queued after this one, if any. */
   nextTitle: string | null
+  /** The next video's thumbnail: the countdown becomes a corner card over the
+   *  picture instead of covering it (YouTube and Twitch videos). */
+  nextThumb?: string
   autoplay: boolean
   /** The source failed even loaded again: hand it up as dead. */
   onSourceError: () => void
@@ -101,7 +104,7 @@ function setReadAhead(player: MediaPlayerInstance | null, seconds: number | null
 }
 
 export default function VideoPane({
-  ep, source, probing, pending = null, failure = null, nextTitle, autoplay, onSourceError, onRetry, onAdvance, onPosition,
+  ep, source, probing, pending = null, failure = null, nextTitle, nextThumb, autoplay, onSourceError, onRetry, onAdvance, onPosition,
 }: Props) {
   const playerRef = useRef<MediaPlayerInstance>(null)
   const lastSaveRef = useRef(0)
@@ -541,7 +544,22 @@ export default function VideoPane({
       )}
 
       {/* Auto-next countdown */}
-      {nextIn !== null && nextTitle && (
+      {nextIn !== null && nextTitle && nextThumb !== undefined && (
+        <div role="status" className="absolute right-3 bottom-16 z-10 w-72 max-w-[calc(100%-1.5rem)] flex gap-3 rounded-box bg-black/85 p-2.5 text-white">
+          {nextThumb
+            ? <img src={nextThumb} alt="" className="w-24 shrink-0 aspect-video rounded-md object-cover" />
+            : <span className="w-24 shrink-0 aspect-video rounded-md bg-white/10" />}
+          <div className="min-w-0 flex flex-col gap-1.5">
+            <p className="text-[11px] text-white/70">Up next in <span className="tabular-nums font-semibold text-white">{nextIn}</span></p>
+            <p className="text-xs font-semibold leading-snug line-clamp-2">{nextTitle}</p>
+            <div className="flex gap-1.5">
+              <button onClick={() => { setNextIn(null); onAdvance() }} className="btn btn-xs btn-primary">Play now</button>
+              <button onClick={() => setNextIn(null)} className="btn btn-xs btn-ghost text-white">Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {nextIn !== null && nextTitle && nextThumb === undefined && (
         <div className="absolute inset-0 z-10 bg-black/70 flex flex-col items-center justify-center gap-3 text-center px-6">
           <p className="text-sm text-white/70">Up next</p>
           <p className="font-semibold text-white">{nextTitle}</p>

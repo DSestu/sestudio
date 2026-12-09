@@ -3,7 +3,7 @@ import type { VideoInfo } from './api'
 import { fetchChannel } from './api'
 
 /**
- * A few more videos from a video's own channel, for the watch page's side list.
+ * The other loaded videos of a video's own channel, for the watch page's side list.
  * The open video is left out. Empty while loading, on failure, and with no
  * channel to ask about: a list that can't be filled simply isn't shown.
  */
@@ -21,5 +21,5 @@ export function useChannelVideos(channelUrl: string | undefined, exceptUrl: stri
 
   // Tagged with its channel, so another video's list is never shown against this one.
   if (!channelUrl || found.url !== channelUrl) return []
-  return found.videos.filter(v => v.page_url !== exceptUrl).slice(0, 8)
+  return found.videos.filter(v => v.page_url !== exceptUrl)
 }
