@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { SeasonCard, VideoInfo } from '../api'
-import { fetchCreatorsLatest, fetchForYou, searchVideos } from '../api'
+import { fetchCreatorsLatest, searchVideos } from '../api'
 import ChannelMatches from '../components/ChannelMatches'
 import FollowSearch from '../components/FollowSearch'
 import ImportFollows from '../components/ImportFollows'
@@ -9,7 +9,7 @@ import ManageFollows from '../components/ManageFollows'
 import PageHeader from '../components/PageHeader'
 import SourceIcon from '../components/SourceIcon'
 import VideoGrid from '../components/VideoGrid'
-import { dayLabel, recentYouTube, useLastVisit } from '../creatorsFeed'
+import { dayLabel, useForYouVideos, useLastVisit } from '../creatorsFeed'
 import type { Navigate } from '../nav'
 import { channelHref } from '../videoLinks'
 import { useWatchers } from '../watchers'
@@ -245,16 +245,7 @@ function NewList({ videos, expanded, isNew, onOpen }: { videos: VideoInfo[]; exp
 
 /** Related to what was watched lately, from channels not followed yet. Hidden when empty. */
 function ForYou({ onOpen }: { onOpen: (card: SeasonCard) => void }) {
-  const watch = useWatchState()
-  const urls = recentYouTube(watch)
-  const key = urls.join('|')
-  const [videos, setVideos] = useState<VideoInfo[]>([])
-  useEffect(() => {
-    let alive = true
-    // A failure (YouTube's rate limit among them) just hides the row.
-    fetchForYou(key ? key.split('|') : []).then(v => { if (alive) setVideos(v) }, () => { if (alive) setVideos([]) })
-    return () => { alive = false }
-  }, [key])
+  const videos = useForYouVideos()
   if (!videos.length) return null
   return (
     <section aria-labelledby="creators-for-you" className="flex flex-col gap-3">
