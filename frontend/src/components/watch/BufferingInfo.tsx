@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useMediaPlayer, useMediaState } from '@vidstack/react'
 import type { StreamSource } from '../../api'
+import { lastMediaFetch, watchMediaFetches } from '../../mediaFetches'
+import { connectionSlow, mbps, serverSlow } from '../../playbackDiagnosis'
 import { DOWNLOADED_PROVIDER } from '../../providers'
 
 /** A stall shorter than this is a hitch, not something to explain. */
@@ -10,15 +12,6 @@ const SAMPLE_EVERY = 500
  *  segment landing in a lump, short enough to follow a connection that changes. */
 const RATE_WINDOW = 3000
 
-/** Requests that carry video: transcoded segments, and anything relayed from a host. */
-const MEDIA_REQUEST = /\/api\/(downloaded\/segment|stream\/proxy)/
-
-interface Fetched {
-  /** Seconds between asking and the first byte: the server (or host) working. */
-  wait: number
-  /** Megabits per second once bytes flowed: the connection. */
-  mbps: number | null
-}
 
 /** Seconds of media buffered ahead of *t*, in the range that contains it. */
 // eslint-disable-next-line react-refresh/only-export-components -- a helper beside its component; only costs a full reload in dev
@@ -43,27 +36,9 @@ export default function BufferingInfo({ source }: { source: StreamSource }) {
   const player = useMediaPlayer()
   const waiting = useMediaState('waiting')
   const [stall, setStall] = useState<{ since: number; now: number; rate: number | null } | null>(null)
-  const [fetched, setFetched] = useState<Fetched | null>(null)
-  const [fetchedAt, setFetchedAt] = useState(0)
 
-  // Kept by an observer rather than read from the timing buffer, which stops
-  // recording once full — a long episode fills it with segments.
-  useEffect(() => {
-    if (typeof PerformanceObserver === 'undefined') return
-    const observer = new PerformanceObserver(list => {
-      for (const e of list.getEntries() as PerformanceResourceTiming[]) {
-        if (!MEDIA_REQUEST.test(e.name) || e.responseStart <= 0) continue
-        const transfer = e.responseEnd - e.responseStart
-        setFetched({
-          wait: (e.responseStart - e.requestStart) / 1000,
-          mbps: transfer > 0 && e.encodedBodySize > 0 ? (e.encodedBodySize * 8) / transfer / 1000 : null,
-        })
-        setFetchedAt(Date.now())
-      }
-    })
-    observer.observe({ type: 'resource' })
-    return () => observer.disconnect()
-  }, [])
+  // Timed from the start, so a stall can tell what the last chunk cost.
+  useEffect(() => watchMediaFetches(), [])
 
   useEffect(() => {
     if (!waiting || !player) return
@@ -99,7 +74,8 @@ export default function BufferingInfo({ source }: { source: StreamSource }) {
       : `Streaming from ${source.provider}`
   const server = local || transcoded ? 'server' : source.provider
   // Only a chunk that finished during this stall describes it.
-  const fresh = fetched && fetchedAt >= since ? fetched : null
+  const fetched = lastMediaFetch()
+  const fresh = fetched && fetched.at >= since ? fetched : null
 
   let verdict: string
   if (rate === null) verdict = 'Measuring…'
@@ -108,9 +84,9 @@ export default function BufferingInfo({ source }: { source: StreamSource }) {
       ? `Nothing has arrived for ${stalled} s — the server is most likely still transcoding this part.`
       : `Nothing has arrived for ${stalled} s — the ${server} or your connection is not answering.`
   } else if (fresh && fresh.wait > 3) {
-    verdict = `The ${server} is the slow part: it took ${fresh.wait.toFixed(1)} s to start sending the last chunk.`
+    verdict = serverSlow(server, `it took ${fresh.wait.toFixed(1)} s to start sending the last chunk`)
   } else if (rate < 1) {
-    verdict = 'Your connection is the slow part: video arrives slower than it plays.'
+    verdict = connectionSlow('video arrives slower than it plays')
   } else verdict = 'Data is arriving fast enough — playback should resume shortly.'
 
   return (
@@ -123,7 +99,7 @@ export default function BufferingInfo({ source }: { source: StreamSource }) {
       {fresh && (
         <p>
           Last chunk: {fresh.wait.toFixed(1)} s waiting on the {server}
-          {fresh.mbps !== null && `, then ${fresh.mbps.toFixed(1)} Mbit/s`}
+          {fresh.bps !== null && `, then ${mbps(fresh.bps)}`}
         </p>
       )}
       <p className="text-white">{verdict}</p>
