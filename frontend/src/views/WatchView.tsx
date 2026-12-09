@@ -27,7 +27,8 @@ import EpisodeList from '../components/watch/EpisodeList'
 import PlaylistRail from '../components/watch/PlaylistRail'
 import { useFinePointer } from '../useFinePointer'
 import { useChannelVideos } from '../useChannelVideos'
-import { ChannelVideos } from '../components/watch/SideLists'
+import { VideoSide } from '../components/watch/VideoSide'
+import { useVideoNext } from '../useVideoNext'
 import OutputSwitcher from '../components/watch/OutputSwitcher'
 import BrowserFrameRate from '../components/watch/BrowserFrameRate'
 import BrowserPerformance from '../components/watch/BrowserPerformance'
@@ -258,7 +259,8 @@ export default function WatchView({
   // A film's similar titles sit under its About instead (docs/SPEC-below-player.md).
   const isSingle = !!detail?.is_film
   const moreVideos = useChannelVideos(isVideo ? videoLink?.channel_url : undefined, sourceUrl)
-  const side = isSingle && moreVideos.length ? 'more' : null
+  const upNext = useVideoNext(isVideo && videoLink ? { title: videoLink.title, page_url: sourceUrl, source: sourceId } : null, moreVideos)
+  const side = isSingle && (moreVideos.length || upNext.next || upNext.related.length) ? 'more' : null
   // Something for TitleHeader to show (it renders nothing otherwise).
   const about = !!meta && !!(meta.backdrop_url || meta.overview || meta.genres.length || meta.cast.length)
   const tabs: readonly MobileTab[] = (isSingle ? SINGLE_TABS : MOBILE_TABS)
@@ -268,6 +270,8 @@ export default function WatchView({
     const c = videoSeasonCard(v)
     navigate('watch', { u: c.page_url, t: c.series_name, p: c.poster_url, lang: activeLang, src: c.source })
   }
+  const openVideoRef = useRef(openVideo)
+  openVideoRef.current = openVideo
 
   const {
     sources: siteSources,
@@ -502,6 +506,16 @@ export default function WatchView({
   const advance = useCallback(
     () => { if (nextNumber !== undefined) setCurrentNumber(nextNumber) },
     [nextNumber],
+  )
+  // A video's Up next opens that video's page (stable for the same reason).
+  const nextVideo = isVideo && upNext.autoplay ? upNext.next : null
+  const nextVideoRef = useRef(nextVideo)
+  nextVideoRef.current = nextVideo
+  const nextVideoUrl = nextVideo?.page_url
+  const advanceVideo = useCallback(
+    () => { if (nextVideoRef.current) openVideoRef.current(nextVideoRef.current) },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [nextVideoUrl],
   )
 
   // The downloaded copy of the episode on screen, when there is one. Memoised
@@ -1250,11 +1264,12 @@ export default function WatchView({
             probing={probing}
             pending={openingNotice}
             failure={failure}
-            nextTitle={nextEp?.title ?? null}
-            autoplay={autoplay}
+            nextTitle={isVideo ? nextVideo?.title ?? null : nextEp?.title ?? null}
+            nextThumb={isVideo ? nextVideo?.thumbnail : undefined}
+            autoplay={isVideo || autoplay}
             onSourceError={() => { if (active) markFailed(active) }}
             onRetry={retry}
-            onAdvance={advance}
+            onAdvance={isVideo ? advanceVideo : advance}
             onPosition={setPosition}
           />
         )}
@@ -1557,7 +1572,7 @@ export default function WatchView({
                     <TitleHeader meta={meta} navigate={navigate} />
                     {side === 'more' && videoLink && (
                       <div className="rounded-box bg-base-200 p-3 flex flex-col gap-3">
-                        <ChannelVideos channel={videoLink.channel} channelLink={channelHref(videoLink.channel_url, sourceId)} videos={moreVideos} onOpen={openVideo} />
+                        <VideoSide layout="phone" upNext={upNext} channel={videoLink.channel} channelLink={channelHref(videoLink.channel_url, sourceId)} channelVideos={moreVideos} onOpen={openVideo} />
                       </div>
                     )}
                   </div>
@@ -1637,7 +1652,7 @@ export default function WatchView({
             <div className="hidden lg:block">
             <aside className="flex flex-col gap-3 rounded-box bg-base-200 p-3 lg:fixed lg:top-24 lg:w-(--col-w) lg:max-h-[calc(100dvh-7.25rem)] overflow-y-auto">
               {videoLink && (
-                <ChannelVideos channel={videoLink.channel} channelLink={channelHref(videoLink.channel_url, sourceId)} videos={moreVideos} onOpen={openVideo} />
+                <VideoSide layout="desk" upNext={upNext} channel={videoLink.channel} channelLink={channelHref(videoLink.channel_url, sourceId)} channelVideos={moreVideos} onOpen={openVideo} />
               )}
             </aside>
             </div>
