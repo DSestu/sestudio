@@ -7,6 +7,7 @@ channel's RSS feed; Twitch's from its public web GraphQL endpoint.
 
 from __future__ import annotations
 
+import json
 import re
 import threading
 import time
@@ -21,6 +22,7 @@ from urllib.parse import urlencode, urlsplit
 import yt_dlp
 
 from sestudio.catalogs import TtlCache
+from sestudio.config import config_dir
 from sestudio.downloader import js_runtime_args
 from sestudio.http_client import BROWSER_UA, new_client
 from sestudio.models import Episode, SeasonCard, StreamSource
@@ -76,11 +78,7 @@ def ytdlp_json(*args: str) -> dict[str, Any]:
     if not _is_youtube(url):
         return _extract(parsed.ydl_opts, url)
     global _youtube_blocked_until
-    wait = _youtube_blocked_until - time.monotonic()
-    if wait > 0:
-        raise SiteError(
-            f"YouTube is rate-limiting this server; try again in {wait / 60:.0f} min"
-        )
+    _youtube_gate()
     with _youtube_slots:
         try:
             return _extract(parsed.ydl_opts, url)
@@ -179,6 +177,8 @@ class _YtDlpSite(ContentSite):
                 return self._info.get(url, lambda: ytdlp_json("--no-playlist", url))
             except SiteError as exc:
                 self._failed[url] = (time.monotonic(), str(exc))
+                if str(exc).startswith("Subscribers only"):
+                    mark_restricted(url)
                 raise
 
     def video(self, url: str) -> dict[str, Any]:
@@ -652,6 +652,184 @@ def twitch_search(query: str) -> list[dict[str, Any]]:
             }
         )
     return out
+
+
+_INNERTUBE_CONTEXT = {
+    "client": {
+        "clientName": "WEB",
+        "clientVersion": "2.20251201.00.00",
+        "hl": "en",
+        "gl": "FR",
+    }
+}
+_AGO = {
+    "s": 1,
+    "m": 60,
+    "h": 3600,
+    "d": 86400,
+    "w": 604800,
+    "mo": 2592000,
+    "y": 31536000,
+}
+
+
+def _youtube_gate() -> None:
+    """Raise while YouTube's rate limit is in force (see ``ytdlp_json``)."""
+    wait = _youtube_blocked_until - time.monotonic()
+    if wait > 0:
+        raise SiteError(
+            f"YouTube is rate-limiting this server; try again in {wait / 60:.0f} min"
+        )
+
+
+def _count(text: str) -> int:
+    match = re.match(r"([\d.]+)\s*([KMB]?)", text.replace(",", "").strip(), re.I)
+    if not match:
+        return 0
+    scale = {"": 1, "K": 1e3, "M": 1e6, "B": 1e9}[match.group(2).upper()]
+    return int(float(match.group(1)) * scale)
+
+
+def _ago(text: str, now: float) -> int:
+    """'4h ago', '2w ago', '3mo ago' as a timestamp: approximate, for sorting
+    and "4h ago" labels."""
+    match = re.match(r"(\d+)\s*(mo|[smhdwy])\w*\s+ago", text.strip())
+    return int(now - int(match.group(1)) * _AGO[match.group(2)]) if match else 0
+
+
+def _duration(text: str) -> int:
+    seconds = 0
+    for part in text.split(":"):
+        if not part.isdigit():
+            return 0
+        seconds = seconds * 60 + int(part)
+    return seconds
+
+
+def parse_related(
+    body: dict[str, Any], now: float | None = None
+) -> list[dict[str, Any]]:
+    """The related videos in a ``youtubei/v1/next`` answer, as video cards.
+
+    Its shape is YouTube's own and undocumented: anything unexpected is skipped
+    rather than raised, so a change empties the list instead of breaking a page.
+    """
+    now = time.time() if now is None else now
+    try:
+        results = body["contents"]["twoColumnWatchNextResults"]["secondaryResults"][
+            "secondaryResults"
+        ]["results"]
+    except (KeyError, TypeError):
+        return []
+    out = []
+    for item in results:
+        lockup = item.get("lockupViewModel") or {}
+        if lockup.get("contentType") != "LOCKUP_CONTENT_TYPE_VIDEO":
+            continue
+        try:
+            meta = lockup["metadata"]["lockupMetadataViewModel"]
+            rows = [
+                [
+                    p["text"]["content"]
+                    for p in row.get("metadataParts") or []
+                    if "text" in p
+                ]
+                for row in meta["metadata"]["contentMetadataViewModel"]["metadataRows"]
+            ]
+            image = lockup["contentImage"]["thumbnailViewModel"]
+            avatar = meta["image"]["decoratedAvatarViewModel"]
+            browse = avatar["rendererContext"]["commandContext"]["onTap"][
+                "innertubeCommand"
+            ]["browseEndpoint"]
+        except (KeyError, TypeError):
+            continue
+        badges = [
+            b["thumbnailBadgeViewModel"].get("text") or ""
+            for o in image.get("overlays") or []
+            for b in (o.get("thumbnailBottomOverlayViewModel") or {}).get("badges")
+            or []
+            if "thumbnailBadgeViewModel" in b
+        ]
+        stats = rows[1] if len(rows) > 1 else []
+        avatars = avatar.get("avatar", {}).get("avatarViewModel", {}).get("image", {})
+        video_id = lockup.get("contentId") or ""
+        out.append(
+            {
+                "source": "youtube",
+                "page_url": f"https://www.youtube.com/watch?v={video_id}",
+                "title": meta["title"]["content"],
+                "channel": rows[0][0] if rows and rows[0] else "",
+                "channel_url": f"https://www.youtube.com/channel/{browse.get('browseId', '')}",
+                "channel_avatar": ((avatars.get("sources") or [{}])[-1]).get("url", ""),
+                "thumbnail": f"https://i.ytimg.com/vi/{video_id}/mqdefault.jpg",
+                "duration": _duration(badges[0]) if badges else 0,
+                "is_live": False,
+                "timestamp": _ago(stats[1], now) if len(stats) > 1 else 0,
+                "view_count": _count(stats[0]) if stats else 0,
+            }
+        )
+    return out
+
+
+def youtube_related(video_id: str) -> list[dict[str, Any]]:
+    """YouTube's related videos for one video, from the endpoint its web page
+    uses (no account, no key). A 429 starts the same pause as yt-dlp's."""
+    global _youtube_blocked_until
+    _youtube_gate()
+    try:
+        with new_client(headers={"User-Agent": BROWSER_UA}) as client:
+            resp = client.post(
+                "https://www.youtube.com/youtubei/v1/next",
+                params={"prettyPrint": "false"},
+                json={"context": _INNERTUBE_CONTEXT, "videoId": video_id},
+            )
+        if resp.status_code == 429:
+            _youtube_blocked_until = time.monotonic() + _YOUTUBE_COOLDOWN
+        resp.raise_for_status()
+        return parse_related(resp.json())
+    except Exception as exc:  # noqa: BLE001
+        raise SiteError(f"youtube related: {exc}") from exc
+
+
+def youtube_video_id(url: str) -> str:
+    """The id in a YouTube watch, youtu.be or shorts link; '' for anything else."""
+    match = re.search(r"(?:[?&]v=|youtu\.be/|/shorts/|/live/)([\w-]{11})", url)
+    return match.group(1) if match else ""
+
+
+# Twitch VODs a play found to be subscribers-only. Twitch gives an anonymous
+# client no way to tell beforehand (resourceRestriction is null, and every
+# VOD's token lists restricted bitrates), so one failed play marks it.
+_restricted_lock = threading.Lock()
+_RESTRICTED_KEEP = 500
+
+
+def _restricted_path():
+    return config_dir() / "twitch_restricted.json"
+
+
+def restricted_urls() -> set[str]:
+    """Page URLs of the VODs known to be for subscribers only."""
+    try:
+        return set(json.loads(_restricted_path().read_text()))
+    except (OSError, ValueError):
+        return set()
+
+
+def mark_restricted(url: str) -> None:
+    with _restricted_lock:
+        path = _restricted_path()
+        try:
+            urls = json.loads(path.read_text())
+        except (OSError, ValueError):
+            urls = []
+        if url in urls:
+            return
+        urls = (urls + [url])[-_RESTRICTED_KEEP:]
+        try:
+            path.write_text(json.dumps(urls))
+        except OSError:
+            pass  # a mark is a nicety: the VOD still says why it won't play
 
 
 def youtube_channel_hit(entry: dict[str, Any]) -> dict[str, Any]:

@@ -7,13 +7,21 @@ import csv
 import io
 import re
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from sestudio.watchers import store as watcher_store
 from sestudio.catalogs import TtlCache, parallel
 from sestudio.sites.base import SiteError
-from sestudio.sites.creators import _TWITCH_LIVE, _YtDlpSite, twitch_gql, twitch_live
+from sestudio.sites.creators import (
+    _TWITCH_LIVE,
+    _YtDlpSite,
+    restricted_urls,
+    twitch_gql,
+    twitch_live,
+    youtube_related,
+    youtube_video_id,
+)
 from sestudio.watchers.models import validate_config
 from sestudio.watchers.poller import initial_next_poll
 
@@ -102,6 +110,13 @@ def _latest_videos(follows: list[dict[str, Any]], sites: dict) -> list[dict[str,
     return sorted(merged, key=lambda v: v["timestamp"], reverse=True)[:60]
 
 
+def _with_restricted(videos: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Mark the VODs a play found to be for subscribers only (asked fresh, not
+    cached: a mark lands the moment a play fails)."""
+    restricted = restricted_urls()
+    return [{**v, "restricted": v["page_url"] in restricted} for v in videos]
+
+
 @router.get("/creators/latest")
 async def creators_latest(request: Request) -> list[dict[str, Any]]:
     """The newest videos across every followed channel, newest first. A channel
@@ -113,9 +128,89 @@ async def creators_latest(request: Request) -> list[dict[str, Any]]:
     ]
     key = "|".join(sorted(w["config"].get("channel_url") or "" for w in follows))
     sites = request.app.state.sites
-    return await asyncio.to_thread(
+    videos = await asyncio.to_thread(
         _latest.get, key, lambda: _latest_videos(follows, sites)
     )
+    return await asyncio.to_thread(_with_restricted, videos)
+
+
+# Related lists change slowly, and each ask counts toward YouTube's rate limit.
+_related = TtlCache(6 * 3600)
+
+
+def _related_to(url: str) -> list[dict[str, Any]]:
+    video_id = youtube_video_id(url)
+    if not video_id:
+        return []
+    return _related.get(video_id, lambda: youtube_related(video_id))
+
+
+@router.get("/videos/related")
+async def related_videos(url: str) -> list[dict[str, Any]]:
+    """YouTube's own related videos for one of its videos; [] for Twitch,
+    which has no such list."""
+    try:
+        return (await asyncio.to_thread(_related_to, url))[:20]
+    except SiteError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+def for_you(
+    lists: list[list[dict[str, Any]]], followed: set[str], seen: set[str]
+) -> list[dict[str, Any]]:
+    """Related lists merged in turn (one from each, then the next of each), so
+    every recent video counts; videos from followed channels or already given
+    are left out, as is a repeat."""
+    out: list[dict[str, Any]] = []
+    taken = set(seen)
+    for rank in range(max((len(x) for x in lists), default=0)):
+        for videos in lists:
+            if rank >= len(videos):
+                continue
+            v = videos[rank]
+            if v["page_url"] in taken or v["channel_url"] in followed:
+                continue
+            taken.add(v["page_url"])
+            out.append(v)
+    return out[:20]
+
+
+_for_you = TtlCache(3600)
+
+
+@router.get("/creators/for-you")
+async def creators_for_you(u: list[str] = Query(default=[])) -> list[dict[str, Any]]:
+    """Videos related to the given recently watched ones (the browser sends its
+    last five YouTube videos), from channels not followed yet. A video whose
+    list fails is skipped; YouTube's rate limit fails the whole ask."""
+    urls = [url for url in u if youtube_video_id(url)][:5]
+    if not urls:
+        return []
+    followed = {
+        str(w["config"].get("channel_url") or "")
+        for w in await asyncio.to_thread(watcher_store.watcher_list)
+        if w["kind"] == "channel"
+    }
+
+    def build() -> list[dict[str, Any]]:
+        lists = []
+        for url in urls:
+            try:
+                lists.append(_related_to(url))
+            except SiteError as exc:
+                if "rate-limiting" in str(exc):
+                    raise
+        return for_you(
+            lists,
+            followed,
+            {f"https://www.youtube.com/watch?v={youtube_video_id(x)}" for x in urls},
+        )
+
+    key = "|".join(urls) + "#" + "|".join(sorted(followed))
+    try:
+        return await asyncio.to_thread(_for_you.get, key, build)
+    except SiteError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 @router.get("/live")

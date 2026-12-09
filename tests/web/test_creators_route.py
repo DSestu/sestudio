@@ -159,3 +159,22 @@ def test_latest_merges_followed_channels_newest_first(monkeypatch, tmp_path):
     # A channel that fails is left out; the others still show, named.
     assert [(v["page_url"], v["channel"]) for v in videos] == [("t1", "A")]
     library.reset_connection()
+
+
+def test_for_you_interleaves_and_skips_followed_and_seen():
+    from sestudio.web.routes.creators import for_you
+
+    def v(n, ch="UCx"):
+        return {
+            "page_url": f"https://www.youtube.com/watch?v={n}",
+            "channel_url": f"https://www.youtube.com/channel/{ch}",
+        }
+
+    lists = [[v("a"), v("b"), v("c")], [v("a"), v("d", "UCfollowed"), v("e")]]
+    picked = for_you(
+        lists,
+        {"https://www.youtube.com/channel/UCfollowed"},
+        {"https://www.youtube.com/watch?v=c"},
+    )
+
+    assert [p["page_url"][-1] for p in picked] == ["a", "b", "e"]

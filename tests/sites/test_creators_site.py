@@ -396,3 +396,53 @@ def test_a_failed_video_lookup_is_remembered_and_its_page_still_loads(monkeypatc
 
     assert page.episodes[0].embed_urls == {"twitch": url}
     assert calls == [url]
+
+
+def test_related_videos_parse_youtube_next_answer():
+    import json
+    from pathlib import Path
+
+    body = json.loads(
+        (Path(__file__).parent.parent / "fixtures" / "youtube_next.json").read_text()
+    )
+    videos = creators.parse_related(body, now=1_000_000_000)
+
+    assert [v["page_url"] for v in videos] == [
+        "https://www.youtube.com/watch?v=gjI2W_LkWkI",
+        "https://www.youtube.com/watch?v=o3-SV8j4MIM",
+    ]
+    first = videos[0]
+    assert first["channel"] == "Locklear Replays & VODs"
+    assert first["channel_url"].startswith("https://www.youtube.com/channel/UC")
+    assert first["duration"] > 3600
+    assert first["view_count"] == 5000
+    assert first["timestamp"] == 1_000_000_000 - 4 * 3600
+    assert creators.parse_related({"contents": {}}) == []
+
+
+@pytest.mark.parametrize(
+    "url, vid",
+    [
+        ("https://www.youtube.com/watch?v=pFsg3IHo_gM&t=3", "pFsg3IHo_gM"),
+        ("https://youtu.be/pFsg3IHo_gM", "pFsg3IHo_gM"),
+        ("https://www.twitch.tv/videos/123", ""),
+    ],
+)
+def test_youtube_video_id(url, vid):
+    assert creators.youtube_video_id(url) == vid
+
+
+def test_a_subscriber_only_failure_marks_the_vod(monkeypatch, tmp_path):
+    monkeypatch.setenv("SESTUDIO_CONFIG", str(tmp_path / "config.json"))
+
+    def refuse(*a, **k):
+        raise creators.SiteError(
+            "Subscribers only: Twitch keeps this broadcast for the channel's subscribers"
+        )
+
+    monkeypatch.setattr(creators, "ytdlp_json", refuse)
+    url = "https://www.twitch.tv/videos/42"
+    with pytest.raises(creators.SiteError):
+        creators.TwitchSite().info(url)
+
+    assert creators.restricted_urls() == {url}
