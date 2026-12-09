@@ -1112,13 +1112,20 @@ def sustains(fps: float, source_fps: float, width: int, height: int) -> bool:
     with playback here. Each second of video needs about *source_fps* frames
     encoded and *fps* − *source_fps* drawn, at a cost that grows with the
     picture's area."""
+    found = realtime(fps, source_fps, width, height)
+    return found is not None and found >= 1 / _HEADROOM
+
+
+def realtime(fps: float, source_fps: float, width: int, height: int) -> float | None:
+    """How many times faster than playback this machine draws *source_fps* up
+    to *fps* at *width* x *height*, as measured once; None when it cannot draw."""
     found = costs()
     if found is None:
-        return False
+        return None
     encode, draw = found
     area = (width * height) / (_BENCH_SIZE[0] * _BENCH_SIZE[1])
     busy = area * (source_fps * encode + (fps - source_fps) * draw)
-    return busy <= _HEADROOM
+    return float("inf") if busy <= 0 else 1 / busy
 
 
 _stop = threading.local()

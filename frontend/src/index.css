@@ -23,6 +23,11 @@
   @keyframes dock-rise {
     from { opacity: 0; transform: translateY(100%); }
   }
+  /* A new verdict in the performance panel settles, never blanking (docs/SPEC-perf-panel.md). */
+  --animate-perf-swap: perf-swap 140ms cubic-bezier(.2, .8, .2, 1);
+  @keyframes perf-swap {
+    from { opacity: .45; transform: translateY(2px); }
+  }
   /* Live now's on-air light: its ring swells and fades every 2 s. */
   --animate-tally: tally 2s ease-in-out infinite;
   @keyframes tally {

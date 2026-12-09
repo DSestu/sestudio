@@ -1,68 +1,205 @@
-import type { StreamSource } from '../../api'
-import { useBrowserFps } from '../../browserFps'
+import { useEffect, useRef, useState } from 'react'
+import { mediaMetrics, type MediaMetrics, type StreamSource } from '../../api'
+import { setBrowserFps, setBrowserQuality, useBrowserFps, useBrowserQuality } from '../../browserFps'
 import { useBrowserPlayerControls } from '../../browserPlayerControls'
 import { isDrawn, ladderUrlOf } from '../../frameRates'
 import { lastMediaFetch } from '../../mediaFetches'
+import { cellName, gpuFit, linkFit, mb, speedText, verdictOf, type Cell, type Fit } from '../../perfMatrix'
+import { useAiSetup } from '../../useAiSetup'
 import { useMediaOptions } from '../../useMediaOptions'
-import PerformancePanel, { type Mark } from '../PerformancePanel'
+import PerfKpis, { AiTag, Circle, Diamond, type Kpi } from './PerfKpis'
+import PerfMatrix from './PerfMatrix'
 
-/** Seconds after the last segment that its speed still describes the
- *  connection: past that the buffer is full and nothing is being fetched. */
+const EVERY_MS = 1000
+/** Seconds after the last segment that its speed still describes the connection. */
 const FRESH = 8
+/** Percent at which a part of the server counts as maxed out. */
+const BUSY = 90
+/** The setup's steps, short enough for a card. */
+const STEP: Record<string, string> = { starting: 'Starting', runtime: 'Installing', model: 'Downloading', measure: 'Measuring the GPU' }
+const DOT: Record<Fit, string> = { ok: 'bg-success', warn: 'bg-warning', err: 'bg-error' }
 
-/** The connection's speed over the last of the server's segments, or null
- *  while none came lately. */
 function linkSpeed(): number | null {
   const f = lastMediaFetch()
   return f?.segment && Date.now() - f.at < FRESH * 1000 ? f.bps : null
 }
 
-/** The performance graphs under the player, while it plays one of the
- *  server's re-encodings: at the source's rate, or drawn by AI. Open as soon
- *  as it shows: the Details toggle above it is the only fold. */
-export default function BrowserPerformance({ source }: { source: StreamSource | null }) {
+const andList = (xs: number[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`)
+
+/**
+ * The Details fold under the Playback controls while the browser plays one of
+ * the server's re-encodings (docs/SPEC-perf-panel.md): one sentence on what
+ * limits playback, four KPI cards, and every quality at every frame rate,
+ * each saying whether it fits — click one to play it. *compact*: the phone's
+ * Playback sheet.
+ */
+export default function BrowserPerformance({ source, compact }: { source: StreamSource | null; compact?: boolean }) {
   const url = ladderUrlOf(source)
   const options = useMediaOptions(url ?? undefined, url !== null)
   const fps = useBrowserFps()
+  const quality = useBrowserQuality()
   const controls = useBrowserPlayerControls()
+  const preparing = options?.ai === 'preparing'
+  const [setup] = useAiSetup(preparing)
+  // The connection's speed is kept from the last segment while nothing is fetched.
+  const [sample, setSample] = useState<{ metrics: MediaMetrics; client: number; link: number | null } | null>(null)
+  const [hover, setHover] = useState<Cell | null>(null)
+  const read = useRef(controls)
+  useEffect(() => { read.current = controls })
+
+  useEffect(() => {
+    if (!url) return
+    let live = true
+    const tick = async () => {
+      const c = read.current
+      if (!c) return
+      const client = c.bufferedAhead()
+      const metrics = await mediaMetrics(url, c.position(), client)
+      if (live && metrics) setSample(prev => ({ metrics, client, link: linkSpeed() ?? prev?.link ?? null }))
+    }
+    void tick()
+    const timer = window.setInterval(() => { void tick() }, EVERY_MS)
+    return () => { live = false; window.clearInterval(timer) }
+  }, [url])
 
   if (!url || !controls) return null
-  if (!options) return <p className="text-xs text-base-content/60">Measuring…</p>
-  const rates = options.frame_rates
-  const ai = rates.includes(fps) && isDrawn(fps, options.fps)
+  if (!options || !options.heights.length || !sample) return <p className="text-xs text-base-content/60">Measuring…</p>
 
-  /** What a quality needs at a rate: priced up for drawn frames as the
-   *  server encodes them, by the square root of how many more there are. */
-  const need = (height: number, rate: number) => {
-    const bits = options.bandwidths[options.heights.indexOf(height)] ?? 0
-    return isDrawn(rate, options.fps) ? bits * Math.sqrt(rate / options.fps) : bits
+  const src = options.fps
+  const offered = options.frame_rates
+  const rates = [...new Set([...(src ? [src] : [0]), ...offered])].sort((a, b) => a - b)
+  const best = options.heights[0]
+  const heights = [...options.heights].reverse()
+  const need = (h: number, r: number) => {
+    const bits = options.bandwidths[options.heights.indexOf(h)] ?? 0
+    return isDrawn(r, src) ? bits * Math.sqrt(r / src) : bits
   }
-  const name = (height: number, rate: number) => `${height}p${Math.round(rate)}`
-  const marks = (): Mark[] => {
-    const best = options.heights[0]
-    if (!best) return []
-    const height = options.heights.includes(controls.height()) ? controls.height() : best
-    const now = rates.includes(fps) ? fps || options.fps : options.fps
-    const fastest = Math.max(options.fps, ...rates)
-    const found: Mark[] = [
-      { label: `Now ${name(height, now)}`, bps: need(height, now), now: true },
-      { label: `Best quality ${name(best, now)}`, bps: need(best, now) },
-      { label: `Best rate ${name(height, fastest)}`, bps: need(height, fastest) },
-      { label: `Best of both ${name(best, fastest)}`, bps: need(best, fastest) },
-    ]
-    // One line per figure: at the best quality already, two are the same.
-    return found.filter((m, i) => m.bps > 0 && found.findIndex(o => o.bps === m.bps) === i)
+  const estimate = (h: number, r: number) =>
+    isDrawn(r, src) ? options.ai_speeds?.[offered.indexOf(r)]?.[options.heights.indexOf(h)] ?? null : null
+  const m = sample.metrics
+  // What was asked for, as the Quality picker shows it, so a click moves the
+  // outline at once; on Auto, what the player picked.
+  const playingH = options.heights.includes(controls.height()) ? controls.height() : best
+  const curH = quality === 0 ? playingH
+    : quality === undefined || quality >= best ? best
+      : options.heights.find(h => h <= quality) ?? options.heights.at(-1)!
+  const curR = offered.includes(fps) ? fps : rates.includes(src) ? src : rates[0]
+  // The setting playing draws at the speed measured live, once a segment is.
+  const live = isDrawn(curR, src) ? m.ai_speed : null
+  const cells: Cell[] = heights.flatMap(h => rates.map(r => ({
+    height: h, rate: r, drawn: isDrawn(r, src), bps: need(h, r),
+    speed: h === curH && r === curR && live !== null ? live : estimate(h, r),
+  })))
+  const cur = cells.find(c => c.height === curH && c.rate === curR)!
+  const pending = preparing ? (options.drawable_rates ?? []).filter(r => !rates.includes(r)) : []
+  const hasAi = rates.some(r => isDrawn(r, src))
+  const dots = hasAi || pending.length > 0
+  const link = sample.link
+  const behind = cur.drawn && live !== null && live < 1
+  const load = [
+    ...(m.gpu ? [{ label: 'GPU', value: m.gpu.load }] : []),
+    { label: 'CPU', value: m.cpu },
+  ]
+  const verdict = verdictOf({
+    cells, current: cur, link, behind, serverAhead: m.ahead, clientAhead: sample.client,
+    busy: load.find(l => l.value >= BUSY), sourceFps: src, preparing, hasAi,
+  })
+  const name = cellName(cur)
+  const serverSlow = verdict.key.startsWith('server')
+  const linkSlow = link !== null && link < cur.bps
+  const pv = !compact && hover ? hover : null
+
+  const srcCard: Kpi = {
+    id: 'src', title: 'Source', value: serverSlow ? 'Falling behind' : 'Keeping up',
+    sub: `CPU ${Math.round(m.cpu)}% · ${Math.round(m.ahead ?? 0)} s encoded ahead`, bar: m.cpu / 100,
+    state: serverSlow ? 'lim' : undefined, preview: pv ? { dim: true } : undefined,
+  }
+  const aiTitle = <>AI frames <AiTag /></>
+  const aiCard: Kpi = preparing && !hasAi
+    ? {
+      id: 'ai', title: aiTitle,
+      value: `${STEP[setup?.step ?? 'starting'] ?? 'Starting'}${setup?.progress != null ? ` · ${Math.round(setup.progress * 100)}%` : '…'}`,
+      bar: (
+        <div className="h-1 overflow-hidden rounded-full bg-base-content/14">
+          <i
+            className={`block h-full ${setup?.progress == null ? 'animate-pulse' : ''}`}
+            style={{ width: `${(setup?.progress ?? 0.3) * 100}%`, background: 'linear-gradient(90deg, #7c3aed, #db2777)' }}
+          />
+        </div>
+      ),
+    }
+    : pv
+      ? pv.drawn && pv.speed !== null
+        ? { id: 'ai', title: aiTitle, glyph: <Diamond fit={gpuFit(pv.speed)} />, value: pv.speed, fmt: speedText, unit: '× real time', bar: 0, preview: { tag: `${cellName(pv)} would draw`, fit: gpuFit(pv.speed) } }
+        : { id: 'ai', title: aiTitle, glyph: <Diamond fit={null} />, value: 'Off', bar: 0, preview: { dim: true, tag: `not used at ${Math.round(pv.rate)} fps` } }
+      : cur.drawn && cur.speed !== null
+        ? {
+          id: 'ai', title: aiTitle, glyph: <Diamond fit={gpuFit(cur.speed)} />, value: cur.speed, fmt: speedText, unit: '× real time',
+          sub: `${m.gpu ? `GPU ${Math.round(m.gpu.load)}% · ` : ''}${behind ? 'behind: ' : ''}${Math.round(m.ai_ahead ?? 0)} s drawn ahead`,
+          bar: cur.speed / 2.2, mark: 1 / 2.2, state: behind ? 'lim' : undefined,
+        }
+        : { id: 'ai', title: aiTitle, glyph: <Diamond fit={null} />, value: 'Off', sub: 'asked for the source’s rate', bar: 0, state: 'off' }
+  const conCard: Kpi = pv
+    ? {
+      id: 'link', title: 'Connection', glyph: dots ? <Circle fit={linkFit(pv.bps, link)} /> : undefined,
+      value: pv.bps / 1e6, fmt: v => v.toFixed(1), unit: link !== null ? ` of ${mb(link)} Mb/s` : ' Mb/s', bar: 0,
+      preview: { tag: `${cellName(pv)} would need`, fit: linkFit(pv.bps, link) },
+    }
+    : {
+      id: 'link', title: 'Connection', glyph: dots ? <Circle fit={linkFit(cur.bps, link)} /> : undefined,
+      value: link === null ? '–' : link / 1e6, fmt: v => v.toFixed(1), unit: link === null ? '' : ' Mb/s',
+      sub: link === null ? 'Measuring…' : `${name} needs ${mb(cur.bps)} (${Math.round((cur.bps / link) * 100)}%)`,
+      bar: link === null ? 0 : Math.min(1, cur.bps / link), state: linkSlow ? 'bad' : undefined,
+    }
+  const plrCard: Kpi = {
+    id: 'plr', title: 'Player', value: sample.client, fmt: v => `${Math.round(v)} s`,
+    sub: linkSlow ? 'draining' : !hasAi ? 'buffered' : (m.client_ai ?? 0) > 0 ? `buffered · ${Math.round(m.client_ai!)} s of it AI` : 'buffered · 0 s AI',
+    bar: sample.client / 30, state: linkSlow ? 'bad' : undefined, preview: pv ? { dim: true } : undefined,
+  }
+  const withAi = hasAi || preparing
+  const kpis = compact
+    ? hasAi ? [srcCard, aiCard, conCard, plrCard] : preparing ? [aiCard, conCard] : [conCard, plrCard]
+    : withAi ? [srcCard, aiCard, conCard, plrCard] : [srcCard, conCard, plrCard]
+
+  const single = rates.length === 1 && !pending.length
+  const drawable = options.drawable_rates ?? []
+  const note = hasAi || preparing || !src ? null
+    : options.ai === 'disabled' ? 'AI frame rates are turned off in Settings.'
+      : !drawable.length ? null
+        : single
+          ? compact ? `${andList(drawable)} fps need a GPU on the server.` : `Smoother frame rates (${drawable.join(', ')} fps) are drawn by AI and need a GPU on the server.`
+          : compact ? `Above ${Math.round(src)} fps needs a GPU on the server.` : `Rates above ${Math.round(src)} fps are drawn by AI and need a GPU on the server.`
+
+  const pick = (c: Cell) => {
+    setHover(null)
+    setBrowserQuality(c.height === best ? undefined : c.height)
+    setBrowserFps(c.rate === src ? 0 : c.rate)
   }
 
   return (
-    <PerformancePanel
-      bare
-      url={url}
-      ai={ai}
-      position={controls.position}
-      clientAhead={controls.bufferedAhead}
-      linkSpeed={linkSpeed}
-      marks={marks}
-    />
+    <div className={`flex flex-col text-xs ${compact ? 'gap-[9px]' : 'gap-3'}`}>
+      <p className={`flex items-start gap-[9px] leading-[1.45] ${compact ? 'min-h-[38px] text-[13px]' : 'min-h-[41px] text-sm'}`}>
+        <span aria-hidden="true" className={`mt-[7px] size-1.5 shrink-0 rounded-full transition-colors duration-180 ease-smooth ${DOT[verdict.tone]}`} />
+        <span key={verdict.key} className="animate-perf-swap motion-reduce:animate-none">
+          {compact ? verdict.shortLead : verdict.lead}
+          {(compact ? verdict.shortHint : verdict.hint) && (
+            <> <span className="text-base-content/60">{compact ? verdict.shortHint : verdict.hint}</span></>
+          )}
+        </span>
+      </p>
+      <PerfKpis kpis={kpis} compact={compact} />
+      <PerfMatrix
+        cells={cells} rates={rates} pending={pending} heights={heights} current={cur} link={link}
+        sourceFps={src} compact={compact} dots={dots} onPick={pick} onHover={setHover}
+      />
+      {dots && !single && (
+        <div className="flex flex-wrap items-center gap-3 text-[11px] text-base-content/60">
+          <span className="inline-flex items-center gap-[5px]"><Diamond fit="ok" /> AI frames card</span>
+          <span className="inline-flex items-center gap-[5px]"><Circle fit="ok" /> Connection card</span>
+          {hasAi && <span>hollow: no AI at this rate</span>}
+        </div>
+      )}
+      {note && <p className="text-[11.5px] leading-[1.4] text-base-content/60">{note}</p>}
+    </div>
   )
 }

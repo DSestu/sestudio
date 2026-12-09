@@ -583,6 +583,13 @@ export interface MediaOptions {
   frame_rates: number[]
   /** The server is still fetching the AI runtime: ask again for its rates. */
   preparing?: boolean
+  /** Per rate in `frame_rates`, per height: how many times faster than
+   *  playback the GPU draws it; null at rates not drawn. */
+  ai_speeds?: (number | null)[][]
+  /** Whether AI frames can be drawn here, and if not why. */
+  ai?: 'ready' | 'no_gpu' | 'disabled' | 'preparing'
+  /** The rates AI could draw above the source's, offered or not. */
+  drawable_rates?: number[]
 }
 
 const NO_OPTIONS: MediaOptions = { heights: [], bandwidths: [], fps: 0, frame_rates: [] }
@@ -613,6 +620,9 @@ export interface MediaMetrics {
   ai_ahead: number | null
   /** Seconds of the player's buffer that were sent drawn by AI. */
   client_ai: number | null
+  /** How many times faster than playback its AI frames were last drawn; null
+   *  when none were lately. */
+  ai_speed: number | null
 }
 
 /** The metrics while *url* plays at *position*, the player holding *buffered*

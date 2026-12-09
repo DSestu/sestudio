@@ -1585,7 +1585,7 @@ export default function WatchView({
               <div className="flex flex-col gap-4 [&_select]:max-w-[60vw]">
                 {playbackControls}
                 <SmoothnessReadout details={perfDetails} hasDetails={hasPerf} onDetails={() => setPerfDetails(d => !d)} />
-                {perfDetails && hasPerf && <BrowserPerformance source={source} />}
+                {perfDetails && hasPerf && <BrowserPerformance source={source} compact />}
               </div>
             </BottomSheet>
           </div>

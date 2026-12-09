@@ -332,9 +332,31 @@ async def media_options(request: Request, url: str | None = None) -> dict[str, A
             return False  # the source's own, or AI that cannot keep up
         return interpolate.sustains(rate, fps, width, height)
 
+    sizes = [(w or width, h) for _step, w, h, _b in variants if h]
+
+    def speeds(rate: int) -> list[float | None]:
+        """× real time drawing up to *rate* at each quality; None for a drop."""
+        if rate <= fps + 0.5:
+            return [None] * len(sizes)
+        found = [interpolate.realtime(rate, fps, w, h) for w, h in sizes]
+        # JSON has no infinity: a cost measured as nothing is as fast as can be.
+        return [None if s is None else min(s, 99.0) for s in found]
+
     # A thread: the first ask measures the GPU, which runs the model.
-    rates = await asyncio.to_thread(
-        lambda: [rate for rate in hls_encode.FRAME_RATES if fps and offered(rate)]
+    def work() -> tuple[list[int], list[list[float | None]]]:
+        found = [rate for rate in hls_encode.FRAME_RATES if fps and offered(rate)]
+        return found, [speeds(rate) for rate in found]
+
+    rates, ai_speeds = await asyncio.to_thread(work)
+    preparing = ai.get("preparing", False)
+    state = (
+        "disabled"
+        if ai.get("disabled")
+        else "preparing"
+        if preparing
+        else "ready"
+        if gpu
+        else "no_gpu"
     )
     return {
         "heights": [height for _step, _w, height, _b in variants if height],
@@ -342,8 +364,15 @@ async def media_options(request: Request, url: str | None = None) -> dict[str, A
         "bandwidths": [bits for _step, _w, height, bits in variants if height],
         "fps": fps,
         "frame_rates": rates,
+        # Per rate offered, per height: how many times faster than playback
+        # the GPU draws it, as measured once (see `interpolate.realtime`).
+        "ai_speeds": ai_speeds,
         # Fetching the AI runtime on first use: ask again shortly for its rates.
-        "preparing": ai.get("preparing", False),
+        "preparing": preparing,
+        "ai": state,
+        # The rates AI could draw above the source's, offered or not: shown
+        # as getting ready while preparing, and named where none can be.
+        "drawable_rates": [r for r in hls_encode.FRAME_RATES if fps and r > fps + 0.5],
     }
 
 
@@ -402,18 +431,21 @@ async def media_metrics(
     what it has been sent beyond *position*, buffered in the TV. None for a URL
     that is not one of the server's re-encodings."""
     load = await asyncio.to_thread(metrics.system)
+    none = {"ai_ahead": None, "client_ai": None, "ai_speed": None}
     if url is None:
         sent = max(0.0, tv_pipe.tv_sent[0] - position)
-        return {**load, "ahead": sent, "ai_ahead": None, "client_ai": None}
+        return {**load, **none, "ahead": sent}
     media = _media_of(request, url)
     if not media:
-        return {**load, "ahead": None, "ai_ahead": None, "client_ai": None}
+        return {**load, **none, "ahead": None}
     raw, drawn = hls_builds.RAW, hls_builds.DRAWN
     return {
         **load,
         "ahead": raw.ahead(media, position),
         "ai_ahead": drawn.beyond(media, position),
         "client_ai": drawn.sent_within(media, position, position + buffered),
+        # How many times faster than playback its AI frames were last drawn.
+        "ai_speed": hls_builds.draw_speed(media),
     }
 
 
