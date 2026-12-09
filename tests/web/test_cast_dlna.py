@@ -384,6 +384,55 @@ def test_options_say_when_ai_is_still_being_fetched(client, monkeypatch):
     ).json()
 
     assert body["frame_rates"] == [] and body["preparing"] is True
+    # The rates it may draw once ready, shown meanwhile as getting ready.
+    assert body["ai"] == "preparing"
+    assert body["drawable_rates"] == [30, 60, 70, 90, 120, 144]
+
+
+def test_options_say_how_fast_each_drawn_setting_draws(client, monkeypatch):
+    tracks = cast.downloaded.MediaTracks(
+        audio=[], subtitles=[], video_width=1920, video_height=1080, video_fps=24.0
+    )
+    monkeypatch.setattr(cast.downloaded, "tracks_of", lambda f: tracks)
+    monkeypatch.setattr(
+        cast, "_resolved", lambda path, _storage="local": Path("/films") / path
+    )
+    monkeypatch.setattr(cast.interpolate, "status", lambda: {"gpu": True})
+    # 100 in-betweens a second at 1080p, encoding free.
+    monkeypatch.setattr(cast.interpolate, "costs", lambda: (0.0, 0.01))
+
+    body = client.get(
+        "/api/media/options", params={"url": "/api/downloaded/hls?path=x.mkv"}
+    ).json()
+
+    assert body["ai"] == "ready"
+    assert len(body["ai_speeds"]) == len(body["frame_rates"])
+    # 1080p up to 30: 6 drawn a second of the 100 it can, ~16.7x real time;
+    # smaller pictures draw faster.
+    at_30 = body["ai_speeds"][body["frame_rates"].index(30)]
+    assert at_30[0] == pytest.approx(100 / 6)
+    assert all(lower > at_30[0] for lower in at_30[1:])
+
+
+@pytest.mark.parametrize(
+    ("status", "state"),
+    [({"gpu": False, "available": True}, "no_gpu"), ({"disabled": True}, "disabled")],
+)
+def test_options_say_why_no_rate_is_drawn(client, monkeypatch, status, state):
+    tracks = cast.downloaded.MediaTracks(
+        audio=[], subtitles=[], video_width=1920, video_height=1080, video_fps=24.0
+    )
+    monkeypatch.setattr(cast.downloaded, "tracks_of", lambda f: tracks)
+    monkeypatch.setattr(
+        cast, "_resolved", lambda path, _storage="local": Path("/films") / path
+    )
+    monkeypatch.setattr(cast.interpolate, "status", lambda: status)
+
+    body = client.get(
+        "/api/media/options", params={"url": "/api/downloaded/hls?path=x.mkv"}
+    ).json()
+
+    assert body["frame_rates"] == [] and body["ai"] == state
 
 
 @pytest.mark.parametrize(
@@ -573,6 +622,30 @@ def test_media_metrics_report_load_and_what_is_ready_ahead(client, monkeypatch):
     assert body["ahead"] == 11.0
     assert body["ai_ahead"] == 5.0
     assert body["client_ai"] == 5.0
+    assert body["ai_speed"] is None  # nothing drawn lately
+
+    # Its last segment drawn in a third of its length: 3x real time.
+    import time
+
+    monkeypatch.setitem(hls.DRAW_SPEED, "Film.avi", (3.0, time.monotonic(), (0, 0, 60)))
+    assert (
+        client.get(
+            "/api/media/metrics",
+            params={"url": "/api/downloaded/hls?path=Film.avi&fps=60", "position": 7},
+        ).json()["ai_speed"]
+        == 3.0
+    )
+    # Drawn at other settings than those it plays at now: not this one's.
+    monkeypatch.setitem(
+        hls.DRAW_SPEED, "Film.avi", (3.0, time.monotonic(), (0, 0, 120))
+    )
+    assert (
+        client.get(
+            "/api/media/metrics",
+            params={"url": "/api/downloaded/hls?path=Film.avi&fps=60", "position": 7},
+        ).json()["ai_speed"]
+        is None
+    )
 
     # A DLNA TV: what it has been sent past where it plays.
     monkeypatch.setattr(tv, "tv_sent", [130.0])

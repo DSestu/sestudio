@@ -163,6 +163,25 @@ READ_AHEAD = 5
 DRAW_AHEAD = 3
 
 
+#: Per video, how many times faster than playback its last AI segment was
+#: drawn, when, and at which settings: (speed, monotonic time, settings). One
+#: drawn at a time (see DRAWN), so a build's wall time is the GPU's.
+DRAW_SPEED: dict[str, tuple[float, float, tuple[int, ...]]] = {}
+#: How long a draw speed is believed for once nothing more is drawn.
+DRAW_SPEED_FRESH = 60.0
+
+
+def draw_speed(media: str) -> float | None:
+    """How many times faster than playback *media*'s AI frames were last
+    drawn, if lately and at the settings it plays at now."""
+    found = DRAW_SPEED.get(media)
+    if found is None or time.monotonic() - found[1] > DRAW_SPEED_FRESH:
+        return None
+    if DRAWN.built.get(media, (None,))[0] != found[2]:
+        return None
+    return found[0]
+
+
 #: Where each video plays and when that was said: (position, monotonic time).
 PLAYHEAD: dict[str, tuple[float, float]] = {}
 #: How long a playhead is believed for: the player says it every few seconds
@@ -269,7 +288,16 @@ async def serve_segment(
         def build() -> Path | None:
             for source in sources:
                 source.result()  # on disk, then drawn from there
-            return drawn(j)
+            start = time.monotonic()
+            path = drawn(j)
+            took = time.monotonic() - start
+            if path is not None and took > 0:
+                DRAW_SPEED[media] = (
+                    hls_encode.HLS_SEGMENT_SECONDS / took,
+                    time.monotonic(),
+                    settings,
+                )
+            return path
 
         return build
 
