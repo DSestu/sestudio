@@ -60,6 +60,7 @@ DEFAULT_DOWNLOAD_ORDER: list[str] = [
 DEFAULT_SITE_ORDER: list[str] = [
     "french-manga",
     "uniquestream",
+    "flemmix",
     "fstream",
     "bflix",
     "kisskh",

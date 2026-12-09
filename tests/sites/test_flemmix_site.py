@@ -16,6 +16,7 @@ from sestudio.sites.flemmix import (
     domain_from_redirect,
     h_check_cookie,
     is_flemmix_home,
+    parse_flemmix_listing,
     parse_keys,
     parse_search,
     parse_tabs,
@@ -248,3 +249,64 @@ def test_decoy_is_retried_once_then_reported(httpx_mock: HTTPXMock):
 
 def test_registered_in_build_sites():
     assert isinstance(build_sites()["flemmix"], FlemmixSite)
+
+
+# --- Discover -------------------------------------------------------------------
+
+
+def test_film_listing_cards():
+    found = parse_flemmix_listing(fx("listing"), BASE)
+    assert len(found) == 20
+    card, _ = found[0]
+    assert (card.title, card.is_film, card.year) == ("Clayface", True, 2026)
+    assert card.page_url == FILM_URL and card.poster_url.startswith(
+        f"{BASE}/checkimg.php"
+    )
+
+
+def test_series_listing_cards():
+    found = parse_flemmix_listing(fx("slisting"), BASE)
+    card, _ = found[0]
+    assert (card.is_film, card.season_number, card.series_name) == (
+        False,
+        2,
+        "Dexter : Resurrection",
+    )
+
+
+def test_discover_lists_a_genre_page(httpx_mock: HTTPXMock):
+    url = f"{BASE}/film-en-streaming/action/page/2/"
+    httpx_mock.add_response(url=url, method="GET", text=fx("listing"))
+    got = FlemmixSite(BASE).discover(
+        {"kind": "films", "genre": "/film-en-streaming/action/"}, 2
+    )
+    assert len(got["cards"]) == 20 and got["has_more"]
+    assert httpx_mock.get_requests()[0].url == url
+
+
+def test_discover_sorts_with_a_dle_form_post(httpx_mock: HTTPXMock):
+    httpx_mock.add_response(
+        url=f"{BASE}/serie-en-streaming/", method="POST", text=fx("slisting")
+    )
+    FlemmixSite(BASE).discover({"kind": "series", "sort": "rating"}, 1)
+    body = httpx_mock.get_requests()[0].content.decode()
+    assert "dlenewssortby=rating" in body
+
+
+def test_discover_follows_the_live_domain(httpx_mock: HTTPXMock):
+    site = FlemmixSite("https://flemmix.casa")
+    site.base_url = BASE  # as refresh() would after a move
+    httpx_mock.add_response(url=f"{BASE}/film-en-streaming/", text=fx("listing"))
+    assert site.discover({"kind": "films"}, 1)["cards"]
+
+
+def test_schema_offers_genres_lists_and_sorts():
+    fields = {f.key: f for f in FlemmixSite(BASE).schema({"kind": "films"})}
+    assert {"kind", "sort", "genre", "list"} <= set(fields)
+    assert len(fields["genre"].options) == 25  # "All" + 24 genres
+
+
+def test_listed_in_discover():
+    from sestudio.catalogs import build_catalogs
+
+    assert "flemmix" in build_catalogs(build_sites())

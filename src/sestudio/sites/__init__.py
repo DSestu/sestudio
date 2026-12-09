@@ -39,6 +39,7 @@ def build_sites(fstream_domain: str | None = None) -> dict[str, ContentSite]:
     from sestudio.sites.uniquestream import UniqueStreamSite
 
     return {
+        "flemmix": FlemmixSite(),
         "fstream": FstreamSite(
             "fstream",
             "FStream",
@@ -52,7 +53,6 @@ def build_sites(fstream_domain: str | None = None) -> dict[str, ContentSite]:
             is_anime=True,
             listings=FRENCH_MANGA_LISTINGS,
         ),
-        "flemmix": FlemmixSite(),
         "kisskh": KisskhSite(),
         "uniquestream": UniqueStreamSite(),
         "bflix": BflixSite(),
