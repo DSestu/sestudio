@@ -25,6 +25,7 @@ from urllib.parse import parse_qsl, urljoin, urlsplit
 import httpx
 from bs4 import BeautifulSoup, Tag
 
+from sestudio import warp
 from sestudio.catalogs import TtlCache
 from sestudio.http_client import new_client
 from sestudio.models import Episode, SeasonCard, StreamSource
@@ -558,7 +559,9 @@ class FlemmixSite(ContentSite, DleCatalog):
         except ValueError as exc:
             raise SiteError(f"Not a Flemmix player reference: {ref}") from exc
         page_url = self._live(page_url)
-        with new_client(headers=HEADERS) as client:
+        # Home connections get decoys for this exchange, VPN exits real links:
+        # the page load and the player request both go through WARP.
+        with new_client(headers=HEADERS, proxy=warp.proxy_url()) as client:
             try:
                 resp = client.get(page_url)
                 resp.raise_for_status()
