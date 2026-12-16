@@ -19,3 +19,9 @@ def _no_music_analysis(monkeypatch):
 def _no_genre_model(monkeypatch):
     """The genre model downloads ~18 MB and a runtime; no test may trigger that."""
     monkeypatch.setenv("SESTUDIO_MUSIC_GENRE_MODEL", "0")
+
+
+@pytest.fixture(autouse=True)
+def _no_warp(monkeypatch):
+    """The WARP tunnel registers a device and downloads wireproxy; no test may."""
+    monkeypatch.setattr("sestudio.warp.proxy_url", lambda: None)

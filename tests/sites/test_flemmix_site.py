@@ -313,3 +313,22 @@ def test_listed_in_discover():
     from sestudio.catalogs import build_catalogs
 
     assert "flemmix" in build_catalogs(build_sites())
+
+
+def test_player_exchange_goes_through_warp(httpx_mock: HTTPXMock, monkeypatch):
+    from sestudio.sites import flemmix
+
+    monkeypatch.setattr("sestudio.warp.proxy_url", lambda: "socks5://127.0.0.1:1")
+    seen = []
+    real = flemmix.new_client
+
+    def spy(**kwargs):
+        seen.append(kwargs.get("proxy"))
+        kwargs.pop("proxy", None)  # the mock transport can't dial a SOCKS proxy
+        return real(**kwargs)
+
+    monkeypatch.setattr(flemmix, "new_client", spy)
+    httpx_mock.add_response(url=FILM_URL, text=fx("film"))
+    httpx_mock.add_response(url=PLAYER_URL, json={"u": "https://vidara.to/e/x"})
+    FlemmixSite(BASE)._embed_for(f"{FILM_URL}#fx=vf:1:0")
+    assert seen == ["socks5://127.0.0.1:1"]
