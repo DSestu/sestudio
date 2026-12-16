@@ -17,13 +17,12 @@ from sestudio.sites.flemmix import (
     h_check_cookie,
     is_flemmix_home,
     parse_flemmix_listing,
-    parse_keys,
     parse_search,
     parse_tabs,
+    player_form,
     provider_for_embed,
     request_embed,
     resolve_flemmix_domain,
-    sign,
 )
 from sestudio.http_client import new_client
 from tests.conftest import load_fixture
@@ -102,35 +101,39 @@ def test_domain_kept_when_nothing_validates(httpx_mock: HTTPXMock):
 # --- Player tokens --------------------------------------------------------------
 
 
-def test_parse_keys_reads_the_player_script():
-    keys = parse_keys(fx("film"))
-    assert (keys.k, keys.salt, keys.pid) == ("e8365874016aadd1", "ada543d3", "37344")
-    # Series pages don't send a post id.
-    assert parse_keys(fx("serie")).pid is None
-
-
-def test_parse_keys_flags_a_changed_script():
-    with pytest.raises(SiteError, match="player script changed"):
-        parse_keys("<html></html>")
-
-
-def test_sign_matches_the_pages_own_js():
-    # Reference computed by running the fixture's own _sg() in node.
+def test_player_form_runs_the_pages_own_signer():
     v = parse_tabs(fx("film"))[1][(1, "vf")][0].v
-    assert sign(v, parse_keys(fx("film"))) == "61bcaa60"
+    form = player_form(fx("film"), v, "flemmix.bio")
+    # Reference computed by running the fixture's own _sg() in node.
+    assert form == {
+        "v": v,
+        "k": "e8365874016aadd1",
+        "b": "1",
+        "s": "61bcaa60",
+        "t": "1",
+    }
 
 
-def test_request_embed_sends_the_human_flags(httpx_mock: HTTPXMock):
+def test_player_form_handles_the_obfuscated_signer():
+    # Names and arithmetic rotate per page (2026-12); taken from a live page,
+    # whose signature the server accepted with a real embed.
+    form = player_form(fx("guard-obfuscated"), "fx1_x", "flemmix.channel")
+    assert form["b"] == "1" and form["t"] == "1" and form["k"]
+    assert len(form["s"]) == 8 and int(form["s"], 16) >= 0
+
+
+def test_player_form_flags_a_changed_script():
+    with pytest.raises(SiteError, match="player script changed"):
+        player_form("<html></html>", "fx1_v", "flemmix.bio")
+
+
+def test_request_embed_posts_the_signed_form(httpx_mock: HTTPXMock):
     httpx_mock.add_response(url=PLAYER_URL, json={"u": "https://voe.example/e/x"})
-    keys = parse_keys(fx("film"))
     with new_client() as client:
-        assert (
-            request_embed(client, BASE, FILM_URL, "fx1_v", keys)
-            == "https://voe.example/e/x"
-        )
+        url = request_embed(client, BASE, FILM_URL, {"v": "fx1_v", "s": "ab", "b": "1"})
+    assert url == "https://voe.example/e/x"
     body = httpx_mock.get_requests()[0].content.decode()
-    assert "b=1" in body and "pid=37344" in body and "t=1" in body
-    assert f"s={sign('fx1_v', keys)}" in body
+    assert body == "v=fx1_v&s=ab&b=1"
 
 
 # --- Pages ----------------------------------------------------------------------

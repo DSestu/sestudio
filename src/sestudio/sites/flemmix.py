@@ -7,18 +7,20 @@ Two things set it apart from fstream (see docs/SPEC-flemmix.md):
   target is XOR-hidden. Every candidate is checked before use.
 * Player links are opaque tokens. ``POST /ajax_player.php`` turns one into a
   host embed, but only answers with the real one when the request carries the
-  page's "not headless" flag (``b=1``); otherwise it returns a decoy embed that
-  404s at the host, with a normal 200.
+  page's "not headless" flag (``b=1``) and a signature from an obfuscated inline
+  script; otherwise it returns a decoy embed that 404s at the host, with a
+  normal 200. The script is run in a JS sandbox rather than reimplemented.
 """
 
 from __future__ import annotations
 
 import base64
+import json
 import logging
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qsl, urljoin, urlsplit
 
 import httpx
 from bs4 import BeautifulSoup, Tag
@@ -27,6 +29,7 @@ from sestudio.catalogs import TtlCache
 from sestudio.http_client import new_client
 from sestudio.models import Episode, SeasonCard, StreamSource
 from sestudio.providers.base import ProviderError, StreamProvider
+from sestudio.providers.jsdecode import call_script_function
 from sestudio.sites.base import ContentSite, PageResult, SiteError, StreamCandidate
 from sestudio.sites.dle_catalog import DleCatalog, Kind, Listings
 
@@ -157,50 +160,58 @@ def resolve_flemmix_domain(current: str) -> str:
 # --- Player tokens ------------------------------------------------------------
 
 
-@dataclass(frozen=True)
-class PlayerKeys:
-    k: str
-    salt: str
-    init: int
-    mul: int
-    # Film pages send their post id; series pages don't.
-    pid: str | None
+# The page's own XHR signer runs in a bare JS sandbox (see providers/jsdecode.py):
+# these are the only browser objects it touches. document.documentElement matters:
+# without it the script silently poisons the hash, like it does for bots.
+_GUARD_SHIM = (
+    "document.documentElement={};"
+    f"var navigator={{userAgent:{json.dumps(UA)},webdriver:false}};"
+    "window.navigator=navigator;window.addEventListener=function(){};"
+    "function XMLHttpRequest(){}"
+    "XMLHttpRequest.prototype.open=function(){};"
+    "XMLHttpRequest.prototype.send=function(b){this.__body=b;};"
+    "window.XMLHttpRequest=XMLHttpRequest;"
+)
+# The body the page's _resolveToken() sends, before its hook signs it.
+_GUARD_CALL = (
+    "function __fxBody(v){var x=new XMLHttpRequest();"
+    "x.open('POST','/ajax_player.php',true);"
+    "x.send('v='+encodeURIComponent(v)+'&k='+encodeURIComponent(window._fx_k||'')"
+    "+'&b=1');return x.__body;}"
+)
 
 
-_KEYS_RE = re.compile(r"var _a=\[([\d,]+)\],_m=(\d+),_in=(\d+),_mu=(\d+)")
-_PID_RE = re.compile(r'postId = parseInt\("(\d+)"')
+def guard_script(html: str) -> str:
+    """The inline script that hooks XMLHttpRequest to sign player requests.
+    Its names and arithmetic are re-obfuscated per page, so we run it rather
+    than parse it."""
+    for script in BeautifulSoup(html, "html.parser").find_all("script"):
+        text = script.get_text()
+        if "XMLHttpRequest.prototype.send" in text and "ajax_player" in text:
+            return text
+    raise SiteError("Flemmix player script changed")
 
 
-def parse_keys(html: str) -> PlayerKeys:
-    """The per-page key, salt and hash constants of the player script."""
-    m = _KEYS_RE.search(html)
-    if not m:
+def player_form(html: str, v: str, host: str) -> dict[str, str]:
+    """The signed ``ajax_player.php`` form for token ``v``, as the page's own
+    hook builds it for a human (``b=1``, ``t=1``)."""
+    body = call_script_function(
+        _GUARD_SHIM + guard_script(html) + _GUARD_CALL, "__fxBody", [v], host
+    )
+    form = dict(parse_qsl(body or ""))
+    if not form.get("s"):
         raise SiteError("Flemmix player script changed")
-    xor = int(m[2])
-    k, _, salt = "".join(chr(int(c) ^ xor) for c in m[1].split(",")).partition("|")
-    pid = _PID_RE.search(html)
-    return PlayerKeys(k, salt, int(m[3]), int(m[4]), pid[1] if pid else None)
-
-
-def sign(v: str, keys: PlayerKeys) -> str:
-    """The page's ``_sg``: a rolling hash of ``v|k|salt`` (the non-bot variant)."""
-    h = keys.init
-    for ch in f"{v}|{keys.k}|{keys.salt}":
-        h = (h * keys.mul + ord(ch)) & 0x7FFFFFFF
-    return f"{h:08x}"
+    return form
 
 
 def request_embed(
-    client: httpx.Client, origin: str, page_url: str, v: str, keys: PlayerKeys
+    client: httpx.Client, origin: str, page_url: str, form: dict[str, str]
 ) -> str:
-    """Trade a player token for its host embed URL, as the page's own XHR does."""
-    data = {"v": v, "k": keys.k, "b": "1", "s": sign(v, keys), "t": "1"}
-    if keys.pid:
-        data["pid"] = keys.pid
+    """Trade a signed player form for its host embed URL."""
     try:
         resp = client.post(
             f"{origin}/ajax_player.php",
-            data=data,
+            data=form,
             headers={
                 "Referer": page_url,
                 "Origin": origin,
@@ -556,9 +567,10 @@ class FlemmixSite(ContentSite, DleCatalog):
             tabs = parse_tabs(resp.text)[1].get(slot, [])
             if index >= len(tabs):
                 raise SiteError("Flemmix player tab is gone")
-            return request_embed(
-                client, self.base_url, page_url, tabs[index].v, parse_keys(resp.text)
+            form = player_form(
+                resp.text, tabs[index].v, urlsplit(page_url).hostname or ""
             )
+            return request_embed(client, self.base_url, page_url, form)
 
     def resolve_candidate(
         self,
