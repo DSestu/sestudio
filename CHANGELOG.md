@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.18.0](https://github.com/DSestu/sestudio/compare/v1.17.0...v1.18.0) (2026-12-16)
+
+
+### New features
+
+* **flemmix:** fetch player links through a built-in WARP tunnel ([#673](https://github.com/DSestu/sestudio/issues/673)) ([68e0740](https://github.com/DSestu/sestudio/commit/68e07401f916008d23c15ea0a8d6cac670cfea26))
+
+
+### Bug fixes
+
+* **flemmix:** run the page's own player signer ([#671](https://github.com/DSestu/sestudio/issues/671)) ([e2e996c](https://github.com/DSestu/sestudio/commit/e2e996c479267a00e8bdf290c72d4245a990a362))
+
 ## [1.17.0](https://github.com/DSestu/sestudio/compare/v1.16.0...v1.17.0) (2026-12-09)
 
 
