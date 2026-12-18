@@ -74,6 +74,22 @@ def test_anime_instance_marks_cards(httpx_mock: HTTPXMock):
     assert all(c.source == "french-manga" and c.is_anime for c in cards)
 
 
+def test_search_falls_back_to_controller_when_search_php_forbidden(
+    httpx_mock: HTTPXMock,
+):
+    httpx_mock.add_response(url=BASE, method="GET", text="")
+    httpx_mock.add_response(
+        url=f"{BASE}/engine/ajax/search.php", method="POST", status_code=403
+    )
+    httpx_mock.add_response(
+        url=f"{BASE}/engine/ajax/controller.php?mod=search",
+        method="POST",
+        text=SEARCH_HTML,
+    )
+    cards = FstreamSite("fstream", "FStream", BASE).search("stargate")
+    assert [c.title for c in cards] == ["Stargate SG-1 - Saison 1"]
+
+
 def test_owns_url_matches_own_host_only():
     site = FstreamSite("fstream", "FStream", BASE)
     assert site.owns_url(f"{BASE}/16676-x.html")
