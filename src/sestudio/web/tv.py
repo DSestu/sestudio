@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import subprocess
 import threading
+import time
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 
@@ -272,7 +273,13 @@ def tv_seek(request: Request, duration: float | None) -> tuple[float, dict[str, 
     """Where a TV asked a re-encoded stream to start, and the DLNA headers that
     answer it."""
     asked = request.headers.get("TimeSeekRange.dlna.org")
-    start = (_npt_seconds(asked) if asked else None) or 0.0
+    # ``start`` is how sestudio seeks a TV that never asks for a time range
+    # (Freebox Player): it is sent the same URL again, from there.
+    try:
+        fallback = max(0.0, float(request.query_params.get("start") or 0))
+    except ValueError:
+        fallback = 0.0
+    start = (_npt_seconds(asked) if asked else None) or fallback
     headers = {
         **_CORS_HEADERS,
         "contentFeatures.dlna.org": tv_encode.TV_CONTENT_FEATURES,
@@ -286,6 +293,13 @@ def tv_seek(request: Request, duration: float | None) -> tuple[float, dict[str, 
             headers["TimeSeekRange.dlna.org"] = (
                 f"npt={start:.3f}-{duration:.3f}/{duration:.3f}"
             )
+    if request.method == "GET" and request.query_params.get("live") == "dlna":
+        # A TV that keeps no clock of its own is shown this one (see dlna_status).
+        request.app.state.dlna_clock = {
+            "pos": start,
+            "at": time.monotonic(),
+            "duration": duration or 0.0,
+        }
     return start, headers
 
 

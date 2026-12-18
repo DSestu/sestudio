@@ -99,7 +99,12 @@ export default function OutputSwitcher({
   // its own; a format it cannot read just leaves it black, with no error. A
   // position moving is the only sign it really started. Status is polled every
   // 2 s, so a position read sooner may still be the previous video's.
-  if (dlnaWait && dlna.position > 0 && now - dlnaWait.at > 2500) setDlnaWait(null)
+  // Some TVs (Freebox Player on the live TV stream) never report a position or
+  // a length: still playing with no length after 10 s, there is no clock to wait for.
+  if (dlnaWait && (
+    (dlna.position > 0 && now - dlnaWait.at > 2500)
+    || (dlna.connected && !dlna.isPaused && dlna.duration === 0 && now - dlnaWait.at > 10000)
+  )) setDlnaWait(null)
 
   function step(text: string) {
     setMsg(text)
