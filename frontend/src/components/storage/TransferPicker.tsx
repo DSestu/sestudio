@@ -44,11 +44,11 @@ export default function TransferPicker({ request, onClose }: { request: Transfer
   const dests = all.filter(s => writable(s) && !sources.has(s.id))
   // A share opened through a bridge on either side: whose files a move deletes.
   const bridgedFrom = [...sources].map(id => all.find(s => s.id === id)).find(s => s?.kind === 'bridged')
-  const bridgedSide = bridgedFrom ?? (dests.find(s => s.id === to)?.kind === 'bridged' ? dests.find(s => s.id === to) : undefined)
   const fromLabel = [...sources].map(id => all.find(s => s.id === id)?.label ?? id).join(' + ')
 
   const [to, setTo] = useState(() => dests.find(s => fit(s, total).ok)?.id ?? '')
   const dest = dests.find(s => s.id === to)
+  const bridgedSide = bridgedFrom ?? (dest?.kind === 'bridged' ? dest : undefined)
   const [other, setOther] = useState(false)
   const [path, setPath] = useState<string[]>([])
   // Keyed by what was listed, so a stale answer reads as still loading.
