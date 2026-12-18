@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
+import re
 import socket
 from typing import Any
 
 from async_upnp_client.aiohttp import AiohttpRequester
 from async_upnp_client.client_factory import UpnpFactory
+from async_upnp_client.const import HttpRequest, HttpResponse
 from async_upnp_client.profiles.dlna import DmrDevice
 from async_upnp_client.search import async_search
 
@@ -105,9 +108,24 @@ async def discover_renderers(timeout: int = 4) -> list[dict[str, str]]:
 PLAY_TIMEOUT = 60
 
 
+_BARE_AMP = re.compile(r"&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)")
+
+
+class _LenientRequester(AiohttpRequester):
+    """Escapes the bare & some renderers (Freebox Player) leave in the URI they
+    echo back: GetMediaInfo/GetPositionInfo for a URL with a query string would
+    not parse, so every status poll of the cast failed."""
+
+    async def async_http_request(self, http_request: HttpRequest) -> HttpResponse:
+        response = await super().async_http_request(http_request)
+        if not response.body or "&" not in response.body:
+            return response
+        return dataclasses.replace(response, body=_BARE_AMP.sub("&amp;", response.body))
+
+
 async def make_device(location: str, timeout: int = 5) -> DmrDevice:
     """Build a DmrDevice for a renderer's description URL (for control/status)."""
-    factory = UpnpFactory(AiohttpRequester(timeout=timeout))
+    factory = UpnpFactory(_LenientRequester(timeout=timeout))
     device = await factory.async_create_device(location)
     return DmrDevice(device, event_handler=None)
 
