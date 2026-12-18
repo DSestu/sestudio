@@ -50,22 +50,27 @@ def search_one(
         head = client.get(base_url)
         resolved_origin = "/".join(str(head.url).split("/")[:3])
 
-        search_url = f"{resolved_origin}/engine/ajax/search.php"
-        logger.debug("Searching: POST %s query=%r", search_url, query)
-        resp = client.post(
-            search_url,
-            data={
-                "query": query,
-                "search_start": "0",
-                "full_search": "0",
-                "result_from": "1",
-            },
-            headers={
-                "Referer": f"{resolved_origin}/",
-                "Origin": resolved_origin,
-                "X-Requested-With": "XMLHttpRequest",
-            },
-        )
+        # fstream's server 403s search.php (Dec 2026) but serves the same search
+        # through DLE's controller; French-Manga still answers on search.php.
+        for path in ("search.php", "controller.php?mod=search"):
+            search_url = f"{resolved_origin}/engine/ajax/{path}"
+            logger.debug("Searching: POST %s query=%r", search_url, query)
+            resp = client.post(
+                search_url,
+                data={
+                    "query": query,
+                    "search_start": "0",
+                    "full_search": "0",
+                    "result_from": "1",
+                },
+                headers={
+                    "Referer": f"{resolved_origin}/",
+                    "Origin": resolved_origin,
+                    "X-Requested-With": "XMLHttpRequest",
+                },
+            )
+            if resp.status_code != 403:
+                break
         resp.raise_for_status()
 
     soup = BeautifulSoup(resp.text, "html.parser")
