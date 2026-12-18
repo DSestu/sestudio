@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.18.1](https://github.com/DSestu/sestudio/compare/v1.18.0...v1.18.1) (2026-12-18)
+
+
+### Bug fixes
+
+* **bridge:** ffmpeg reads a share held here from here ([#678](https://github.com/DSestu/sestudio/issues/678)) ([593482e](https://github.com/DSestu/sestudio/commit/593482e91332a846a6d06415a419e164781189d7))
+* **dlna:** read a Freebox cast whose URI it echoes with a bare & ([#679](https://github.com/DSestu/sestudio/issues/679)) ([4966854](https://github.com/DSestu/sestudio/commit/496685448152b0c2ec5c77aa85425a6527d50668))
+* **dlna:** seek and show the time of a Freebox cast ([#680](https://github.com/DSestu/sestudio/issues/680)) ([09d3416](https://github.com/DSestu/sestudio/commit/09d3416facab2540f53043facb68b20bbb533d43))
+* **nearby:** list a Freebox's SMB shares ([#674](https://github.com/DSestu/sestudio/issues/674)) ([8d6d6b4](https://github.com/DSestu/sestudio/commit/8d6d6b4923d2165f25f6c24f6394a3fd9228a4fd))
+* **relay:** ffmpeg reads stored files on an HTTPS-only server ([#677](https://github.com/DSestu/sestudio/issues/677)) ([149534e](https://github.com/DSestu/sestudio/commit/149534efc0b02b7d9bb262233327826143bb980c))
+* **storage:** open the Copy/Move picker without crashing ([#676](https://github.com/DSestu/sestudio/issues/676)) ([afb62c2](https://github.com/DSestu/sestudio/commit/afb62c211cdaaaeda075caaff4a8159afb46a599))
+
 ## [1.18.0](https://github.com/DSestu/sestudio/compare/v1.17.0...v1.18.0) (2026-12-16)
 
 
