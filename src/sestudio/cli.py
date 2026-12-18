@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+import socket
 import sys
 import threading
 import time
@@ -88,16 +89,6 @@ def serve(
         )
         app.state.https_port = https_port
 
-    # ffmpeg reads a file on an FTP, SFTP or SMB storage through this server's
-    # own relay (SPEC-storage §9.1); plain HTTP when there is one.
-    from sestudio import remotefs
-
-    remotefs.RELAY = (
-        f"http://127.0.0.1:{http_port}"
-        if not no_http
-        else f"https://127.0.0.1:{https_port}"
-    )
-
     if not servers:
         console.print("[red]Nothing to serve: --no-http and --no-https both set[/red]")
         sys.exit(1)
@@ -122,6 +113,18 @@ def serve(
             f"[dim]Phones or TVs can't open it? Open ports {http_port} and "
             f"{https_port} in this machine's firewall.[/dim]"
         )
+
+    # ffmpeg and yt-dlp read this server's own URLs (the relay of SPEC-storage §9.1,
+    # the stream proxy) over plain HTTP: they refuse the self-signed cert. With
+    # --no-http that is a listener on loopback only, out of reach of other devices.
+    from sestudio import remotefs
+
+    app.state.local_http_port = http_port if not no_http else _free_port()
+    if no_http:
+        servers.append(
+            ("loopback", uvicorn.Config(app, host="127.0.0.1", port=app.state.local_http_port))
+        )  # fmt: skip
+    remotefs.RELAY = f"http://127.0.0.1:{app.state.local_http_port}"
 
     # Run all but the last server in daemon threads; the last runs in the main
     # thread so Ctrl-C (its signal handlers) stops the whole process. Kept on
@@ -156,6 +159,13 @@ def serve(
         # Replaced (see the settings page's restart): out at once, rather than
         # wait on the threads still finishing segments nobody will watch.
         os._exit(0)
+
+
+def _free_port() -> int:
+    """A port free on loopback now (the OS picks it)."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
 
 
 def _when_ready(

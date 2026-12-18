@@ -180,11 +180,13 @@ def transcode_source(request: Request, token: str, height: int = 0) -> tuple[str
         height = _READ_HEIGHT
     # shortcut: loopback, so a server bound to one LAN address only cannot
     # reach itself here; pass the bound host through app state if that happens.
-    port = request.app.state.http_port
+    state = request.app.state
+    # Plain HTTP, the loopback listener with --no-http: ffmpeg refuses the self-signed cert.
+    port = getattr(state, "local_http_port", None) or state.http_port
     base = (
         f"http://127.0.0.1:{port}"
         if port is not None
-        else f"https://127.0.0.1:{request.app.state.https_port}"
+        else f"https://127.0.0.1:{state.https_port}"
     )
     # best=1: a master comes back holding its best variant only (best_variant).
     query = urllib.parse.urlencode(

@@ -104,3 +104,37 @@ def test_blocked_from_other_devices_the_browser_opens_on_this_machine(
         cli._when_ready(app, "https", 8443, 8080, on_lan=True, browser=True)
     mock_open.assert_called_once_with("https://localhost:8443")
     assert app.state.lan["problem"] == "firewall"
+
+
+def test_no_http_still_relays_over_plain_http_on_loopback_only(monkeypatch) -> None:
+    """ffmpeg refuses the self-signed cert, so with --no-http the relay is a plain
+    HTTP listener on 127.0.0.1, which other devices cannot reach."""
+    from sestudio import remotefs, tls
+    from sestudio.web import app as web_app
+
+    app = SimpleNamespace(state=SimpleNamespace())
+    started: list = []
+
+    class Server:
+        def __init__(self, config) -> None:
+            self.config = config
+
+        def run(self) -> None:
+            started.append(self.config)
+
+    monkeypatch.setattr(web_app, "create_app", lambda **kw: app)
+    monkeypatch.setattr(tls, "ensure_cert", lambda: ("cert", "key"))
+    monkeypatch.setattr(cli, "_watch_network", lambda *a, **kw: None)
+    monkeypatch.setattr(remotefs, "RELAY", remotefs.RELAY)
+    monkeypatch.setattr("uvicorn.Server", Server)
+    cli.serve(no_http=True, no_resolve=True)
+
+    port = app.state.local_http_port
+    assert app.state.http_port is None  # cast media still go over HTTPS
+    assert remotefs.RELAY == f"http://127.0.0.1:{port}"
+    loopback = app.state.servers[-1].config
+    assert (loopback.host, loopback.port, loopback.ssl_certfile) == (
+        "127.0.0.1",
+        port,
+        None,
+    )
