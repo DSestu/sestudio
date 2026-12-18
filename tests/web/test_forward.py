@@ -136,3 +136,17 @@ def test_switching_back_stops_forwarding(switched):
     assert switched.get("/api/health").status_code == 200
     assert switched.get("/api/settings").status_code == 200
     assert switched.seen == []
+
+
+def test_ffmpeg_reads_a_share_held_here_as_a_bridge_from_here(monkeypatch):
+    """B11: the relay of a ``t…`` share this machine opened as a bridge is not
+    forwarded; the server in use has no such storage and answers 400."""
+    from sestudio import storage
+
+    monkeypatch.setattr(storage, "_temporary", {"tb85a290": {"id": "tb85a290"}})
+    assert forward.relayed_here("/api/storages/tb85a290/raw/Vid%C3%A9os/a.mkv")
+    assert not forward.relayed_here(
+        "/api/storages/b85a290/raw/a.mkv"
+    )  # the server's own
+    assert not forward.relayed_here("/api/storages/tb85a290")
+    assert not forward.relayed_here("/api/stream/tv")

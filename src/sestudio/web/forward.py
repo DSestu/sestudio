@@ -136,10 +136,30 @@ def held_here(request: Request) -> bytes | None:
     ).encode()
 
 
+def relayed_here(path: str) -> bool:
+    """ffmpeg reading a file of a share this machine holds open as a bridge
+    (``held_here``), through its own relay: answered here, the server in use
+    does not know that ``t…`` storage."""
+    from sestudio import storage
+
+    parts = path.split("/")  # "", "api", "storages", <id>, "raw", ...
+    return (
+        parts[1:3] == ["api", "storages"]
+        and len(parts) > 4
+        and parts[4] == "raw"
+        and parts[3] in storage.temporary_ids()
+    )
+
+
 async def middleware(request: Request, call_next):
     upstream = getattr(request.app.state, "upstream", None)
     path = request.url.path
-    if upstream and path.startswith("/api/") and not is_local(path):
+    if (
+        upstream
+        and path.startswith("/api/")
+        and not is_local(path)
+        and not relayed_here(path)
+    ):
         if (query := held_here(request)) is not None:
             request.scope["query_string"] = query
             return await call_next(request)
