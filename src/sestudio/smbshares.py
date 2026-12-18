@@ -29,9 +29,8 @@ class Refused(Exception):
 def _bind() -> bytes:
     iface, major, minor = _SRVSVC
     ndr, ndr_ver = _NDR
-    body = struct.pack(
-        "<HHIHBB", 4280, 4280, 0, 1, 1, 0
-    )  # max frags, group, one context
+    # max frags, group, one context, reserved bytes zero (the Freebox refuses the bind otherwise)
+    body = struct.pack("<HHIBBH", 4280, 4280, 0, 1, 0, 0)
     body += (
         struct.pack("<HBB", 0, 1, 0) + iface.bytes_le + struct.pack("<HH", major, minor)
     )

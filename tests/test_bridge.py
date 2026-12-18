@@ -494,6 +494,13 @@ def test_the_share_list_is_read_from_the_box_answer():
     ]  # fmt: skip
 
 
+def test_the_share_list_bind_keeps_its_reserved_bytes_zero():
+    from sestudio import smbshares
+
+    # after the 16-byte header and max_xmit/max_recv/assoc_group: n_context=1, then 3 zero bytes
+    assert smbshares._bind()[24:28] == b"\x01\x00\x00\x00"
+
+
 def test_a_cut_copy_leaves_no_part_file_even_after_its_storage_was_away():
     from sestudio import transfers
 
