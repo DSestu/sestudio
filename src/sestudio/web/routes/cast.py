@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import datetime
 import logging
+import re
 import socket
 import time
 import urllib.parse
@@ -695,13 +696,17 @@ async def dlna_status(request: Request) -> dict[str, Any]:
     try:
         await dmr.async_update()
         state = dmr.transport_state
+        position, duration = dmr.media_position or 0, dmr.media_duration or 0
+        clock = _server_clock(request.app.state, dmr)
+        if clock is not None:
+            position, duration = clock
         return {
             "connected": True,
             "title": getattr(request.app.state, "dlna_title", "")
             or (dmr.media_title or ""),
             "state": getattr(state, "value", str(state)) if state is not None else "",
-            "position": dmr.media_position or 0,
-            "duration": dmr.media_duration or 0,
+            "position": position,
+            "duration": duration,
             "volume": dmr.volume_level if dmr.volume_level is not None else 1.0,
             "muted": bool(dmr.is_volume_muted),
             "can_pause": bool(dmr.can_pause),
@@ -739,12 +744,72 @@ async def dlna_resume(request: Request) -> dict[str, Any]:
     return {"status": "playing"}
 
 
+def _clockless_tv(dmr) -> bool:
+    """A re-encoded TV stream on a renderer that reports no length (Freebox
+    Player): it keeps no clock, and does not seek by itself."""
+    path = urllib.parse.urlparse(dmr.av_transport_uri or "").path
+    return not dmr.media_duration and path.endswith("/tv")
+
+
+def _sent_length(dmr) -> float:
+    """The length a cast was sent with, from its DIDL ``res duration``."""
+    meta = dmr._state_variable("AVT", "AVTransportURIMetaData")
+    found = re.search(r'duration="(\d+):(\d+):([\d.]+)"', (meta and meta.value) or "")
+    if not found:
+        return 0.0
+    hours, minutes, seconds = found.groups()
+    return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+
+
+def _server_clock(state, dmr) -> tuple[float, float] | None:
+    """Position and length of a clockless TV's stream, as the server counts
+    them: from where its encode last started, frozen while it is paused."""
+    if not _clockless_tv(dmr):
+        return None
+    now = time.monotonic()
+    clock = getattr(state, "dlna_clock", None)
+    if clock is None:
+        # A cast found playing (adopted): its place is not known, but the
+        # length it was sent with is, so it can at least be seeked.
+        clock = state.dlna_clock = {
+            "pos": 0.0,
+            "at": now,
+            "duration": _sent_length(dmr),
+        }
+    if dmr.transport_state == TransportState.PLAYING:
+        clock["pos"] += now - clock["at"]
+    clock["at"] = now
+    duration = clock["duration"]
+    if duration:
+        clock["pos"] = min(clock["pos"], duration)
+    return clock["pos"], duration
+
+
 @router.post("/cast/dlna/seek")
 async def dlna_seek(body: DlnaSeekRequest, request: Request) -> dict[str, Any]:
+    dmr = _active_dmr(request)
+    seconds = max(0.0, body.seconds)
+    if _clockless_tv(dmr):
+        # It would ignore a Seek: it is sent the stream again, from there.
+        parts = urllib.parse.urlparse(dmr.av_transport_uri)
+        query = [
+            (k, v) for k, v in urllib.parse.parse_qsl(parts.query) if k != "start"
+        ] + [("start", f"{seconds:.3f}")]
+        url = parts._replace(query=urllib.parse.urlencode(query)).geturl()
+        clock = getattr(request.app.state, "dlna_clock", None) or {}
+        try:
+            request.app.state.dlna_dmr = await dlna.play_on_renderer(
+                dmr.device.device_url,
+                url,
+                request.app.state.dlna_title or dmr.media_title or "",
+                tv_encode.TV_MEDIA_TYPE,
+                clock.get("duration") or None,
+            )
+        except Exception as exc:
+            raise HTTPException(502, f"DLNA seek failed: {exc}") from exc
+        return {"status": "ok"}
     # DLNA REL_TIME seek targets the absolute position within the track.
-    await _active_dmr(request).async_seek_rel_time(
-        datetime.timedelta(seconds=max(0, body.seconds))
-    )
+    await dmr.async_seek_rel_time(datetime.timedelta(seconds=seconds))
     return {"status": "ok"}
 
 
