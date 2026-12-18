@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.18.2](https://github.com/DSestu/sestudio/compare/v1.18.1...v1.18.2) (2026-12-18)
+
+
+### Bug fixes
+
+* **fstream:** fall back to DLE's search controller when search.php is forbidden ([#681](https://github.com/DSestu/sestudio/issues/681)) ([142a484](https://github.com/DSestu/sestudio/commit/142a484b6c6f802121da2da4fbe3d10ad054c9c5))
+
 ## [1.18.1](https://github.com/DSestu/sestudio/compare/v1.18.0...v1.18.1) (2026-12-18)
 
 
