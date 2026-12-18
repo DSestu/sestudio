@@ -292,13 +292,10 @@ def create_app(live_domain: str | None = None) -> FastAPI:
     app.state.https_port = None
 
     def local_proxy(source: StreamSource) -> str | None:
-        """This server's proxy URL for a stream, for yt-dlp to download from.
-
-        shortcut: plain HTTP only; with --no-http such streams download from
-        the host directly (and fail to decrypt) until yt-dlp is told to trust
-        the self-signed cert.
+        """This server's proxy URL for a stream, for yt-dlp to download from: plain
+        HTTP, the loopback listener with --no-http (yt-dlp refuses the self-signed cert).
         """
-        port = app.state.http_port
+        port = getattr(app.state, "local_http_port", None) or app.state.http_port
         if port is None:
             return None
         path = _proxy_url(
