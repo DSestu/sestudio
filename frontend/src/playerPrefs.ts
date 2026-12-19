@@ -43,6 +43,8 @@ export interface PlayerPrefs {
   tvQuality?: number
   /** Frame rate a cast is sent at; `undefined` — the source's own. */
   tvFps?: number
+  /** The TV last cast to, picked again the next time Send to TV opens. */
+  lastTv?: { mode: 'dlna' | 'chromecast'; udn?: string; name: string }
 }
 
 /** The picked quality as the dropdown holds it: "source", "auto", or a height. */
