@@ -20,6 +20,9 @@ android {
         versionCode = sestudioVersion.split(".").map(String::toInt).let { (major, minor, patch) ->
             major * 10000 + minor * 100 + patch
         }
+        // The release workflow's TMDB key, the one its wheels bake in, for a server built
+        // from main (nightly), which has none of its own. Empty in a local build.
+        buildConfigField("String", "TMDB_API_KEY", "\"${System.getenv("TMDB_API_KEY").orEmpty()}\"")
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") } // the ABIs proot is bundled for
     }
 

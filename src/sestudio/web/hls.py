@@ -36,6 +36,11 @@ class Builds:
         #: Segments that could not be built, and when: not tried again for
         #: ``RETRY_AFTER`` seconds (see ``failing``).
         self.failed: dict[tuple[str, tuple[int, ...], int], float] = {}
+        #: Segments a player's request is waiting on, and how many: never called
+        #: off. A Chromecast weighing a switch asks the same segment at two
+        #: qualities; calling off the first answers it 404, it asks again, and
+        #: that calls off the second: playback jumps back and forth.
+        self.awaited: dict[tuple[str, tuple[int, ...], int], int] = {}
 
     def failing(self, media: str) -> bool:
         """Whether a segment of *media* failed lately: a host refusing, or a
@@ -89,20 +94,44 @@ class Builds:
         entry[0].add_done_callback(forget)
         return entry[0]
 
+    async def wait(
+        self,
+        media: str,
+        settings: tuple[int, ...],
+        index: int,
+        build: Future[Path | None],
+    ) -> Path | None:
+        """*build* of segment *index*, for a player waiting on it: kept from
+        being called off until it is done."""
+        key = (media, settings, index)
+        self.awaited[key] = self.awaited.get(key, 0) + 1
+        try:
+            return await asyncio.wrap_future(build)
+        finally:
+            self.awaited[key] -= 1
+            if not self.awaited[key]:
+                del self.awaited[key]
+
     def mark(self, media: str, settings: tuple[int, ...]) -> None:
         """Take *settings* as those *media* is now played at."""
         if self.built.get(media, (None,))[0] == settings:
             return
-        for (other, was, _), (_, stop) in list(self.pending.items()):
-            if other == media and was != settings:
+        for key, (_, stop) in list(self.pending.items()):
+            other, was, _ = key
+            if other == media and was != settings and key not in self.awaited:
                 stop.set()
         self.built[media] = (settings, {}, set())
 
     def keep(self, media: str, first: int, last: int) -> None:
         """Call off what is being made of *media* outside *first*..*last*: after
         a seek, the read-ahead of where the player was."""
-        for (other, _, index), (_, stop) in list(self.pending.items()):
-            if other == media and not first <= index <= last:
+        for key, (_, stop) in list(self.pending.items()):
+            other, _, index = key
+            if (
+                other == media
+                and not first <= index <= last
+                and key not in self.awaited
+            ):
                 stop.set()
 
     def call_off(self, media: str) -> None:
@@ -275,12 +304,12 @@ async def serve_segment(
     asked = raw_build(index)
     if RAW.failing(media):
         # Nothing more asked of a source that is refusing: just this one.
-        return await asyncio.wrap_future(asked)
+        return await RAW.wait(media, plain, index, asked)
     for j in range(index + 1, last + 1):
         raw_build(j)
     if not draws:
         DRAWN.call_off(media)
-        return await asyncio.wrap_future(asked)
+        return await RAW.wait(media, plain, index, asked)
 
     def drawn_build(j: int) -> Callable[[], Path | None]:
         sources = [raw_build(k) for k in (j, j + 1) if k < count]
@@ -321,4 +350,4 @@ async def serve_segment(
         sent.add(index)
         return found
     sent.discard(index)
-    return await asyncio.wrap_future(asked)
+    return await RAW.wait(media, plain, index, asked)

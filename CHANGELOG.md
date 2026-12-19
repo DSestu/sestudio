@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.19.0](https://github.com/DSestu/sestudio/compare/v1.18.2...v1.19.0) (2026-12-19)
+
+
+### New features
+
+* **watch:** show playback performance by default, also for YouTube and Twitch ([#683](https://github.com/DSestu/sestudio/issues/683)) ([a62fa74](https://github.com/DSestu/sestudio/commit/a62fa74304acd81efefb0d7dff15460d2e36c33c))
+
+
+### Bug fixes
+
+* **cast:** keep a segment a player waits on when the quality changes ([#685](https://github.com/DSestu/sestudio/issues/685)) ([55c4125](https://github.com/DSestu/sestudio/commit/55c41257cd8eea57bb3880124b36173c12c74dee))
+* **fstream:** list each season of a series that search groups into one result ([#684](https://github.com/DSestu/sestudio/issues/684)) ([b6551f4](https://github.com/DSestu/sestudio/commit/b6551f433b9d5195609e7a2e9b90076845bbfe8f))
+
 ## [1.18.2](https://github.com/DSestu/sestudio/compare/v1.18.1...v1.18.2) (2026-12-18)
 
 

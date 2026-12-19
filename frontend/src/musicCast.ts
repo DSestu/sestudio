@@ -1,11 +1,10 @@
 import { useEffect, useRef } from 'react'
-import { getCastHttpPort } from './api'
 import { castSetVolume, castStop, castToChromecast, castToggleMute, useCastState, type CastState } from './cast'
 import { dlnaSetVolume, dlnaStarted, dlnaStop, dlnaToggleMute, useDlnaState, type DlnaState } from './dlnaControl'
 import { dlnaPlay } from './api'
 import { claimSound, engine, setSoundOnTv } from './components/music/engine'
 import { getQueue, queueActions, serverNow, stationClock } from './musicQueue'
-import { isLanHost, isLoopback } from './serverLan'
+import { castMediaBase } from './serverLan'
 
 // Sending the queue to a TV (SPEC-music §7): the server's station mixes it into
 // one stream; a Chromecast plays its HLS, a DLNA renderer its MPEG-TS. While it
@@ -81,20 +80,13 @@ async function startStation(): Promise<void> {
   throw new Error('The station did not start drawing.')
 }
 
-/** What a Chromecast fetches from: plain HTTP on the LAN address when the page is on one (see OutputSwitcher). */
-async function lanBase(): Promise<string> {
-  const { port, lanHost } = await getCastHttpPort()
-  const host = isLoopback(window.location.hostname) && lanHost ? lanHost : window.location.hostname
-  return port !== null && isLanHost(host) ? `http://${host}:${port}` : window.location.origin
-}
-
 function subtitle(): string {
   const q = getQueue()
   return q.items[q.current]?.artist ?? ''
 }
 
 export async function sendToChromecast(onStep: (text: string) => void = () => {}): Promise<void> {
-  const base = await lanBase()
+  const base = await castMediaBase()
   await castToChromecast(
     `${base}${STATION}/hls/live.m3u8`, 'application/x-mpegurl', TITLE, [], onStep,
     startStation, subtitle(),

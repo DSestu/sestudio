@@ -48,6 +48,8 @@ jobs:
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          # Baked into the APK for nightly servers, which are built from source.
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           TAG: ${{ inputs.tag }}
         run: |
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"

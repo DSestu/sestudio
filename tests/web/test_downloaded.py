@@ -849,6 +849,54 @@ def test_new_settings_call_off_older_segments_of_the_same_media():
     assert again.result(timeout=5) == Path("x2")
 
 
+def test_a_segment_a_player_waits_on_survives_a_switch_of_quality(tmp_path):
+    """A Chromecast on a slow link asks one segment at 720p, then at 1080p
+    before the first is made: the first must still come, not a 404."""
+    import asyncio
+    import threading
+
+    from sestudio.web import hls
+
+    gate = threading.Event()
+
+    def made(name: str) -> Path:
+        gate.wait(5)
+        path = tmp_path / name
+        path.write_bytes(b"ts")
+        return path
+
+    def ask(index: int, rung: int) -> asyncio.Future[Path | None]:
+        return asyncio.ensure_future(
+            hls.serve_segment(
+                "film", 20, index, (0, rung, 0), False,
+                lambda i: made(f"{rung}-{i}"), lambda i: None,
+            )
+        )  # fmt: skip
+
+    async def three() -> list[Path | None]:
+        # 1080p's start and its read-ahead take every worker of the pool, so
+        # 720p's segment 3 is still queued when 1080p's is asked for.
+        start = ask(0, 1080)
+        await asyncio.sleep(0.05)
+        low = ask(3, 720)
+        await asyncio.sleep(0.05)
+        high = ask(3, 1080)
+        await asyncio.sleep(0.05)
+        gate.set()
+        return [await start, await low, await high]
+
+    try:
+        got = asyncio.run(three())
+        assert [p and p.name for p in got] == ["1080-0", "720-3", "1080-3"]
+        assert not hls.RAW.awaited
+    finally:
+        gate.set()
+        for future, _stop in list(hls.RAW.pending.values()):
+            future.result(timeout=10)
+        hls.RAW.pending.clear()
+        hls.RAW.built.clear()
+
+
 def test_ai_frames_are_sent_once_ready_and_the_source_s_rate_until_then(tmp_path):
     """The player never waits on the GPU: a segment not drawn yet goes at the
     source's rate, and drawn ones take over once two in a row are ready."""
