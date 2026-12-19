@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.20.1](https://github.com/DSestu/sestudio/compare/v1.20.0...v1.20.1) (2026-12-19)
+
+
+### Bug fixes
+
+* **cast:** cut a provider stream's segments at their time, not its next keyframe ([#693](https://github.com/DSestu/sestudio/issues/693)) ([2452c53](https://github.com/DSestu/sestudio/commit/2452c53739d96076d716979570e730ac48183161))
+* **watch:** report playback stats on Android, where the CPU load is hidden ([#694](https://github.com/DSestu/sestudio/issues/694)) ([4742a3e](https://github.com/DSestu/sestudio/commit/4742a3e1d67dedb0651c961a12a5877322a0700b))
+
 ## [1.20.0](https://github.com/DSestu/sestudio/compare/v1.19.0...v1.20.0) (2026-12-19)
 
 
