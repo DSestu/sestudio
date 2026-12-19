@@ -569,8 +569,14 @@ def test_a_stream_segment_reads_through_the_proxy_at_the_best_variant(
     assert hls_encode.stream_segment(url, 3, 480, hls=True) is not None
 
     command = commands[0]
-    assert command[command.index("-i") + 1] == url
-    assert command[command.index("-ss") + 1] == "18.000"
+    opened = command.index("-i")
+    assert command[opened + 1] == url
+    # Read from 10 s before and cut at 18 s after decoding: sought straight to
+    # 18 s, ffmpeg opens the stream at the provider's next keyframe, seconds
+    # late, and the TV jumps over the hole.
+    assert command[command.index("-ss") + 1] == "8.000"
+    assert command.index("-ss") < opened
+    assert command[opened + 2 : opened + 4] == ["-ss", "10.000"]
     # Proxied segment URLs carry no file extension for ffmpeg 7.1+ to check.
     assert command[command.index("-extension_picky") + 1] == "0"
     assert ["-map", "0:v:1", "-map", "0:a:1?"] == command[
@@ -580,6 +586,14 @@ def test_a_stream_segment_reads_through_the_proxy_at_the_best_variant(
     # starts past zero that seek throws its video and audio seconds apart.
     hls_encode.stream_segment(url, 0, 0, hls=True)
     assert "-ss" not in commands[1]
+    # One sought inside the lead reads from the start and cuts at its time.
+    hls_encode.stream_segment(url, 1, 0, hls=True)
+    assert commands[2][commands[2].index("-ss") + 1] == "6.000"
+    assert commands[2].index("-ss") > commands[2].index("-i")
+    # An mp4 seeks to the keyframe before, exactly: sought straight there.
+    hls_encode.stream_segment(url, 3, 0, hls=False)
+    assert commands[3][commands[3].index("-ss") + 1] == "18.000"
+    assert commands[3].count("-ss") == 1
     assert hls_encode.stream_segment(url, 999, 0, hls=True) is None
     assert hls_encode.stream_segment(url, 0, 1080, hls=True) is None
 

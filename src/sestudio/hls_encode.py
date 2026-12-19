@@ -195,6 +195,14 @@ HLS_LADDER = (
 )
 
 
+#: Seconds before a segment that one cut from a provider's HLS stream starts
+#: reading. ffmpeg seeks such a stream to the first keyframe after the time
+#: asked, which a provider puts up to a segment of its own apart (10 s at most
+#: is usual): a cut there opened up to that late, and a Chromecast jumped over
+#: the hole at every segment, its sound out of step.
+HLS_SEEK_LEAD = 10.0
+
+
 #: Frame rates a viewer can ask for. Above the source's own, the frames in
 #: between are drawn by AI; below it, frames are dropped.
 FRAME_RATES = (30, 60, 70, 90, 120, 144)
@@ -331,9 +339,14 @@ def _encode_segment(
     kbps: int,
     fps: int = 0,
     source_fps: float = 0.0,
+    lead: float = 0.0,
 ) -> Path | None:
     """Segment *index* of *source* (a file, or a URL ffmpeg reads), cached
     under *key*, at *fps* if that is below *source_fps* (frames dropped).
+
+    *lead* is how far before the segment to start reading a source whose seek
+    lands on the first keyframe *after* the time asked (see ``HLS_SEEK_LEAD``);
+    what is read before the segment is decoded and dropped.
 
     Each is encoded on its own from the source, which is what makes a seek cheap
     and is why they are independently decodable: a fresh encode opens on a
@@ -364,6 +377,11 @@ def _encode_segment(
     # on an HLS stream whose clock starts past zero (1.4 s is usual), `-ss 0`
     # shifts that segment's video two seconds late and its audio a second early.
     seek = ["-ss", f"{start:.3f}"] if start else []
+    trim: list[str] = []
+    if start and lead:
+        before = max(0.0, start - lead)
+        seek = ["-ss", f"{before:.3f}"] if before else []
+        trim = ["-ss", f"{start - before:.3f}"]
     head = [binary, "-nostdin", "-hide_banner", "-loglevel", "error"]
     tmp = out.with_name(f"{key}.{os.getpid()}.{threading.get_ident()}.tmp.ts")
     tail = [
@@ -412,6 +430,7 @@ def _encode_segment(
                 *input_opts,
                 "-i",
                 source,
+                *trim,
                 "-t",
                 f"{seconds:.3f}",
                 *maps,
@@ -723,6 +742,7 @@ def stream_segment(
         kbps,
         fps,
         probe.fps,
+        HLS_SEEK_LEAD if hls else 0.0,
     )
 
 
