@@ -34,11 +34,20 @@ def gpu() -> dict[str, float] | None:
     return {"load": load, "used": used * 2**20, "total": total * 2**20}
 
 
+def cpu() -> float | None:
+    """CPU load (%) since the last call. None where the system will not say:
+    Android keeps ``/proc/stat`` from apps."""
+    try:
+        return psutil.cpu_percent(None)
+    except OSError:
+        return None
+
+
 def system() -> dict[str, Any]:
     """CPU load (%) since the last call, memory in use, and the GPU's."""
     memory = psutil.virtual_memory()
     return {
-        "cpu": psutil.cpu_percent(None),
+        "cpu": cpu(),
         "memory": {"used": memory.total - memory.available, "total": memory.total},
         "gpu": gpu(),
     }

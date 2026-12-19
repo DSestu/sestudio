@@ -107,7 +107,7 @@ export default function BrowserPerformance({ source, compact }: { source: Stream
   const behind = cur.drawn && live !== null && live < 1
   const load = [
     ...(m.gpu ? [{ label: 'GPU', value: m.gpu.load }] : []),
-    { label: 'CPU', value: m.cpu },
+    ...(m.cpu !== null ? [{ label: 'CPU', value: m.cpu }] : []),
   ]
   const verdict = verdictOf({
     cells, current: cur, link, behind, serverAhead: m.ahead, clientAhead: sample.client,
@@ -120,7 +120,7 @@ export default function BrowserPerformance({ source, compact }: { source: Stream
 
   const srcCard: Kpi = {
     id: 'src', title: 'Source', value: direct ? 'Direct' : serverSlow ? 'Falling behind' : 'Keeping up',
-    sub: direct ? `CPU ${Math.round(m.cpu)}% · nothing encoded` : `CPU ${Math.round(m.cpu)}% · ${Math.round(m.ahead ?? 0)} s encoded ahead`, bar: m.cpu / 100,
+    sub: `${m.cpu !== null ? `CPU ${Math.round(m.cpu)}% · ` : ''}${direct ? 'nothing encoded' : `${Math.round(m.ahead ?? 0)} s encoded ahead`}`, bar: (m.cpu ?? 0) / 100,
     state: serverSlow ? 'lim' : undefined, preview: pv ? { dim: true } : undefined,
   }
   const aiTitle = <>AI frames <AiTag /></>

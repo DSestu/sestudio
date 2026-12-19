@@ -611,8 +611,8 @@ export async function mediaOptions(url?: string): Promise<MediaOptions> {
 
 /** What the server's machine is doing, and how far ahead it has a video ready. */
 export interface MediaMetrics {
-  /** CPU load, percent. */
-  cpu: number
+  /** CPU load, percent; null where the system will not say (Android). */
+  cpu: number | null
   /** Memory in use and installed, bytes. */
   memory: { used: number; total: number }
   /** Load (percent) and memory (bytes) of an NVIDIA GPU; null for any other. */
