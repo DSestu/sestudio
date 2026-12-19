@@ -7,7 +7,7 @@ import { useMediaOptions } from '../../useMediaOptions'
 const FALLBACK = [720, 480, 360, 240, 144]
 
 /** Picks the quality a TV is sent at, and remembers it for the next cast.
- *  The list is the source's own: its size as Best, then every step below. */
+ *  The list is the source's own: its size as Source, then every step below. */
 export default function CastQuality({ url, onChange, disabled }: {
   /** The media to list qualities for; omitted, what was last sent to a DLNA TV. */
   url?: string
@@ -21,14 +21,14 @@ export default function CastQuality({ url, onChange, disabled }: {
   const [saved, setSaved] = useState(() => loadPlayerPrefs().tvQuality ?? 0)
 
   const steps = heights.length ? heights.slice(1) : FALLBACK
-  // Shown as what the server sends for it: Best when it is this source's size
+  // Shown as what the server sends for it: Source when it is this source's size
   // or more, else the nearest step at or below it.
   const shown = !saved || (heights.length && saved >= heights[0])
     ? 0
     : (steps.find(h => h <= saved) ?? 0)
   return (
     <label className="flex items-center gap-2 text-sm">
-      <span className="text-base-content/60">Quality</span>
+      <span className="text-base-content/60">TV quality</span>
       <select
         className="select select-sm select-bordered"
         disabled={disabled}
@@ -40,7 +40,7 @@ export default function CastQuality({ url, onChange, disabled }: {
           onChange?.(height)
         }}
       >
-        <option value={0}>{heights.length ? `Best (${heights[0]}p)` : 'Best'}</option>
+        <option value={0}>{heights.length ? `Source (${heights[0]}p)` : 'Source'}</option>
         {steps.map(h => <option key={h} value={h}>{h}p</option>)}
       </select>
     </label>

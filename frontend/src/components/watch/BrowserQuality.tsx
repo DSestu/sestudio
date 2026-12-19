@@ -25,7 +25,7 @@ export default function BrowserQuality({ source }: { source: StreamSource | null
       : String(lighter.find(h => h <= quality) ?? lighter.at(-1))
   return (
     <label className="flex items-center gap-2 text-sm">
-      <span className="text-base-content/60">Quality</span>
+      <span className="text-base-content/60">Quality on this device</span>
       <select
         className="select select-sm select-bordered"
         value={shown}

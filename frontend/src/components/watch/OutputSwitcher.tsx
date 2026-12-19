@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Renderer, StreamSource, StreamSubtitle } from '../../api'
 import {
   castLive, dlnaPlay, getCastHttpPort, listRenderers, downloadedFileUrl, downloadedHlsUrl,
@@ -12,14 +12,62 @@ import { takeCastRequest } from '../../creatorsFeed'
 import { sameEpisode, startCastSession } from '../../playbackSession'
 import { useTvNow } from '../../tvNow'
 import { isLanHost, isLoopback } from '../../serverLan'
-import { loadPlayerPrefs } from '../../playerPrefs'
+import { loadPlayerPrefs, savePlayerPrefs, type PlayerPrefs } from '../../playerPrefs'
 import type { PlayableEpisode } from '../../providers'
 import CastFrameRate from '../cast/CastFrameRate'
 import CastQuality from '../cast/CastQuality'
+import BottomSheet from './BottomSheet'
 import { withFps, withHeight } from '../../frameRates'
 
 const CAST_ICON =
   'M3 5a2 2 0 012-2h14a2 2 0 012 2v14a2 2 0 01-2 2h-5M3 11a6 6 0 016 6M3 15a2 2 0 012 2M3 19h.01'
+const TV_ICON = 'M4 4h16a2 2 0 012 2v9a2 2 0 01-2 2H4a2 2 0 01-2-2V6a2 2 0 012-2zM8 21h8M12 17v4'
+const SCAN_ICON = 'M20 11a8 8 0 10-2.3 5.7M20 4v7h-7'
+
+/** The sheet as a centred dialog from md up, near-opaque: the tab bar and a
+ *  playing video behind it would show through the glass. */
+const DIALOG = 'glass-solid md:inset-x-auto md:bottom-auto md:left-1/2 md:top-1/2 md:w-[32rem] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-[20px]'
+
+type TvPick = NonNullable<PlayerPrefs['lastTv']>
+
+function Icon({ d, className = 'w-5 h-5' }: { d: string; className?: string }) {
+  return (
+    <svg className={`${className} shrink-0`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  )
+}
+
+/** One TV in the picker grid: a pressed-or-not button. */
+function TvTile({ icon, name, sub, selected, disabled, spinning, onClick, className = '' }: {
+  icon: string
+  name: string
+  sub: ReactNode
+  selected?: boolean
+  disabled?: boolean
+  spinning?: boolean
+  onClick: () => void
+  className?: string
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-pressed={selected}
+      className={`relative flex flex-col justify-between gap-3 min-h-[5.5rem] rounded-box p-3 text-left text-sm transition-colors duration-150 disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+        selected ? 'bg-primary/15 ring-2 ring-primary' : 'bg-base-content/5 hover:bg-base-content/10'
+      } ${className}`}
+    >
+      {spinning && <span className="loading loading-spinner loading-xs absolute top-3 right-3 text-primary" />}
+      <Icon d={icon} />
+      <span className="min-w-0">
+        <span className="block font-semibold truncate">{name}</span>
+        <span className="block text-xs text-base-content/60 truncate">{sub}</span>
+      </span>
+    </button>
+  )
+}
 
 interface Props {
   episodes: PlayableEpisode[]
@@ -71,6 +119,12 @@ export default function OutputSwitcher({
   const ep = episodes[index]
   // A video card's Cast opens its page with the device list already unfolded.
   const [picking, setPicking] = useState(() => takeCastRequest(ep?.page_url))
+  // The TV picked in the sheet: the last one cast to, until another is tapped.
+  const [chosen, setChosen] = useState<TvPick | null>(() => loadPlayerPrefs().lastTv ?? null)
+  // The last send to the picked TV failed: its tile and button say so.
+  const [failed, setFailed] = useState(false)
+  // Each scan's id, so an older scan finishing late can't overwrite a newer one.
+  const scanId = useRef(0)
 
   const cast = useCastState()
   const dlna = useDlnaState()
@@ -79,12 +133,23 @@ export default function OutputSwitcher({
   const tv = useTvNow()
   const onTv = tv && sameEpisode(tv.episode, ep) ? tv : null
 
+  /** Look for DLNA TVs again: the server runs a fresh ~4 s SSDP scan per call. */
+  function scan() {
+    setRenderers(null)
+    findRenderers()
+  }
+
+  function findRenderers() {
+    const id = ++scanId.current
+    listRenderers()
+      .then(r => { if (scanId.current === id) setRenderers(r) })
+      .catch(() => { if (scanId.current === id) setRenderers([]) })
+  }
+
   useEffect(() => {
     let cancelled = false
     loadCast().then(ok => { if (!cancelled) setCastAvailable(ok) })
-    listRenderers()
-      .then(r => { if (!cancelled) setRenderers(r) })
-      .catch(() => { if (!cancelled) setRenderers([]) })
+    findRenderers()
     return () => { cancelled = true }
   }, [])
 
@@ -179,6 +244,7 @@ export default function OutputSwitcher({
   async function startCast(label: string, mode: 'dlna' | 'chromecast', udn?: string) {
     if (!source) { setMsg('No working source selected.'); return }
     setBusy(true)
+    setFailed(false)
     setDlnaWait(null)
     step(`Sending to ${label}…`)
     try {
@@ -221,16 +287,31 @@ export default function OutputSwitcher({
       })
       setMsg(null)
       setPicking(false)
+      savePlayerPrefs({ lastTv: { mode, udn, name: label } })
       if (mode === 'dlna') setDlnaWait({ label, at: Date.now() })
     } catch (err) {
       // Only the TV failed. The browser player is left alone: it was playing
       // this source fine, and a TV refusing it says nothing about the browser.
       setMsg(describeCastError(err))
+      setFailed(true)
     } finally {
       setBusy(false)
       setStepAt(null)
     }
   }
+
+  // The picked TV, while it is still on offer: a DLNA TV the last scan did not
+  // find, or Chromecast without HTTPS, cannot be played to.
+  const pick = !chosen ? null
+    : chosen.mode === 'chromecast' ? (castAvailable ? chosen : null)
+      : renderers?.some(r => r.udn === chosen.udn) ? chosen : null
+  const isPick = (mode: TvPick['mode'], udn?: string) => pick?.mode === mode && pick.udn === udn
+  const choose = (next: TvPick) => { setChosen(next); setFailed(false); setMsg(null) }
+  const elapsed = stepAt !== null ? Math.floor((now - stepAt) / 1000) : 0
+  // The picked tile's second line: how the send is going, or that it failed.
+  const pickSub = (fallback: string): ReactNode => busy ? `Starting · ${elapsed} s`
+    : failed ? <span className="text-error">Didn't start</span> : fallback
+  const scanning = renderers === null
 
   return (
     // min-w-0: a long title on the phone row must truncate, not widen the page.
@@ -238,16 +319,12 @@ export default function OutputSwitcher({
       <div className="flex items-center gap-2 flex-wrap">
         {onTv ? (
           <button onClick={onTv.bringBack} className="btn btn-sm gap-1.5 flex-1 lg:flex-none" title={`Stop ${onTv.device} and play here from where it is`}>
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8M12 17v4" />
-            </svg>
+            <Icon d={TV_ICON} className="w-4 h-4" />
             Bring it back here
           </button>
         ) : (
-          <button onClick={() => setPicking(p => !p)} className="btn btn-sm btn-outline gap-1 flex-1 lg:flex-none" aria-expanded={picking}>
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d={CAST_ICON} />
-            </svg>
+          <button onClick={() => setPicking(true)} className="btn btn-sm btn-outline gap-1 flex-1 lg:flex-none" aria-haspopup="dialog" aria-expanded={picking}>
+            <Icon d={CAST_ICON} className="w-4 h-4" />
             {casting ? 'Cast this episode' : 'Send to TV'}
           </button>
         )}
@@ -259,63 +336,118 @@ export default function OutputSwitcher({
         )}
       </div>
 
-      {/* Device picker — inline, not an overlay */}
-      {picking && (
-        <div className="rounded-box border border-base-300 bg-base-200 p-3 flex flex-col gap-3">
-          <div className="flex items-center gap-3 flex-wrap">
-            <CastQuality url={source?.proxy_url} disabled={busy} />
-            <CastFrameRate url={source?.proxy_url} disabled={busy} />
-          </div>
+      <BottomSheet title="Send to TV" open={picking} onClose={() => setPicking(false)} className={DIALOG}>
+        <div className="flex flex-col gap-4">
+          {ep && (
+            <div className="flex items-center gap-3 rounded-box bg-black/25 p-2.5">
+              {ep.poster_url && <img src={ep.poster_url} alt="" className="w-11 h-16 rounded object-cover shrink-0" />}
+              <div className="min-w-0">
+                <p className="font-semibold truncate">{ep.season ? `${ep.series_name} · ${ep.title}` : ep.title}</p>
+                <p className="text-xs text-base-content/60 truncate">
+                  {ep.lang && <span className="badge badge-primary badge-xs font-bold mr-1.5 uppercase">{ep.lang}</span>}
+                  {source ? source.provider : 'No working source'}
+                </p>
+              </div>
+            </div>
+          )}
+
           <div>
-            <p className="text-xs uppercase tracking-wide text-base-content/40 mb-1">Chromecast &amp; AirPlay</p>
-            {castAvailable ? (
-              <button
-                disabled={busy || !source}
-                onClick={() => startCast('Chromecast', 'chromecast')}
-                className="btn btn-sm btn-block justify-start gap-3"
-              >
-                <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d={CAST_ICON} />
-                </svg>
-                Cast to Chromecast…
+            <div className="flex items-baseline justify-between mb-2">
+              <h3 className="text-sm font-semibold tracking-tight">TV</h3>
+              {scanning && <span className="text-xs text-base-content/50">Looking for TVs…</span>}
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+              <TvTile
+                icon={CAST_ICON}
+                name="Chromecast"
+                sub={isPick('chromecast') ? pickSub('or AirPlay') : castAvailable ? 'or AirPlay' : 'Needs HTTPS'}
+                selected={isPick('chromecast')}
+                spinning={busy && isPick('chromecast')}
+                disabled={!castAvailable || busy}
+                onClick={() => choose({ mode: 'chromecast', name: 'Chromecast' })}
+              />
+              {renderers?.map(r => (
+                <TvTile
+                  key={r.udn}
+                  icon={TV_ICON}
+                  name={r.name}
+                  sub={isPick('dlna', r.udn) ? pickSub('DLNA') : 'DLNA'}
+                  selected={isPick('dlna', r.udn)}
+                  spinning={busy && isPick('dlna', r.udn)}
+                  disabled={busy}
+                  onClick={() => choose({ mode: 'dlna', udn: r.udn, name: r.name })}
+                />
+              ))}
+              {scanning && [0, 1].map(i => (
+                <div key={i} aria-hidden="true" className="min-h-[5.5rem] rounded-box bg-base-content/[0.03] p-3 flex flex-col justify-between">
+                  <span className="block h-2.5 w-3/5 rounded bg-base-content/10" />
+                  <span className="block h-2.5 w-2/5 rounded bg-base-content/10" />
+                </div>
+              ))}
+              {renderers?.length === 0 ? (
+                <p className="self-center px-1 text-xs text-base-content/60">
+                  No TVs found on your network. Is the TV on, and on the same network as the server?
+                </p>
+              ) : (
+                <TvTile
+                  icon={SCAN_ICON}
+                  name={scanning ? 'Scanning…' : 'Scan again'}
+                  sub={scanning ? 'about 4 s' : 'Look for TVs'}
+                  spinning={scanning}
+                  disabled={scanning || busy}
+                  onClick={scan}
+                  className="!bg-transparent border-[1.5px] border-dashed border-base-content/15 text-primary"
+                />
+              )}
+            </div>
+            {renderers?.length === 0 && (
+              <button type="button" onClick={scan} disabled={busy} className="btn btn-sm btn-block mt-2 gap-2 border-primary/50 bg-primary/15 text-primary">
+                <Icon d={SCAN_ICON} className="w-4 h-4" />
+                Scan again
               </button>
-            ) : (
-              <p className="text-xs text-base-content/50">
+            )}
+            {!castAvailable && (
+              <p className="mt-2 text-xs text-base-content/50">
                 Chromecast needs the app served over HTTPS. AirPlay is available from the player controls in Safari.
               </p>
             )}
           </div>
 
-          <div>
-            <p className="text-xs uppercase tracking-wide text-base-content/40 mb-1">On your network (DLNA)</p>
-            {renderers === null && (
-              <div className="flex items-center gap-2 py-2 text-base-content/60 text-sm">
-                <span className="loading loading-spinner loading-sm" /> Scanning…
-              </div>
-            )}
-            {renderers?.length === 0 && (
-              <p className="text-base-content/60 text-sm py-2">No DLNA devices found.</p>
-            )}
-            {renderers && renderers.length > 0 && (
-              <ul className="menu bg-base-100 rounded-box gap-1 px-0">
-                {renderers.map(r => (
-                  <li key={r.udn}>
-                    <button disabled={busy || !source} onClick={() => startCast(r.name, 'dlna', r.udn)} className="flex items-center gap-3">
-                      <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d={CAST_ICON} />
-                      </svg>
-                      <span className="truncate">{r.name}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          {!source && <p className="text-error text-xs">No working source — nothing to cast.</p>}
-        </div>
-      )}
+          {busy && msg && (
+            <p role="status" className="text-xs text-base-content/60">
+              {msg}
+              {stepAt !== null && now - stepAt > SLOW_STEP * 1000 && (
+                <span className="block text-warning mt-1">
+                  Taking longer than usual. Check the TV is on and on the same network as the server.
+                </span>
+              )}
+            </p>
+          )}
+          {!busy && failed && msg && (
+            <p role="alert" className="rounded-box bg-error/15 p-3 text-sm">{msg}</p>
+          )}
 
-      {msg && (
+          {/* Stacked label over control, two to a row. */}
+          <div className="grid grid-cols-2 gap-2 [&>*]:flex-col [&>*]:items-start [&>*]:gap-1 [&>*>span]:text-xs [&_select]:w-full">
+            <CastQuality url={source?.proxy_url} disabled={busy} />
+            <CastFrameRate url={source?.proxy_url} disabled={busy} />
+          </div>
+
+          <button
+            type="button"
+            className="btn btn-primary btn-block h-12 gap-2"
+            disabled={!pick || busy || !source}
+            onClick={() => pick && startCast(pick.name, pick.mode, pick.udn)}
+          >
+            {busy ? <><span className="loading loading-spinner loading-sm" />Sending to {pick?.name ?? 'the TV'}…</>
+              : !source ? 'No working source'
+                : !pick ? 'Pick a TV'
+                  : <><Icon d={failed ? SCAN_ICON : 'M7 4.5v15l12.5-7.5z'} className="w-4 h-4" />{failed ? 'Try again on' : 'Play on'} {pick.name}</>}
+          </button>
+        </div>
+      </BottomSheet>
+
+      {msg && !picking && (
         <p role="status" className="text-sm text-base-content/70">
           {busy && <span className="loading loading-spinner loading-xs mr-2 align-middle" />}
           {msg}
