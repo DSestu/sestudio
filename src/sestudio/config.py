@@ -26,13 +26,14 @@ _CONFIG_PATH = Path.home() / ".config" / "sestudio" / "config.json"
 
 # A key baked into released wheels by the release workflow, so `uvx sestudio`
 # has metadata working out of the box. The module is generated at build time
-# and is absent from the repo (and from local builds), hence the guard.
+# and is absent from the repo (and from local builds), hence the guard. A build
+# from source (the Android app's nightly) gets the same key from the app instead.
 try:
     from sestudio._tmdb_default import (  # type: ignore[import-not-found]
         TMDB_API_KEY as _DEFAULT_TMDB_API_KEY,
     )
 except ImportError:
-    _DEFAULT_TMDB_API_KEY = ""
+    _DEFAULT_TMDB_API_KEY = os.environ.get("SESTUDIO_DEFAULT_TMDB_API_KEY", "")
 
 
 # What a download reaches for first, most-wanted last-resort last: the hosts

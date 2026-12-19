@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import dataclasses
+import os
+import subprocess
+import sys
 import threading
 import time
 
@@ -79,6 +82,27 @@ def test_tmdb_key_empty_without_a_baked_in_default(tmp_path, monkeypatch):
     monkeypatch.setattr(config_module, "_DEFAULT_TMDB_API_KEY", "")
     monkeypatch.delenv("TMDB_API_KEY", raising=False)
     assert tmdb_key() == ""
+
+
+def test_source_build_takes_the_default_key_from_the_android_app(tmp_path):
+    """A server built from main (the Android nightly) has no baked-in module:
+    the app hands it the release key through the environment instead."""
+    env = {k: v for k, v in os.environ.items() if k not in ("TMDB_API_KEY",)} | {
+        "SESTUDIO_CONFIG": str(tmp_path / "config.json"),
+        "SESTUDIO_DEFAULT_TMDB_API_KEY": "from-apk",
+    }
+    out = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from sestudio.config import tmdb_key; print(tmdb_key())",
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert out.stdout.strip() == "from-apk"
 
 
 def test_corrupt_config_is_set_aside_and_not_overwritten(tmp_path, monkeypatch):

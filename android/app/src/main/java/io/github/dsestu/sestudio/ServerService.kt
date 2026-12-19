@@ -105,8 +105,8 @@ class ServerService : Service() {
         val runtime = Runtime(this)
         writeFirstConfig(runtime)
         val downloads = getExternalFilesDir(Environment.DIRECTORY_MOVIES)!!.apply { mkdirs() }
-        // Nightly builds main afresh on every start (same URL, new code: hence the reinstall);
-        // a build from source has no default TMDB key, so posters need one in Settings.
+        // Nightly builds main afresh on every start (same URL, new code: hence the reinstall).
+        // A build from source has no baked-in TMDB key: the APK's goes in its place (start script).
         val source = if (nightly(this)) "--reinstall-package sestudio --from $MAIN_ARCHIVE sestudio" else "sestudio@latest"
         val storage = storageRoots()
         writeStorage(runtime, storage)
@@ -122,6 +122,7 @@ class ServerService : Service() {
             |rm -rf /tmp/sestudio-*
             |uv tool install $source && uv cache clean
             |export SESTUDIO_RESTART=$START_SCRIPT
+            |export SESTUDIO_DEFAULT_TMDB_API_KEY='${BuildConfig.TMDB_API_KEY}'
             |exec /root/.local/bin/sestudio --http_port ${BuildConfig.HTTP_PORT} --https_port ${BuildConfig.HTTPS_PORT}
             |
             """.trimMargin(),
