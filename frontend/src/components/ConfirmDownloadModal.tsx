@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useStorages } from '../storageChoice'
+import { useStorages, whereOf } from '../storageChoice'
 import type { DownloadDestination, DownloadItem } from '../api'
 import { useModalBack } from '../useModalBack'
 import ResponsiveModal from './ResponsiveModal'
@@ -152,7 +152,7 @@ export default function ConfirmDownloadModal({
                 <span className="text-base-content/60 text-sm truncate min-w-0">
                   {target.label}
                   {target.state === 'offline' && <span className="text-error"> · offline</span>}
-                  <span className="font-mono"> · {target.path}</span>
+                  <span className="font-mono"> · {whereOf(target)}</span>
                 </span>
               ) : (
                 <span className="text-base-content/60 text-sm font-mono truncate">{outputRoot}</span>

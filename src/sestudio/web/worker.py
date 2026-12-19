@@ -55,6 +55,8 @@ class DownloadJob:
     series: str = ""
     season: int = 0
     poster_url: str = ""
+    # The server (FTP, SFTP, SMB storage id) the finished file then moves to.
+    move_to: str = ""
 
 
 class JobStore:
@@ -96,6 +98,7 @@ class JobStore:
         series: str = "",
         season: int = 0,
         poster_url: str = "",
+        move_to: str = "",
     ) -> DownloadJob:
         job = DownloadJob(
             id=str(uuid.uuid4()),
@@ -110,6 +113,7 @@ class JobStore:
             series=series,
             season=season,
             poster_url=poster_url,
+            move_to=move_to,
         )
         cancel_event = threading.Event()
         with self._lock:
@@ -282,6 +286,8 @@ class JobStore:
                         j.phase = ""
                         j.detail = ""
                 self._set_status(job_id, "done", progress=100.0)
+                if job.move_to:
+                    self._move(job)
                 return
 
             # Try the next untried provider
@@ -315,6 +321,23 @@ class JobStore:
                 job.fragment = ""
                 job.phase = "retrying"
                 job.detail = f"{previous} failed — trying {next_source.provider}"
+
+    def _move(self, job: DownloadJob) -> None:
+        """Hand the finished file to a transfer that moves it to its server."""
+        from sestudio import storage, transfers
+        from sestudio.downloader import audio_file
+
+        path = audio_file(job.output_path) or job.output_path
+        try:
+            root = Path(storage.get(storage.LOCAL)["path"]).resolve()
+            key = path.resolve().relative_to(root).as_posix()
+            transfers.create([key], job.move_to, "move", label=job.episode_name)
+            note = f"Moving to {storage.get(job.move_to)['label']}"
+        except Exception as exc:  # noqa: BLE001 - the file is kept where it is
+            logger.warning("Could not move %s: %s", job.episode_name, exc)
+            note = f"Kept on this device: {exc}"
+        with self._lock:
+            job.detail = note
 
     def _resolve_next_provider(self, job: DownloadJob) -> StreamSource | None:
         site = self._sites.get(job.site_id)

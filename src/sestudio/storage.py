@@ -279,8 +279,10 @@ def set_download(storage_id: str) -> dict[str, Any]:
     """Make *storage_id* the one storage new downloads go to."""
 
     def change(cfg, s):
-        if s["kind"] != FOLDER:
-            raise Invalid("Downloads can only go to a folder")
+        if s["kind"] not in (FOLDER, *NETWORK):
+            raise Invalid(
+                "Downloads can only go to a folder or an FTP, SFTP or SMB server"
+            )
         for other in cfg.storages:
             other["download"] = other is s
 
