@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { mediaMetrics, type MediaMetrics, type StreamSource } from '../../api'
 import { setBrowserFps, setBrowserQuality, useBrowserFps, useBrowserQuality } from '../../browserFps'
 import { useBrowserPlayerControls } from '../../browserPlayerControls'
-import { isDrawn, ladderUrlOf } from '../../frameRates'
+import { framesUrlOf, isDrawn, ladderUrlOf } from '../../frameRates'
 import { lastMediaFetch } from '../../mediaFetches'
 import { cellName, gpuFit, linkFit, mb, speedText, verdictOf, type Cell, type Fit } from '../../perfMatrix'
 import { useAiSetup } from '../../useAiSetup'
@@ -19,24 +19,33 @@ const BUSY = 90
 const STEP: Record<string, string> = { starting: 'Starting', runtime: 'Installing', model: 'Downloading', measure: 'Measuring the GPU' }
 const DOT: Record<Fit, string> = { ok: 'bg-success', warn: 'bg-warning', err: 'bg-error' }
 
-function linkSpeed(): number | null {
+/** *relayed*: count chunks the server relays from the host too, when it encodes none of its own. */
+function linkSpeed(relayed: boolean): number | null {
   const f = lastMediaFetch()
-  return f?.segment && Date.now() - f.at < FRESH * 1000 ? f.bps : null
+  return f && (f.segment || relayed) && Date.now() - f.at < FRESH * 1000 ? f.bps : null
 }
 
 const andList = (xs: number[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`)
 
 /**
- * The Details fold under the Playback controls while the browser plays one of
- * the server's re-encodings (docs/SPEC-perf-panel.md): one sentence on what
+ * Under the Playback controls while the browser plays one of the server's
+ * re-encodings, or a master with its own qualities (docs/SPEC-perf-panel.md): one sentence on what
  * limits playback, four KPI cards, and every quality at every frame rate,
  * each saying whether it fits — click one to play it. *compact*: the phone's
  * Playback sheet.
  */
 export default function BrowserPerformance({ source, compact }: { source: StreamSource | null; compact?: boolean }) {
-  const url = ladderUrlOf(source)
-  const options = useMediaOptions(url ?? undefined, url !== null)
+  const framesUrl = framesUrlOf(source)
+  const options = useMediaOptions(framesUrl ?? undefined, framesUrl !== null)
   const fps = useBrowserFps()
+  // A master with its own qualities (YouTube) is re-encoded only at another
+  // rate than its own, as the player switches (see VideoPane).
+  const url = ladderUrlOf(source)
+    ?? (options && options.frame_rates.includes(fps) && Math.abs(fps - options.fps) > 0.5 ? framesUrl : null)
+  // Straight from the source's own master: nothing is encoded, but the machine,
+  // the connection and the player are still measured, against the same ladder.
+  const direct = framesUrl !== null && url === null
+  const polled = url ?? framesUrl
   const quality = useBrowserQuality()
   const controls = useBrowserPlayerControls()
   const preparing = options?.ai === 'preparing'
@@ -48,21 +57,21 @@ export default function BrowserPerformance({ source, compact }: { source: Stream
   useEffect(() => { read.current = controls })
 
   useEffect(() => {
-    if (!url) return
+    if (!polled) return
     let live = true
     const tick = async () => {
       const c = read.current
       if (!c) return
       const client = c.bufferedAhead()
-      const metrics = await mediaMetrics(url, c.position(), client)
-      if (live && metrics) setSample(prev => ({ metrics, client, link: linkSpeed() ?? prev?.link ?? null }))
+      const metrics = await mediaMetrics(polled, c.position(), client)
+      if (live && metrics) setSample(prev => ({ metrics, client, link: linkSpeed(direct) ?? prev?.link ?? null }))
     }
     void tick()
     const timer = window.setInterval(() => { void tick() }, EVERY_MS)
     return () => { live = false; window.clearInterval(timer) }
-  }, [url])
+  }, [polled, direct])
 
-  if (!url || !controls) return null
+  if (!polled || !controls) return null
   if (!options || !options.heights.length || !sample) return <p className="text-xs text-base-content/60">Measuring…</p>
 
   const src = options.fps
@@ -76,7 +85,7 @@ export default function BrowserPerformance({ source, compact }: { source: Stream
   }
   const estimate = (h: number, r: number) =>
     isDrawn(r, src) ? options.ai_speeds?.[offered.indexOf(r)]?.[options.heights.indexOf(h)] ?? null : null
-  const m = sample.metrics
+  const m = direct ? { ...sample.metrics, ahead: null } : sample.metrics
   // What was asked for, as the Quality picker shows it, so a click moves the
   // outline at once; on Auto, what the player picked.
   const playingH = options.heights.includes(controls.height()) ? controls.height() : best
@@ -110,8 +119,8 @@ export default function BrowserPerformance({ source, compact }: { source: Stream
   const pv = !compact && hover ? hover : null
 
   const srcCard: Kpi = {
-    id: 'src', title: 'Source', value: serverSlow ? 'Falling behind' : 'Keeping up',
-    sub: `CPU ${Math.round(m.cpu)}% · ${Math.round(m.ahead ?? 0)} s encoded ahead`, bar: m.cpu / 100,
+    id: 'src', title: 'Source', value: direct ? 'Direct' : serverSlow ? 'Falling behind' : 'Keeping up',
+    sub: direct ? `CPU ${Math.round(m.cpu)}% · nothing encoded` : `CPU ${Math.round(m.cpu)}% · ${Math.round(m.ahead ?? 0)} s encoded ahead`, bar: m.cpu / 100,
     state: serverSlow ? 'lim' : undefined, preview: pv ? { dim: true } : undefined,
   }
   const aiTitle = <>AI frames <AiTag /></>

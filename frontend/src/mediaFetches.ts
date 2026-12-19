@@ -1,5 +1,7 @@
 /** Requests that carry video: the server's segments, and what it relays from a host. */
 const MEDIA_REQUEST = /\/api\/((downloaded|stream)\/segment|stream\/proxy)/
+/** Bytes below which a response is a playlist, too small to time the connection by. */
+const MIN_TIMED = 100_000
 
 /** The last chunk of video the page fetched, timed. */
 export interface MediaFetch {
@@ -28,7 +30,7 @@ export function watchMediaFetches(): void {
       last = {
         wait: (e.responseStart - e.requestStart) / 1000,
         // Speed while bytes flowed, not counting the wait for the first.
-        bps: transfer > 0 && e.encodedBodySize > 0 ? (e.encodedBodySize * 8) / (transfer / 1000) : null,
+        bps: transfer > 0 && e.encodedBodySize >= MIN_TIMED ? (e.encodedBodySize * 8) / (transfer / 1000) : null,
         segment: /\/segment/.test(e.name),
         at: Date.now(),
       }

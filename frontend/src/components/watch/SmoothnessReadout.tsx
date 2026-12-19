@@ -7,14 +7,9 @@ const RECENT = 10
 /**
  * One line on how smoothly the browser plays (docs/SPEC-below-player.md):
  * "● Smooth · 23.9 fps shown · 0 dropped", from the video's own frame counts,
- * sampled every second. Details opens the full performance graphs.
+ * sampled every second.
  */
-export default function SmoothnessReadout({ details, onDetails, hasDetails }: {
-  details: boolean
-  onDetails: () => void
-  /** Whether there are graphs to open: only for the server's re-encodings. */
-  hasDetails: boolean
-}) {
+export default function SmoothnessReadout() {
   const controls = useBrowserPlayerControls()
   const [stat, setStat] = useState<{ fps: number; dropped: number; dropping: boolean; waiting: boolean } | null>(null)
   useEffect(() => {
@@ -50,11 +45,6 @@ export default function SmoothnessReadout({ details, onDetails, hasDetails }: {
         {stat && !paused && !stat.waiting && ` · ${stat.fps.toFixed(1)} fps shown`}
         {stat && ` · ${stat.dropped} dropped`}
       </span>
-      {hasDetails && (
-        <button type="button" onClick={onDetails} aria-expanded={details} className="btn btn-sm btn-ghost px-2 font-normal text-primary">
-          {details ? 'Hide details' : 'Details'}
-        </button>
-      )}
     </div>
   )
 }
