@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Renderer, StreamSource, StreamSubtitle } from '../../api'
 import {
-  castLive, dlnaPlay, getCastHttpPort, listRenderers, downloadedFileUrl, downloadedHlsUrl,
+  castLive, dlnaPlay, listRenderers, downloadedFileUrl, downloadedHlsUrl,
   resolveStream,
 } from '../../api'
 import { fileFor, downloadedSnapshot } from '../../downloadedLibrary'
@@ -11,7 +11,7 @@ import { startCastQueue } from '../../castQueue'
 import { takeCastRequest } from '../../creatorsFeed'
 import { sameEpisode, startCastSession } from '../../playbackSession'
 import { useTvNow } from '../../tvNow'
-import { isLanHost, isLoopback } from '../../serverLan'
+import { castMediaBase } from '../../serverLan'
 import { loadPlayerPrefs } from '../../playerPrefs'
 import type { PlayableEpisode } from '../../providers'
 import CastFrameRate from '../cast/CastFrameRate'
@@ -142,11 +142,7 @@ export default function OutputSwitcher({
       // Reached by a public name, or with no HTTP server running at all, that
       // rewrite has nothing to point at: keep the media on this origin, whose
       // cert the receiver can verify.
-      const { port, lanHost } = await getCastHttpPort()
-      // On this machine's own name the receiver would fetch from itself: the
-      // LAN address it has now instead, asked fresh so a network change holds.
-      const host = isLoopback(window.location.hostname) && lanHost ? lanHost : window.location.hostname
-      const base = port !== null && isLanHost(host) ? `http://${host}:${port}` : window.location.origin
+      const base = await castMediaBase()
       const onLan = (path: string) => `${base}${path}`
       // The master playlist, under an id of its own: the server holds its
       // quality and frame rate by it, so either changes later without a
