@@ -3,7 +3,7 @@ import RankRow from '../../components/RankRow'
 import type { AppSettings, SiteInfo } from '../../api'
 import { getSites } from '../../api'
 import { DEFAULT_HOST_ORDER, DEFAULT_SITE_ORDER } from '../../downloadPrefs'
-import { useStorages } from '../../storageChoice'
+import { useStorages, whereOf } from '../../storageChoice'
 import { Choice, SettingRow, SettingsGroup, ToggleRow } from './rows'
 import type { SettingsProps } from './SettingsView'
 
@@ -40,7 +40,7 @@ export default function Downloads({ settings, onUpdate }: SettingsProps) {
           label={<>Saved on <span className="font-semibold">{target?.label ?? 'This PC'}</span></>}
           help={
             <span className="block font-mono truncate">
-              {toServer ? target?.path ?? settings.output_root : 'Only used when downloading to the server'}
+              {toServer ? (target ? whereOf(target) : settings.output_root) : 'Only used when downloading to the server'}
             </span>
           }
         >
