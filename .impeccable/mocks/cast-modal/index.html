@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Send to TV: modal mockups</title>
+<style>
+  :root {
+    --b100: oklch(16% 0.015 240); --b200: oklch(20% 0.02 240); --b300: oklch(26% 0.025 240); --b400: oklch(34% 0.025 240);
+    --fg: oklch(92% 0.01 240); --fg60: oklch(92% 0.01 240 / .62); --fg45: oklch(92% 0.01 240 / .48);
+    --primary: oklch(72% 0.16 230); --primary-c: oklch(18% 0.05 230);
+    --ok: oklch(75% 0.12 180); --err: oklch(68% 0.18 25);
+    --ease: cubic-bezier(.2,.8,.2,1);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: oklch(12% 0.012 240); color: var(--fg); font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; padding: 40px 48px 64px; }
+  h1 { font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
+  .lede { color: var(--fg60); margin: 6px 0 36px; max-width: 70ch; }
+  h2.sec { font-size: 16px; font-weight: 600; letter-spacing: -.01em; margin: 44px 0 6px; }
+  .sec-note { color: var(--fg60); margin-bottom: 20px; max-width: 80ch; }
+  .row { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+  .cap { margin-top: 12px; width: 360px; }
+  .cap b { font-weight: 600; }
+  .cap p { color: var(--fg60); margin-top: 4px; font-size: 13px; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: color-mix(in oklch, var(--primary) 22%, transparent); color: var(--primary); margin-left: 6px; vertical-align: 1px; }
+
+  /* phone */
+  .phone { width: 360px; height: 760px; border-radius: 34px; background: var(--b100); position: relative; overflow: hidden; outline: 1px solid oklch(100% 0 0 / .07); }
+  .page { padding: 14px 12px; opacity: .9; }
+  .hdr { background: var(--b200); border-radius: 18px; padding: 12px; display: flex; gap: 12px; align-items: center; }
+  .back { width: 40px; height: 40px; border-radius: 12px; background: var(--b300); }
+  .hdr b { font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
+  .video { margin-top: 14px; aspect-ratio: 16/9; border-radius: 12px; background:
+      radial-gradient(60% 80% at 70% 40%, oklch(38% 0.04 60), transparent 70%),
+      radial-gradient(40% 60% at 25% 55%, oklch(30% 0.03 230), transparent 70%), oklch(14% 0.01 240); }
+  .bar { display: flex; gap: 8px; margin-top: 14px; }
+  .btn-o { flex: 1; height: 36px; border: 1px solid var(--fg60); border-radius: 8px; display: grid; place-items: center; font-weight: 600; font-size: 13px; }
+  .btn-sq { width: 36px; height: 36px; border-radius: 8px; background: var(--b300); }
+  .btn-sq.p { background: var(--primary); }
+  .scrim { position: absolute; inset: 0; background: oklch(0% 0 0 / .5); }
+  .sheet { position: absolute; inset: auto 0 0 0; border-radius: 22px 22px 0 0; padding: 10px 16px 22px;
+    background: hsl(205 62% 14% / .92); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .08), 0 -8px 24px rgb(0 0 0 / .35); }
+  .grip { display: block; width: 36px; height: 4px; border-radius: 9px; background: oklch(92% 0.01 240 / .25); margin: 0 auto 12px; }
+  .sh-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .sh-head h3 { flex: 1; font-size: 18px; font-weight: 600; letter-spacing: -.02em; }
+  .x { width: 32px; height: 32px; display: grid; place-items: center; color: var(--fg60); }
+  .sub { color: var(--fg60); font-size: 13px; margin-bottom: 14px; }
+  .sub em { font-style: normal; color: var(--fg); }
+  svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  /* device rows (A) */
+  .devs { display: flex; flex-direction: column; gap: 6px; }
+  .dev { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 10px 14px; border-radius: 14px; background: oklch(100% 0 0 / .05); }
+  .dev .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: oklch(100% 0 0 / .07); color: var(--fg); }
+  .dev .t { flex: 1; min-width: 0; }
+  .dev .t b { display: block; font-weight: 600; font-size: 15px; }
+  .dev .t span { color: var(--fg60); font-size: 12.5px; }
+  .dev .go { color: var(--fg45); }
+  .dev.on { background: color-mix(in oklch, var(--primary) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--primary) 55%, transparent); }
+  .dev.on .ic { background: var(--primary); color: var(--primary-c); }
+  .dev.bad .t span { color: var(--err); }
+  .grp { font-size: 12px; color: var(--fg45); margin: 14px 2px 6px; display: flex; justify-content: space-between; }
+  .grp a { color: var(--primary); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 99px; background: color-mix(in oklch, var(--primary) 14%, transparent); font-size: 12.5px; }
+  .grp a svg { width: 15px; height: 15px; }
+  .grp a.busy { color: var(--fg45); background: oklch(100% 0 0 / .05); }
+  .grp { align-items: center; }
+  .empty { text-align: center; padding: 18px 8px 6px; }
+  .empty b { display: block; font-weight: 600; margin-bottom: 4px; }
+  .empty span { color: var(--fg60); font-size: 13px; }
+  .rescan-big { margin: 14px auto 0; width: max-content; height: 40px; padding: 0 18px; border-radius: 12px; background: color-mix(in oklch, var(--primary) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--primary) 50%, transparent); color: var(--primary); font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .scan { display: flex; gap: 10px; align-items: center; color: var(--fg60); padding: 14px; font-size: 13px; }
+  .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid oklch(92% 0.01 240 / .2); border-top-color: var(--primary); }
+  .opts { margin-top: 16px; padding-top: 14px; border-top: 1px solid oklch(100% 0 0 / .08); display: flex; gap: 10px; }
+  .sel { flex: 1; height: 44px; border-radius: 10px; background: oklch(0% 0 0 / .28); padding: 0 12px; display: flex; flex-direction: column; justify-content: center; }
+  .sel small { font-size: 11px; color: var(--fg45); line-height: 1.2; }
+  .sel span { font-size: 14px; display: flex; justify-content: space-between; align-items: center; }
+  .sel span::after { content: ""; border: 4.5px solid transparent; border-top-color: var(--fg60); margin-top: 4px; }
+
+  /* B: tiles + chips */
+  .what { display: flex; gap: 12px; align-items: center; padding: 10px; border-radius: 14px; background: oklch(0% 0 0 / .25); margin-bottom: 16px; }
+  .poster { width: 44px; height: 64px; border-radius: 6px; background: linear-gradient(160deg, oklch(45% 0.07 60), oklch(22% 0.03 40)); flex: none; }
+  .what b { font-weight: 600; font-size: 15px; display: block; }
+  .what span { color: var(--fg60); font-size: 12.5px; }
+  .chip-v { display: inline-block; font-size: 11px; font-weight: 700; background: var(--primary); color: var(--primary-c); padding: 1px 7px; border-radius: 99px; margin-right: 4px; }
+  .lbl { font-size: 13px; font-weight: 600; margin: 4px 0 8px; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tile { border-radius: 14px; background: oklch(100% 0 0 / .05); padding: 14px 12px; min-height: 92px; display: flex; flex-direction: column; justify-content: space-between; }
+  .tile b { font-weight: 600; font-size: 14px; }
+  .tile span { color: var(--fg60); font-size: 12px; }
+  .tile.on { background: color-mix(in oklch, var(--primary) 16%, transparent); box-shadow: inset 0 0 0 1.5px var(--primary); }
+  .tile.dim { opacity: .45; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { height: 34px; padding: 0 14px; border-radius: 99px; display: grid; place-items: center; background: oklch(100% 0 0 / .06); font-size: 13px; }
+  .chip.on { background: var(--fg); color: var(--b100); font-weight: 600; }
+  .cta { margin-top: 18px; height: 50px; border-radius: 14px; background: var(--primary); color: var(--primary-c); font-weight: 700; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .cta.off { background: oklch(100% 0 0 / .08); color: var(--fg45); }
+  .fine { text-align: center; color: var(--fg45); font-size: 12px; margin-top: 10px; }
+
+  /* C: two step */
+  .steps { display: flex; gap: 6px; margin-bottom: 14px; }
+  .steps i { flex: 1; height: 3px; border-radius: 9px; background: oklch(100% 0 0 / .12); }
+  .steps i.on { background: var(--primary); }
+  .big-dev { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 18px 0 8px; }
+  .big-dev .ic { width: 64px; height: 64px; border-radius: 20px; background: var(--primary); color: var(--primary-c); display: grid; place-items: center; margin-bottom: 10px; }
+  .big-dev .ic svg { width: 30px; height: 30px; }
+  .big-dev b { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+  .big-dev span { color: var(--fg60); font-size: 13px; }
+  .linkback { color: var(--primary); font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 4px; }
+
+  /* progress */
+  .prog { height: 3px; border-radius: 9px; background: oklch(100% 0 0 / .1); margin-top: 8px; overflow: hidden; }
+  .prog i { display: block; height: 100%; width: 55%; background: var(--primary); border-radius: 9px; }
+  .err { margin-top: 10px; padding: 12px; border-radius: 12px; background: color-mix(in oklch, var(--err) 14%, transparent); font-size: 13px; }
+  .err b { display: block; margin-bottom: 2px; }
+  .err span { color: var(--fg60); }
+
+  /* desktop */
+  .desk { width: 1180px; height: 700px; border-radius: 14px; background: var(--b100); position: relative; overflow: hidden; outline: 1px solid oklch(100% 0 0 / .07); display: flex; }
+  .side { width: 220px; background: var(--b200); padding: 20px 14px; }
+  .side i { display: block; height: 30px; border-radius: 8px; background: oklch(100% 0 0 / .04); margin-bottom: 8px; }
+  .side i.on { background: color-mix(in oklch, var(--primary) 20%, transparent); }
+  .main { flex: 1; padding: 24px 32px; }
+  .main .video { width: 640px; margin-top: 16px; }
+  .dlg { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 460px; border-radius: 20px; padding: 20px 22px 22px;
+    background: hsl(205 62% 14% / .94); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .08), 0 24px 60px rgb(0 0 0 / .5); }
+  .sheet .dev:focus-visible, .dlg .dev.kb { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .kbd { font-size: 11px; color: var(--fg45); border: 1px solid oklch(100% 0 0 / .14); border-radius: 5px; padding: 0 5px; }
+  .notes { margin-top: 20px; width: 1180px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; color: var(--fg60); font-size: 13px; }
+  .notes b { color: var(--fg); font-weight: 600; display: block; margin-bottom: 4px; }
+  .rename { display: grid; grid-template-columns: auto auto auto; gap: 8px 18px; align-items: center; font-size: 13.5px; width: max-content; background: var(--b200); padding: 16px 20px; border-radius: 12px; }
+  .rename s { color: var(--fg45); }
+  .rename .arrow { color: var(--fg45); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="cast" viewBox="0 0 24 24"><path d="M3 5a2 2 0 012-2h14a2 2 0 012 2v14a2 2 0 01-2 2h-5M3 11a6 6 0 016 6M3 15a2 2 0 012 2M3 19h.01"/></symbol>
+  <symbol id="tv" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></symbol>
+</svg>
+
+<h1>Send to TV, as a modal</h1>
+<p class="lede">Mockups only, no code changed. Today the cast picker opens inline under the player and the Playback sheet slides over it, so two dropdowns called "Quality" end up on screen together. With this change, tapping <b>Send to TV</b> opens one focused sheet on the phone and a centered dialog on desktop, so it never stacks with the Playback sheet.</p>
+
+<h2 class="sec">1 · Renames (in every option)</h2>
+<div class="rename">
+  <span>Cast picker</span><s>Quality · Best (804p)</s><span>TV quality · Source (804p)</span>
+  <span>Playback sheet</span><s>Quality · Source (804p)</s><span>Quality on this device · Source (804p)</span>
+</div>
+
+<h2 class="sec">2 · Mobile: three directions</h2>
+<p class="sec-note">Same content as today's panel: Chromecast, the DLNA TVs found on the network, TV quality and frame rate. What changes between the three is how many taps it takes and where the settings sit.</p>
+<div class="row">
+
+  <!-- A -->
+  <div>
+    <div class="phone">
+      <div class="page">
+        <div class="hdr"><div class="back"></div><b>Dune</b></div>
+        <div class="video"></div>
+        <div class="bar"><div class="btn-o">Send to TV</div><div class="btn-sq"></div><div class="btn-sq p"></div></div>
+      </div>
+      <div class="scrim"></div>
+      <div class="sheet">
+        <span class="grip"></span>
+        <div class="sh-head"><h3>Send to TV</h3><span class="x"><svg class="i"><use href="#x"/></svg></span></div>
+        <p class="sub"><em>Dune</em> · VF · FStream · uqload</p>
+        <div class="devs">
+          <div class="dev"><span class="ic"><svg class="i"><use href="#cast"/></svg></span><span class="t"><b>Chromecast or AirPlay</b><span>Opens your phone's device picker</span></span><svg class="i go"><use href="#chev"/></svg></div>
+        </div>
+        <div class="grp"><span>On your network</span><a><svg class="i"><use href="#refresh"/></svg>Scan again</a></div>
+        <div class="devs">
+          <div class="dev"><span class="ic"><svg class="i"><use href="#tv"/></svg></span><span class="t"><b>Freebox Player</b><span>DLNA</span></span><svg class="i go"><use href="#chev"/></svg></div>
+          <div class="dev"><span class="ic"><svg class="i"><use href="#tv"/></svg></span><span class="t"><b>Salon · Samsung QE55</b><span>DLNA</span></span><svg class="i go"><use href="#chev"/></svg></div>
+        </div>
+        <div class="opts">
+          <div class="sel"><small>TV quality</small><span>Source (804p)</span></div>
+          <div class="sel"><small>Frame rate</small><span>Source</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><b>A · Device list</b><span class="tag">Recommended</span><p>One tap on a TV sends the video right away, like the panel does today. TV quality and frame rate stay in a footer below the list. Least new code: it's the current panel inside the existing <code>BottomSheet</code>.</p></div>
+  </div>
+
+  <!-- B -->
+  <div>
+    <div class="phone">
+      <div class="page">
+        <div class="hdr"><div class="back"></div><b>Dune</b></div>
+        <div class="video"></div>
+        <div class="bar"><div class="btn-o">Send to TV</div><div class="btn-sq"></div><div class="btn-sq p"></div></div>
+      </div>
+      <div class="scrim"></div>
+      <div class="sheet">
+        <span class="grip"></span>
+        <div class="sh-head"><h3>Send to TV</h3><span class="x"><svg class="i"><use href="#x"/></svg></span></div>
+        <div class="what" style="margin-top:8px"><div class="poster"></div><div><b>Dune</b><span><span class="chip-v">VF</span>FStream · uqload · 2:35:26</span></div></div>
+        <p class="lbl">TV</p>
+        <div class="tiles">
+          <div class="tile"><svg class="i"><use href="#cast"/></svg><div><b>Chromecast</b><br><span>or AirPlay</span></div></div>
+          <div class="tile on"><svg class="i"><use href="#tv"/></svg><div><b>Freebox Player</b><br><span>DLNA</span></div></div>
+          <div class="tile"><svg class="i"><use href="#tv"/></svg><div><b>Salon · Samsung</b><br><span>DLNA</span></div></div>
+          <div class="tile dim"><svg class="i"><use href="#refresh"/></svg><div><b>Scan again</b><br><span>&nbsp;</span></div></div>
+        </div>
+        <p class="lbl" style="margin-top:16px">TV quality</p>
+        <div class="chips"><span class="chip on">Source · 804p</span><span class="chip">720p</span><span class="chip">480p</span><span class="chip">360p</span></div>
+        <div class="cta"><svg class="i"><use href="#play"/></svg>Play on Freebox Player</div>
+      </div>
+    </div>
+    <div class="cap"><b>B · Pick, then play</b><p>Shows what's being sent and lists the TVs as tiles. Quality is chips, one tap each, no dropdown. You pick a TV, then press the big Play button: one more tap than A, but a mistap no longer sends to the wrong TV.</p></div>
+  </div>
+
+  <!-- C -->
+  <div>
+    <div class="phone">
+      <div class="page">
+        <div class="hdr"><div class="back"></div><b>Dune</b></div>
+        <div class="video"></div>
+        <div class="bar"><div class="btn-o">Send to TV</div><div class="btn-sq"></div><div class="btn-sq p"></div></div>
+      </div>
+      <div class="scrim"></div>
+      <div class="sheet">
+        <span class="grip"></span>
+        <div class="steps"><i class="on"></i><i class="on"></i></div>
+        <div class="sh-head"><span class="linkback"><svg class="i" style="width:16px;height:16px"><use href="#left"/></svg>TVs</span><h3></h3><span class="x"><svg class="i"><use href="#x"/></svg></span></div>
+        <div class="big-dev"><span class="ic"><svg class="i"><use href="#tv"/></svg></span><b>Freebox Player</b><span>DLNA · on your network</span></div>
+        <p class="lbl" style="margin-top:14px">TV quality</p>
+        <div class="chips"><span class="chip on">Source · 804p</span><span class="chip">720p</span><span class="chip">480p</span><span class="chip">360p</span></div>
+        <p class="lbl" style="margin-top:14px">Frame rate</p>
+        <div class="chips"><span class="chip on">Source · 24</span><span class="chip">Smooth 48</span></div>
+        <div class="cta"><svg class="i"><use href="#play"/></svg>Play Dune here</div>
+        <p class="fine">Starts at 11:20, where you are</p>
+      </div>
+    </div>
+    <div class="cap"><b>C · Two steps</b><p>Step 1 lists the TVs (as in A). Step 2 gives the chosen TV the whole screen, with its settings and the Play button. The roomiest layout, but the most taps, and the TV is chosen before its settings.</p></div>
+  </div>
+</div>
+
+<h2 class="sec">3 · Mobile states, direction A</h2>
+<p class="sec-note"><b>Scan again</b> runs a new network scan of about 4 s. It is always shown on the "On your network" row, turns into "Scanning…" while a scan runs, and becomes a large button when nothing was found. Each scan starts fresh, so the server needs no change. The progress and errors stay inside the sheet, on the TV row they belong to. The sheet closes once the TV is playing, and the Now Casting bar takes over.</p>
+<div class="row">
+  <div>
+    <div class="phone">
+      <div class="page"><div class="hdr"><div class="back"></div><b>Dune</b></div><div class="video"></div></div>
+      <div class="scrim"></div>
+      <div class="sheet">
+        <span class="grip"></span>
+        <div class="sh-head"><h3>Send to TV</h3><span class="x"><svg class="i"><use href="#x"/></svg></span></div>
+        <p class="sub"><em>Dune</em> · VF · FStream · uqload</p>
+        <div class="devs"><div class="dev"><span class="ic"><svg class="i"><use href="#cast"/></svg></span><span class="t"><b>Chromecast or AirPlay</b><span>Opens your phone's device picker</span></span><svg class="i go"><use href="#chev"/></svg></div></div>
+        <div class="grp"><span>On your network</span></div>
+        <div class="devs">
+          <div class="dev on"><span class="ic"><svg class="i"><use href="#tv"/></svg></span><span class="t"><b>Freebox Player</b><span style="font-variant-numeric:tabular-nums">Waiting for the TV to start · 6 s</span><div class="prog"><i></i></div></span></div>
+          <div class="dev" style="opacity:.45"><span class="ic"><svg class="i"><use href="#tv"/></svg></span><span class="t"><b>Salon · Samsung QE55</b><span>DLNA</span></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><b>Sending</b><p>The tapped TV shows the step and a timer, and the other rows dim. After 15 s the existing "Check the TV is on…" hint appears below the row.</p></div>
+  </div>
+
+  <div>
+    <div class="phone">
+      <div class="page"><div class="hdr"><div class="back"></div><b>Dune</b></div><div class="video"></div></div>
+      <div class="scrim"></div>
+      <div class="sheet">
+        <span class="grip"></span>
+        <div class="sh-head"><h3>Send to TV</h3><span class="x"><svg class="i"><use href="#x"/></svg></span></div>
+        <p class="sub"><em>Dune</em> · VF · FStream · uqload</p>
+        <div class="devs"><div class="dev"><span class="ic"><svg class="i"><use href="#cast"/></svg></span><span class="t"><b>Chromecast or AirPlay</b><span>Opens your phone's device picker</span></span><svg class="i go"><use href="#chev"/></svg></div></div>
+        <div class="grp"><span>On your network</span><a><svg class="i"><use href="#refresh"/></svg>Scan again</a></div>
+        <div class="devs">
+          <div class="dev bad"><span class="ic"><svg class="i"><use href="#tv"/></svg></span><span class="t"><b>Freebox Player</b><span>Didn't start. Tap to try again</span></span><svg class="i go"><use href="#refresh"/></svg></div>
+        </div>
+        <div class="err"><b>The TV said "media not recognizable".</b><span>Try TV quality 720p, which sends a format every TV can play.</span></div>
+        <div class="opts">
+          <div class="sel"><small>TV quality</small><span>Source (804p)</span></div>
+          <div class="sel"><small>Frame rate</small><span>Source</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><b>Failed</b><p>The error stays on the TV's row, and the browser player is left alone, as today. The message text comes from <code>describeCastError</code>; the 720p hint is only an example.</p></div>
+  </div>
+
+  <div>
+    <div class="phone">
+      <div class="page"><div class="hdr"><div class="back"></div><b>Dune</b></div><div class="video"></div></div>
+      <div class="scrim"></div>
+      <div class="sheet">
+        <span class="grip"></span>
+        <div class="sh-head"><h3>Send to TV</h3><span class="x"><svg class="i"><use href="#x"/></svg></span></div>
+        <p class="sub"><em>Dune</em> · VF · FStream · uqload</p>
+        <div class="devs"><div class="dev" style="opacity:.5"><span class="ic"><svg class="i"><use href="#cast"/></svg></span><span class="t"><b>Chromecast</b><span>Needs the app served over HTTPS. In Safari, AirPlay is in the player controls.</span></span></div></div>
+        <div class="grp"><span>On your network</span><a class="busy"><span class="spin" style="width:13px;height:13px"></span>Scanning…</a></div>
+        <div class="scan"><span class="spin"></span>Looking for TVs…</div>
+        <div class="grp"><span></span></div>
+        <div class="dev" style="background:none;padding:6px 2px;min-height:0"><span class="t"><span>Nothing yet? The TV must be on and on the same network as the server.</span></span></div>
+        <div class="opts">
+          <div class="sel"><small>TV quality</small><span>Source (804p)</span></div>
+          <div class="sel"><small>Frame rate</small><span>Source</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><b>Scanning, no Chromecast</b><p>The scan and the HTTPS limit use the copy that's there today, laid out as rows.</p></div>
+  </div>
+
+  <div>
+    <div class="phone">
+      <div class="page"><div class="hdr"><div class="back"></div><b>Dune</b></div><div class="video"></div></div>
+      <div class="scrim"></div>
+      <div class="sheet">
+        <span class="grip"></span>
+        <div class="sh-head"><h3>Send to TV</h3><span class="x"><svg class="i"><use href="#x"/></svg></span></div>
+        <p class="sub"><em>Dune</em> · VF · FStream · uqload</p>
+        <div class="devs"><div class="dev"><span class="ic"><svg class="i"><use href="#cast"/></svg></span><span class="t"><b>Chromecast or AirPlay</b><span>Opens your phone's device picker</span></span><svg class="i go"><use href="#chev"/></svg></div></div>
+        <div class="grp"><span>On your network</span></div>
+        <div class="empty"><b>No TVs found</b><span>Turn the TV on, check it's on the same network as the server, then scan again.</span>
+          <div class="rescan-big"><svg class="i" style="width:17px;height:17px"><use href="#refresh"/></svg>Scan again</div></div>
+        <div class="opts">
+          <div class="sel"><small>TV quality</small><span>Source (804p)</span></div>
+          <div class="sel"><small>Frame rate</small><span>Source</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="cap"><b>Nothing found</b><p>Replaces today's "No DLNA devices found." with a large Scan again button, since rescanning is the only thing left to do here.</p></div>
+  </div>
+</div>
+
+<h2 class="sec">4 · Desktop: the same sheet as a centered dialog</h2>
+<p class="sec-note">The existing <code>BottomSheet</code> already takes a class that turns it into a centered dialog on desktop. Same rows, same states, with keyboard focus on the rows. Shown here with direction A.</p>
+<div class="desk">
+  <div class="side"><i class="on"></i><i></i><i></i><i></i><i></i></div>
+  <div class="main">
+    <div class="hdr" style="width:640px"><div class="back"></div><b>Dune</b></div>
+    <div class="video"></div>
+    <div class="bar" style="width:640px"><div class="btn-o" style="flex:none;width:150px">Send to TV</div><div class="btn-sq" style="width:110px"></div><div class="btn-sq p" style="width:120px"></div></div>
+  </div>
+  <div class="scrim" style="background:oklch(0% 0 0 / .55)"></div>
+  <div class="dlg">
+    <div class="sh-head"><h3>Send to TV</h3><span class="kbd">Esc</span><span class="x"><svg class="i"><use href="#x"/></svg></span></div>
+    <p class="sub"><em>Dune</em> · VF · FStream · uqload</p>
+    <div class="devs"><div class="dev"><span class="ic"><svg class="i"><use href="#cast"/></svg></span><span class="t"><b>Chromecast or AirPlay</b><span>Opens the browser's device picker</span></span><svg class="i go"><use href="#chev"/></svg></div></div>
+    <div class="grp"><span>On your network</span><a><svg class="i"><use href="#refresh"/></svg>Scan again</a></div>
+    <div class="devs">
+      <div class="dev kb"><span class="ic"><svg class="i"><use href="#tv"/></svg></span><span class="t"><b>Freebox Player</b><span>DLNA</span></span><svg class="i go"><use href="#chev"/></svg></div>
+      <div class="dev"><span class="ic"><svg class="i"><use href="#tv"/></svg></span><span class="t"><b>Salon · Samsung QE55</b><span>DLNA</span></span><svg class="i go"><use href="#chev"/></svg></div>
+    </div>
+    <div class="opts">
+      <div class="sel"><small>TV quality</small><span>Source (804p)</span></div>
+      <div class="sel"><small>Frame rate</small><span>Source</span></div>
+    </div>
+  </div>
+</div>
+<div class="notes">
+  <div><b>What stays the same</b>The cast logic (<code>startCast</code>, autoplay-next, the downloaded-copy preference), "Bring it back here" while casting, and the Now Casting bar.</div>
+  <div><b>What goes away</b>The inline panel under the player on both layouts, so opening the Playback sheet can no longer cover the cast picker.</div>
+  <div><b>Motion</b>The existing <code>sheet-up</code> (280 ms, ease-smooth) on the phone and a fade-and-rise on desktop, both turned off under reduced motion.</div>
+</div>
+</body>
+</html>

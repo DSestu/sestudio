@@ -149,3 +149,6 @@ docs/proto/music/audio/
 # local Chrome profile (cookies) and agent worktrees
 /~/
 .claude/worktrees/
+
+# A design prototype that reads a personal music library.
+.impeccable/mocks/music-proto/

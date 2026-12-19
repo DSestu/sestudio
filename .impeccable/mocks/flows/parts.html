@@ -1,0 +1,336 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Parts drawer · five variations</title>
+<style>
+:root{--house:oklch(16% .015 240);--aisle:oklch(20% .02 240);--row:oklch(26% .025 240);--slate:oklch(30% .02 240);--ink:oklch(92% .01 240);--dim:oklch(92% .01 240/.6);--faint:oklch(92% .01 240/.42);--blue:oklch(72% .16 230);--blue-ink:oklch(18% .05 230);--coral:oklch(70% .17 25);--good:oklch(76% .17 155);--violet:oklch(58% .2 300);--rose:oklch(70% .15 350);--gold:oklch(85% .12 85);--ease:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box}html{color-scheme:dark}body{margin:0;background:#06080b;color:var(--ink);font:14px/1.43 ui-sans-serif,system-ui,sans-serif}
+::selection{background:oklch(72% .16 230/.35)}
+h1{font-size:20px;font-weight:600;letter-spacing:-.02em;margin:28px 28px 4px}h1+p{margin:0 28px 20px;color:var(--dim);max-width:72ch}
+.sec{padding:8px 28px 40px}.sec>h2{font-size:15px;font-weight:600;letter-spacing:-.02em;margin:0 0 4px}.sec>p{margin:0 0 14px;color:var(--dim);max-width:78ch;font-size:13px}
+.pair{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+/* chrome */
+.desk{width:1280px;height:800px;background:var(--house);border-radius:14px;overflow:hidden;display:flex;position:relative}
+.rail{width:84px;margin:12px 0 12px 12px;border-radius:16px;background:oklch(20% .02 240/.6);display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:6px}
+.rail .logo{width:26px;height:30px;border-radius:8px;background:linear-gradient(180deg,var(--ink),var(--blue));margin-bottom:12px;clip-path:polygon(30% 0,100% 0,70% 50%,100% 100%,0 100%,30% 50%)}
+.rail .q{width:52px;height:52px;border-radius:14px;background:var(--blue);display:grid;place-items:center;margin-bottom:10px}
+.rail .q:after{content:"";width:16px;height:16px;border:2.5px solid var(--blue-ink);border-radius:50%}
+.rail .it{width:62px;padding:7px 0 5px;border-radius:10px;font-size:11px;color:var(--dim);text-align:center}
+.rail .it i{display:block;width:18px;height:18px;margin:0 auto 4px;border:1.6px solid currentColor;border-radius:5px}
+.rail .it.on{background:var(--row);color:var(--blue)}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;padding:12px 16px 0}
+.top{background:var(--aisle);border-radius:14px;padding:10px 14px;display:flex;align-items:center;gap:14px}
+.top .t{font-size:19px;font-weight:600;letter-spacing:-.02em;line-height:1.1}.top .t small{display:block;font-size:11px;font-weight:400;color:var(--dim);letter-spacing:0}
+.search{flex:1;height:40px;border-radius:9px;border:2px solid oklch(72% .16 230/.8);box-shadow:0 0 0 4px oklch(72% .16 230/.15);background:var(--house);display:flex;align-items:center;gap:8px;padding:0 12px;color:var(--faint);font-size:13px}
+.search:before{content:"";width:11px;height:11px;border:2px solid var(--blue);border-radius:50%}
+.tabs{display:flex;gap:2px;background:var(--house);border-radius:10px;padding:3px}.tabs span{padding:6px 14px;border-radius:8px;font-size:13px;color:var(--dim)}.tabs .on{background:var(--row);color:var(--blue)}
+.bell{width:38px;height:38px;border-radius:10px;background:var(--row)}
+.body{flex:1;min-height:0;display:flex;gap:16px;padding:14px 0 84px}
+.bar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:576px;height:62px;border-radius:16px;background:oklch(20% .02 240/.96);border:1px solid oklch(76% .17 155/.35);display:flex;align-items:center;gap:12px;padding:0 14px;box-shadow:0 10px 30px oklch(0% 0 0/.5)}
+.bar .ic{width:34px;height:34px;border-radius:9px;background:var(--row)}.bar .tx{flex:1;font-size:13px;line-height:1.3}.bar .tx small{display:block;font-size:11px;color:var(--dim)}
+.bar .pl{width:40px;height:40px;border-radius:12px;background:var(--blue)}
+.phone{width:390px;height:844px;background:var(--house);border-radius:34px;overflow:hidden;position:relative;border:1px solid var(--row);display:flex;flex-direction:column}
+.pt{margin:10px 10px 0;background:var(--aisle);border-radius:18px;padding:12px 14px 10px}
+.pt .row1{display:flex;align-items:center;gap:8px}.pt b{font-size:19px;font-weight:600;letter-spacing:-.02em;flex:1}.pt .ib{width:34px;height:34px;border-radius:10px;background:var(--row)}
+.pt .tabs{margin-top:10px}.pt .tabs span{flex:1;text-align:center;padding:6px 0}
+.pb{flex:1;min-height:0;overflow:hidden;padding:12px 12px 150px;display:flex;flex-direction:column;gap:12px}
+.pbar{position:absolute;left:10px;right:10px;bottom:10px;border-radius:20px;background:oklch(20% .02 240/.97);border:1px solid oklch(76% .17 155/.35);overflow:hidden}
+.pbar .np{display:flex;align-items:center;gap:10px;padding:10px 12px}.pbar .np .ic{width:34px;height:34px;border-radius:9px;background:var(--row)}.pbar .np .tx{flex:1;font-size:13px;line-height:1.25}.pbar .np small{display:block;font-size:11px;color:var(--dim)}.pbar .np .pl{width:40px;height:40px;border-radius:12px;background:var(--blue)}
+.pbar .dock{display:flex;justify-content:space-around;align-items:center;padding:6px 6px 10px;font-size:11px;color:var(--dim);border-top:1px solid var(--row)}.pbar .dock span{text-align:center;width:60px}.pbar .dock i{display:block;width:18px;height:18px;border:1.6px solid currentColor;border-radius:5px;margin:0 auto 3px}.pbar .dock .s{width:50px;height:46px;border-radius:14px;background:var(--blue)}.pbar .dock .on{color:var(--blue)}
+/* bits */
+.panel{background:var(--aisle);border-radius:12px}
+.h{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+.chip{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:99px;font-size:11px;font-weight:500;background:var(--row);color:oklch(92% .01 240/.8)}.chip.b{background:oklch(72% .16 230/.16);color:var(--blue)}.chip.c{background:oklch(70% .17 25/.16);color:var(--coral)}
+.play{width:34px;height:34px;border-radius:50%;background:var(--blue);display:grid;place-items:center;flex:none}.play:after{content:"";margin-left:3px;border-left:10px solid var(--blue-ink);border-top:6.5px solid transparent;border-bottom:6.5px solid transparent}
+.play.sm{width:28px;height:28px}.play.sm:after{border-left-width:8px;border-top-width:5px;border-bottom-width:5px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 12px;border-radius:7px;font-size:13px;font-weight:500;background:var(--row)}.btn.pri{background:var(--blue);color:var(--blue-ink)}.btn.gh{background:transparent}
+.dim{color:var(--dim)}.faint{color:var(--faint)}.tab{font-variant-numeric:tabular-nums}
+.ann{position:absolute;z-index:5;background:var(--gold);color:#221b06;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap}
+svg{display:block}
+</style></head><body>
+</head><body>
+<style>
+.tile{border-radius:12px;background:var(--house);outline:1px solid var(--row);padding:10px 12px;position:relative}
+.tile.on{outline:1.5px solid var(--blue)}.tile.alt{background:transparent;outline:1px dashed var(--slate)}
+.lab{font-size:11px;color:var(--faint)}
+.trk{display:flex;align-items:center;gap:6px;height:26px;font-size:12px;border-radius:6px;padding:0 8px;background:oklch(26% .025 240/.6);white-space:nowrap;overflow:hidden}
+.trk .j{margin-left:auto;font-size:11px;color:var(--dim)}.trk .j.g{color:var(--good)}.trk .j.c{color:var(--coral)}
+.blk{border-radius:5px;flex:none}
+.m{background:oklch(76% .17 155/.5)}.mod{background:oklch(72% .16 230/.6)}.brk{background:var(--coral)}.cur{background:var(--blue);outline:2px solid var(--ink)}
+.grab{width:40px;height:5px;border-radius:3px;background:oklch(92% .01 240/.3);margin:0 auto}
+.drawer{background:oklch(22% .022 240);box-shadow:0 -12px 40px oklch(0% 0 0/.55);border-top:1px solid var(--row)}
+.handle{display:flex;align-items:center;gap:10px}
+.front{border-radius:12px;background:var(--aisle);padding:12px 16px;display:flex;align-items:center;gap:14px;border-bottom:3px solid oklch(14% .015 240)}
+.pull{width:56px;height:8px;border-radius:4px;background:var(--slate)}
+</style>
+<style>
+.piece{border-radius:10px;background:var(--house);outline:1px solid var(--row);padding:8px 10px}
+.piece b{font-size:13px}.piece .k{float:right;font-size:11px;color:var(--faint)}
+.ghost{outline:1.5px dashed var(--blue)!important;background:oklch(72% .16 230/.06)!important}
+.gtrk{opacity:.55;outline:1px dashed var(--blue)}
+.dtabs{display:flex;gap:2px;background:var(--house);border-radius:10px;padding:3px}.dtabs span{flex:1;text-align:center;padding:6px 0;border-radius:8px;font-size:12px;color:var(--dim)}.dtabs .on{background:var(--row);color:var(--blue)}
+.find{height:34px;border-radius:8px;background:var(--house);border:1px solid var(--row);display:flex;align-items:center;padding:0 10px;color:var(--faint);font-size:12px;gap:8px}.find:before{content:"";width:9px;height:9px;border:1.6px solid var(--faint);border-radius:50%}
+.sdrawer{background:oklch(22% .022 240);box-shadow:-12px 0 40px oklch(0% 0 0/.5);border-left:1px solid var(--row);border-radius:16px 0 0 16px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.fitbar{height:4px;border-radius:2px;background:var(--row);overflow:hidden}.fitbar i{display:block;height:100%;background:var(--good)}
+</style>
+<h1>Parts drawer · five variations</h1>
+<p>The bench is the page (sections as tiles, the tracks that land in each under them); the pieces live in a drawer. Each variation changes what the drawer does. Same hour: Warm-up → Peak (or Deep if skipped) → Come-down.</p>
+
+<!-- ===== 1. PREVIEW ON HOVER ===== -->
+<section class="sec"><h2>1 · Preview: see what a piece would do before dropping it</h2>
+<p>Hover a piece in the drawer (or press and hold it on a phone) and the bench shows its effect ghosted: the section's curve redraws dashed, and the tracks that would change slide in dashed beside the current ones, with a one-line diff ("2 tracks change, 1 key move added"). Drop to keep, move away to forget.</p>
+<div class="pair">
+<div class="desk">
+  <div class="rail"><div class="logo"></div><div class="q"></div><div class="it"><i></i>Home</div><div class="it"><i></i>Media</div><div class="it"><i></i>Discover</div><div class="it on"><i></i>Music</div><div class="it"><i></i>Library</div></div>
+  <div class="main">
+    <div class="top"><div class="t">Bench<small>1 h 02 · 17 tracks</small></div><div class="search">Search your libraries and online, or paste a link</div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div><div class="bell"></div></div>
+    <div class="body" style="gap:0">
+      <div style="flex:1;display:flex;flex-direction:column;gap:10px;padding-right:12px">
+        <div style="display:flex;gap:8px;align-items:center"><b>Bench</b><span style="flex:1"></span><span class="btn">Save</span><span class="btn pri">▶ Play</span></div>
+        <div style="display:grid;grid-template-columns:200px 300px 200px;gap:10px">
+          <div class="tile"><b>Warm-up</b> <span class="lab">15 min</span><svg viewBox="0 0 176 40" style="width:100%;height:40px"><path d="M0 34 C60 32 120 16 176 12" fill="none" stroke="var(--blue)" stroke-width="2.5"/></svg><div class="lab">match only</div></div>
+          <div class="tile on ghost"><b>Peak</b> <span class="lab">30 min</span><svg viewBox="0 0 276 40" style="width:100%;height:40px"><path d="M0 34 C100 30 180 10 276 4" fill="none" stroke="var(--blue)" stroke-width="2" opacity=".35"/><path d="M0 26 C40 6 80 6 120 22 S200 38 276 6" fill="none" stroke="var(--blue)" stroke-width="2.5" stroke-dasharray="6 4"/></svg><div class="lab" style="color:var(--blue)">with Wave · energy</div></div>
+          <div class="tile"><b>Come-down</b> <span class="lab">15 min</span><svg viewBox="0 0 176 40" style="width:100%;height:40px"><path d="M0 6 C60 10 120 28 176 34" fill="none" stroke="var(--blue)" stroke-width="2.5"/></svg><div class="lab">Break, Relative</div></div>
+        </div>
+        <div style="display:grid;grid-template-columns:200px 300px 200px;gap:10px">
+          <div style="display:flex;flex-direction:column;gap:3px"><div class="trk">The Hole</div><div class="trk">Stargazer<span class="j g">Match</span></div><div class="trk">A Taste Of Hope<span class="j g">Match</span></div></div>
+          <div style="display:flex;flex-direction:column;gap:3px"><div class="trk">D_Minds<span class="j">Brighter mode</span></div><div class="trk" style="text-decoration:line-through;opacity:.5">Noir<span class="j">Up a fifth</span></div><div class="trk gtrk">If I Could<span class="j g">Match</span></div><div class="trk">Wanna<span class="j g">Match</span></div><div class="trk" style="text-decoration:line-through;opacity:.5">Dune<span class="j">Down a fifth</span></div><div class="trk gtrk">These Days<span class="j">Up a fifth</span></div><div class="trk">Aurora<span class="j g">Match</span></div></div>
+          <div style="display:flex;flex-direction:column;gap:3px"><div class="trk">Concussion<span class="j c">Break</span></div><div class="trk">Before You<span class="j g">Match</span></div></div>
+        </div>
+        <div class="panel" style="padding:10px 14px;display:flex;gap:10px;align-items:center;outline:1px dashed var(--blue)"><span style="color:var(--blue);font-weight:600">Wave on Peak</span><span class="dim" style="font-size:12px">2 tracks change · energy dips at a third, peaks at the end · the Up a fifth moves to These Days</span><span style="flex:1"></span><span class="lab">drop to keep</span></div>
+      </div>
+      <div class="sdrawer" style="width:300px;margin:-14px -16px 0 0;position:relative">
+        <div class="dtabs"><span>Sections</span><span class="on">Layers</span><span>Flows</span><span>Tracks</span></div>
+        <div class="find">Find a piece</div>
+        <div class="piece"><b>Climb</b><span class="k">energy</span><svg viewBox="0 0 250 22" style="width:100%;height:22px"><path d="M0 20 C90 18 170 6 250 2" fill="none" stroke="var(--blue)" stroke-width="2"/></svg></div>
+        <div class="piece" style="outline:1.5px solid var(--blue);background:oklch(72% .16 230/.1)"><b>Wave</b><span class="k">energy · previewing</span><svg viewBox="0 0 250 22" style="width:100%;height:22px"><path d="M0 16 C40 2 80 2 120 16 S200 30 250 4" fill="none" stroke="var(--blue)" stroke-width="2"/></svg></div>
+        <div class="piece"><b>Plateau</b><span class="k">energy</span><svg viewBox="0 0 250 22" style="width:100%;height:22px"><path d="M0 11 L250 11" stroke="var(--blue)" stroke-width="2"/></svg></div>
+        <div class="piece"><b>One lift</b><span class="k">harmony</span><div class="lab" style="color:var(--blue)">▼ Up a fifth at 60 %</div></div>
+        <div class="piece"><b>Reset</b><span class="k">harmony</span><div class="lab" style="color:var(--coral)">▼ Break at the start</div></div>
+        <div class="piece"><b>Glide</b><span class="k">tempo</span><div class="lab">165 → 175</div></div>
+        <span class="ann" style="left:16px;top:-10px">1a · hover shows the change on the bench</span>
+      </div>
+    </div>
+    <div class="bar" style="left:42%"><div class="ic"></div><div class="tx">Noir<small>Bench › peak · Up a fifth · 174 BPM</small></div><div class="pl"></div></div>
+  </div>
+</div>
+<div class="phone">
+  <div class="pt"><div class="row1"><b>Bench</b><span class="btn pri" style="height:34px">▶ Play</span></div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div></div>
+  <div class="pb" style="gap:8px">
+    <div class="tile on ghost"><b>Peak</b> <span class="lab" style="color:var(--blue)">· with Wave</span><svg viewBox="0 0 340 34" style="width:100%;height:34px"><path d="M0 28 C120 24 230 8 340 4" fill="none" stroke="var(--blue)" stroke-width="2" opacity=".35"/><path d="M0 22 C50 4 100 4 150 18 S250 32 340 6" fill="none" stroke="var(--blue)" stroke-width="2.5" stroke-dasharray="6 4"/></svg></div>
+    <div style="display:flex;flex-direction:column;gap:3px"><div class="trk" style="text-decoration:line-through;opacity:.5">Noir</div><div class="trk gtrk">If I Could<span class="j g">Match</span></div><div class="trk">Wanna<span class="j g">Match</span></div></div>
+    <div class="lab" style="color:var(--blue)">2 tracks change · release to keep, slide away to cancel</div>
+  </div>
+  <div class="drawer" style="position:absolute;left:0;right:0;bottom:0;height:300px;border-radius:24px 24px 0 0;padding:10px 14px">
+    <div class="grab"></div>
+    <div class="dtabs" style="margin-top:10px"><span>Sections</span><span class="on">Layers</span><span>Flows</span></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px">
+      <div class="piece"><b>Climb</b><svg viewBox="0 0 150 20" style="width:100%;height:20px"><path d="M0 18 C60 16 100 6 150 2" fill="none" stroke="var(--blue)" stroke-width="2"/></svg></div>
+      <div class="piece" style="outline:1.5px solid var(--blue);transform:scale(1.04)"><b>Wave</b><div class="lab" style="color:var(--blue)">holding…</div></div>
+      <div class="piece"><b>One lift</b><div class="lab" style="color:var(--blue)">▼ Up a fifth</div></div>
+      <div class="piece"><b>Reset</b><div class="lab" style="color:var(--coral)">▼ Break</div></div>
+    </div>
+  </div>
+</div>
+</div></section>
+
+<!-- ===== 2. BOTTOM TRAY ===== -->
+<section class="sec"><h2>2 · Bottom tray: a shelf of pieces under the bench</h2>
+<p>On desktop too, the drawer pulls up from the bottom as a wide tray (above the player bar), so the bench keeps its full width and the pieces lie in long rows by kind, like a toolbox. The tray has three heights: a strip of favourites, half (one row per kind), full (everything with search).</p>
+<div class="pair">
+<div class="desk">
+  <div class="rail"><div class="logo"></div><div class="q"></div><div class="it"><i></i>Home</div><div class="it"><i></i>Media</div><div class="it"><i></i>Discover</div><div class="it on"><i></i>Music</div><div class="it"><i></i>Library</div></div>
+  <div class="main">
+    <div class="top"><div class="t">Bench<small>1 h 02 · 17 tracks</small></div><div class="search">Search your libraries and online, or paste a link</div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div><div class="bell"></div></div>
+    <div class="body" style="flex-direction:column;gap:10px">
+      <div style="display:flex;gap:8px;align-items:center"><b>Bench</b><span style="flex:1"></span><span class="btn">Save</span><span class="btn pri">▶ Play</span></div>
+      <div style="display:grid;grid-template-columns:260px 420px 260px 1fr;gap:10px">
+        <div class="tile"><b>Warm-up</b> <span class="lab">15 min</span><svg viewBox="0 0 236 40" style="width:100%;height:40px"><path d="M0 34 C80 32 160 16 236 12" fill="none" stroke="var(--blue)" stroke-width="2.5"/></svg><div class="lab">match only · 4 tracks</div></div>
+        <div style="display:flex;flex-direction:column;gap:6px"><div class="tile on"><b>Peak</b> <span class="lab">30 min</span><svg viewBox="0 0 396 40" style="width:100%;height:40px"><path d="M0 34 C140 30 260 10 396 4" fill="none" stroke="var(--blue)" stroke-width="2.5"/><path d="M194 8 l5 6 l5 -6z" fill="var(--blue)"/></svg><div class="lab">Up a fifth at ½ · 9 tracks</div></div><div class="tile alt" style="padding:6px 12px"><b class="dim">Deep</b> <span class="lab">if 2 of 4 skipped</span></div></div>
+        <div class="tile"><b>Come-down</b> <span class="lab">15 min</span><svg viewBox="0 0 236 40" style="width:100%;height:40px"><path d="M0 6 C80 10 160 28 236 34" fill="none" stroke="var(--blue)" stroke-width="2.5"/></svg><div class="lab">Break, Relative · 4 tracks</div></div>
+        <div class="tile alt" style="display:grid;place-items:center;color:var(--faint);font-size:12px">+ drop</div>
+      </div>
+    </div>
+    <div class="drawer" style="position:absolute;left:112px;right:16px;bottom:86px;height:330px;border-radius:18px;padding:10px 18px 14px">
+      <div class="grab"></div>
+      <div style="display:flex;gap:10px;align-items:center;margin-top:10px"><div class="find" style="width:240px">Find a piece</div><span class="chip b">Half</span><span class="chip">Full</span><span style="flex:1"></span><span class="lab">drag up onto a section, or between two</span></div>
+      <div style="display:grid;grid-template-columns:90px 1fr;gap:10px 12px;margin-top:12px;align-items:center">
+        <span class="h">Sections</span><div style="display:flex;gap:8px"><div class="piece" style="width:150px"><b>Warm-up</b><svg viewBox="0 0 130 18" style="width:100%;height:18px"><path d="M0 16 C50 14 90 6 130 2" fill="none" stroke="var(--blue)" stroke-width="2"/></svg></div><div class="piece" style="width:150px"><b>Peak</b><svg viewBox="0 0 130 18" style="width:100%;height:18px"><path d="M0 10 C50 8 90 3 130 1" fill="none" stroke="var(--blue)" stroke-width="2"/></svg></div><div class="piece" style="width:150px"><b>Plateau</b><svg viewBox="0 0 130 18" style="width:100%;height:18px"><path d="M0 9 L130 9" stroke="var(--blue)" stroke-width="2"/></svg></div><div class="piece" style="width:150px"><b>Deep</b><svg viewBox="0 0 130 18" style="width:100%;height:18px"><path d="M0 13 C50 12 90 11 130 10" fill="none" stroke="var(--blue)" stroke-width="2"/></svg></div><div class="piece" style="width:150px"><b>Come-down</b><svg viewBox="0 0 130 18" style="width:100%;height:18px"><path d="M0 2 C50 4 90 12 130 16" fill="none" stroke="var(--blue)" stroke-width="2"/></svg></div></div>
+        <span class="h">Energy</span><div style="display:flex;gap:8px"><div class="piece" style="width:150px"><b>Climb</b></div><div class="piece" style="width:150px"><b>Wave</b></div><div class="piece" style="width:150px"><b>Plateau</b></div><div class="piece" style="width:150px"><b>Drop</b></div></div>
+        <span class="h">Harmony</span><div style="display:flex;gap:8px"><div class="piece" style="width:150px"><b>One lift</b><div class="lab" style="color:var(--blue)">▼ Up a fifth</div></div><div class="piece" style="width:150px"><b>Lift, then home</b></div><div class="piece" style="width:150px"><b>Colour change</b></div><div class="piece" style="width:150px"><b>Reset</b><div class="lab" style="color:var(--coral)">▼ Break</div></div></div>
+        <span class="h">Tempo · genre</span><div style="display:flex;gap:8px"><div class="piece" style="width:150px"><b>Glide</b></div><div class="piece" style="width:150px"><b>Hold 172</b></div><div class="piece" style="width:150px"><b>D&amp;B only</b></div><div class="piece" style="width:150px"><b>Dubstep, Ambient</b></div></div>
+      </div>
+      <span class="ann" style="right:18px;top:-10px">2a · the tray keeps the bench full width</span>
+    </div>
+    <div class="bar"><div class="ic"></div><div class="tx">Noir<small>Bench › peak · Up a fifth · 174 BPM</small></div><div class="pl"></div></div>
+  </div>
+</div>
+<div class="phone">
+  <div class="pt"><div class="row1"><b>Bench</b><span class="btn pri" style="height:34px">▶ Play</span></div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div></div>
+  <div class="pb" style="gap:8px"><div class="tile"><b>Warm-up</b></div><div class="tile on"><b>Peak</b> <span class="lab">· or Deep if skipped</span></div><div class="tile"><b>Come-down</b></div></div>
+  <div class="drawer" style="position:absolute;left:0;right:0;bottom:0;height:400px;border-radius:24px 24px 0 0;padding:10px 14px">
+    <div class="grab"></div>
+    <div class="find" style="margin-top:10px">Find a piece</div>
+    <div class="h" style="margin:12px 0 6px">Sections</div><div style="display:flex;gap:6px;overflow:hidden"><div class="piece" style="min-width:110px"><b>Warm-up</b></div><div class="piece" style="min-width:110px"><b>Plateau</b></div><div class="piece" style="min-width:110px"><b>Deep</b></div></div>
+    <div class="h" style="margin:12px 0 6px">Energy</div><div style="display:flex;gap:6px;overflow:hidden"><div class="piece" style="min-width:110px"><b>Climb</b></div><div class="piece" style="min-width:110px"><b>Wave</b></div><div class="piece" style="min-width:110px"><b>Drop</b></div></div>
+    <div class="h" style="margin:12px 0 6px">Harmony</div><div style="display:flex;gap:6px;overflow:hidden"><div class="piece" style="min-width:110px"><b>One lift</b></div><div class="piece" style="min-width:110px"><b>Reset</b></div><div class="piece" style="min-width:110px"><b>Colour</b></div></div>
+  </div>
+</div>
+</div></section>
+
+<!-- ===== 3. CONTEXT DRAWER ===== -->
+<section class="sec"><h2>3 · Context: the drawer shows what fits where you are</h2>
+<p>The drawer follows the selection. Select the gap after Peak and it offers the sections that continue well from there (ranked by how the joins would go). Select a section and it offers layers for it plus the tracks that fit it best, ranked by the harmony pull (Fits next, built in). Select a track and it offers its swaps.</p>
+<div class="pair">
+<div class="desk">
+  <div class="rail"><div class="logo"></div><div class="q"></div><div class="it"><i></i>Home</div><div class="it"><i></i>Media</div><div class="it"><i></i>Discover</div><div class="it on"><i></i>Music</div><div class="it"><i></i>Library</div></div>
+  <div class="main">
+    <div class="top"><div class="t">Bench<small>1 h 02 · 17 tracks</small></div><div class="search">Search your libraries and online, or paste a link</div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div><div class="bell"></div></div>
+    <div class="body" style="gap:0">
+      <div style="flex:1;display:flex;flex-direction:column;gap:10px;padding-right:12px">
+        <div style="display:flex;gap:8px;align-items:center"><b>Bench</b><span style="flex:1"></span><span class="btn">Save</span><span class="btn pri">▶ Play</span></div>
+        <div style="display:grid;grid-template-columns:190px 280px 54px 190px;gap:8px;align-items:stretch">
+          <div class="tile"><b>Warm-up</b><svg viewBox="0 0 166 40" style="width:100%;height:40px"><path d="M0 34 C60 32 110 16 166 12" fill="none" stroke="var(--blue)" stroke-width="2.5"/></svg></div>
+          <div class="tile"><b>Peak</b><svg viewBox="0 0 256 40" style="width:100%;height:40px"><path d="M0 34 C90 30 170 10 256 4" fill="none" stroke="var(--blue)" stroke-width="2.5"/></svg></div>
+          <div style="border-radius:10px;outline:2px solid var(--blue);background:oklch(72% .16 230/.12);display:grid;place-items:center;color:var(--blue);font-size:20px">+</div>
+          <div class="tile"><b>Come-down</b><svg viewBox="0 0 166 40" style="width:100%;height:40px"><path d="M0 6 C60 10 110 28 166 34" fill="none" stroke="var(--blue)" stroke-width="2.5"/></svg></div>
+        </div>
+        <div class="lab">Selected: the gap after Peak (ends at 175 BPM, energy 0.95, in D Aeolian)</div>
+        <div style="display:grid;grid-template-columns:190px 280px 54px 190px;gap:8px">
+          <div style="display:flex;flex-direction:column;gap:3px"><div class="trk">The Hole</div><div class="trk">Stargazer<span class="j g">Match</span></div></div>
+          <div style="display:flex;flex-direction:column;gap:3px"><div class="trk">Noir<span class="j g">Up a fifth ✓</span></div><div class="trk">Wanna<span class="j g">Match</span></div><div class="trk">Fade Black<span class="j g">Match</span></div></div>
+          <span></span>
+          <div style="display:flex;flex-direction:column;gap:3px"><div class="trk">Concussion<span class="j c">Break</span></div></div>
+        </div>
+      </div>
+      <div class="sdrawer" style="width:320px;margin:-14px -16px 0 0;position:relative">
+        <div style="font-weight:600">After Peak</div><div class="lab">what continues well from here</div>
+        <div class="piece"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1">Plateau</b><span class="lab">holds 0.95</span></div><div class="fitbar" style="margin-top:6px"><i style="width:92%"></i></div><div class="lab" style="margin-top:4px">joins as a match · no tempo change</div></div>
+        <div class="piece"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1">Deep</b><span class="lab">eases to 0.45</span></div><div class="fitbar" style="margin-top:6px"><i style="width:74%"></i></div><div class="lab" style="margin-top:4px">Darker mode · 9 tracks in range</div></div>
+        <div class="piece"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1">Come-down</b><span class="lab">already next</span></div><div class="fitbar" style="margin-top:6px"><i style="width:60%"></i></div><div class="lab" style="margin-top:4px">Break first · library thin under 150</div></div>
+        <div class="h" style="margin-top:8px">Tracks that would open it</div>
+        <div class="trk">Pure Action<span class="j g">Match</span></div><div class="trk">These Days<span class="j">Relative</span></div><div class="trk">Black Bloc<span class="j">Down a fifth</span></div>
+        <span class="ann" style="left:16px;top:-10px">3a · the drawer answers "what fits here?"</span>
+      </div>
+    </div>
+    <div class="bar" style="left:42%"><div class="ic"></div><div class="tx">Noir<small>Bench › peak · Up a fifth · 174 BPM</small></div><div class="pl"></div></div>
+  </div>
+</div>
+<div class="phone">
+  <div class="pt"><div class="row1"><b>Bench</b><span class="btn pri" style="height:34px">▶ Play</span></div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div></div>
+  <div class="pb" style="gap:6px"><div class="tile"><b>Warm-up</b></div><div class="tile"><b>Peak</b></div><div style="height:30px;border-radius:10px;outline:2px solid var(--blue);background:oklch(72% .16 230/.12);display:grid;place-items:center;color:var(--blue)">+ after Peak</div><div class="tile"><b>Come-down</b></div></div>
+  <div class="drawer" style="position:absolute;left:0;right:0;bottom:0;height:420px;border-radius:24px 24px 0 0;padding:10px 14px;display:flex;flex-direction:column;gap:8px">
+    <div class="grab"></div>
+    <div style="font-weight:600">After Peak</div>
+    <div class="piece"><div style="display:flex"><b style="flex:1">Plateau</b><span class="lab">holds 0.95</span></div><div class="fitbar" style="margin-top:6px"><i style="width:92%"></i></div></div>
+    <div class="piece"><div style="display:flex"><b style="flex:1">Deep</b><span class="lab">eases</span></div><div class="fitbar" style="margin-top:6px"><i style="width:74%"></i></div></div>
+    <div class="h" style="margin-top:4px">Tracks that would open it</div>
+    <div class="trk">Pure Action<span class="j g">Match</span></div><div class="trk">These Days<span class="j">Relative</span></div>
+  </div>
+</div>
+</div></section>
+
+<!-- ===== 4. TWO DRAWERS ===== -->
+<section class="sec"><h2>4 · Two drawers: what you have on the left, what you build with on the right</h2>
+<p>Left drawer: your library (saved flows, mixes, tracks, search). Right drawer: the pieces. The bench sits between them; either drawer folds to a handle. Drag a whole saved flow from the left to splice it in, a track to pin it, a piece from the right to shape a section. On a phone the two become one sheet with a switch.</p>
+<div class="pair">
+<div class="desk">
+  <div class="rail"><div class="logo"></div><div class="q"></div><div class="it"><i></i>Home</div><div class="it"><i></i>Media</div><div class="it"><i></i>Discover</div><div class="it on"><i></i>Music</div><div class="it"><i></i>Library</div></div>
+  <div class="main">
+    <div class="top"><div class="t">Bench<small>1 h 02 · 17 tracks</small></div><div class="search">Search your libraries and online, or paste a link</div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div><div class="bell"></div></div>
+    <div class="body" style="gap:12px">
+      <div class="sdrawer" style="width:230px;border-radius:14px;box-shadow:none;border:1px solid var(--row)">
+        <div class="dtabs"><span class="on">Flows</span><span>Mixes</span><span>Tracks</span></div>
+        <div class="find">Find</div>
+        <div class="piece"><b>Night</b><svg viewBox="0 0 200 18" style="width:100%;height:18px"><path d="M0 16 C60 14 100 4 150 3 C175 8 190 12 200 15" fill="none" stroke="var(--blue)" stroke-width="2"/></svg><div class="lab">3 sections · 2 futures</div></div>
+        <div class="piece"><b>Sunday deep</b><div class="lab">2 sections</div></div>
+        <div class="piece"><b>Friday peak</b><div class="lab">2 sections</div></div>
+        <div class="lab" style="margin-top:4px">drag a flow in to splice its sections</div>
+      </div>
+      <div style="flex:1;display:flex;flex-direction:column;gap:10px;position:relative">
+        <div style="display:flex;gap:8px;align-items:center"><b>Bench</b><span style="flex:1"></span><span class="btn">Save</span><span class="btn pri">▶ Play</span></div>
+        <div style="display:grid;grid-template-columns:1fr 1.6fr 1fr;gap:8px">
+          <div class="tile"><b>Warm-up</b><svg viewBox="0 0 150 34" style="width:100%;height:34px"><path d="M0 30 C50 28 100 14 150 10" fill="none" stroke="var(--blue)" stroke-width="2.5"/></svg></div>
+          <div class="tile on"><b>Peak</b><svg viewBox="0 0 240 34" style="width:100%;height:34px"><path d="M0 30 C90 26 160 8 240 4" fill="none" stroke="var(--blue)" stroke-width="2.5"/></svg></div>
+          <div class="tile"><b>Come-down</b><svg viewBox="0 0 150 34" style="width:100%;height:34px"><path d="M0 6 C50 10 100 24 150 30" fill="none" stroke="var(--blue)" stroke-width="2.5"/></svg></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1.6fr 1fr;gap:8px">
+          <div style="display:flex;flex-direction:column;gap:3px"><div class="trk">The Hole</div><div class="trk">Stargazer<span class="j g">Match</span></div></div>
+          <div style="display:flex;flex-direction:column;gap:3px"><div class="trk">D_Minds<span class="j">Brighter</span></div><div class="trk" style="outline:1px solid var(--blue)">📌 Noir<span class="j g">Up a fifth ✓</span></div><div class="trk">Wanna<span class="j g">Match</span></div></div>
+          <div style="display:flex;flex-direction:column;gap:3px"><div class="trk">Concussion<span class="j c">Break</span></div></div>
+        </div>
+        <span class="ann" style="left:50%;top:-12px;transform:translateX(-50%)">4a · library left, pieces right, bench between</span>
+      </div>
+      <div class="sdrawer" style="width:230px;border-radius:14px;box-shadow:none;border:1px solid var(--row)">
+        <div class="dtabs"><span class="on">Sections</span><span>Layers</span></div>
+        <div class="piece"><b>Warm-up</b></div><div class="piece"><b>Peak</b></div><div class="piece"><b>Plateau</b></div><div class="piece"><b>Deep</b></div><div class="piece"><b>Come-down</b></div>
+      </div>
+    </div>
+    <div class="bar"><div class="ic"></div><div class="tx">Noir<small>Bench › peak · Up a fifth · 174 BPM</small></div><div class="pl"></div></div>
+  </div>
+</div>
+<div class="phone">
+  <div class="pt"><div class="row1"><b>Bench</b><span class="btn pri" style="height:34px">▶ Play</span></div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div></div>
+  <div class="pb" style="gap:6px"><div class="tile"><b>Warm-up</b></div><div class="tile on"><b>Peak</b></div><div class="tile"><b>Come-down</b></div></div>
+  <div class="drawer" style="position:absolute;left:0;right:0;bottom:0;height:380px;border-radius:24px 24px 0 0;padding:10px 14px;display:flex;flex-direction:column;gap:8px">
+    <div class="grab"></div>
+    <div class="dtabs"><span class="on">Yours</span><span>Pieces</span></div>
+    <div class="find">Find a flow, a mix or a track</div>
+    <div class="piece"><b>Night</b><div class="lab">3 sections · tap to splice after Peak</div></div>
+    <div class="piece"><b>Sunday deep</b></div>
+    <div class="trk">Noir<span class="j">track · pin it</span></div>
+  </div>
+</div>
+</div></section>
+
+<!-- ===== 5. WORKSHOP ===== -->
+<section class="sec"><h2>5 · Workshop: the drawer makes new pieces</h2>
+<p>Below the shelf of pieces, the drawer has a small workbench: draw an energy shape with a finger or the mouse, set a tempo, place a key move, name it; it becomes a card you drag onto the bench and that stays in the drawer for next time. The pieces you made sit first.</p>
+<div class="pair">
+<div class="desk">
+  <div class="rail"><div class="logo"></div><div class="q"></div><div class="it"><i></i>Home</div><div class="it"><i></i>Media</div><div class="it"><i></i>Discover</div><div class="it on"><i></i>Music</div><div class="it"><i></i>Library</div></div>
+  <div class="main">
+    <div class="top"><div class="t">Bench<small>1 h 02 · 17 tracks</small></div><div class="search">Search your libraries and online, or paste a link</div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div><div class="bell"></div></div>
+    <div class="body" style="gap:0">
+      <div style="flex:1;display:flex;flex-direction:column;gap:10px;padding-right:12px">
+        <div style="display:flex;gap:8px;align-items:center"><b>Bench</b><span style="flex:1"></span><span class="btn">Save</span><span class="btn pri">▶ Play</span></div>
+        <div style="display:grid;grid-template-columns:200px 300px 200px;gap:10px">
+          <div class="tile"><b>Warm-up</b><svg viewBox="0 0 176 40" style="width:100%;height:40px"><path d="M0 34 C60 32 120 16 176 12" fill="none" stroke="var(--blue)" stroke-width="2.5"/></svg></div>
+          <div class="tile on"><b>Peak</b><svg viewBox="0 0 276 40" style="width:100%;height:40px"><path d="M0 34 C100 30 180 10 276 4" fill="none" stroke="var(--blue)" stroke-width="2.5"/></svg></div>
+          <div class="tile"><b>Come-down</b><svg viewBox="0 0 176 40" style="width:100%;height:40px"><path d="M0 6 C60 10 120 28 176 34" fill="none" stroke="var(--blue)" stroke-width="2.5"/></svg></div>
+        </div>
+        <div style="display:grid;grid-template-columns:200px 300px 200px;gap:10px">
+          <div style="display:flex;flex-direction:column;gap:3px"><div class="trk">The Hole</div><div class="trk">Stargazer<span class="j g">Match</span></div></div>
+          <div style="display:flex;flex-direction:column;gap:3px"><div class="trk">D_Minds<span class="j">Brighter</span></div><div class="trk">Noir<span class="j g">Up a fifth ✓</span></div></div>
+          <div style="display:flex;flex-direction:column;gap:3px"><div class="trk">Concussion<span class="j c">Break</span></div></div>
+        </div>
+      </div>
+      <div class="sdrawer" style="width:330px;margin:-14px -16px 0 0;position:relative">
+        <div class="dtabs"><span class="on">Mine</span><span>Sections</span><span>Layers</span></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+          <div class="piece"><b>Slow bloom</b><div class="lab">energy · made today</div></div>
+          <div class="piece"><b>Late lift</b><div class="lab">harmony</div></div>
+        </div>
+        <div style="border-radius:12px;background:var(--house);outline:1px solid var(--row);padding:12px;margin-top:6px">
+          <div style="display:flex;align-items:center;gap:8px"><b>New piece</b><span class="chip b">energy</span><span class="chip">tempo</span><span class="chip">harmony</span></div>
+          <svg viewBox="0 0 290 90" style="width:100%;height:90px;margin-top:8px;background:oklch(20% .02 240);border-radius:8px"><g stroke="oklch(30% .02 240)"><line x1="0" x2="290" y1="45" y2="45"/></g><path d="M8 78 C60 76 90 30 140 34 S220 70 282 12" fill="none" stroke="var(--blue)" stroke-width="3" stroke-linecap="round"/><circle cx="282" cy="12" r="7" fill="var(--blue)"/><text x="10" y="16" fill="var(--faint)" font-size="11">draw it</text></svg>
+          <div style="display:flex;gap:8px;margin-top:10px;align-items:center"><div class="find" style="flex:1;color:var(--ink)">Swell</div><span class="btn pri">Make card</span></div>
+        </div>
+        <div class="piece" style="outline:1.5px solid var(--gold);transform:translate(-36px,4px) rotate(-2deg);box-shadow:0 10px 20px oklch(0% 0 0/.5)"><b>Swell</b><span class="k">energy · new</span><svg viewBox="0 0 270 20" style="width:100%;height:20px"><path d="M0 18 C50 17 80 6 130 7 S210 16 270 2" fill="none" stroke="var(--blue)" stroke-width="2"/></svg></div>
+        <span class="ann" style="left:16px;top:-10px">5a · make a piece, then drag it like any other</span>
+      </div>
+    </div>
+    <div class="bar" style="left:42%"><div class="ic"></div><div class="tx">Noir<small>Bench › peak · Up a fifth · 174 BPM</small></div><div class="pl"></div></div>
+  </div>
+</div>
+<div class="phone">
+  <div class="pt"><div class="row1"><b>Bench</b><span class="btn pri" style="height:34px">▶ Play</span></div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div></div>
+  <div class="pb" style="gap:6px"><div class="tile"><b>Warm-up</b></div><div class="tile on"><b>Peak</b></div></div>
+  <div class="drawer" style="position:absolute;left:0;right:0;bottom:0;height:470px;border-radius:24px 24px 0 0;padding:10px 14px;display:flex;flex-direction:column;gap:8px">
+    <div class="grab"></div>
+    <div class="dtabs"><span class="on">Mine</span><span>Sections</span><span>Layers</span></div>
+    <div style="display:flex;align-items:center;gap:8px"><b>New piece</b><span class="chip b">energy</span><span class="chip">tempo</span><span class="chip">harmony</span></div>
+    <svg viewBox="0 0 360 150" style="width:100%;height:150px;background:oklch(20% .02 240);border-radius:10px"><path d="M10 130 C80 126 120 50 180 56 S280 120 350 20" fill="none" stroke="var(--blue)" stroke-width="4" stroke-linecap="round"/><text x="12" y="20" fill="var(--faint)" font-size="12">draw with your finger</text></svg>
+    <div style="display:flex;gap:8px"><div class="find" style="flex:1;color:var(--ink)">Swell</div><span class="btn pri">Make card</span></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><div class="piece"><b>Slow bloom</b></div><div class="piece"><b>Late lift</b></div></div>
+  </div>
+</div>
+</div></section>
+</body></html>

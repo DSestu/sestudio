@@ -1,0 +1,3084 @@
+[
+ {
+  "file": "A Taste Of Hope (Emperor Remix) [1211932210].m4a",
+  "track": {
+   "tonic": "F",
+   "mode": "Aeolian",
+   "notes": [
+    "F",
+    "G",
+    "G#",
+    "A#",
+    "C",
+    "C#",
+    "D#"
+   ],
+   "brightness": -1,
+   "contrast": 0.675,
+   "tonic_share": 0.812,
+   "unsure": false,
+   "alt": "F Harmonic minor",
+   "reason": "",
+   "label": "F Aeolian",
+   "skey": "F minor"
+  },
+  "intro": {
+   "tonic": "F",
+   "mode": "Aeolian",
+   "notes": [
+    "F",
+    "G",
+    "G#",
+    "A#",
+    "C",
+    "C#",
+    "D#"
+   ],
+   "brightness": -1,
+   "contrast": 0.791,
+   "tonic_share": 0.841,
+   "unsure": true,
+   "alt": "F Harmonic minor",
+   "reason": "the notes that would decide (D#, E) are barely played",
+   "label": "F Aeolian",
+   "skey": "F minor"
+  },
+  "outro": {
+   "tonic": "F",
+   "mode": "Aeolian",
+   "notes": [
+    "F",
+    "G",
+    "G#",
+    "A#",
+    "C",
+    "C#",
+    "D#"
+   ],
+   "brightness": -1,
+   "contrast": 0.608,
+   "tonic_share": 0.778,
+   "unsure": true,
+   "alt": "F Phrygian",
+   "reason": "the notes that would decide (G, F#) are both played",
+   "label": "F Aeolian",
+   "skey": "F minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/A Taste Of Hope (Emperor Remix) [1211932210].m4a"
+ },
+ {
+  "file": "Aurora (Justin Hawkes Remix) [feat. Metrik] [1649625993].opus",
+  "track": {
+   "tonic": "F",
+   "mode": "Aeolian",
+   "notes": [
+    "F",
+    "G",
+    "G#",
+    "A#",
+    "C",
+    "C#",
+    "D#"
+   ],
+   "brightness": -1,
+   "contrast": 0.611,
+   "tonic_share": 0.743,
+   "unsure": true,
+   "alt": "F Dorian",
+   "reason": "the notes that would decide (C#, D) are both played",
+   "label": "F Aeolian",
+   "skey": "F minor"
+  },
+  "intro": {
+   "tonic": "F",
+   "mode": "Dorian",
+   "notes": [
+    "F",
+    "G",
+    "G#",
+    "A#",
+    "C",
+    "D",
+    "D#"
+   ],
+   "brightness": 0,
+   "contrast": 0.608,
+   "tonic_share": 0.863,
+   "unsure": true,
+   "alt": "F Mixolydian",
+   "reason": "the notes that would decide (G#, A) are barely played",
+   "label": "F Dorian",
+   "skey": "F minor"
+  },
+  "outro": {
+   "tonic": "F",
+   "mode": "Aeolian",
+   "notes": [
+    "F",
+    "G",
+    "G#",
+    "A#",
+    "C",
+    "C#",
+    "D#"
+   ],
+   "brightness": -1,
+   "contrast": 0.641,
+   "tonic_share": 0.673,
+   "unsure": false,
+   "alt": "F Dorian",
+   "reason": "",
+   "label": "F Aeolian",
+   "skey": "F minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Aurora (Justin Hawkes Remix) [feat. Metrik] [1649625993].opus"
+ },
+ {
+  "file": "Best Of Me ft. Dia Frampton [2265284741].m4a",
+  "track": {
+   "tonic": "F",
+   "mode": "Ionian",
+   "notes": [
+    "F",
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "E"
+   ],
+   "brightness": 2,
+   "contrast": 0.828,
+   "tonic_share": 0.811,
+   "unsure": false,
+   "alt": "F Mixolydian",
+   "reason": "",
+   "label": "F Ionian",
+   "skey": "F major"
+  },
+  "intro": {
+   "tonic": "F",
+   "mode": "Ionian",
+   "notes": [
+    "F",
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "E"
+   ],
+   "brightness": 2,
+   "contrast": 0.996,
+   "tonic_share": 0.836,
+   "unsure": false,
+   "alt": "F Mixolydian",
+   "reason": "",
+   "label": "F Ionian",
+   "skey": "F major"
+  },
+  "outro": {
+   "tonic": "F",
+   "mode": "Ionian",
+   "notes": [
+    "F",
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "E"
+   ],
+   "brightness": 2,
+   "contrast": 0.78,
+   "tonic_share": 0.769,
+   "unsure": false,
+   "alt": "F Mixolydian",
+   "reason": "",
+   "label": "F Ionian",
+   "skey": "F major"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Best Of Me ft. Dia Frampton [2265284741].m4a"
+ },
+ {
+  "file": "Black Bloc [1297561282].m4a",
+  "track": {
+   "tonic": "C#",
+   "mode": "Aeolian",
+   "notes": [
+    "C#",
+    "D#",
+    "E",
+    "F#",
+    "G#",
+    "A",
+    "B"
+   ],
+   "brightness": -1,
+   "contrast": 0.598,
+   "tonic_share": 0.818,
+   "unsure": true,
+   "alt": "C# Phrygian",
+   "reason": "the notes that would decide (D#, D) are both played",
+   "label": "C# Aeolian",
+   "skey": "C# minor"
+  },
+  "intro": {
+   "tonic": "C#",
+   "mode": "Aeolian",
+   "notes": [
+    "C#",
+    "D#",
+    "E",
+    "F#",
+    "G#",
+    "A",
+    "B"
+   ],
+   "brightness": -1,
+   "contrast": 0.868,
+   "tonic_share": 0.87,
+   "unsure": true,
+   "alt": "C# Phrygian",
+   "reason": "the notes that would decide (D#, D) are barely played",
+   "label": "C# Aeolian",
+   "skey": "C# minor"
+  },
+  "outro": {
+   "tonic": "C#",
+   "mode": "Aeolian",
+   "notes": [
+    "C#",
+    "D#",
+    "E",
+    "F#",
+    "G#",
+    "A",
+    "B"
+   ],
+   "brightness": -1,
+   "contrast": 0.94,
+   "tonic_share": 0.565,
+   "unsure": true,
+   "alt": "C# Phrygian",
+   "reason": "the notes that would decide (D#, D) are barely played",
+   "label": "C# Aeolian",
+   "skey": "C# minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Black Bloc [1297561282].m4a"
+ },
+ {
+  "file": "D Minds & Mefjus  - Systematic [1300429510].m4a",
+  "track": {
+   "tonic": "F",
+   "mode": "Dorian",
+   "notes": [
+    "F",
+    "G",
+    "G#",
+    "A#",
+    "C",
+    "D",
+    "D#"
+   ],
+   "brightness": 0,
+   "contrast": 0.501,
+   "tonic_share": 0.716,
+   "unsure": true,
+   "alt": "F Phrygian",
+   "reason": "the notes that would decide (D, G, C#, F#) are both played",
+   "label": "F Dorian",
+   "skey": "F minor"
+  },
+  "intro": {
+   "tonic": "F",
+   "mode": "Phrygian",
+   "notes": [
+    "F",
+    "F#",
+    "G#",
+    "A#",
+    "C",
+    "C#",
+    "D#"
+   ],
+   "brightness": -2,
+   "contrast": 0.57,
+   "tonic_share": 0.853,
+   "unsure": true,
+   "alt": "F Dorian",
+   "reason": "the notes that would decide (C#, F#, D, G) are both played",
+   "label": "F Phrygian",
+   "skey": "F minor"
+  },
+  "outro": {
+   "tonic": "D",
+   "mode": "Lydian",
+   "notes": [
+    "D",
+    "E",
+    "F#",
+    "G#",
+    "A",
+    "B",
+    "C#"
+   ],
+   "brightness": 3,
+   "contrast": 0.598,
+   "tonic_share": 0.509,
+   "unsure": true,
+   "alt": "F# Aeolian",
+   "reason": "D and F# both sound like home",
+   "label": "D Lydian",
+   "skey": "D minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/D Minds & Mefjus  - Systematic [1300429510].m4a"
+ },
+ {
+  "file": "Dodge & Fuski - I'm Back [2167173651].m4a",
+  "track": {
+   "tonic": "D#",
+   "mode": "Aeolian",
+   "notes": [
+    "D#",
+    "F",
+    "F#",
+    "G#",
+    "A#",
+    "B",
+    "C#"
+   ],
+   "brightness": -1,
+   "contrast": 0.557,
+   "tonic_share": 0.911,
+   "unsure": true,
+   "alt": "D# Dorian",
+   "reason": "the notes that would decide (B, C) are both played",
+   "label": "D# Aeolian",
+   "skey": "D# minor"
+  },
+  "intro": {
+   "tonic": "D#",
+   "mode": "Dorian",
+   "notes": [
+    "D#",
+    "F",
+    "F#",
+    "G#",
+    "A#",
+    "C",
+    "C#"
+   ],
+   "brightness": 0,
+   "contrast": 0.532,
+   "tonic_share": 0.903,
+   "unsure": true,
+   "alt": "D# Aeolian",
+   "reason": "the notes that would decide (C, B) are both played",
+   "label": "D# Dorian",
+   "skey": "D# minor"
+  },
+  "outro": {
+   "tonic": "D#",
+   "mode": "Lydian",
+   "notes": [
+    "D#",
+    "F",
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D"
+   ],
+   "brightness": 3,
+   "contrast": 0.505,
+   "tonic_share": 0.942,
+   "unsure": true,
+   "alt": "D# Harmonic minor",
+   "reason": "the notes that would decide (C, G, A, F#, G#, B) are both played",
+   "label": "D# Lydian",
+   "skey": "D# minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Dodge & Fuski - I'm Back [2167173651].m4a"
+ },
+ {
+  "file": "Dune [362589008].m4a",
+  "track": {
+   "tonic": "F",
+   "mode": "Aeolian",
+   "notes": [
+    "F",
+    "G",
+    "G#",
+    "A#",
+    "C",
+    "C#",
+    "D#"
+   ],
+   "brightness": -1,
+   "contrast": 0.523,
+   "tonic_share": 0.855,
+   "unsure": true,
+   "alt": "F Harmonic minor",
+   "reason": "the notes that would decide (D#, E) are both played",
+   "label": "F Aeolian",
+   "skey": "F minor"
+  },
+  "intro": {
+   "tonic": "F",
+   "mode": "Aeolian",
+   "notes": [
+    "F",
+    "G",
+    "G#",
+    "A#",
+    "C",
+    "C#",
+    "D#"
+   ],
+   "brightness": -1,
+   "contrast": 0.505,
+   "tonic_share": 0.835,
+   "unsure": true,
+   "alt": "F Phrygian",
+   "reason": "the notes that would decide (G, F#) are both played",
+   "label": "F Aeolian",
+   "skey": "F minor"
+  },
+  "outro": {
+   "tonic": "F",
+   "mode": "Phrygian dominant",
+   "notes": [
+    "F",
+    "F#",
+    "A",
+    "A#",
+    "C",
+    "C#",
+    "D#"
+   ],
+   "brightness": null,
+   "contrast": 0.576,
+   "tonic_share": 0.884,
+   "unsure": true,
+   "alt": "F Mixolydian",
+   "reason": "the notes that would decide (C#, F#, D, G) are both played",
+   "label": "F Phrygian dominant",
+   "skey": "F minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Dune [362589008].m4a"
+ },
+ {
+  "file": "Eluun - Hear The Lies [Premiere] [2123089707].m4a",
+  "track": {
+   "tonic": "F",
+   "mode": "Aeolian",
+   "notes": [
+    "F",
+    "G",
+    "G#",
+    "A#",
+    "C",
+    "C#",
+    "D#"
+   ],
+   "brightness": -1,
+   "contrast": 0.739,
+   "tonic_share": 0.829,
+   "unsure": false,
+   "alt": "F Dorian",
+   "reason": "",
+   "label": "F Aeolian",
+   "skey": "F minor"
+  },
+  "intro": {
+   "tonic": "F",
+   "mode": "Aeolian",
+   "notes": [
+    "F",
+    "G",
+    "G#",
+    "A#",
+    "C",
+    "C#",
+    "D#"
+   ],
+   "brightness": -1,
+   "contrast": 0.51,
+   "tonic_share": 0.835,
+   "unsure": true,
+   "alt": "F Phrygian",
+   "reason": "the notes that would decide (G, F#) are both played",
+   "label": "F Aeolian",
+   "skey": "F minor"
+  },
+  "outro": {
+   "tonic": "F",
+   "mode": "Aeolian",
+   "notes": [
+    "F",
+    "G",
+    "G#",
+    "A#",
+    "C",
+    "C#",
+    "D#"
+   ],
+   "brightness": -1,
+   "contrast": 0.735,
+   "tonic_share": 0.716,
+   "unsure": false,
+   "alt": "F Dorian",
+   "reason": "",
+   "label": "F Aeolian",
+   "skey": "F minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Eluun - Hear The Lies [Premiere] [2123089707].m4a"
+ },
+ {
+  "file": "Eluun - You left me [2129603343].m4a",
+  "track": {
+   "tonic": "F",
+   "mode": "Aeolian",
+   "notes": [
+    "F",
+    "G",
+    "G#",
+    "A#",
+    "C",
+    "C#",
+    "D#"
+   ],
+   "brightness": -1,
+   "contrast": 0.677,
+   "tonic_share": 0.818,
+   "unsure": false,
+   "alt": "F Phrygian",
+   "reason": "",
+   "label": "F Aeolian",
+   "skey": "F minor"
+  },
+  "intro": {
+   "tonic": "F",
+   "mode": "Phrygian",
+   "notes": [
+    "F",
+    "F#",
+    "G#",
+    "A#",
+    "C",
+    "C#",
+    "D#"
+   ],
+   "brightness": -2,
+   "contrast": 0.593,
+   "tonic_share": 0.892,
+   "unsure": true,
+   "alt": "F Aeolian",
+   "reason": "the notes that would decide (F#, G) are both played",
+   "label": "F Phrygian",
+   "skey": "F minor"
+  },
+  "outro": {
+   "tonic": "F",
+   "mode": "Aeolian",
+   "notes": [
+    "F",
+    "G",
+    "G#",
+    "A#",
+    "C",
+    "C#",
+    "D#"
+   ],
+   "brightness": -1,
+   "contrast": 0.91,
+   "tonic_share": 0.802,
+   "unsure": true,
+   "alt": "F Phrygian",
+   "reason": "the notes that would decide (G, F#) are barely played",
+   "label": "F Aeolian",
+   "skey": "F minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Eluun - You left me [2129603343].m4a"
+ },
+ {
+  "file": "Emperor - All I Ever Wanted [1051381489].m4a",
+  "track": {
+   "tonic": "G",
+   "mode": "Aeolian",
+   "notes": [
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "D#",
+    "F"
+   ],
+   "brightness": -1,
+   "contrast": 0.704,
+   "tonic_share": 0.807,
+   "unsure": true,
+   "alt": "G Harmonic minor",
+   "reason": "the notes that would decide (F, F#) are barely played",
+   "label": "G Aeolian",
+   "skey": "G minor"
+  },
+  "intro": {
+   "tonic": "G",
+   "mode": "Aeolian",
+   "notes": [
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "D#",
+    "F"
+   ],
+   "brightness": -1,
+   "contrast": 0.69,
+   "tonic_share": 0.77,
+   "unsure": true,
+   "alt": "G Harmonic minor",
+   "reason": "the notes that would decide (F, F#) are barely played",
+   "label": "G Aeolian",
+   "skey": "G minor"
+  },
+  "outro": {
+   "tonic": "G",
+   "mode": "Aeolian",
+   "notes": [
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "D#",
+    "F"
+   ],
+   "brightness": -1,
+   "contrast": 0.616,
+   "tonic_share": 0.84,
+   "unsure": true,
+   "alt": "G Phrygian",
+   "reason": "the notes that would decide (A, G#) are barely played",
+   "label": "G Aeolian",
+   "skey": "G minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Emperor - All I Ever Wanted [1051381489].m4a"
+ },
+ {
+  "file": "Emperor - Sunder [857726134].m4a",
+  "track": {
+   "tonic": "D#",
+   "mode": "Phrygian dominant",
+   "notes": [
+    "D#",
+    "E",
+    "G",
+    "G#",
+    "A#",
+    "B",
+    "C#"
+   ],
+   "brightness": null,
+   "contrast": 0.72,
+   "tonic_share": 0.742,
+   "unsure": false,
+   "alt": "D# Mixolydian",
+   "reason": "",
+   "label": "D# Phrygian dominant",
+   "skey": "D# minor"
+  },
+  "intro": {
+   "tonic": "G",
+   "mode": "Locrian",
+   "notes": [
+    "G",
+    "G#",
+    "A#",
+    "C",
+    "C#",
+    "D#",
+    "F"
+   ],
+   "brightness": -3,
+   "contrast": 0.501,
+   "tonic_share": 0.51,
+   "unsure": true,
+   "alt": "G# Harmonic minor",
+   "reason": "G and G# both sound like home",
+   "label": "G Locrian",
+   "skey": "G# major"
+  },
+  "outro": {
+   "tonic": "G#",
+   "mode": "Harmonic minor",
+   "notes": [
+    "G#",
+    "A#",
+    "B",
+    "C#",
+    "D#",
+    "E",
+    "G"
+   ],
+   "brightness": null,
+   "contrast": 0.871,
+   "tonic_share": 0.604,
+   "unsure": false,
+   "alt": "G# Ionian",
+   "reason": "",
+   "label": "G# Harmonic minor",
+   "skey": "G# minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Emperor - Sunder [857726134].m4a"
+ },
+ {
+  "file": "Emperor - These Days [893801773].m4a",
+  "track": {
+   "tonic": "G",
+   "mode": "Dorian",
+   "notes": [
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "E",
+    "F"
+   ],
+   "brightness": 0,
+   "contrast": 0.501,
+   "tonic_share": 0.851,
+   "unsure": true,
+   "alt": "G Aeolian",
+   "reason": "the notes that would decide (E, D#) are both played",
+   "label": "G Dorian",
+   "skey": "G minor"
+  },
+  "intro": {
+   "tonic": "G",
+   "mode": "Mixolydian",
+   "notes": [
+    "G",
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F"
+   ],
+   "brightness": 1,
+   "contrast": 0.506,
+   "tonic_share": 0.906,
+   "unsure": true,
+   "alt": "G Dorian",
+   "reason": "the notes that would decide (B, A#) are both played",
+   "label": "G Mixolydian",
+   "skey": "G minor"
+  },
+  "outro": {
+   "tonic": "G",
+   "mode": "Aeolian",
+   "notes": [
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "D#",
+    "F"
+   ],
+   "brightness": -1,
+   "contrast": 0.66,
+   "tonic_share": 0.861,
+   "unsure": true,
+   "alt": "G Dorian",
+   "reason": "the notes that would decide (D#, E) are barely played",
+   "label": "G Aeolian",
+   "skey": "G minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Emperor - These Days [893801773].m4a"
+ },
+ {
+  "file": "Fade Black - Elysium [1163179054].m4a",
+  "track": {
+   "tonic": "D",
+   "mode": "Aeolian",
+   "notes": [
+    "D",
+    "E",
+    "F",
+    "G",
+    "A",
+    "A#",
+    "C"
+   ],
+   "brightness": -1,
+   "contrast": 0.744,
+   "tonic_share": 0.869,
+   "unsure": false,
+   "alt": "D Phrygian",
+   "reason": "",
+   "label": "D Aeolian",
+   "skey": "D minor"
+  },
+  "intro": {
+   "tonic": "D",
+   "mode": "Aeolian",
+   "notes": [
+    "D",
+    "E",
+    "F",
+    "G",
+    "A",
+    "A#",
+    "C"
+   ],
+   "brightness": -1,
+   "contrast": 0.63,
+   "tonic_share": 0.892,
+   "unsure": false,
+   "alt": "D Harmonic minor",
+   "reason": "",
+   "label": "D Aeolian",
+   "skey": "D minor"
+  },
+  "outro": {
+   "tonic": "D",
+   "mode": "Aeolian",
+   "notes": [
+    "D",
+    "E",
+    "F",
+    "G",
+    "A",
+    "A#",
+    "C"
+   ],
+   "brightness": -1,
+   "contrast": 0.683,
+   "tonic_share": 0.855,
+   "unsure": false,
+   "alt": "D Phrygian",
+   "reason": "",
+   "label": "D Aeolian",
+   "skey": "D minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Fade Black - Elysium [1163179054].m4a"
+ },
+ {
+  "file": "Farewell [1284259510].m4a",
+  "track": {
+   "tonic": "G",
+   "mode": "Aeolian",
+   "notes": [
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "D#",
+    "F"
+   ],
+   "brightness": -1,
+   "contrast": 0.855,
+   "tonic_share": 0.805,
+   "unsure": false,
+   "alt": "G Phrygian",
+   "reason": "",
+   "label": "G Aeolian",
+   "skey": "G minor"
+  },
+  "intro": {
+   "tonic": "G",
+   "mode": "Aeolian",
+   "notes": [
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "D#",
+    "F"
+   ],
+   "brightness": -1,
+   "contrast": 0.859,
+   "tonic_share": 0.818,
+   "unsure": false,
+   "alt": "G Phrygian",
+   "reason": "",
+   "label": "G Aeolian",
+   "skey": "G minor"
+  },
+  "outro": {
+   "tonic": "G",
+   "mode": "Aeolian",
+   "notes": [
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "D#",
+    "F"
+   ],
+   "brightness": -1,
+   "contrast": 0.97,
+   "tonic_share": 0.75,
+   "unsure": false,
+   "alt": "G Harmonic minor",
+   "reason": "",
+   "label": "G Aeolian",
+   "skey": "G minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Farewell [1284259510].m4a"
+ },
+ {
+  "file": "Halogenix - Blej (Fade Black Remix) [706382086].m4a",
+  "track": {
+   "tonic": "D#",
+   "mode": "Phrygian dominant",
+   "notes": [
+    "D#",
+    "E",
+    "G",
+    "G#",
+    "A#",
+    "B",
+    "C#"
+   ],
+   "brightness": null,
+   "contrast": 0.708,
+   "tonic_share": 0.645,
+   "unsure": false,
+   "alt": "D# Phrygian",
+   "reason": "",
+   "label": "D# Phrygian dominant",
+   "skey": "G# minor"
+  },
+  "intro": {
+   "tonic": "D#",
+   "mode": "Phrygian dominant",
+   "notes": [
+    "D#",
+    "E",
+    "G",
+    "G#",
+    "A#",
+    "B",
+    "C#"
+   ],
+   "brightness": null,
+   "contrast": 0.68,
+   "tonic_share": 0.725,
+   "unsure": false,
+   "alt": "D# Lydian",
+   "reason": "",
+   "label": "D# Phrygian dominant",
+   "skey": "G# minor"
+  },
+  "outro": {
+   "tonic": "D#",
+   "mode": "Phrygian",
+   "notes": [
+    "D#",
+    "E",
+    "F#",
+    "G#",
+    "A#",
+    "B",
+    "C#"
+   ],
+   "brightness": -2,
+   "contrast": 0.596,
+   "tonic_share": 0.639,
+   "unsure": true,
+   "alt": "D# Locrian",
+   "reason": "the notes that would decide (A#, A) are both played",
+   "label": "D# Phrygian",
+   "skey": "G# minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Halogenix - Blej (Fade Black Remix) [706382086].m4a"
+ },
+ {
+  "file": "Hear Me [1149697852].m4a",
+  "track": {
+   "tonic": "B",
+   "mode": "Harmonic minor",
+   "notes": [
+    "B",
+    "C#",
+    "D",
+    "E",
+    "F#",
+    "G",
+    "A#"
+   ],
+   "brightness": null,
+   "contrast": 0.782,
+   "tonic_share": 0.692,
+   "unsure": false,
+   "alt": "B Ionian",
+   "reason": "",
+   "label": "B Harmonic minor",
+   "skey": "B minor"
+  },
+  "intro": {
+   "tonic": "E",
+   "mode": "Dorian",
+   "notes": [
+    "E",
+    "F#",
+    "G",
+    "A",
+    "B",
+    "C#",
+    "D"
+   ],
+   "brightness": 0,
+   "contrast": 0.651,
+   "tonic_share": 0.87,
+   "unsure": false,
+   "alt": "E Aeolian",
+   "reason": "",
+   "label": "E Dorian",
+   "skey": "E minor"
+  },
+  "outro": {
+   "tonic": "B",
+   "mode": "Harmonic minor",
+   "notes": [
+    "B",
+    "C#",
+    "D",
+    "E",
+    "F#",
+    "G",
+    "A#"
+   ],
+   "brightness": null,
+   "contrast": 0.603,
+   "tonic_share": 0.618,
+   "unsure": true,
+   "alt": "B Ionian",
+   "reason": "the notes that would decide (D, G, D#, G#) are both played",
+   "label": "B Harmonic minor",
+   "skey": "B minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Hear Me [1149697852].m4a"
+ },
+ {
+  "file": "If I Could (OUT NOW) [407105157].m4a",
+  "track": {
+   "tonic": "F",
+   "mode": "Aeolian",
+   "notes": [
+    "F",
+    "G",
+    "G#",
+    "A#",
+    "C",
+    "C#",
+    "D#"
+   ],
+   "brightness": -1,
+   "contrast": 0.62,
+   "tonic_share": 0.849,
+   "unsure": false,
+   "alt": "F Harmonic minor",
+   "reason": "",
+   "label": "F Aeolian",
+   "skey": "F minor"
+  },
+  "intro": {
+   "tonic": "F",
+   "mode": "Aeolian",
+   "notes": [
+    "F",
+    "G",
+    "G#",
+    "A#",
+    "C",
+    "C#",
+    "D#"
+   ],
+   "brightness": -1,
+   "contrast": 0.57,
+   "tonic_share": 0.869,
+   "unsure": true,
+   "alt": "F Harmonic minor",
+   "reason": "the notes that would decide (D#, E) are both played",
+   "label": "F Aeolian",
+   "skey": "F minor"
+  },
+  "outro": {
+   "tonic": "F",
+   "mode": "Aeolian",
+   "notes": [
+    "F",
+    "G",
+    "G#",
+    "A#",
+    "C",
+    "C#",
+    "D#"
+   ],
+   "brightness": -1,
+   "contrast": 0.56,
+   "tonic_share": 0.796,
+   "unsure": true,
+   "alt": "F Harmonic minor",
+   "reason": "the notes that would decide (D#, E) are both played",
+   "label": "F Aeolian",
+   "skey": "F minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/If I Could (OUT NOW) [407105157].m4a"
+ },
+ {
+  "file": "Kumarion - Pure Action [1041756799].m4a",
+  "track": {
+   "tonic": "E",
+   "mode": "Aeolian",
+   "notes": [
+    "E",
+    "F#",
+    "G",
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "brightness": -1,
+   "contrast": 0.568,
+   "tonic_share": 0.92,
+   "unsure": true,
+   "alt": "E Phrygian",
+   "reason": "the notes that would decide (F#, F) are both played",
+   "label": "E Aeolian",
+   "skey": "E minor"
+  },
+  "intro": {
+   "tonic": "E",
+   "mode": "Aeolian",
+   "notes": [
+    "E",
+    "F#",
+    "G",
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "brightness": -1,
+   "contrast": 0.618,
+   "tonic_share": 0.864,
+   "unsure": true,
+   "alt": "E Phrygian",
+   "reason": "the notes that would decide (F#, F) are both played",
+   "label": "E Aeolian",
+   "skey": "E minor"
+  },
+  "outro": {
+   "tonic": "E",
+   "mode": "Aeolian",
+   "notes": [
+    "E",
+    "F#",
+    "G",
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "brightness": -1,
+   "contrast": 0.579,
+   "tonic_share": 0.924,
+   "unsure": true,
+   "alt": "E Phrygian",
+   "reason": "the notes that would decide (F#, F) are both played",
+   "label": "E Aeolian",
+   "skey": "E minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Kumarion - Pure Action [1041756799].m4a"
+ },
+ {
+  "file": "Kumarion - Wanna [829698373].m4a",
+  "track": {
+   "tonic": "G",
+   "mode": "Aeolian",
+   "notes": [
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "D#",
+    "F"
+   ],
+   "brightness": -1,
+   "contrast": 0.554,
+   "tonic_share": 0.846,
+   "unsure": true,
+   "alt": "G Harmonic minor",
+   "reason": "the notes that would decide (F, F#) are both played",
+   "label": "G Aeolian",
+   "skey": "G minor"
+  },
+  "intro": {
+   "tonic": "G",
+   "mode": "Aeolian",
+   "notes": [
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "D#",
+    "F"
+   ],
+   "brightness": -1,
+   "contrast": 0.568,
+   "tonic_share": 0.784,
+   "unsure": true,
+   "alt": "G Harmonic minor",
+   "reason": "the notes that would decide (F, F#) are both played",
+   "label": "G Aeolian",
+   "skey": "G minor"
+  },
+  "outro": {
+   "tonic": "G",
+   "mode": "Harmonic minor",
+   "notes": [
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "D#",
+    "F#"
+   ],
+   "brightness": null,
+   "contrast": 0.521,
+   "tonic_share": 0.873,
+   "unsure": true,
+   "alt": "G Aeolian",
+   "reason": "the notes that would decide (F#, F) are barely played",
+   "label": "G Harmonic minor",
+   "skey": "G minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Kumarion - Wanna [829698373].m4a"
+ },
+ {
+  "file": "Maysev & The Caracal Project - Before You [1972033083].m4a",
+  "track": {
+   "tonic": "C#",
+   "mode": "Aeolian",
+   "notes": [
+    "C#",
+    "D#",
+    "E",
+    "F#",
+    "G#",
+    "A",
+    "B"
+   ],
+   "brightness": -1,
+   "contrast": 0.54,
+   "tonic_share": 0.706,
+   "unsure": true,
+   "alt": "C# Phrygian",
+   "reason": "the notes that would decide (D#, D) are barely played",
+   "label": "C# Aeolian",
+   "skey": "C# minor"
+  },
+  "intro": {
+   "tonic": "C#",
+   "mode": "Aeolian",
+   "notes": [
+    "C#",
+    "D#",
+    "E",
+    "F#",
+    "G#",
+    "A",
+    "B"
+   ],
+   "brightness": -1,
+   "contrast": 0.617,
+   "tonic_share": 0.826,
+   "unsure": true,
+   "alt": "C# Phrygian",
+   "reason": "the notes that would decide (D#, D) are barely played",
+   "label": "C# Aeolian",
+   "skey": "C# minor"
+  },
+  "outro": {
+   "tonic": "F#",
+   "mode": "Aeolian",
+   "notes": [
+    "F#",
+    "G#",
+    "A",
+    "B",
+    "C#",
+    "D",
+    "E"
+   ],
+   "brightness": -1,
+   "contrast": 0.506,
+   "tonic_share": 0.691,
+   "unsure": true,
+   "alt": "F# Phrygian",
+   "reason": "the notes that would decide (G#, G) are both played",
+   "label": "F# Aeolian",
+   "skey": "F# minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Maysev & The Caracal Project - Before You [1972033083].m4a"
+ },
+ {
+  "file": "Maysev - Left [1972033107].m4a",
+  "track": {
+   "tonic": "D#",
+   "mode": "Aeolian",
+   "notes": [
+    "D#",
+    "F",
+    "F#",
+    "G#",
+    "A#",
+    "B",
+    "C#"
+   ],
+   "brightness": -1,
+   "contrast": 0.588,
+   "tonic_share": 0.855,
+   "unsure": true,
+   "alt": "D# Phrygian",
+   "reason": "the notes that would decide (F, E) are both played",
+   "label": "D# Aeolian",
+   "skey": "D# minor"
+  },
+  "intro": {
+   "tonic": "D#",
+   "mode": "Aeolian",
+   "notes": [
+    "D#",
+    "F",
+    "F#",
+    "G#",
+    "A#",
+    "B",
+    "C#"
+   ],
+   "brightness": -1,
+   "contrast": 0.609,
+   "tonic_share": 0.873,
+   "unsure": true,
+   "alt": "D# Dorian",
+   "reason": "the notes that would decide (B, C) are both played",
+   "label": "D# Aeolian",
+   "skey": "D# minor"
+  },
+  "outro": {
+   "tonic": "D#",
+   "mode": "Dorian",
+   "notes": [
+    "D#",
+    "F",
+    "F#",
+    "G#",
+    "A#",
+    "C",
+    "C#"
+   ],
+   "brightness": 0,
+   "contrast": 0.514,
+   "tonic_share": 0.839,
+   "unsure": true,
+   "alt": "D# Aeolian",
+   "reason": "the notes that would decide (C, B) are both played",
+   "label": "D# Dorian",
+   "skey": "D# minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Maysev - Left [1972033107].m4a"
+ },
+ {
+  "file": "Mefjus & Maksim MC - Dopamine Hits [1940037482].m4a",
+  "track": {
+   "tonic": "D#",
+   "mode": "Harmonic minor",
+   "notes": [
+    "D#",
+    "F",
+    "F#",
+    "G#",
+    "A#",
+    "B",
+    "D"
+   ],
+   "brightness": null,
+   "contrast": 0.557,
+   "tonic_share": 0.896,
+   "unsure": true,
+   "alt": "D# Aeolian",
+   "reason": "the notes that would decide (D, C#) are both played",
+   "label": "D# Harmonic minor",
+   "skey": "D# minor"
+  },
+  "intro": {
+   "tonic": "D#",
+   "mode": "Harmonic minor",
+   "notes": [
+    "D#",
+    "F",
+    "F#",
+    "G#",
+    "A#",
+    "B",
+    "D"
+   ],
+   "brightness": null,
+   "contrast": 0.569,
+   "tonic_share": 0.889,
+   "unsure": true,
+   "alt": "D# Aeolian",
+   "reason": "the notes that would decide (D, C#) are both played",
+   "label": "D# Harmonic minor",
+   "skey": "D# minor"
+  },
+  "outro": {
+   "tonic": "D#",
+   "mode": "Harmonic minor",
+   "notes": [
+    "D#",
+    "F",
+    "F#",
+    "G#",
+    "A#",
+    "B",
+    "D"
+   ],
+   "brightness": null,
+   "contrast": 0.528,
+   "tonic_share": 0.848,
+   "unsure": true,
+   "alt": "D# Aeolian",
+   "reason": "the notes that would decide (D, C#) are both played",
+   "label": "D# Harmonic minor",
+   "skey": "D# minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Mefjus & Maksim MC - Dopamine Hits [1940037482].m4a"
+ },
+ {
+  "file": "No Way Out (feat. Mira Lu Kovacs) [1342673869].opus",
+  "track": {
+   "tonic": "G",
+   "mode": "Aeolian",
+   "notes": [
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "D#",
+    "F"
+   ],
+   "brightness": -1,
+   "contrast": 0.71,
+   "tonic_share": 0.796,
+   "unsure": false,
+   "alt": "G Harmonic minor",
+   "reason": "",
+   "label": "G Aeolian",
+   "skey": "G minor"
+  },
+  "intro": {
+   "tonic": "G",
+   "mode": "Aeolian",
+   "notes": [
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "D#",
+    "F"
+   ],
+   "brightness": -1,
+   "contrast": 0.986,
+   "tonic_share": 0.812,
+   "unsure": true,
+   "alt": "G Phrygian",
+   "reason": "the notes that would decide (A, G#) are barely played",
+   "label": "G Aeolian",
+   "skey": "G minor"
+  },
+  "outro": {
+   "tonic": "G",
+   "mode": "Aeolian",
+   "notes": [
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "D#",
+    "F"
+   ],
+   "brightness": -1,
+   "contrast": 0.636,
+   "tonic_share": 0.656,
+   "unsure": false,
+   "alt": "G Harmonic minor",
+   "reason": "",
+   "label": "G Aeolian",
+   "skey": "G minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/No Way Out (feat. Mira Lu Kovacs) [1342673869].opus"
+ },
+ {
+  "file": "Noisia - Concussion (Mefjus Remix) [1366004821].m4a",
+  "track": {
+   "tonic": "F",
+   "mode": "Phrygian dominant",
+   "notes": [
+    "F",
+    "F#",
+    "A",
+    "A#",
+    "C",
+    "C#",
+    "D#"
+   ],
+   "brightness": null,
+   "contrast": 0.503,
+   "tonic_share": 0.797,
+   "unsure": true,
+   "alt": "F Ionian",
+   "reason": "the notes that would decide (C#, D#, F#, D, E, G) are both played",
+   "label": "F Phrygian dominant",
+   "skey": "F minor"
+  },
+  "intro": {
+   "tonic": "F",
+   "mode": "Lydian",
+   "notes": [
+    "F",
+    "G",
+    "A",
+    "B",
+    "C",
+    "D",
+    "E"
+   ],
+   "brightness": 3,
+   "contrast": 0.508,
+   "tonic_share": 0.859,
+   "unsure": true,
+   "alt": "F Mixolydian",
+   "reason": "the notes that would decide (E, B, D#, A#) are both played",
+   "label": "F Lydian",
+   "skey": "F minor"
+  },
+  "outro": {
+   "tonic": "F",
+   "mode": "Phrygian dominant",
+   "notes": [
+    "F",
+    "F#",
+    "A",
+    "A#",
+    "C",
+    "C#",
+    "D#"
+   ],
+   "brightness": null,
+   "contrast": 0.564,
+   "tonic_share": 0.531,
+   "unsure": true,
+   "alt": "A# Harmonic minor",
+   "reason": "F and A# both sound like home",
+   "label": "F Phrygian dominant",
+   "skey": "F minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Noisia - Concussion (Mefjus Remix) [1366004821].m4a"
+ },
+ {
+  "file": "Nonplus [697001737].m4a",
+  "track": {
+   "tonic": "E",
+   "mode": "Harmonic minor",
+   "notes": [
+    "E",
+    "F#",
+    "G",
+    "A",
+    "B",
+    "C",
+    "D#"
+   ],
+   "brightness": null,
+   "contrast": 0.608,
+   "tonic_share": 0.922,
+   "unsure": true,
+   "alt": "E Aeolian",
+   "reason": "the notes that would decide (D#, D) are both played",
+   "label": "E Harmonic minor",
+   "skey": "E minor"
+  },
+  "intro": {
+   "tonic": "E",
+   "mode": "Lydian",
+   "notes": [
+    "E",
+    "F#",
+    "G#",
+    "A#",
+    "B",
+    "C#",
+    "D#"
+   ],
+   "brightness": 3,
+   "contrast": 0.504,
+   "tonic_share": 0.884,
+   "unsure": true,
+   "alt": "E Harmonic minor",
+   "reason": "the notes that would decide (C#, G#, A#, C, G, A) are both played",
+   "label": "E Lydian",
+   "skey": "E minor"
+  },
+  "outro": {
+   "tonic": "E",
+   "mode": "Aeolian",
+   "notes": [
+    "E",
+    "F#",
+    "G",
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "brightness": -1,
+   "contrast": 0.536,
+   "tonic_share": 0.857,
+   "unsure": true,
+   "alt": "E Phrygian",
+   "reason": "the notes that would decide (F#, F) are both played",
+   "label": "E Aeolian",
+   "skey": "E minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Nonplus [697001737].m4a"
+ },
+ {
+  "file": "Perseverance [1824195963].opus",
+  "track": {
+   "tonic": "D#",
+   "mode": "Aeolian",
+   "notes": [
+    "D#",
+    "F",
+    "F#",
+    "G#",
+    "A#",
+    "B",
+    "C#"
+   ],
+   "brightness": -1,
+   "contrast": 0.645,
+   "tonic_share": 0.836,
+   "unsure": false,
+   "alt": "D# Phrygian",
+   "reason": "",
+   "label": "D# Aeolian",
+   "skey": "D# minor"
+  },
+  "intro": {
+   "tonic": "D#",
+   "mode": "Aeolian",
+   "notes": [
+    "D#",
+    "F",
+    "F#",
+    "G#",
+    "A#",
+    "B",
+    "C#"
+   ],
+   "brightness": -1,
+   "contrast": 0.964,
+   "tonic_share": 0.762,
+   "unsure": false,
+   "alt": "D# Dorian",
+   "reason": "",
+   "label": "D# Aeolian",
+   "skey": "D# minor"
+  },
+  "outro": {
+   "tonic": "D#",
+   "mode": "Phrygian",
+   "notes": [
+    "D#",
+    "E",
+    "F#",
+    "G#",
+    "A#",
+    "B",
+    "C#"
+   ],
+   "brightness": -2,
+   "contrast": 0.58,
+   "tonic_share": 0.849,
+   "unsure": true,
+   "alt": "D# Aeolian",
+   "reason": "the notes that would decide (E, F) are both played",
+   "label": "D# Phrygian",
+   "skey": "D# minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Perseverance [1824195963].opus"
+ },
+ {
+  "file": "Physically (OUT NOW) [436456395].m4a",
+  "track": {
+   "tonic": "E",
+   "mode": "Aeolian",
+   "notes": [
+    "E",
+    "F#",
+    "G",
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "brightness": -1,
+   "contrast": 0.53,
+   "tonic_share": 0.876,
+   "unsure": true,
+   "alt": "E Dorian",
+   "reason": "the notes that would decide (C, C#) are both played",
+   "label": "E Aeolian",
+   "skey": "E minor"
+  },
+  "intro": {
+   "tonic": "E",
+   "mode": "Aeolian",
+   "notes": [
+    "E",
+    "F#",
+    "G",
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "brightness": -1,
+   "contrast": 0.612,
+   "tonic_share": 0.916,
+   "unsure": true,
+   "alt": "E Phrygian",
+   "reason": "the notes that would decide (F#, F) are both played",
+   "label": "E Aeolian",
+   "skey": "E minor"
+  },
+  "outro": {
+   "tonic": "E",
+   "mode": "Lydian",
+   "notes": [
+    "E",
+    "F#",
+    "G#",
+    "A#",
+    "B",
+    "C#",
+    "D#"
+   ],
+   "brightness": 3,
+   "contrast": 0.529,
+   "tonic_share": 0.891,
+   "unsure": true,
+   "alt": "E Dorian",
+   "reason": "the notes that would decide (D#, G#, A#, D, G, A) are both played",
+   "label": "E Lydian",
+   "skey": "E minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Physically (OUT NOW) [436456395].m4a"
+ },
+ {
+  "file": "Pray For Me (feat. Joe Killington) [1772762169].opus",
+  "track": {
+   "tonic": "C",
+   "mode": "Aeolian",
+   "notes": [
+    "C",
+    "D",
+    "D#",
+    "F",
+    "G",
+    "G#",
+    "A#"
+   ],
+   "brightness": -1,
+   "contrast": 0.533,
+   "tonic_share": 0.505,
+   "unsure": true,
+   "alt": "G Phrygian",
+   "reason": "C and G both sound like home",
+   "label": "C Aeolian",
+   "skey": "C minor"
+  },
+  "intro": {
+   "tonic": "C",
+   "mode": "Harmonic minor",
+   "notes": [
+    "C",
+    "D",
+    "D#",
+    "F",
+    "G",
+    "G#",
+    "B"
+   ],
+   "brightness": null,
+   "contrast": 0.623,
+   "tonic_share": 0.56,
+   "unsure": false,
+   "alt": "C Aeolian",
+   "reason": "",
+   "label": "C Harmonic minor",
+   "skey": "C minor"
+  },
+  "outro": {
+   "tonic": "C",
+   "mode": "Harmonic minor",
+   "notes": [
+    "C",
+    "D",
+    "D#",
+    "F",
+    "G",
+    "G#",
+    "B"
+   ],
+   "brightness": null,
+   "contrast": 0.533,
+   "tonic_share": 0.623,
+   "unsure": true,
+   "alt": "C Aeolian",
+   "reason": "the notes that would decide (B, A#) are both played",
+   "label": "C Harmonic minor",
+   "skey": "C minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Pray For Me (feat. Joe Killington) [1772762169].opus"
+ },
+ {
+  "file": "Scorched Earth [1931456546].m4a",
+  "track": {
+   "tonic": "D#",
+   "mode": "Aeolian",
+   "notes": [
+    "D#",
+    "F",
+    "F#",
+    "G#",
+    "A#",
+    "B",
+    "C#"
+   ],
+   "brightness": -1,
+   "contrast": 0.605,
+   "tonic_share": 0.788,
+   "unsure": true,
+   "alt": "D# Phrygian",
+   "reason": "the notes that would decide (F, E) are both played",
+   "label": "D# Aeolian",
+   "skey": "D# minor"
+  },
+  "intro": {
+   "tonic": "D#",
+   "mode": "Phrygian dominant",
+   "notes": [
+    "D#",
+    "E",
+    "G",
+    "G#",
+    "A#",
+    "B",
+    "C#"
+   ],
+   "brightness": null,
+   "contrast": 0.5,
+   "tonic_share": 0.872,
+   "unsure": true,
+   "alt": "D# Lydian",
+   "reason": "the notes that would decide (C#, E, G#, B, C, D, F, A) are both played",
+   "label": "D# Phrygian dominant",
+   "skey": "D# minor"
+  },
+  "outro": {
+   "tonic": "D#",
+   "mode": "Aeolian",
+   "notes": [
+    "D#",
+    "F",
+    "F#",
+    "G#",
+    "A#",
+    "B",
+    "C#"
+   ],
+   "brightness": -1,
+   "contrast": 0.67,
+   "tonic_share": 0.858,
+   "unsure": false,
+   "alt": "D# Phrygian",
+   "reason": "",
+   "label": "D# Aeolian",
+   "skey": "D# minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Scorched Earth [1931456546].m4a"
+ },
+ {
+  "file": "Sh＊t's On F＊re [2245312973].m4a",
+  "track": {
+   "tonic": "D",
+   "mode": "Aeolian",
+   "notes": [
+    "D",
+    "E",
+    "F",
+    "G",
+    "A",
+    "A#",
+    "C"
+   ],
+   "brightness": -1,
+   "contrast": 0.571,
+   "tonic_share": 0.876,
+   "unsure": true,
+   "alt": "D Harmonic minor",
+   "reason": "the notes that would decide (C, C#) are both played",
+   "label": "D Aeolian",
+   "skey": "D minor"
+  },
+  "intro": {
+   "tonic": "D",
+   "mode": "Aeolian",
+   "notes": [
+    "D",
+    "E",
+    "F",
+    "G",
+    "A",
+    "A#",
+    "C"
+   ],
+   "brightness": -1,
+   "contrast": 0.616,
+   "tonic_share": 0.847,
+   "unsure": true,
+   "alt": "D Harmonic minor",
+   "reason": "the notes that would decide (C, C#) are both played",
+   "label": "D Aeolian",
+   "skey": "D minor"
+  },
+  "outro": {
+   "tonic": "D",
+   "mode": "Aeolian",
+   "notes": [
+    "D",
+    "E",
+    "F",
+    "G",
+    "A",
+    "A#",
+    "C"
+   ],
+   "brightness": -1,
+   "contrast": 0.765,
+   "tonic_share": 0.903,
+   "unsure": false,
+   "alt": "D Phrygian",
+   "reason": "",
+   "label": "D Aeolian",
+   "skey": "D minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Sh＊t's On F＊re [2245312973].m4a"
+ },
+ {
+  "file": "Sidewinder - Mefjus & Camo & Krooked [693205096].m4a",
+  "track": {
+   "tonic": "G",
+   "mode": "Dorian",
+   "notes": [
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "E",
+    "F"
+   ],
+   "brightness": 0,
+   "contrast": 0.533,
+   "tonic_share": 0.827,
+   "unsure": true,
+   "alt": "G Aeolian",
+   "reason": "the notes that would decide (E, D#) are both played",
+   "label": "G Dorian",
+   "skey": "G minor"
+  },
+  "intro": {
+   "tonic": "G",
+   "mode": "Dorian",
+   "notes": [
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "E",
+    "F"
+   ],
+   "brightness": 0,
+   "contrast": 0.528,
+   "tonic_share": 0.836,
+   "unsure": true,
+   "alt": "G Aeolian",
+   "reason": "the notes that would decide (E, D#) are both played",
+   "label": "G Dorian",
+   "skey": "G minor"
+  },
+  "outro": {
+   "tonic": "D",
+   "mode": "Aeolian",
+   "notes": [
+    "D",
+    "E",
+    "F",
+    "G",
+    "A",
+    "A#",
+    "C"
+   ],
+   "brightness": -1,
+   "contrast": 0.639,
+   "tonic_share": 0.51,
+   "unsure": true,
+   "alt": "G Dorian",
+   "reason": "D and G both sound like home",
+   "label": "D Aeolian",
+   "skey": "D minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Sidewinder - Mefjus & Camo & Krooked [693205096].m4a"
+ },
+ {
+  "file": "Sinkhole (OUT NOW) [428595336].m4a",
+  "track": {
+   "tonic": "F",
+   "mode": "Phrygian dominant",
+   "notes": [
+    "F",
+    "F#",
+    "A",
+    "A#",
+    "C",
+    "C#",
+    "D#"
+   ],
+   "brightness": null,
+   "contrast": 0.516,
+   "tonic_share": 0.914,
+   "unsure": true,
+   "alt": "F Phrygian",
+   "reason": "the notes that would decide (A, G#) are both played",
+   "label": "F Phrygian dominant",
+   "skey": "F minor"
+  },
+  "intro": {
+   "tonic": "F",
+   "mode": "Phrygian",
+   "notes": [
+    "F",
+    "F#",
+    "G#",
+    "A#",
+    "C",
+    "C#",
+    "D#"
+   ],
+   "brightness": -2,
+   "contrast": 0.511,
+   "tonic_share": 0.854,
+   "unsure": true,
+   "alt": "F Phrygian dominant",
+   "reason": "the notes that would decide (G#, A) are both played",
+   "label": "F Phrygian",
+   "skey": "F minor"
+  },
+  "outro": {
+   "tonic": "F",
+   "mode": "Lydian",
+   "notes": [
+    "F",
+    "G",
+    "A",
+    "B",
+    "C",
+    "D",
+    "E"
+   ],
+   "brightness": 3,
+   "contrast": 0.518,
+   "tonic_share": 0.889,
+   "unsure": true,
+   "alt": "F Harmonic minor",
+   "reason": "the notes that would decide (D, A, B, C#, G#, A#) are both played",
+   "label": "F Lydian",
+   "skey": "F minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Sinkhole (OUT NOW) [428595336].m4a"
+ },
+ {
+  "file": "Skrillex, Noisia, josh pan & Dylan Brady - Supersonic (My Existence) [1065012607].m4a",
+  "track": {
+   "tonic": "A",
+   "mode": "Harmonic minor",
+   "notes": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F",
+    "G#"
+   ],
+   "brightness": null,
+   "contrast": 0.672,
+   "tonic_share": 0.801,
+   "unsure": false,
+   "alt": "A Aeolian",
+   "reason": "",
+   "label": "A Harmonic minor",
+   "skey": "A minor"
+  },
+  "intro": {
+   "tonic": "A",
+   "mode": "Harmonic minor",
+   "notes": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F",
+    "G#"
+   ],
+   "brightness": null,
+   "contrast": 0.887,
+   "tonic_share": 0.742,
+   "unsure": false,
+   "alt": "A Aeolian",
+   "reason": "",
+   "label": "A Harmonic minor",
+   "skey": "A minor"
+  },
+  "outro": {
+   "tonic": "A",
+   "mode": "Harmonic minor",
+   "notes": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F",
+    "G#"
+   ],
+   "brightness": null,
+   "contrast": 0.728,
+   "tonic_share": 0.836,
+   "unsure": false,
+   "alt": "A Aeolian",
+   "reason": "",
+   "label": "A Harmonic minor",
+   "skey": "A minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Skrillex, Noisia, josh pan & Dylan Brady - Supersonic (My Existence) [1065012607].m4a"
+ },
+ {
+  "file": "Skylark - Stargazer [1520844169].m4a",
+  "track": {
+   "tonic": "C",
+   "mode": "Aeolian",
+   "notes": [
+    "C",
+    "D",
+    "D#",
+    "F",
+    "G",
+    "G#",
+    "A#"
+   ],
+   "brightness": -1,
+   "contrast": 0.648,
+   "tonic_share": 0.515,
+   "unsure": true,
+   "alt": "G Phrygian",
+   "reason": "C and G both sound like home",
+   "label": "C Aeolian",
+   "skey": "C minor"
+  },
+  "intro": {
+   "tonic": "G",
+   "mode": "Phrygian",
+   "notes": [
+    "G",
+    "G#",
+    "A#",
+    "C",
+    "D",
+    "D#",
+    "F"
+   ],
+   "brightness": -2,
+   "contrast": 0.785,
+   "tonic_share": 0.834,
+   "unsure": false,
+   "alt": "G Aeolian",
+   "reason": "",
+   "label": "G Phrygian",
+   "skey": "G minor"
+  },
+  "outro": {
+   "tonic": "C",
+   "mode": "Aeolian",
+   "notes": [
+    "C",
+    "D",
+    "D#",
+    "F",
+    "G",
+    "G#",
+    "A#"
+   ],
+   "brightness": -1,
+   "contrast": 0.765,
+   "tonic_share": 0.625,
+   "unsure": true,
+   "alt": "C Phrygian",
+   "reason": "the notes that would decide (D, C#) are barely played",
+   "label": "C Aeolian",
+   "skey": "C minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Skylark - Stargazer [1520844169].m4a"
+ },
+ {
+  "file": "Sota, Circadian, Mila Falls - Mesmer [1585728627].m4a",
+  "track": {
+   "tonic": "A#",
+   "mode": "Harmonic minor",
+   "notes": [
+    "A#",
+    "C",
+    "C#",
+    "D#",
+    "F",
+    "F#",
+    "A"
+   ],
+   "brightness": null,
+   "contrast": 0.569,
+   "tonic_share": 0.577,
+   "unsure": true,
+   "alt": "A# Aeolian",
+   "reason": "the notes that would decide (A, G#) are both played",
+   "label": "A# Harmonic minor",
+   "skey": "A# minor"
+  },
+  "intro": {
+   "tonic": "A#",
+   "mode": "Aeolian",
+   "notes": [
+    "A#",
+    "C",
+    "C#",
+    "D#",
+    "F",
+    "F#",
+    "G#"
+   ],
+   "brightness": -1,
+   "contrast": 0.724,
+   "tonic_share": 0.766,
+   "unsure": false,
+   "alt": "A# Harmonic minor",
+   "reason": "",
+   "label": "A# Aeolian",
+   "skey": "A# minor"
+  },
+  "outro": {
+   "tonic": "F",
+   "mode": "Mixolydian",
+   "notes": [
+    "F",
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "D#"
+   ],
+   "brightness": 1,
+   "contrast": 0.636,
+   "tonic_share": 0.871,
+   "unsure": false,
+   "alt": "F Ionian",
+   "reason": "",
+   "label": "F Mixolydian",
+   "skey": "F major"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Sota, Circadian, Mila Falls - Mesmer [1585728627].m4a"
+ },
+ {
+  "file": "Suicide Bassline VIP [243238995].m4a",
+  "track": {
+   "tonic": "G",
+   "mode": "Harmonic minor",
+   "notes": [
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "D#",
+    "F#"
+   ],
+   "brightness": null,
+   "contrast": 0.546,
+   "tonic_share": 0.784,
+   "unsure": true,
+   "alt": "G Aeolian",
+   "reason": "the notes that would decide (F#, F) are both played",
+   "label": "G Harmonic minor",
+   "skey": "G minor"
+  },
+  "intro": {
+   "tonic": "G",
+   "mode": "Lydian",
+   "notes": [
+    "G",
+    "A",
+    "B",
+    "C#",
+    "D",
+    "E",
+    "F#"
+   ],
+   "brightness": 3,
+   "contrast": 0.507,
+   "tonic_share": 0.792,
+   "unsure": true,
+   "alt": "G Harmonic minor",
+   "reason": "the notes that would decide (C#, E, B, C, D#, A#) are both played",
+   "label": "G Lydian",
+   "skey": "G minor"
+  },
+  "outro": {
+   "tonic": "G",
+   "mode": "Aeolian",
+   "notes": [
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "D#",
+    "F"
+   ],
+   "brightness": -1,
+   "contrast": 0.507,
+   "tonic_share": 0.825,
+   "unsure": true,
+   "alt": "G Harmonic minor",
+   "reason": "the notes that would decide (F, F#) are both played",
+   "label": "G Aeolian",
+   "skey": "G minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Suicide Bassline VIP [243238995].m4a"
+ },
+ {
+  "file": "Teddy Killerz - Noir [899431270].m4a",
+  "track": {
+   "tonic": "G",
+   "mode": "Phrygian",
+   "notes": [
+    "G",
+    "G#",
+    "A#",
+    "C",
+    "D",
+    "D#",
+    "F"
+   ],
+   "brightness": -2,
+   "contrast": 0.557,
+   "tonic_share": 0.891,
+   "unsure": true,
+   "alt": "G Harmonic minor",
+   "reason": "the notes that would decide (F, G#, F#, A) are both played",
+   "label": "G Phrygian",
+   "skey": "G minor"
+  },
+  "intro": {
+   "tonic": "G",
+   "mode": "Harmonic minor",
+   "notes": [
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "D#",
+    "F#"
+   ],
+   "brightness": null,
+   "contrast": 0.509,
+   "tonic_share": 0.877,
+   "unsure": true,
+   "alt": "G Aeolian",
+   "reason": "the notes that would decide (F#, F) are barely played",
+   "label": "G Harmonic minor",
+   "skey": "G minor"
+  },
+  "outro": {
+   "tonic": "G",
+   "mode": "Phrygian",
+   "notes": [
+    "G",
+    "G#",
+    "A#",
+    "C",
+    "D",
+    "D#",
+    "F"
+   ],
+   "brightness": -2,
+   "contrast": 0.682,
+   "tonic_share": 0.75,
+   "unsure": false,
+   "alt": "G Locrian",
+   "reason": "",
+   "label": "G Phrygian",
+   "skey": "G minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Teddy Killerz - Noir [899431270].m4a"
+ },
+ {
+  "file": "The Hole [1708204287].m4a",
+  "track": {
+   "tonic": "F",
+   "mode": "Mixolydian",
+   "notes": [
+    "F",
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "D#"
+   ],
+   "brightness": 1,
+   "contrast": 0.544,
+   "tonic_share": 0.772,
+   "unsure": true,
+   "alt": "F Ionian",
+   "reason": "the notes that would decide (D#, E) are both played",
+   "label": "F Mixolydian",
+   "skey": "F major"
+  },
+  "intro": {
+   "tonic": "F",
+   "mode": "Mixolydian",
+   "notes": [
+    "F",
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "D#"
+   ],
+   "brightness": 1,
+   "contrast": 0.692,
+   "tonic_share": 0.87,
+   "unsure": false,
+   "alt": "F Phrygian dominant",
+   "reason": "",
+   "label": "F Mixolydian",
+   "skey": "F major"
+  },
+  "outro": {
+   "tonic": "F",
+   "mode": "Ionian",
+   "notes": [
+    "F",
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "E"
+   ],
+   "brightness": 2,
+   "contrast": 0.509,
+   "tonic_share": 0.825,
+   "unsure": true,
+   "alt": "F Mixolydian",
+   "reason": "the notes that would decide (E, D#) are both played",
+   "label": "F Ionian",
+   "skey": "F major"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/The Hole [1708204287].m4a"
+ },
+ {
+  "file": "Virtual Riot & Autodrive - Nightmare feat. Splitbreed [191408547].m4a",
+  "track": {
+   "tonic": "E",
+   "mode": "Phrygian dominant",
+   "notes": [
+    "E",
+    "F",
+    "G#",
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "brightness": null,
+   "contrast": 0.502,
+   "tonic_share": 0.831,
+   "unsure": true,
+   "alt": "E Harmonic minor",
+   "reason": "the notes that would decide (D, F, G#, D#, F#, G) are both played",
+   "label": "E Phrygian dominant",
+   "skey": "E minor"
+  },
+  "intro": {
+   "tonic": "E",
+   "mode": "Harmonic minor",
+   "notes": [
+    "E",
+    "F#",
+    "G",
+    "A",
+    "B",
+    "C",
+    "D#"
+   ],
+   "brightness": null,
+   "contrast": 0.571,
+   "tonic_share": 0.906,
+   "unsure": true,
+   "alt": "E Aeolian",
+   "reason": "the notes that would decide (D#, D) are both played",
+   "label": "E Harmonic minor",
+   "skey": "E minor"
+  },
+  "outro": {
+   "tonic": "E",
+   "mode": "Phrygian dominant",
+   "notes": [
+    "E",
+    "F",
+    "G#",
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "brightness": null,
+   "contrast": 0.553,
+   "tonic_share": 0.854,
+   "unsure": true,
+   "alt": "E Lydian",
+   "reason": "the notes that would decide (C, D, F, A, C#, D#, F#, A#) are both played",
+   "label": "E Phrygian dominant",
+   "skey": "E minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Virtual Riot & Autodrive - Nightmare feat. Splitbreed [191408547].m4a"
+ },
+ {
+  "file": "Virtual Riot & DIESEL - Damage ft. Shaquille O'Neal [2025086752].m4a",
+  "track": {
+   "tonic": "D#",
+   "mode": "Phrygian",
+   "notes": [
+    "D#",
+    "E",
+    "F#",
+    "G#",
+    "A#",
+    "B",
+    "C#"
+   ],
+   "brightness": -2,
+   "contrast": 0.592,
+   "tonic_share": 0.671,
+   "unsure": true,
+   "alt": "D# Phrygian dominant",
+   "reason": "the notes that would decide (F#, G) are both played",
+   "label": "D# Phrygian",
+   "skey": "D# minor"
+  },
+  "intro": {
+   "tonic": "D#",
+   "mode": "Phrygian",
+   "notes": [
+    "D#",
+    "E",
+    "F#",
+    "G#",
+    "A#",
+    "B",
+    "C#"
+   ],
+   "brightness": -2,
+   "contrast": 0.572,
+   "tonic_share": 0.59,
+   "unsure": true,
+   "alt": "D# Harmonic minor",
+   "reason": "the notes that would decide (C#, E, D, F) are both played",
+   "label": "D# Phrygian",
+   "skey": "D# minor"
+  },
+  "outro": {
+   "tonic": "D#",
+   "mode": "Aeolian",
+   "notes": [
+    "D#",
+    "F",
+    "F#",
+    "G#",
+    "A#",
+    "B",
+    "C#"
+   ],
+   "brightness": -1,
+   "contrast": 0.554,
+   "tonic_share": 0.682,
+   "unsure": true,
+   "alt": "D# Phrygian",
+   "reason": "the notes that would decide (F, E) are both played",
+   "label": "D# Aeolian",
+   "skey": "D# minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Virtual Riot & DIESEL - Damage ft. Shaquille O'Neal [2025086752].m4a"
+ },
+ {
+  "file": "Virtual Riot - So Sorry (RANKZ Remix) [1775448219].m4a",
+  "track": {
+   "tonic": "D#",
+   "mode": "Phrygian",
+   "notes": [
+    "D#",
+    "E",
+    "F#",
+    "G#",
+    "A#",
+    "B",
+    "C#"
+   ],
+   "brightness": -2,
+   "contrast": 0.503,
+   "tonic_share": 0.637,
+   "unsure": true,
+   "alt": "D# Harmonic minor",
+   "reason": "the notes that would decide (C#, E, D, F) are both played",
+   "label": "D# Phrygian",
+   "skey": "D# minor"
+  },
+  "intro": {
+   "tonic": "D#",
+   "mode": "Harmonic minor",
+   "notes": [
+    "D#",
+    "F",
+    "F#",
+    "G#",
+    "A#",
+    "B",
+    "D"
+   ],
+   "brightness": null,
+   "contrast": 0.61,
+   "tonic_share": 0.6,
+   "unsure": true,
+   "alt": "D# Aeolian",
+   "reason": "the notes that would decide (D, C#) are both played",
+   "label": "D# Harmonic minor",
+   "skey": "G# minor"
+  },
+  "outro": {
+   "tonic": "D#",
+   "mode": "Mixolydian",
+   "notes": [
+    "D#",
+    "F",
+    "G",
+    "G#",
+    "A#",
+    "C",
+    "C#"
+   ],
+   "brightness": 1,
+   "contrast": 0.503,
+   "tonic_share": 0.896,
+   "unsure": true,
+   "alt": "D# Ionian",
+   "reason": "the notes that would decide (C#, D) are both played",
+   "label": "D# Mixolydian",
+   "skey": "D# minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Virtual Riot - So Sorry (RANKZ Remix) [1775448219].m4a"
+ },
+ {
+  "file": "Virtual Riot - Statues [2299706882].m4a",
+  "track": {
+   "tonic": "D",
+   "mode": "Aeolian",
+   "notes": [
+    "D",
+    "E",
+    "F",
+    "G",
+    "A",
+    "A#",
+    "C"
+   ],
+   "brightness": -1,
+   "contrast": 0.775,
+   "tonic_share": 0.882,
+   "unsure": false,
+   "alt": "D Phrygian",
+   "reason": "",
+   "label": "D Aeolian",
+   "skey": "D minor"
+  },
+  "intro": {
+   "tonic": "F",
+   "mode": "Ionian",
+   "notes": [
+    "F",
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D",
+    "E"
+   ],
+   "brightness": 2,
+   "contrast": 0.719,
+   "tonic_share": 0.51,
+   "unsure": true,
+   "alt": "D Aeolian",
+   "reason": "F and D both sound like home",
+   "label": "F Ionian",
+   "skey": "D minor"
+  },
+  "outro": {
+   "tonic": "D",
+   "mode": "Aeolian",
+   "notes": [
+    "D",
+    "E",
+    "F",
+    "G",
+    "A",
+    "A#",
+    "C"
+   ],
+   "brightness": -1,
+   "contrast": 0.622,
+   "tonic_share": 0.84,
+   "unsure": false,
+   "alt": "D Phrygian",
+   "reason": "",
+   "label": "D Aeolian",
+   "skey": "D minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Virtual Riot - Statues [2299706882].m4a"
+ },
+ {
+  "file": "Virtual Riot, Dodge & Fuski - Found You ft. CHROME [2299706891].m4a",
+  "track": {
+   "tonic": "E",
+   "mode": "Aeolian",
+   "notes": [
+    "E",
+    "F#",
+    "G",
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "brightness": -1,
+   "contrast": 0.582,
+   "tonic_share": 0.769,
+   "unsure": true,
+   "alt": "E Dorian",
+   "reason": "the notes that would decide (C, C#) are both played",
+   "label": "E Aeolian",
+   "skey": "E minor"
+  },
+  "intro": {
+   "tonic": "E",
+   "mode": "Aeolian",
+   "notes": [
+    "E",
+    "F#",
+    "G",
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "brightness": -1,
+   "contrast": 0.564,
+   "tonic_share": 0.761,
+   "unsure": true,
+   "alt": "E Dorian",
+   "reason": "the notes that would decide (C, C#) are both played",
+   "label": "E Aeolian",
+   "skey": "E minor"
+  },
+  "outro": {
+   "tonic": "E",
+   "mode": "Aeolian",
+   "notes": [
+    "E",
+    "F#",
+    "G",
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "brightness": -1,
+   "contrast": 0.534,
+   "tonic_share": 0.636,
+   "unsure": true,
+   "alt": "E Dorian",
+   "reason": "the notes that would decide (C, C#) are both played",
+   "label": "E Aeolian",
+   "skey": "E minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Virtual Riot, Dodge & Fuski - Found You ft. CHROME [2299706891].m4a"
+ },
+ {
+  "file": "Virtual Riot, Tokyo Machine - The First Time [2299706879].m4a",
+  "track": {
+   "tonic": "G",
+   "mode": "Ionian",
+   "notes": [
+    "G",
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F#"
+   ],
+   "brightness": 2,
+   "contrast": 0.709,
+   "tonic_share": 0.552,
+   "unsure": false,
+   "alt": "G Lydian",
+   "reason": "",
+   "label": "G Ionian",
+   "skey": "G major"
+  },
+  "intro": {
+   "tonic": "G",
+   "mode": "Ionian",
+   "notes": [
+    "G",
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F#"
+   ],
+   "brightness": 2,
+   "contrast": 0.673,
+   "tonic_share": 0.883,
+   "unsure": true,
+   "alt": "G Lydian",
+   "reason": "the notes that would decide (C, C#) are barely played",
+   "label": "G Ionian",
+   "skey": "G major"
+  },
+  "outro": {
+   "tonic": "G",
+   "mode": "Ionian",
+   "notes": [
+    "G",
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F#"
+   ],
+   "brightness": 2,
+   "contrast": 0.576,
+   "tonic_share": 0.782,
+   "unsure": true,
+   "alt": "G Lydian",
+   "reason": "the notes that would decide (C, C#) are both played",
+   "label": "G Ionian",
+   "skey": "G major"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Virtual Riot, Tokyo Machine - The First Time [2299706879].m4a"
+ },
+ {
+  "file": "Waeys, Bensley & Hoax - Twerp [1964158847].m4a",
+  "track": {
+   "tonic": "D#",
+   "mode": "Aeolian",
+   "notes": [
+    "D#",
+    "F",
+    "F#",
+    "G#",
+    "A#",
+    "B",
+    "C#"
+   ],
+   "brightness": -1,
+   "contrast": 0.524,
+   "tonic_share": 0.817,
+   "unsure": true,
+   "alt": "D# Dorian",
+   "reason": "the notes that would decide (B, C) are both played",
+   "label": "D# Aeolian",
+   "skey": "D# minor"
+  },
+  "intro": {
+   "tonic": "D#",
+   "mode": "Aeolian",
+   "notes": [
+    "D#",
+    "F",
+    "F#",
+    "G#",
+    "A#",
+    "B",
+    "C#"
+   ],
+   "brightness": -1,
+   "contrast": 1.0,
+   "tonic_share": 0.748,
+   "unsure": true,
+   "alt": "D# Phrygian",
+   "reason": "the notes that would decide (F, E) are barely played",
+   "label": "D# Aeolian",
+   "skey": "D# minor"
+  },
+  "outro": {
+   "tonic": "D#",
+   "mode": "Lydian",
+   "notes": [
+    "D#",
+    "F",
+    "G",
+    "A",
+    "A#",
+    "C",
+    "D"
+   ],
+   "brightness": 3,
+   "contrast": 0.631,
+   "tonic_share": 0.725,
+   "unsure": false,
+   "alt": "D# Ionian",
+   "reason": "",
+   "label": "D# Lydian",
+   "skey": "D# major"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Waeys, Bensley & Hoax - Twerp [1964158847].m4a"
+ },
+ {
+  "file": "Without Them [1161092662].m4a",
+  "track": {
+   "tonic": "E",
+   "mode": "Dorian",
+   "notes": [
+    "E",
+    "F#",
+    "G",
+    "A",
+    "B",
+    "C#",
+    "D"
+   ],
+   "brightness": 0,
+   "contrast": 0.501,
+   "tonic_share": 0.765,
+   "unsure": true,
+   "alt": "E Aeolian",
+   "reason": "the notes that would decide (C#, C) are both played",
+   "label": "E Dorian",
+   "skey": "E minor"
+  },
+  "intro": {
+   "tonic": "E",
+   "mode": "Dorian",
+   "notes": [
+    "E",
+    "F#",
+    "G",
+    "A",
+    "B",
+    "C#",
+    "D"
+   ],
+   "brightness": 0,
+   "contrast": 0.504,
+   "tonic_share": 0.605,
+   "unsure": true,
+   "alt": "E Aeolian",
+   "reason": "the notes that would decide (C#, C) are both played",
+   "label": "E Dorian",
+   "skey": "E minor"
+  },
+  "outro": {
+   "tonic": "E",
+   "mode": "Aeolian",
+   "notes": [
+    "E",
+    "F#",
+    "G",
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "brightness": -1,
+   "contrast": 0.559,
+   "tonic_share": 0.603,
+   "unsure": true,
+   "alt": "E Phrygian",
+   "reason": "the notes that would decide (F#, F) are barely played",
+   "label": "E Aeolian",
+   "skey": "E minor"
+  },
+  "url": "file:///R:/Musique/Android/neuro soundcloud/Without Them [1161092662].m4a"
+ }
+]

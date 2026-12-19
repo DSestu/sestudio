@@ -1,0 +1,68 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Playlist rows: energy thread</title>
+<style>
+:root{--bg:#0b0f16;--panel:#11161f;--line:#1c232f;--tx:#e8edf5;--mut:#8a94a6;--acc:#00b4f0;--chip:#1a212c;
+ /* knobs: change and reload */ --thread-h:34px;--thread-w:min(34%,420px)}
+*{box-sizing:border-box}body{margin:0;background:#06090e;color:var(--tx);font:13px/1.3 system-ui,Segoe UI,sans-serif;padding:24px}
+h1{font-size:15px;margin:0 0 4px}p.n{color:var(--mut);margin:0 0 16px}
+.wrap{display:flex;gap:32px;align-items:flex-start;flex-wrap:wrap}
+.lbl{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.08em;margin:0 0 8px}
+.desk{width:1040px;background:var(--bg);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.top{display:flex;gap:10px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}
+.top b{font-size:14px}.top .s{flex:1;max-width:420px;border:1px solid #0a6e92;border-radius:8px;padding:6px 10px;color:var(--mut)}
+.main{display:flex}.side{width:210px;padding:14px 16px;border-right:1px solid var(--line);color:var(--mut)}
+.side div{padding:5px 0}.side .sel{background:#0e3f52;color:#fff;border-radius:8px;padding:7px 10px;margin:4px -6px}
+.side h6{margin:14px 0 4px;font-size:10px;letter-spacing:.1em}
+.list{flex:1;padding:12px 16px;min-width:0}.bar{display:flex;gap:14px;align-items:center;color:var(--mut);margin-bottom:10px}
+.bar .pill{background:var(--acc);color:#001a24;border-radius:6px;padding:4px 10px;margin-left:auto}
+.row{display:flex;align-items:center;gap:14px;padding:9px 0;position:relative}
+.row .t{width:300px;flex:none}.row .t b{display:block;font-size:13px}.row .t i{font-style:normal;color:var(--mut);font-size:12px}
+.chips{display:flex;gap:6px;margin-top:6px}.chip{background:var(--chip);border-radius:10px;padding:2px 8px;font-size:11px;color:#b9c2d0}
+.row canvas.th{flex:1;height:var(--thread-h);min-width:120px;display:block}
+.meta{display:flex;gap:8px;align-items:center;color:var(--mut);font-size:11px;white-space:nowrap}
+.dnb{color:#2fc7a0;border:1px solid #17493f;border-radius:10px;padding:1px 6px}.mood{display:flex;gap:4px;align-items:center;color:#d6dbe6}
+.mood:before{content:"";width:8px;height:8px;border-radius:50%;background:#d457a8}
+.sep{border-top:1px solid var(--line)}
+/* phone */
+.phone{width:390px;background:var(--bg);border:1px solid var(--line);border-radius:28px;overflow:hidden;padding:0 0 12px}
+.ptop{padding:14px 16px;display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line)}
+.ptop .s{flex:1;border:1px solid #0a6e92;border-radius:8px;padding:6px 10px;color:var(--mut)}
+.pl{padding:10px 14px}.prow{padding:10px 0;border-top:1px solid var(--line)}
+.prow:first-child{border-top:0}.prow .l1{display:flex;justify-content:space-between;gap:8px}
+.prow b{font-size:14px}.prow i{display:block;font-style:normal;color:var(--mut);font-size:12px}
+.prow .r{text-align:right;color:var(--mut);font-size:11px;white-space:nowrap}
+.prow canvas.th{width:100%;height:26px;display:block;margin-top:8px}
+.prow .chips{margin-top:8px}
+.tabs{display:flex;justify-content:space-around;border-top:1px solid var(--line);padding:10px 0 0;color:var(--mut);font-size:11px}
+</style></head><body>
+<h1>Energy thread in playlist rows</h1>
+<p class="n">Same thread as the player queue (same palette, bars by section height). Sketch: blue box = the free middle of the row. Knobs: <code>--thread-h</code>, <code>--thread-w</code> at the top of the CSS.</p>
+<div class="wrap">
+ <div><p class="lbl">Desktop</p><div class="desk" id="desk"></div></div>
+ <div><p class="lbl">Phone</p><div class="phone" id="ph"></div></div>
+</div>
+<script>
+const T=[["Before You","Maysev & The Caracal Project","Energy holds","DnB 39%","Dark","165","3:44"],
+["Before You","Maysev & The Caracal Project","Energy lifts","DnB 39%","Dark","165","3:44"],
+["Black Bloc","Unknown artist","Energy lifts","DnB 46%","Dark","172","4:11"],
+["Damage ft. Shaquille O'Neal","Virtual Riot & DIESEL","Energy eases off","DnB 43%","Menacing","174","3:15"],
+["Perseverance","Unknown artist","Energy holds","DnB 50%","Dark","172","3:52"],
+["Left","Maysev","Energy lifts","DnB 65%","Dark","172","3:12"]];
+const REEF=[[0,44,.11,215],[.5,74,.13,188],[.9,90,.13,155],[1,97,.07,155]],H={intro:.45,breakdown:.45,buildup:.7,drop:1,outro:.45};
+function reef(v,a=1){v=Math.max(0,Math.min(1,v));let i=0;while(i<2&&v>REEF[i+1][0])i++;const[p0,l0,c0,h0]=REEF[i],[p1,l1,c1,h1]=REEF[i+1],f=(v-p0)/(p1-p0);return`oklch(${l0+(l1-l0)*f}% ${c0+(c1-c0)*f} ${h0+(h1-h0)*f} / ${a})`}
+function rnd(s){return()=>(s=Math.imul(s^s>>>15,2246822507)>>>0,(s^s>>>13)/4294967296+.5)}
+function bars(seed){const r=rnd(seed*977+3),secs=[["intro",8],["buildup",8],["drop",24],["breakdown",12],["buildup",8],["drop",24],["outro",8]],o=[];let b=0;
+ for(const[k,n]of secs){const base=k==="drop"?.8:k==="buildup"?.55:.25;for(let i=0;i<n;i++)o.push({k,s:i===0&&b>0,v:Math.min(1,Math.max(0,base+(r()-.5)*.25))});b+=n}return o}
+function draw(c,seed){const w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio||1;c.width=w*d;c.height=h*d;const g=c.getContext('2d');g.scale(d,d);
+ const b=bars(seed),bw=w/b.length;b.forEach((x,i)=>{const hh=h*H[x.k];g.fillStyle=reef(x.v);g.fillRect(i*bw+(x.s?1.5:0),h-hh,bw-(x.s?1.5:0)+.4,hh)})}
+const chips=t=>`<div class="chips"><span class="chip">8 bars · synced</span><span class="chip">Same key</span><span class="chip">${t[2]}</span></div>`;
+const meta=t=>`<div class="meta"><span class="dnb">${t[3]}</span><span class="mood">${t[4]}</span><span>${t[5]} bpm</span><span>${t[6]}</span><span>···</span></div>`;
+desk.innerHTML=`<div class="top"><b>New playlist</b><div class="s">Search your libraries and online, or paste a link</div></div>
+<div class="main"><div class="side"><h6>LIBRARIES</h6><div>All</div><div>neuro soundcloud</div><div>perso</div><h6>PLAYLISTS</h6><div>Queue</div><div class="sel">New playlist</div></div>
+<div class="list"><div class="bar"><span>13 tracks · 51:00 · <span style="color:#f2c14e">2 tempo jumps</span></span><span class="pill">Play</span></div>`+
+T.map((t,i)=>`<div class="row ${i?'sep':''}"><div class="t"><b>${t[0]}</b><i>${t[1]}</i>${chips(t)}</div><canvas class="th" data-s="${i}"></canvas>${meta(t)}</div>`).join('')+`</div></div>`;
+ph.innerHTML=`<div class="ptop"><b>New playlist</b><div class="s">Search…</div></div><div class="pl">`+
+T.slice(0,5).map((t,i)=>`<div class="prow"><div class="l1"><div><b>${t[0]}</b><i>${t[1]}</i></div><div class="r">${t[3]} · ${t[5]} bpm<br>${t[6]}</div></div><canvas class="th" data-s="${i}"></canvas>${chips(t)}</div>`).join('')+`</div><div class="tabs"><span>Home</span><span>Library</span><span>Search</span><span>Queue</span><span>More</span></div>`;
+document.querySelectorAll('canvas.th').forEach(c=>draw(c,+c.dataset.s));
+addEventListener('resize',()=>document.querySelectorAll('canvas.th').forEach(c=>draw(c,+c.dataset.s)));
+</script></body></html>

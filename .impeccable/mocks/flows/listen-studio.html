@@ -1,0 +1,300 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Listen and Studio</title>
+<style>
+:root{--house:oklch(16% .015 240);--aisle:oklch(20% .02 240);--row:oklch(26% .025 240);--slate:oklch(30% .02 240);--ink:oklch(92% .01 240);--dim:oklch(92% .01 240/.6);--faint:oklch(92% .01 240/.42);--blue:oklch(72% .16 230);--blue-ink:oklch(18% .05 230);--coral:oklch(70% .17 25);--good:oklch(76% .17 155);--violet:oklch(58% .2 300);--rose:oklch(70% .15 350);--gold:oklch(85% .12 85);--ease:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box}html{color-scheme:dark}body{margin:0;background:#06080b;color:var(--ink);font:14px/1.43 ui-sans-serif,system-ui,sans-serif}
+::selection{background:oklch(72% .16 230/.35)}
+h1{font-size:20px;font-weight:600;letter-spacing:-.02em;margin:28px 28px 4px}h1+p{margin:0 28px 20px;color:var(--dim);max-width:72ch}
+.sec{padding:8px 28px 40px}.sec>h2{font-size:15px;font-weight:600;letter-spacing:-.02em;margin:0 0 4px}.sec>p{margin:0 0 14px;color:var(--dim);max-width:78ch;font-size:13px}
+.pair{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+/* chrome */
+.desk{width:1280px;height:800px;background:var(--house);border-radius:14px;overflow:hidden;display:flex;position:relative}
+.rail{width:84px;margin:12px 0 12px 12px;border-radius:16px;background:oklch(20% .02 240/.6);display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:6px}
+.rail .logo{width:26px;height:30px;border-radius:8px;background:linear-gradient(180deg,var(--ink),var(--blue));margin-bottom:12px;clip-path:polygon(30% 0,100% 0,70% 50%,100% 100%,0 100%,30% 50%)}
+.rail .q{width:52px;height:52px;border-radius:14px;background:var(--blue);display:grid;place-items:center;margin-bottom:10px}
+.rail .q:after{content:"";width:16px;height:16px;border:2.5px solid var(--blue-ink);border-radius:50%}
+.rail .it{width:62px;padding:7px 0 5px;border-radius:10px;font-size:11px;color:var(--dim);text-align:center}
+.rail .it i{display:block;width:18px;height:18px;margin:0 auto 4px;border:1.6px solid currentColor;border-radius:5px}
+.rail .it.on{background:var(--row);color:var(--blue)}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;padding:12px 16px 0}
+.top{background:var(--aisle);border-radius:14px;padding:10px 14px;display:flex;align-items:center;gap:14px}
+.top .t{font-size:19px;font-weight:600;letter-spacing:-.02em;line-height:1.1}.top .t small{display:block;font-size:11px;font-weight:400;color:var(--dim);letter-spacing:0}
+.search{flex:1;height:40px;border-radius:9px;border:2px solid oklch(72% .16 230/.8);box-shadow:0 0 0 4px oklch(72% .16 230/.15);background:var(--house);display:flex;align-items:center;gap:8px;padding:0 12px;color:var(--faint);font-size:13px}
+.search:before{content:"";width:11px;height:11px;border:2px solid var(--blue);border-radius:50%}
+.tabs{display:flex;gap:2px;background:var(--house);border-radius:10px;padding:3px}.tabs span{padding:6px 14px;border-radius:8px;font-size:13px;color:var(--dim)}.tabs .on{background:var(--row);color:var(--blue)}
+.bell{width:38px;height:38px;border-radius:10px;background:var(--row)}
+.body{flex:1;min-height:0;display:flex;gap:16px;padding:14px 0 84px}
+.bar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:576px;height:62px;border-radius:16px;background:oklch(20% .02 240/.96);border:1px solid oklch(76% .17 155/.35);display:flex;align-items:center;gap:12px;padding:0 14px;box-shadow:0 10px 30px oklch(0% 0 0/.5)}
+.bar .ic{width:34px;height:34px;border-radius:9px;background:var(--row)}.bar .tx{flex:1;font-size:13px;line-height:1.3}.bar .tx small{display:block;font-size:11px;color:var(--dim)}
+.bar .pl{width:40px;height:40px;border-radius:12px;background:var(--blue)}
+.phone{width:390px;height:844px;background:var(--house);border-radius:34px;overflow:hidden;position:relative;border:1px solid var(--row);display:flex;flex-direction:column}
+.pt{margin:10px 10px 0;background:var(--aisle);border-radius:18px;padding:12px 14px 10px}
+.pt .row1{display:flex;align-items:center;gap:8px}.pt b{font-size:19px;font-weight:600;letter-spacing:-.02em;flex:1}.pt .ib{width:34px;height:34px;border-radius:10px;background:var(--row)}
+.pt .tabs{margin-top:10px}.pt .tabs span{flex:1;text-align:center;padding:6px 0}
+.pb{flex:1;min-height:0;overflow:hidden;padding:12px 12px 150px;display:flex;flex-direction:column;gap:12px}
+.pbar{position:absolute;left:10px;right:10px;bottom:10px;border-radius:20px;background:oklch(20% .02 240/.97);border:1px solid oklch(76% .17 155/.35);overflow:hidden}
+.pbar .np{display:flex;align-items:center;gap:10px;padding:10px 12px}.pbar .np .ic{width:34px;height:34px;border-radius:9px;background:var(--row)}.pbar .np .tx{flex:1;font-size:13px;line-height:1.25}.pbar .np small{display:block;font-size:11px;color:var(--dim)}.pbar .np .pl{width:40px;height:40px;border-radius:12px;background:var(--blue)}
+.pbar .dock{display:flex;justify-content:space-around;align-items:center;padding:6px 6px 10px;font-size:11px;color:var(--dim);border-top:1px solid var(--row)}.pbar .dock span{text-align:center;width:60px}.pbar .dock i{display:block;width:18px;height:18px;border:1.6px solid currentColor;border-radius:5px;margin:0 auto 3px}.pbar .dock .s{width:50px;height:46px;border-radius:14px;background:var(--blue)}.pbar .dock .on{color:var(--blue)}
+/* bits */
+.panel{background:var(--aisle);border-radius:12px}
+.h{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+.chip{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:99px;font-size:11px;font-weight:500;background:var(--row);color:oklch(92% .01 240/.8)}.chip.b{background:oklch(72% .16 230/.16);color:var(--blue)}.chip.c{background:oklch(70% .17 25/.16);color:var(--coral)}
+.play{width:34px;height:34px;border-radius:50%;background:var(--blue);display:grid;place-items:center;flex:none}.play:after{content:"";margin-left:3px;border-left:10px solid var(--blue-ink);border-top:6.5px solid transparent;border-bottom:6.5px solid transparent}
+.play.sm{width:28px;height:28px}.play.sm:after{border-left-width:8px;border-top-width:5px;border-bottom-width:5px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 12px;border-radius:7px;font-size:13px;font-weight:500;background:var(--row)}.btn.pri{background:var(--blue);color:var(--blue-ink)}.btn.gh{background:transparent}
+.dim{color:var(--dim)}.faint{color:var(--faint)}.tab{font-variant-numeric:tabular-nums}
+.ann{position:absolute;z-index:5;background:var(--gold);color:#221b06;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap}
+svg{display:block}
+</style></head><body>
+</head><body>
+<style>
+.tile{border-radius:12px;background:var(--house);outline:1px solid var(--row);padding:10px 12px;position:relative}
+.tile.on{outline:1.5px solid var(--blue)}.tile.alt{background:transparent;outline:1px dashed var(--slate)}
+.lab{font-size:11px;color:var(--faint)}
+.trk{display:flex;align-items:center;gap:6px;height:26px;font-size:12px;border-radius:6px;padding:0 8px;background:oklch(26% .025 240/.6);white-space:nowrap;overflow:hidden}
+.trk .j{margin-left:auto;font-size:11px;color:var(--dim)}.trk .j.g{color:var(--good)}.trk .j.c{color:var(--coral)}
+.blk{border-radius:5px;flex:none}
+.m{background:oklch(76% .17 155/.5)}.mod{background:oklch(72% .16 230/.6)}.brk{background:var(--coral)}.cur{background:var(--blue);outline:2px solid var(--ink)}
+.grab{width:40px;height:5px;border-radius:3px;background:oklch(92% .01 240/.3);margin:0 auto}
+.drawer{background:oklch(22% .022 240);box-shadow:0 -12px 40px oklch(0% 0 0/.55);border-top:1px solid var(--row)}
+.handle{display:flex;align-items:center;gap:10px}
+.front{border-radius:12px;background:var(--aisle);padding:12px 16px;display:flex;align-items:center;gap:14px;border-bottom:3px solid oklch(14% .015 240)}
+.pull{width:56px;height:8px;border-radius:4px;background:var(--slate)}
+</style>
+<style>
+.piece{border-radius:10px;background:var(--house);outline:1px solid var(--row);padding:8px 10px}.piece b{font-size:13px}
+.sdrawer{background:oklch(22% .022 240);box-shadow:-12px 0 40px oklch(0% 0 0/.5);border-left:1px solid var(--row);border-radius:16px 0 0 16px;padding:16px;display:flex;flex-direction:column;gap:8px;width:340px;margin:-14px -16px 0 0;position:relative}
+.fitbar{height:4px;border-radius:2px;background:var(--row);overflow:hidden}.fitbar i{display:block;height:100%;background:var(--good)}
+.sel{outline:2px solid var(--blue)!important;background:oklch(72% .16 230/.1)!important}
+.gap{width:22px;border-radius:8px;display:grid;place-items:center;color:var(--faint)}
+.dh{display:flex;align-items:baseline;gap:8px}.dh b{font-size:16px;letter-spacing:-.01em}
+.kv{display:grid;grid-template-columns:80px 1fr;gap:6px 10px;font-size:12px;align-items:center}
+.why{font-size:11px;color:var(--dim);margin-top:3px}
+.row2{display:flex;align-items:center;gap:8px}
+.cap{margin-top:8px}.cap .cbar{height:6px;border-radius:3px;background:var(--row);overflow:hidden;display:flex}.cap .cbar i{display:block;height:100%}
+.cap .t{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin-top:4px}
+.thin{color:var(--gold)}
+.studio .top{background:oklch(22% .03 260)}
+.modechip{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:3px 8px;border-radius:6px;background:oklch(70% .15 350/.18);color:var(--rose)}
+</style>
+<h1>Listen and Studio · creation separated from usage</h1>
+<p>A flow is a mix generator. <b>Studio</b> (its own page, from Edit or New flow) defines the generator: sections, layers, key moves, forks; it shows capacity (how many tracks each section can draw from), never track names. <b>Listen</b> (the Flows tab) chooses a flow and plays it; the mix it generates is what you work on there: tracks, joins, pins, swaps, freeze.</p>
+
+<!-- ===== L1 CHOOSE ===== -->
+<section class="sec"><h2>Listen 1 · Choose a flow</h2>
+<p>The Flows tab is only for listening: your flows and the presets as cards, Play on each, Edit to open the studio, New flow to start one. No building here.</p>
+<div class="pair">
+<div class="desk">
+  <div class="rail"><div class="logo"></div><div class="q"></div><div class="it"><i></i>Home</div><div class="it"><i></i>Media</div><div class="it"><i></i>Discover</div><div class="it on"><i></i>Music</div><div class="it"><i></i>Library</div></div>
+  <div class="main">
+    <div class="top"><div class="t">Music<small>Night is playing</small></div><div class="search">Search your libraries and online, or paste a link</div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div><div class="bell"></div></div>
+    <div class="body" style="flex-direction:column;gap:10px">
+      <div class="row2"><span class="h">Your flows</span><span style="flex:1"></span><span class="btn">+ New flow</span></div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;position:relative">
+        <div class="panel" style="padding:14px;outline:1px solid oklch(72% .16 230/.45)"><div class="row2"><b style="flex:1">Night</b><span class="chip b">playing</span></div><div class="lab" style="margin-top:2px">warm-up · peak or deep · come-down · 1 h</div><svg viewBox="0 0 300 40" style="width:100%;height:40px;margin:8px 0"><path d="M0 34 C60 32 100 12 200 8 C250 12 280 26 300 32" fill="none" stroke="var(--blue)" stroke-width="2.5"/><circle cx="130" cy="12" r="3" fill="var(--blue)"/><circle cx="220" cy="10" r="3" fill="var(--coral)"/></svg><div class="row2"><span class="btn gh" style="padding:0 6px">Edit</span><span style="flex:1"></span><span class="play"></span></div></div>
+        <div class="panel" style="padding:14px"><div class="row2"><b style="flex:1">Sunday deep</b></div><div class="lab" style="margin-top:2px">plateau · darker mode · endless</div><svg viewBox="0 0 300 40" style="width:100%;height:40px;margin:8px 0"><path d="M0 22 C100 21 200 22 300 20" fill="none" stroke="var(--blue)" stroke-width="2.5"/></svg><div class="row2"><span class="btn gh" style="padding:0 6px">Edit</span><span style="flex:1"></span><span class="play"></span></div></div>
+        <div class="panel" style="padding:14px"><div class="row2"><b style="flex:1">Friday peak</b></div><div class="lab" style="margin-top:2px">climb · lift, then home · 45 min</div><svg viewBox="0 0 300 40" style="width:100%;height:40px;margin:8px 0"><path d="M0 36 C100 32 200 10 300 4" fill="none" stroke="var(--blue)" stroke-width="2.5"/></svg><div class="row2"><span class="btn gh" style="padding:0 6px">Edit</span><span style="flex:1"></span><span class="play"></span></div></div>
+        <span class="ann" style="right:0;top:-12px">listen only: Play, or Edit to open the studio</span>
+      </div>
+      <div class="h" style="margin-top:6px">Presets</div>
+      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px"><div class="panel" style="padding:10px 12px" ><div class="row2"><b style="flex:1;font-size:13px">Warm-up</b><span class="play sm"></span></div></div><div class="panel" style="padding:10px 12px"><div class="row2"><b style="flex:1;font-size:13px">Peak</b><span class="play sm"></span></div></div><div class="panel" style="padding:10px 12px"><div class="row2"><b style="flex:1;font-size:13px">Plateau</b><span class="play sm"></span></div></div><div class="panel" style="padding:10px 12px"><div class="row2"><b style="flex:1;font-size:13px">Deep</b><span class="play sm"></span></div></div><div class="panel" style="padding:10px 12px"><div class="row2"><b style="flex:1;font-size:13px">Come-down</b><span class="play sm"></span></div></div></div>
+    </div>
+    <div class="bar"><div class="ic"></div><div class="tx">Noir<small>Night › peak · Up a fifth · 174 BPM</small></div><div class="pl"></div></div>
+  </div>
+</div>
+<div class="phone">
+  <div class="pt"><div class="row1"><b>Music</b><span class="ib"></span></div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div></div>
+  <div class="pb" style="gap:8px">
+    <div class="panel" style="padding:12px;outline:1px solid oklch(72% .16 230/.45)"><div class="row2"><b style="flex:1">Night</b><span class="chip b">playing</span><span class="play sm"></span></div><svg viewBox="0 0 340 30" style="width:100%;height:30px;margin-top:6px"><path d="M0 26 C60 24 100 8 220 6 C280 10 320 20 340 24" fill="none" stroke="var(--blue)" stroke-width="2.5"/></svg><div class="row2"><span class="lab" style="flex:1">1 h · 2 futures</span><span class="lab" style="color:var(--blue)">Edit</span></div></div>
+    <div class="panel" style="padding:12px"><div class="row2"><b style="flex:1">Sunday deep</b><span class="play sm"></span></div><div class="row2" style="margin-top:6px"><span class="lab" style="flex:1">endless</span><span class="lab" style="color:var(--blue)">Edit</span></div></div>
+    <div class="panel" style="padding:12px"><div class="row2"><b style="flex:1">Friday peak</b><span class="play sm"></span></div><div class="row2" style="margin-top:6px"><span class="lab" style="flex:1">45 min</span><span class="lab" style="color:var(--blue)">Edit</span></div></div>
+    <div class="panel" style="padding:12px;border:1px dashed var(--slate);background:transparent;color:var(--dim)">+ New flow</div>
+  </div>
+  <div class="pbar"><div class="np"><div class="ic"></div><div class="tx">Noir<small>Night › peak</small></div><div class="pl"></div></div><div class="dock"><span><i></i>Home</span><span><i></i>Media</span><span class="s"></span><span class="on"><i></i>Music</span><span><i></i>Library</span></div></div>
+</div>
+</div></section>
+
+<!-- ===== L2 PLAYING MIX ===== -->
+<section class="sec"><h2>Listen 2 · The mix it made, editable</h2>
+<p>Once a flow plays, its mix opens: the path (sections, the fork ahead), and the tracks grouped by section with how each joins. Select a track and the context drawer offers its swaps for that exact slot, with Pin and Remove. Freeze or Save as a mix. Changing the generator itself is "Edit flow", which opens the studio.</p>
+<div class="pair">
+<div class="desk">
+  <div class="rail"><div class="logo"></div><div class="q"></div><div class="it"><i></i>Home</div><div class="it"><i></i>Media</div><div class="it"><i></i>Discover</div><div class="it on"><i></i>Music</div><div class="it"><i></i>Library</div></div>
+  <div class="main">
+    <div class="top"><div class="t">Night<small>playing · mix of today · live</small></div><div class="search">Search your libraries and online, or paste a link</div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div><div class="bell"></div></div>
+    <div class="body" style="gap:0">
+      <div style="flex:1;display:flex;flex-direction:column;gap:10px;padding-right:12px">
+        <div class="row2"><span class="chip b">warm-up</span><span class="chip b" style="outline:1px solid var(--blue)">peak</span><span class="chip" style="background:transparent;outline:1px dashed var(--slate)">deep</span><span class="chip">come-down</span><span style="flex:1"></span><span class="btn">Edit flow</span><span class="btn">Freeze</span><span class="btn">Save mix</span></div>
+        <div style="padding:10px 12px;border:1px dashed var(--blue);border-radius:10px;font-size:13px" class="row2"><b>In 2 tracks the flow splits</b><span class="btn" style="height:28px">Stay on peak</span><span class="btn" style="height:28px">Go deep</span><span class="lab">silence keeps peak</span></div>
+        <div style="display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:10px">
+          <div><div class="lab" style="margin-bottom:4px"><b style="color:var(--ink)">Warm-up</b> · played</div><div style="display:flex;flex-direction:column;gap:3px;opacity:.55"><div class="trk">The Hole</div><div class="trk">Stargazer<span class="j g">Match</span></div><div class="trk">A Taste Of Hope<span class="j g">Match</span></div></div></div>
+          <div><div class="lab" style="margin-bottom:4px"><b style="color:var(--ink)">Peak</b> · now</div><div style="display:flex;flex-direction:column;gap:3px"><div class="trk" style="opacity:.55">D_Minds<span class="j">Brighter mode</span></div><div class="trk" style="background:oklch(72% .16 230/.18)">▶ Noir<span class="j g">Up a fifth ✓</span></div><div class="trk sel">Wanna<span class="j g">Match</span></div><div class="trk">Dune<span class="j">Down a fifth</span></div><div class="trk">Aurora<span class="j g">Match</span></div></div></div>
+          <div><div class="lab" style="margin-bottom:4px"><b style="color:var(--ink)">Come-down</b></div><div style="display:flex;flex-direction:column;gap:3px"><div class="trk">Concussion<span class="j c">Break</span></div><div class="trk">Before You<span class="j g">Match</span></div></div></div>
+        </div>
+      </div>
+      <div class="sdrawer">
+        <div class="dh"><b>Wanna</b><span class="lab">Peak · next · 172 · G Aeolian</span></div>
+        <div class="row2"><span class="btn" style="flex:1">Pin</span><span class="btn" style="flex:1">Remove</span></div>
+        <div class="lab">This slot wants a match after Noir, then a Down a fifth into Dune</div>
+        <div class="h" style="margin-top:4px">Could take its place</div>
+        <div class="piece"><div class="row2"><b style="flex:1">Pure Action</b><span class="btn pri" style="height:26px;font-size:12px">Swap</span></div><div class="why"><span style="color:var(--good)">Match</span> in · <span style="color:var(--good)">Down a fifth</span> out · 175</div></div>
+        <div class="piece"><div class="row2"><b style="flex:1">Fade Black – Elysium</b><span class="btn" style="height:26px;font-size:12px">Swap</span></div><div class="why">Up a fifth in · Match out</div></div>
+        <div class="piece" style="opacity:.7"><div class="row2"><b style="flex:1">Best Of Me</b><span class="btn" style="height:26px;font-size:12px">Swap</span></div><div class="why"><span style="color:var(--coral)">Break</span> in · tempo −50</div></div>
+        <span class="ann" style="left:16px;top:-10px">listen: tracks, swaps, pins, freeze</span>
+      </div>
+    </div>
+    <div class="bar" style="left:42%"><div class="ic"></div><div class="tx">Noir<small>Night › peak · Up a fifth · 174 BPM</small></div><div class="pl"></div></div>
+  </div>
+</div>
+<div class="phone">
+  <div class="pt"><div class="row1"><b>Night</b><span class="btn" style="height:30px">Edit flow</span></div><div class="row2" style="margin-top:8px;flex-wrap:wrap"><span class="chip b">warm-up</span><span class="chip b" style="outline:1px solid var(--blue)">peak</span><span class="chip" style="background:transparent;outline:1px dashed var(--slate)">deep</span><span class="chip">come-down</span></div></div>
+  <div class="pb" style="gap:4px"><div style="padding:10px;border:1px dashed var(--blue);border-radius:10px;font-size:13px"><b>In 2 tracks the flow splits</b><div class="row2" style="margin-top:6px"><span class="btn" style="flex:1;height:30px">Stay on peak</span><span class="btn" style="flex:1;height:30px">Go deep</span></div></div><div class="lab" style="margin-top:6px"><b style="color:var(--ink)">Peak</b></div><div class="trk" style="background:oklch(72% .16 230/.18)">▶ Noir<span class="j g">Up a fifth ✓</span></div><div class="trk sel">Wanna<span class="j g">Match</span></div><div class="trk">Dune<span class="j">Down a fifth</span></div></div>
+  <div class="drawer" style="position:absolute;left:0;right:0;bottom:0;height:380px;border-radius:24px 24px 0 0;padding:10px 14px;display:flex;flex-direction:column;gap:8px">
+    <div class="grab"></div><div class="dh" style="margin-top:6px"><b>Wanna</b><span class="lab">Peak · next</span></div>
+    <div class="row2"><span class="btn" style="flex:1">Pin</span><span class="btn" style="flex:1">Remove</span></div>
+    <div class="piece"><div class="row2"><b style="flex:1">Pure Action</b><span class="btn pri" style="height:28px">Swap</span></div><div class="why">Match in · Down a fifth out</div></div>
+    <div class="piece"><div class="row2"><b style="flex:1">Fade Black</b><span class="btn" style="height:28px">Swap</span></div></div>
+  </div>
+</div>
+</div></section>
+
+<!-- ===== S1 SECTION ===== -->
+<section class="sec studio"><h2>Studio 1 · A section: its layers and its capacity</h2>
+<p>The studio is its own page with a distinct header (STUDIO, Done, Try it). The bench holds sections only; under each, its capacity: how many of your tracks it can draw from, as a bar split into strong fits and weaker ones, and where the library is thin. Select a section: the drawer is its inspector plus layers that suit it. No track names anywhere.</p>
+<div class="pair">
+<div class="desk">
+  <div class="rail"><div class="logo"></div><div class="q"></div><div class="it"><i></i>Home</div><div class="it"><i></i>Media</div><div class="it"><i></i>Discover</div><div class="it on"><i></i>Music</div><div class="it"><i></i>Library</div></div>
+  <div class="main">
+    <div class="top"><span class="modechip">Studio</span><div class="t">Night<small>generator · 4 sections · 1 h</small></div><span style="flex:1"></span><span class="btn">Try it</span><span class="btn">Save as new</span><span class="btn pri">Done</span></div>
+    <div class="body" style="gap:0">
+      <div style="flex:1;display:flex;flex-direction:column;gap:10px;padding-right:12px">
+        <div style="display:flex;gap:6px;align-items:stretch">
+          <div class="tile" style="width:190px"><b>Warm-up</b> <span class="lab">15 min</span><svg viewBox="0 0 166 40" style="width:100%;height:40px"><path d="M0 34 C60 32 110 16 166 12" fill="none" stroke="var(--blue)" stroke-width="2.5"/></svg><div class="cap"><div class="cbar"><i style="width:60%;background:var(--good)"></i><i style="width:20%;background:oklch(76% .17 155/.4)"></i></div><div class="t"><span>22 tracks</span><span>roomy</span></div></div></div>
+          <div class="gap">+</div>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <div class="tile sel" style="width:290px"><b>Peak</b> <span class="lab">30 min</span><svg viewBox="0 0 266 40" style="width:100%;height:40px"><path d="M0 34 C90 30 170 10 266 4" fill="none" stroke="var(--blue)" stroke-width="2.5"/><path d="M128 8 l5 6 l5 -6z" fill="var(--blue)"/></svg><div class="cap"><div class="cbar"><i style="width:40%;background:var(--good)"></i><i style="width:18%;background:oklch(76% .17 155/.4)"></i></div><div class="t"><span>14 tracks</span><span>enough for 30 min</span></div></div></div>
+            <div class="tile alt" style="width:290px;padding:8px 12px"><b class="dim">Deep</b> <span class="lab">if 2 of 4 skipped</span><div class="cap"><div class="cbar"><i style="width:26%;background:var(--good)"></i><i style="width:10%;background:oklch(76% .17 155/.4)"></i></div><div class="t"><span>9 tracks</span><span class="thin">tight for 30 min</span></div></div></div>
+          </div>
+          <div class="gap">+</div>
+          <div class="tile" style="width:190px"><b>Come-down</b> <span class="lab">15 min</span><svg viewBox="0 0 166 40" style="width:100%;height:40px"><path d="M0 6 C60 10 110 28 166 34" fill="none" stroke="var(--blue)" stroke-width="2.5"/></svg><div class="cap"><div class="cbar"><i style="width:12%;background:var(--good)"></i><i style="width:16%;background:var(--gold)"></i></div><div class="t"><span>5 tracks</span><span class="thin">thin under 150 BPM</span></div></div></div>
+          <div class="gap">+</div>
+        </div>
+        <div class="lab">Capacity: tracks in your libraries that fit the section (bright = strong fit). Thin sections make the generator relax.</div>
+      </div>
+      <div class="sdrawer">
+        <div class="dh"><b>Peak</b><span class="lab">30 min</span></div>
+        <div class="kv">
+          <span class="lab">Energy</span><svg viewBox="0 0 220 34" style="width:100%;height:34px;background:var(--house);border-radius:6px"><path d="M6 28 C80 24 150 10 214 6" fill="none" stroke="var(--blue)" stroke-width="2"/><circle cx="6" cy="28" r="5" fill="var(--house)" stroke="var(--blue)" stroke-width="2"/><circle cx="214" cy="6" r="5" fill="var(--house)" stroke="var(--blue)" stroke-width="2"/></svg>
+          <span class="lab">Tempo</span><span class="tab">172 → 175</span>
+          <span class="lab">Harmony</span><span><span class="chip b">▼ Up a fifth at ½</span> <span class="chip">+ move</span></span>
+          <span class="lab">Genre</span><span><span class="chip">Drum &amp; Bass · must</span></span>
+          <span class="lab">Length</span><span class="tab">30 min · share 2 of 4</span>
+        </div>
+        <div class="h" style="margin-top:8px">Capacity</div>
+        <div class="piece"><div class="row2"><b style="flex:1">14 tracks fit</b><span class="lab">9 strong</span></div><div class="why">most limiting: tempo 172–175 (relaxing to ±8 would add 6)</div></div>
+        <div class="h" style="margin-top:8px">Layers that suit Peak</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><div class="piece"><b>Climb</b><div class="why">energy · steeper</div></div><div class="piece"><b>Lift, then home</b><div class="why">harmony</div></div><div class="piece"><b>Wave</b><div class="why">energy</div></div><div class="piece"><b>Glide</b><div class="why">tempo · +4 tracks</div></div></div>
+        <span class="ann" style="left:16px;top:-10px">studio: the generator, with capacity, no tracks</span>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="phone">
+  <div class="pt" style="background:oklch(22% .03 260)"><div class="row1"><span class="modechip">Studio</span><b>Night</b><span class="btn pri" style="height:32px">Done</span></div></div>
+  <div class="pb" style="gap:6px">
+    <div class="tile"><div class="row2"><b style="flex:1">Warm-up</b><span class="lab">22 tracks</span></div></div>
+    <div class="tile sel"><div class="row2"><b style="flex:1">Peak</b><span class="lab">14 tracks</span></div><div class="cap" style="margin-top:4px"><div class="cbar"><i style="width:40%;background:var(--good)"></i><i style="width:18%;background:oklch(76% .17 155/.4)"></i></div></div></div>
+    <div class="tile"><div class="row2"><b style="flex:1">Come-down</b><span class="lab thin">5 · thin</span></div></div>
+  </div>
+  <div class="drawer" style="position:absolute;left:0;right:0;bottom:0;height:470px;border-radius:24px 24px 0 0;padding:10px 14px;display:flex;flex-direction:column;gap:8px">
+    <div class="grab"></div><div class="dh" style="margin-top:6px"><b>Peak</b><span class="lab">30 min · 14 tracks fit</span></div>
+    <svg viewBox="0 0 360 60" style="width:100%;height:60px;background:var(--house);border-radius:8px"><path d="M8 50 C130 44 250 14 352 8" fill="none" stroke="var(--blue)" stroke-width="2.5"/><circle cx="8" cy="50" r="8" fill="var(--house)" stroke="var(--blue)" stroke-width="2"/><circle cx="352" cy="8" r="8" fill="var(--house)" stroke="var(--blue)" stroke-width="2"/></svg>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="chip">172 → 175</span><span class="chip b">▼ Up a fifth at ½</span><span class="chip">D&amp;B</span></div>
+    <div class="why">most limiting: tempo · relaxing to ±8 adds 6</div>
+    <div class="h">Layers that suit it</div><div style="display:flex;gap:6px"><div class="piece" style="flex:1"><b>Climb</b></div><div class="piece" style="flex:1"><b>Glide</b><div class="why">+4 tracks</div></div></div>
+  </div>
+</div>
+</div></section>
+
+<!-- ===== S2 GAP ===== -->
+<section class="sec studio"><h2>Studio 2 · A gap: sections that continue well</h2>
+<p>Select a gap: the drawer ranks sections by how the join would go and how much music they would have, given what the section before ends on. Capacity, not tracks.</p>
+<div class="pair">
+<div class="desk">
+  <div class="rail"><div class="logo"></div><div class="q"></div><div class="it"><i></i>Home</div><div class="it"><i></i>Media</div><div class="it"><i></i>Discover</div><div class="it on"><i></i>Music</div><div class="it"><i></i>Library</div></div>
+  <div class="main">
+    <div class="top"><span class="modechip">Studio</span><div class="t">Night<small>generator · 4 sections · 1 h</small></div><span style="flex:1"></span><span class="btn">Try it</span><span class="btn">Save as new</span><span class="btn pri">Done</span></div>
+    <div class="body" style="gap:0">
+      <div style="flex:1;display:flex;flex-direction:column;gap:10px;padding-right:12px">
+        <div style="display:flex;gap:6px;align-items:stretch;height:118px">
+          <div class="tile" style="width:180px"><b>Warm-up</b><div class="cap"><div class="cbar"><i style="width:60%;background:var(--good)"></i></div><div class="t"><span>22</span></div></div></div>
+          <div class="gap">+</div>
+          <div class="tile" style="width:260px"><b>Peak</b><div class="cap"><div class="cbar"><i style="width:40%;background:var(--good)"></i></div><div class="t"><span>14</span></div></div></div>
+          <div class="gap sel" style="width:40px;color:var(--blue);font-size:18px">+</div>
+          <div class="tile" style="width:180px"><b>Come-down</b><div class="cap"><div class="cbar"><i style="width:12%;background:var(--good)"></i><i style="width:16%;background:var(--gold)"></i></div><div class="t"><span>5</span><span class="thin">thin</span></div></div></div>
+        </div>
+        <div class="panel" style="padding:10px 14px;font-size:12px"><span class="dim">Peak ends at</span> <b class="tab">175 BPM · energy 0.95</b> <span class="dim">· Come-down starts with a break</span></div>
+      </div>
+      <div class="sdrawer">
+        <div class="dh"><b>After Peak</b><span class="lab">sections that continue well</span></div>
+        <div class="piece"><div class="row2"><b style="flex:1">Plateau</b><span class="lab">holds 0.95</span></div><div class="fitbar" style="margin-top:6px"><i style="width:92%"></i></div><div class="why">smooth join · 11 tracks would fit</div></div>
+        <div class="piece"><div class="row2"><b style="flex:1">Deep</b><span class="lab">eases to 0.45</span></div><div class="fitbar" style="margin-top:6px"><i style="width:74%"></i></div><div class="why">Darker mode · 9 tracks</div></div>
+        <div class="piece"><div class="row2"><b style="flex:1">Wave</b><span class="lab">dips, comes back</span></div><div class="fitbar" style="margin-top:6px"><i style="width:63%"></i></div><div class="why">8 tracks</div></div>
+        <div class="piece" style="opacity:.7"><div class="row2"><b style="flex:1">Warm-up</b><span class="lab">starts calm</span></div><div class="fitbar" style="margin-top:6px"><i style="width:22%;background:var(--coral)"></i></div><div class="why">energy drops at the join: reads as a break</div></div>
+        <span class="ann" style="left:16px;top:-10px">studio: continuations by join and capacity</span>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="phone">
+  <div class="pt" style="background:oklch(22% .03 260)"><div class="row1"><span class="modechip">Studio</span><b>Night</b><span class="btn pri" style="height:32px">Done</span></div></div>
+  <div class="pb" style="gap:6px"><div class="tile"><b>Warm-up</b></div><div class="tile"><b>Peak</b></div><div style="height:34px;border-radius:10px;display:grid;place-items:center" class="sel"><span style="color:var(--blue)">+ after Peak</span></div><div class="tile"><b>Come-down</b></div></div>
+  <div class="drawer" style="position:absolute;left:0;right:0;bottom:0;height:400px;border-radius:24px 24px 0 0;padding:10px 14px;display:flex;flex-direction:column;gap:8px">
+    <div class="grab"></div><div class="dh" style="margin-top:6px"><b>After Peak</b><span class="lab">tap to add</span></div>
+    <div class="piece"><div class="row2"><b style="flex:1">Plateau</b><span class="lab">11 tracks</span></div><div class="fitbar" style="margin-top:6px"><i style="width:92%"></i></div></div>
+    <div class="piece"><div class="row2"><b style="flex:1">Deep</b><span class="lab">9 tracks</span></div><div class="fitbar" style="margin-top:6px"><i style="width:74%"></i></div></div>
+    <div class="piece"><div class="row2"><b style="flex:1">Wave</b><span class="lab">8 tracks</span></div><div class="fitbar" style="margin-top:6px"><i style="width:63%"></i></div></div>
+  </div>
+</div>
+</div></section>
+
+<!-- ===== S3 FORK ===== -->
+<section class="sec studio"><h2>Studio 3 · A fork: futures and when they take over</h2>
+<p>Select a fork: the futures side by side by join and capacity, which one plays by default, and the condition that makes the other take over. Try it plays a sample run of the flow from this fork, without leaving the studio.</p>
+<div class="pair">
+<div class="desk">
+  <div class="rail"><div class="logo"></div><div class="q"></div><div class="it"><i></i>Home</div><div class="it"><i></i>Media</div><div class="it"><i></i>Discover</div><div class="it on"><i></i>Music</div><div class="it"><i></i>Library</div></div>
+  <div class="main">
+    <div class="top"><span class="modechip">Studio</span><div class="t">Night<small>generator · 4 sections · 1 h</small></div><span style="flex:1"></span><span class="btn">Try it</span><span class="btn">Save as new</span><span class="btn pri">Done</span></div>
+    <div class="body" style="gap:0">
+      <div style="flex:1;display:flex;flex-direction:column;gap:10px;padding-right:12px">
+        <div style="display:flex;gap:6px;align-items:flex-start">
+          <div class="tile" style="width:180px"><b>Warm-up</b></div><div class="gap" style="height:40px">+</div>
+          <div style="display:flex;flex-direction:column;gap:6px"><div class="tile sel" style="width:260px"><b>Peak</b> <span class="chip b">default</span></div><div class="tile alt sel" style="width:260px;padding:8px 12px"><b>Deep</b> <span class="lab">if 2 of 4 skipped</span></div></div>
+          <div class="gap" style="height:40px">+</div><div class="tile" style="width:180px"><b>Come-down</b></div>
+        </div>
+      </div>
+      <div class="sdrawer">
+        <div class="dh"><b>Fork after Warm-up</b></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <div class="piece" style="outline:1.5px solid var(--blue)"><b>Peak</b><div class="fitbar" style="margin:6px 0"><i style="width:90%"></i></div><div class="why">Brighter mode join</div><div class="why">14 tracks</div></div>
+          <div class="piece"><b>Deep</b><div class="fitbar" style="margin:6px 0"><i style="width:70%"></i></div><div class="why">Match join</div><div class="why">9 tracks · tight</div></div>
+        </div>
+        <div class="h" style="margin-top:8px">Which one plays</div>
+        <div class="kv"><span class="lab">Default</span><span><span class="chip b">Peak</span> <span class="chip">Deep</span> <span class="chip">the flow decides</span></span><span class="lab">Deep takes over</span><span><span class="chip">if 2 of the last 4 are skipped</span></span></div>
+        <div class="row2" style="margin-top:8px"><span class="btn" style="flex:1">+ Third future</span><span class="btn" style="flex:1">Merge</span></div>
+        <span class="ann" style="left:16px;top:-10px">studio: the fork as a rule</span>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="phone">
+  <div class="pt" style="background:oklch(22% .03 260)"><div class="row1"><span class="modechip">Studio</span><b>Night</b><span class="btn pri" style="height:32px">Done</span></div></div>
+  <div class="pb" style="gap:6px"><div class="tile"><b>Warm-up</b></div><div style="display:flex;gap:6px"><div class="tile sel" style="flex:1"><b>Peak</b></div><div class="tile alt sel" style="flex:1"><b>Deep</b></div></div><div class="tile"><b>Come-down</b></div></div>
+  <div class="drawer" style="position:absolute;left:0;right:0;bottom:0;height:400px;border-radius:24px 24px 0 0;padding:10px 14px;display:flex;flex-direction:column;gap:8px">
+    <div class="grab"></div><div class="dh" style="margin-top:6px"><b>Fork after Warm-up</b></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><div class="piece" style="outline:1.5px solid var(--blue)"><b>Peak</b><div class="fitbar" style="margin:6px 0"><i style="width:90%"></i></div><div class="why">14 tracks</div></div><div class="piece"><b>Deep</b><div class="fitbar" style="margin:6px 0"><i style="width:70%"></i></div><div class="why">9 · tight</div></div></div>
+    <div class="h">Which one plays</div><div style="display:flex;gap:6px;flex-wrap:wrap"><span class="chip b">Peak by default</span><span class="chip">Deep if 2 of 4 skipped</span></div>
+  </div>
+</div>
+</div></section>
+</body></html>

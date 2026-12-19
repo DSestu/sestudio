@@ -1,0 +1,270 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sequencer in drawers</title>
+<style>
+:root{--house:oklch(16% .015 240);--aisle:oklch(20% .02 240);--row:oklch(26% .025 240);--slate:oklch(30% .02 240);--ink:oklch(92% .01 240);--dim:oklch(92% .01 240/.6);--faint:oklch(92% .01 240/.42);--blue:oklch(72% .16 230);--blue-ink:oklch(18% .05 230);--coral:oklch(70% .17 25);--good:oklch(76% .17 155);--violet:oklch(58% .2 300);--rose:oklch(70% .15 350);--gold:oklch(85% .12 85);--ease:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box}html{color-scheme:dark}body{margin:0;background:#06080b;color:var(--ink);font:14px/1.43 ui-sans-serif,system-ui,sans-serif}
+::selection{background:oklch(72% .16 230/.35)}
+h1{font-size:20px;font-weight:600;letter-spacing:-.02em;margin:28px 28px 4px}h1+p{margin:0 28px 20px;color:var(--dim);max-width:72ch}
+.sec{padding:8px 28px 40px}.sec>h2{font-size:15px;font-weight:600;letter-spacing:-.02em;margin:0 0 4px}.sec>p{margin:0 0 14px;color:var(--dim);max-width:78ch;font-size:13px}
+.pair{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+/* chrome */
+.desk{width:1280px;height:800px;background:var(--house);border-radius:14px;overflow:hidden;display:flex;position:relative}
+.rail{width:84px;margin:12px 0 12px 12px;border-radius:16px;background:oklch(20% .02 240/.6);display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:6px}
+.rail .logo{width:26px;height:30px;border-radius:8px;background:linear-gradient(180deg,var(--ink),var(--blue));margin-bottom:12px;clip-path:polygon(30% 0,100% 0,70% 50%,100% 100%,0 100%,30% 50%)}
+.rail .q{width:52px;height:52px;border-radius:14px;background:var(--blue);display:grid;place-items:center;margin-bottom:10px}
+.rail .q:after{content:"";width:16px;height:16px;border:2.5px solid var(--blue-ink);border-radius:50%}
+.rail .it{width:62px;padding:7px 0 5px;border-radius:10px;font-size:11px;color:var(--dim);text-align:center}
+.rail .it i{display:block;width:18px;height:18px;margin:0 auto 4px;border:1.6px solid currentColor;border-radius:5px}
+.rail .it.on{background:var(--row);color:var(--blue)}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;padding:12px 16px 0}
+.top{background:var(--aisle);border-radius:14px;padding:10px 14px;display:flex;align-items:center;gap:14px}
+.top .t{font-size:19px;font-weight:600;letter-spacing:-.02em;line-height:1.1}.top .t small{display:block;font-size:11px;font-weight:400;color:var(--dim);letter-spacing:0}
+.search{flex:1;height:40px;border-radius:9px;border:2px solid oklch(72% .16 230/.8);box-shadow:0 0 0 4px oklch(72% .16 230/.15);background:var(--house);display:flex;align-items:center;gap:8px;padding:0 12px;color:var(--faint);font-size:13px}
+.search:before{content:"";width:11px;height:11px;border:2px solid var(--blue);border-radius:50%}
+.tabs{display:flex;gap:2px;background:var(--house);border-radius:10px;padding:3px}.tabs span{padding:6px 14px;border-radius:8px;font-size:13px;color:var(--dim)}.tabs .on{background:var(--row);color:var(--blue)}
+.bell{width:38px;height:38px;border-radius:10px;background:var(--row)}
+.body{flex:1;min-height:0;display:flex;gap:16px;padding:14px 0 84px}
+.bar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:576px;height:62px;border-radius:16px;background:oklch(20% .02 240/.96);border:1px solid oklch(76% .17 155/.35);display:flex;align-items:center;gap:12px;padding:0 14px;box-shadow:0 10px 30px oklch(0% 0 0/.5)}
+.bar .ic{width:34px;height:34px;border-radius:9px;background:var(--row)}.bar .tx{flex:1;font-size:13px;line-height:1.3}.bar .tx small{display:block;font-size:11px;color:var(--dim)}
+.bar .pl{width:40px;height:40px;border-radius:12px;background:var(--blue)}
+.phone{width:390px;height:844px;background:var(--house);border-radius:34px;overflow:hidden;position:relative;border:1px solid var(--row);display:flex;flex-direction:column}
+.pt{margin:10px 10px 0;background:var(--aisle);border-radius:18px;padding:12px 14px 10px}
+.pt .row1{display:flex;align-items:center;gap:8px}.pt b{font-size:19px;font-weight:600;letter-spacing:-.02em;flex:1}.pt .ib{width:34px;height:34px;border-radius:10px;background:var(--row)}
+.pt .tabs{margin-top:10px}.pt .tabs span{flex:1;text-align:center;padding:6px 0}
+.pb{flex:1;min-height:0;overflow:hidden;padding:12px 12px 150px;display:flex;flex-direction:column;gap:12px}
+.pbar{position:absolute;left:10px;right:10px;bottom:10px;border-radius:20px;background:oklch(20% .02 240/.97);border:1px solid oklch(76% .17 155/.35);overflow:hidden}
+.pbar .np{display:flex;align-items:center;gap:10px;padding:10px 12px}.pbar .np .ic{width:34px;height:34px;border-radius:9px;background:var(--row)}.pbar .np .tx{flex:1;font-size:13px;line-height:1.25}.pbar .np small{display:block;font-size:11px;color:var(--dim)}.pbar .np .pl{width:40px;height:40px;border-radius:12px;background:var(--blue)}
+.pbar .dock{display:flex;justify-content:space-around;align-items:center;padding:6px 6px 10px;font-size:11px;color:var(--dim);border-top:1px solid var(--row)}.pbar .dock span{text-align:center;width:60px}.pbar .dock i{display:block;width:18px;height:18px;border:1.6px solid currentColor;border-radius:5px;margin:0 auto 3px}.pbar .dock .s{width:50px;height:46px;border-radius:14px;background:var(--blue)}.pbar .dock .on{color:var(--blue)}
+/* bits */
+.panel{background:var(--aisle);border-radius:12px}
+.h{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+.chip{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:99px;font-size:11px;font-weight:500;background:var(--row);color:oklch(92% .01 240/.8)}.chip.b{background:oklch(72% .16 230/.16);color:var(--blue)}.chip.c{background:oklch(70% .17 25/.16);color:var(--coral)}
+.play{width:34px;height:34px;border-radius:50%;background:var(--blue);display:grid;place-items:center;flex:none}.play:after{content:"";margin-left:3px;border-left:10px solid var(--blue-ink);border-top:6.5px solid transparent;border-bottom:6.5px solid transparent}
+.play.sm{width:28px;height:28px}.play.sm:after{border-left-width:8px;border-top-width:5px;border-bottom-width:5px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 12px;border-radius:7px;font-size:13px;font-weight:500;background:var(--row)}.btn.pri{background:var(--blue);color:var(--blue-ink)}.btn.gh{background:transparent}
+.dim{color:var(--dim)}.faint{color:var(--faint)}.tab{font-variant-numeric:tabular-nums}
+.ann{position:absolute;z-index:5;background:var(--gold);color:#221b06;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap}
+svg{display:block}
+</style></head><body>
+</head><body>
+<style>
+.tile{border-radius:12px;background:var(--house);outline:1px solid var(--row);padding:10px 12px;position:relative}
+.tile.on{outline:1.5px solid var(--blue)}.tile.alt{background:transparent;outline:1px dashed var(--slate)}
+.lab{font-size:11px;color:var(--faint)}
+.trk{display:flex;align-items:center;gap:6px;height:26px;font-size:12px;border-radius:6px;padding:0 8px;background:oklch(26% .025 240/.6);white-space:nowrap;overflow:hidden}
+.trk .j{margin-left:auto;font-size:11px;color:var(--dim)}.trk .j.g{color:var(--good)}.trk .j.c{color:var(--coral)}
+.blk{border-radius:5px;flex:none}
+.m{background:oklch(76% .17 155/.5)}.mod{background:oklch(72% .16 230/.6)}.brk{background:var(--coral)}.cur{background:var(--blue);outline:2px solid var(--ink)}
+.grab{width:40px;height:5px;border-radius:3px;background:oklch(92% .01 240/.3);margin:0 auto}
+.drawer{background:oklch(22% .022 240);box-shadow:0 -12px 40px oklch(0% 0 0/.55);border-top:1px solid var(--row)}
+.handle{display:flex;align-items:center;gap:10px}
+.front{border-radius:12px;background:var(--aisle);padding:12px 16px;display:flex;align-items:center;gap:14px;border-bottom:3px solid oklch(14% .015 240)}
+.pull{width:56px;height:8px;border-radius:4px;background:var(--slate)}
+</style>
+<h1>Sequencer in drawers · four readings</h1>
+<p>"Drawer" read four ways, all on the sequencer (tiles with their tracks, the tape of track blocks). Same hour in each: Warm-up → Peak (or Deep if skipped) → Come-down. Yellow tags name the idea.</p>
+
+<!-- ===== 1. PULL-UP DRAWER ===== -->
+<section class="sec"><h2>1 · Pull-up drawer: the bench lives under the player</h2>
+<p>The Flows page stays a calm shelf of your flows. The bench is a drawer docked to the player bar: closed, it shows a thin tape of what is playing; pull it up halfway for the tape and the sections; all the way for the full sequencer with each section's tracks. Building never leaves the music: the drawer is the same everywhere in the app.</p>
+<div class="pair">
+<div class="desk">
+  <div class="rail"><div class="logo"></div><div class="q"></div><div class="it"><i></i>Home</div><div class="it"><i></i>Media</div><div class="it"><i></i>Discover</div><div class="it on"><i></i>Music</div><div class="it"><i></i>Library</div></div>
+  <div class="main">
+    <div class="top"><div class="t">Music<small>Night is playing</small></div><div class="search">Search your libraries and online, or paste a link</div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div><div class="bell"></div></div>
+    <div class="body" style="flex-direction:column;gap:8px;opacity:.45">
+      <div class="h">Yours</div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px"><div class="panel" style="padding:12px;height:90px"><b>Night</b></div><div class="panel" style="padding:12px;height:90px"><b>Sunday deep</b></div><div class="panel" style="padding:12px;height:90px"><b>Friday peak</b></div></div>
+      <div class="h" style="margin-top:6px">Presets</div>
+      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px"><div class="panel" style="height:60px"></div><div class="panel" style="height:60px"></div><div class="panel" style="height:60px"></div><div class="panel" style="height:60px"></div><div class="panel" style="height:60px"></div></div>
+    </div>
+    <div class="drawer" style="position:absolute;left:100px;right:16px;bottom:0;height:500px;border-radius:18px 18px 0 0;padding:10px 20px 16px">
+      <div class="grab"></div>
+      <div class="handle" style="margin-top:10px"><div class="ic" style="width:34px;height:34px;border-radius:9px;background:var(--row)"></div><div style="font-size:13px;line-height:1.3">Noir<div class="dim" style="font-size:11px">Night › peak · Up a fifth · 174 BPM</div></div><span style="flex:1"></span><span class="btn">Save</span><span class="btn">Detach as new</span><span class="play"></span></div>
+      <div style="display:flex;gap:6px;align-items:flex-end;height:120px;margin-top:14px;position:relative">
+        <div style="display:flex;gap:3px;align-items:flex-end;padding:6px;border-radius:10px;background:oklch(72% .16 230/.08);height:100%"><span class="blk" style="width:34px;height:30%;background:var(--row)"></span><span class="blk m" style="width:34px;height:38%"></span><span class="blk m" style="width:34px;height:46%"></span><span class="blk m" style="width:34px;height:52%"></span></div>
+        <div style="display:flex;gap:3px;align-items:flex-end;padding:6px;border-radius:10px;background:oklch(72% .16 230/.16);outline:1.5px solid var(--blue);height:100%"><span class="blk mod" style="width:34px;height:58%"></span><span class="blk m" style="width:34px;height:64%"></span><span class="blk m" style="width:34px;height:70%"></span><span class="blk cur" style="width:34px;height:78%"></span><span class="blk m" style="width:34px;height:82%"></span><span class="blk mod" style="width:34px;height:86%"></span><span class="blk m" style="width:34px;height:90%"></span><span class="blk m" style="width:34px;height:92%"></span><span class="blk m" style="width:34px;height:96%"></span></div>
+        <div style="display:flex;gap:3px;align-items:flex-end;padding:6px;border-radius:10px;background:oklch(70% .15 350/.1);height:100%"><span class="blk brk" style="width:34px;height:66%"></span><span class="blk m" style="width:34px;height:50%"></span><span class="blk mod" style="width:34px;height:36%"></span><span class="blk m" style="width:34px;height:22%"></span></div>
+        <div style="width:80px;height:100%;border-radius:10px;border:1px dashed var(--slate);display:grid;place-items:center;color:var(--faint);font-size:12px">+ section</div>
+      </div>
+      <div style="display:grid;grid-template-columns:180px 410px 180px;gap:6px;margin-top:10px">
+        <div class="lab"><b style="color:var(--ink)">Warm-up</b> · match only</div><div class="lab"><b style="color:var(--ink)">Peak</b> · Up a fifth at ½ · or Deep if skipped</div><div class="lab"><b style="color:var(--ink)">Come-down</b> · Break, Relative</div>
+      </div>
+      <div style="display:grid;grid-template-columns:180px 410px 180px;gap:6px;margin-top:10px">
+        <div style="display:flex;flex-direction:column;gap:3px"><div class="trk">The Hole</div><div class="trk">Stargazer<span class="j g">Match</span></div><div class="trk">A Taste Of Hope<span class="j g">Match</span></div></div>
+        <div style="display:flex;flex-direction:column;gap:3px"><div class="trk">D_Minds &amp; Mefjus<span class="j">Brighter mode</span></div><div class="trk" style="outline:1px solid var(--blue)">Noir<span class="j g">Up a fifth ✓</span></div><div class="trk">Wanna<span class="j g">Match</span></div></div>
+        <div style="display:flex;flex-direction:column;gap:3px"><div class="trk">Concussion<span class="j c">Break</span></div><div class="trk">Before You<span class="j g">Match</span></div></div>
+      </div>
+      <div style="display:flex;gap:6px;margin-top:14px;align-items:center"><span class="h" style="margin-right:6px">Add</span><span class="chip">Warm-up</span><span class="chip">Peak</span><span class="chip">Plateau</span><span class="chip">Deep</span><span class="chip">Come-down</span><span class="chip" style="background:transparent;outline:1px dashed var(--slate)">One lift · harmony</span></div>
+      <span class="ann" style="right:20px;top:-10px">1a · the player bar pulls up into the bench</span>
+    </div>
+  </div>
+</div>
+<div class="phone">
+  <div class="pt" style="opacity:.45"><div class="row1"><b>Music</b><span class="ib"></span><span class="ib"></span></div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div></div>
+  <div class="pb" style="opacity:.45"><div class="panel" style="height:90px"></div><div class="panel" style="height:90px"></div></div>
+  <div class="drawer" style="position:absolute;left:0;right:0;bottom:0;height:610px;border-radius:24px 24px 0 0;padding:10px 14px 16px">
+    <div class="grab"></div>
+    <div style="display:flex;gap:4px;justify-content:center;margin-top:8px"><i style="width:6px;height:6px;border-radius:3px;background:var(--faint)"></i><i style="width:14px;height:6px;border-radius:3px;background:var(--blue)"></i><i style="width:6px;height:6px;border-radius:3px;background:var(--faint)"></i></div>
+    <div class="handle" style="margin-top:10px"><div style="width:34px;height:34px;border-radius:9px;background:var(--row)"></div><div style="font-size:13px;line-height:1.3;flex:1">Noir<div class="dim" style="font-size:11px">Night › peak</div></div><span class="play"></span></div>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">
+      <div style="display:flex;gap:2px;align-items:flex-end;height:60px;padding:6px;border-radius:10px;background:oklch(72% .16 230/.08)"><span class="lab" style="width:70px;align-self:center;color:var(--ink)">Warm-up</span><span class="blk m" style="flex:1;height:40%"></span><span class="blk m" style="flex:1;height:50%"></span><span class="blk m" style="flex:1;height:60%"></span><span class="blk m" style="flex:1;height:66%"></span></div>
+      <div style="display:flex;gap:2px;align-items:flex-end;height:70px;padding:6px;border-radius:10px;background:oklch(72% .16 230/.16);outline:1.5px solid var(--blue)"><span class="lab" style="width:70px;align-self:center;color:var(--ink)">Peak</span><span class="blk mod" style="flex:1;height:58%"></span><span class="blk m" style="flex:1;height:64%"></span><span class="blk cur" style="flex:1;height:78%"></span><span class="blk m" style="flex:1;height:82%"></span><span class="blk mod" style="flex:1;height:86%"></span><span class="blk m" style="flex:1;height:92%"></span></div>
+      <div style="display:flex;gap:2px;align-items:flex-end;height:60px;padding:6px;border-radius:10px;background:oklch(70% .15 350/.1)"><span class="lab" style="width:70px;align-self:center;color:var(--ink)">Come-down</span><span class="blk brk" style="flex:1;height:66%"></span><span class="blk m" style="flex:1;height:50%"></span><span class="blk mod" style="flex:1;height:36%"></span></div>
+      <div class="panel" style="padding:8px;display:flex;flex-direction:column;gap:3px"><div class="lab" style="margin-bottom:2px">Peak · 9 tracks</div><div class="trk">D_Minds<span class="j">Brighter mode</span></div><div class="trk" style="outline:1px solid var(--blue)">Noir<span class="j g">Up a fifth ✓</span></div><div class="trk">Wanna<span class="j g">Match</span></div></div>
+      <div style="display:flex;gap:6px;overflow:hidden"><span class="chip">+ Plateau</span><span class="chip">+ Deep</span><span class="chip">+ One lift</span><span class="chip">+ Reset</span></div>
+    </div>
+  </div>
+</div>
+</div></section>
+
+<!-- ===== 2. PARTS DRAWER ===== -->
+<section class="sec"><h2>2 · Parts drawer: the bench is the page, the pieces slide out</h2>
+<p>The bench fills the page (tiles with their tracks underneath). Everything you build with sits in a drawer that slides out from the right: whole sections, single layers (an energy shape, a key move, a genre), saved flows to take apart, and tracks to pin. Drag from the drawer onto the bench; the drawer tucks away to a handle when you don't need it.</p>
+<div class="pair">
+<div class="desk">
+  <div class="rail"><div class="logo"></div><div class="q"></div><div class="it"><i></i>Home</div><div class="it"><i></i>Media</div><div class="it"><i></i>Discover</div><div class="it on"><i></i>Music</div><div class="it"><i></i>Library</div></div>
+  <div class="main">
+    <div class="top"><div class="t">Bench<small>1 h 02 · 17 tracks</small></div><div class="search">Search your libraries and online, or paste a link</div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div><div class="bell"></div></div>
+    <div class="body" style="gap:0">
+      <div style="flex:1;display:flex;flex-direction:column;gap:10px;padding-right:12px">
+        <div style="display:flex;gap:8px;align-items:center"><b>Bench</b><span style="flex:1"></span><span class="btn">Save</span><span class="btn pri">▶ Play</span></div>
+        <div style="display:grid;grid-template-columns:200px 300px 200px;gap:10px">
+          <div class="tile"><b>Warm-up</b> <span class="lab">15 min</span><svg viewBox="0 0 176 40" style="width:100%;height:40px"><path d="M0 34 C60 32 120 16 176 12" fill="none" stroke="var(--blue)" stroke-width="2.5"/></svg><div class="lab">match only</div></div>
+          <div style="display:flex;flex-direction:column;gap:6px"><div class="tile on"><b>Peak</b> <span class="lab">30 min</span><svg viewBox="0 0 276 40" style="width:100%;height:40px"><path d="M0 34 C100 30 180 10 276 4" fill="none" stroke="var(--blue)" stroke-width="2.5"/><path d="M134 8 l5 6 l5 -6z" fill="var(--blue)"/></svg><div class="lab">Up a fifth at ½</div></div><div class="tile alt" style="padding:6px 12px"><b class="dim">Deep</b> <span class="lab">if 2 of 4 skipped</span></div></div>
+          <div class="tile" style="outline:1.5px dashed var(--gold)"><b>Come-down</b> <span class="lab">15 min</span><svg viewBox="0 0 176 40" style="width:100%;height:40px"><path d="M0 6 C60 10 120 28 176 34" fill="none" stroke="var(--blue)" stroke-width="2.5"/></svg><div class="lab" style="color:var(--gold)">dropping "Reset · harmony" here</div></div>
+        </div>
+        <div style="display:grid;grid-template-columns:200px 300px 200px;gap:10px">
+          <div style="display:flex;flex-direction:column;gap:3px"><div class="trk">The Hole</div><div class="trk">Stargazer<span class="j g">Match</span></div><div class="trk">A Taste Of Hope<span class="j g">Match</span></div><div class="trk">Hear The Lies<span class="j g">Match</span></div></div>
+          <div style="display:flex;flex-direction:column;gap:3px"><div class="trk">D_Minds<span class="j">Brighter mode</span></div><div class="trk" style="outline:1px solid var(--blue)">📌 Noir<span class="j g">Up a fifth ✓</span></div><div class="trk">Wanna<span class="j g">Match</span></div><div class="trk">Dune<span class="j">Down a fifth</span></div><div class="trk">Aurora<span class="j g">Match</span></div></div>
+          <div style="display:flex;flex-direction:column;gap:3px"><div class="trk">Concussion<span class="j c">Break</span></div><div class="trk">Before You<span class="j g">Match</span></div><div class="trk">Found You<span class="j g">Relative</span></div></div>
+        </div>
+      </div>
+      <div class="drawer" style="width:320px;border-radius:16px 0 0 16px;margin:-14px -16px 0 0;padding:14px 16px;box-shadow:-12px 0 40px oklch(0% 0 0/.5);border-top:0;border-left:1px solid var(--row);position:relative">
+        <div style="position:absolute;left:-12px;top:50%;width:12px;height:64px;border-radius:8px 0 0 8px;background:oklch(22% .022 240);border:1px solid var(--row);border-right:0"></div>
+        <div class="tabs" style="padding:2px"><span class="on">Sections</span><span>Layers</span><span>Flows</span><span>Tracks</span></div>
+        <div class="lab" style="margin:10px 0 6px">Layers · drag onto one section</div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <div class="tile" style="padding:8px 10px"><div style="display:flex;justify-content:space-between"><b style="font-size:13px">Climb</b><span class="lab">energy</span></div><svg viewBox="0 0 270 24" style="width:100%;height:24px"><path d="M0 22 C100 20 180 6 270 2" fill="none" stroke="var(--blue)" stroke-width="2"/></svg></div>
+          <div class="tile" style="padding:8px 10px"><div style="display:flex;justify-content:space-between"><b style="font-size:13px">Wave</b><span class="lab">energy</span></div><svg viewBox="0 0 270 24" style="width:100%;height:24px"><path d="M0 18 C40 2 80 2 120 18 S200 34 270 4" fill="none" stroke="var(--blue)" stroke-width="2"/></svg></div>
+          <div class="tile" style="padding:8px 10px"><div style="display:flex;justify-content:space-between"><b style="font-size:13px">One lift</b><span class="lab">harmony</span></div><div class="lab" style="color:var(--blue)">▼ Up a fifth at 60 %</div></div>
+          <div class="tile" style="padding:8px 10px"><div style="display:flex;justify-content:space-between"><b style="font-size:13px">Lift, then home</b><span class="lab">harmony</span></div><div class="lab" style="color:var(--blue)">▼ Up a fifth · ▼ Down a fifth</div></div>
+          <div class="tile" style="padding:8px 10px;outline:1.5px solid var(--gold);transform:translate(-30px,6px) rotate(-2deg);box-shadow:0 10px 20px oklch(0% 0 0/.5)"><div style="display:flex;justify-content:space-between"><b style="font-size:13px">Reset</b><span class="lab">harmony</span></div><div class="lab" style="color:var(--coral)">▼ Break at the start</div></div>
+          <div class="tile" style="padding:8px 10px"><div style="display:flex;justify-content:space-between"><b style="font-size:13px">Glide</b><span class="lab">tempo</span></div><div class="lab">165 → 175</div></div>
+          <div class="tile" style="padding:8px 10px"><div style="display:flex;justify-content:space-between"><b style="font-size:13px">D&amp;B only</b><span class="lab">genre</span></div></div>
+        </div>
+        <span class="ann" style="left:16px;top:-10px">2a · every piece in one drawer, by kind</span>
+      </div>
+    </div>
+    <div class="bar" style="left:42%"><div class="ic"></div><div class="tx">Noir<small>Bench › peak · Up a fifth · 174 BPM</small></div><div class="pl"></div></div>
+  </div>
+</div>
+<div class="phone">
+  <div class="pt"><div class="row1"><b>Bench</b><span class="btn pri" style="height:34px">▶ Play</span></div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div></div>
+  <div class="pb" style="gap:8px;opacity:.55">
+    <div class="tile"><b>Warm-up</b></div><div class="tile on"><b>Peak</b></div><div class="tile"><b>Come-down</b></div>
+  </div>
+  <div class="drawer" style="position:absolute;top:120px;bottom:0;right:0;width:300px;border-radius:20px 0 0 20px;padding:14px;box-shadow:-12px 0 40px oklch(0% 0 0/.6);border-top:0;border-left:1px solid var(--row)">
+    <div class="tabs" style="padding:2px;font-size:12px"><span class="on">Sections</span><span>Layers</span><span>Flows</span></div>
+    <div class="lab" style="margin:10px 0 6px">Tap to add after Peak</div>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      <div class="tile" style="padding:10px"><b>Plateau</b><svg viewBox="0 0 250 20" style="width:100%;height:20px"><path d="M0 10 L250 10" stroke="var(--blue)" stroke-width="2"/></svg></div>
+      <div class="tile" style="padding:10px"><b>Deep</b><div class="lab">Darker mode at ½</div></div>
+      <div class="tile" style="padding:10px"><b>Come-down</b><div class="lab">Break, Relative</div></div>
+      <div class="tile" style="padding:10px"><b>Warm-up</b></div>
+    </div>
+  </div>
+</div>
+</div></section>
+
+<!-- ===== 3. DRAWER PER SECTION ===== -->
+<section class="sec"><h2>3 · A drawer per section: the bench is a row of fronts</h2>
+<p>Closed, each section is just its front: name, length, energy shape, one-line harmony. Pull one open and it drops a drawer below the whole row with that section's layers to edit (curves, key moves, genre) beside the tracks that land in it. One open at a time, so the bench stays readable and the editing has room.</p>
+<div class="pair">
+<div class="desk">
+  <div class="rail"><div class="logo"></div><div class="q"></div><div class="it"><i></i>Home</div><div class="it"><i></i>Media</div><div class="it"><i></i>Discover</div><div class="it on"><i></i>Music</div><div class="it"><i></i>Library</div></div>
+  <div class="main">
+    <div class="top"><div class="t">Bench<small>1 h 02 · 17 tracks</small></div><div class="search">Search your libraries and online, or paste a link</div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div><div class="bell"></div></div>
+    <div class="body" style="flex-direction:column;gap:0">
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><b>Bench</b><span style="flex:1"></span><span class="btn">Save</span><span class="btn pri">▶ Play</span></div>
+      <div style="display:grid;grid-template-columns:1fr 2fr 1fr 110px;gap:8px">
+        <div class="front"><div style="flex:1"><b>Warm-up</b><div class="lab">15 min · match</div></div><svg viewBox="0 0 80 28" style="width:80px;height:28px"><path d="M0 24 C30 22 50 10 80 6" fill="none" stroke="var(--blue)" stroke-width="2"/></svg></div>
+        <div class="front" style="background:oklch(24% .03 235);border-bottom-color:var(--blue);border-radius:12px 12px 0 0;padding-bottom:16px"><div style="flex:1"><b>Peak</b> <span class="chip b">open</span><div class="lab">30 min · Up a fifth at ½ · or Deep if skipped</div></div><svg viewBox="0 0 120 28" style="width:120px;height:28px"><path d="M0 24 C50 20 80 6 120 2" fill="none" stroke="var(--blue)" stroke-width="2"/></svg><div class="pull"></div></div>
+        <div class="front"><div style="flex:1"><b>Come-down</b><div class="lab">15 min · Break</div></div><svg viewBox="0 0 80 28" style="width:80px;height:28px"><path d="M0 6 C30 10 50 22 80 26" fill="none" stroke="var(--blue)" stroke-width="2"/></svg></div>
+        <div class="front" style="background:transparent;border:1px dashed var(--slate);justify-content:center;color:var(--faint);font-size:12px">+ section</div>
+      </div>
+      <div style="background:oklch(24% .03 235);border-radius:0 14px 14px 14px;padding:16px;display:grid;grid-template-columns:1.4fr 1fr;gap:18px;box-shadow:inset 0 8px 16px oklch(0% 0 0/.35);position:relative">
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div style="display:grid;grid-template-columns:70px 1fr;gap:6px;align-items:center"><span class="lab">Energy</span><svg viewBox="0 0 440 70" style="width:100%;height:70px;background:var(--house);border-radius:6px"><path d="M0 56 C150 50 300 18 440 8 L440 70 L0 70Z" fill="oklch(72% .16 230/.15)"/><path d="M0 56 C150 50 300 18 440 8" fill="none" stroke="var(--blue)" stroke-width="2.5"/><circle cx="2" cy="56" r="6" fill="var(--house)" stroke="var(--blue)" stroke-width="2"/><circle cx="438" cy="8" r="6" fill="var(--house)" stroke="var(--blue)" stroke-width="2"/></svg></div>
+          <div style="display:grid;grid-template-columns:70px 1fr;gap:6px;align-items:center"><span class="lab">Tempo</span><svg viewBox="0 0 440 40" style="width:100%;height:40px;background:var(--house);border-radius:6px"><path d="M0 30 L440 14" fill="none" stroke="var(--blue)" stroke-width="2"/><text x="6" y="14" fill="var(--faint)" font-size="11">172</text><text x="410" y="34" fill="var(--faint)" font-size="11">175</text></svg></div>
+          <div style="display:grid;grid-template-columns:70px 1fr;gap:6px;align-items:center"><span class="lab">Harmony</span><div style="height:34px;border-radius:6px;background:oklch(72% .16 230/.08);position:relative"><span class="lab" style="position:absolute;left:8px;top:9px">match</span><span style="position:absolute;left:50%;top:0;bottom:0;width:2px;background:var(--blue)"></span><span style="position:absolute;left:51.5%;top:8px;font-size:12px">Up a fifth</span></div></div>
+          <div style="display:grid;grid-template-columns:70px 1fr;gap:6px;align-items:center"><span class="lab">Genre</span><div style="display:flex;gap:6px"><span class="chip b">Drum &amp; Bass · must</span><span class="chip">+ genre</span></div></div>
+          <div style="display:grid;grid-template-columns:70px 1fr;gap:6px;align-items:center"><span class="lab">Fork</span><div style="display:flex;gap:6px;align-items:center"><span class="chip">Deep</span><span class="lab">takes over if 2 of the last 4 are skipped</span></div></div>
+        </div>
+        <div><div class="lab" style="margin-bottom:6px">Lands in Peak · 9 tracks</div><div style="display:flex;flex-direction:column;gap:3px"><div class="trk">D_Minds &amp; Mefjus<span class="j">Brighter mode</span></div><div class="trk" style="outline:1px solid var(--blue)">📌 Noir<span class="j g">Up a fifth ✓</span></div><div class="trk">Wanna<span class="j g">Match</span></div><div class="trk">Dune<span class="j">Down a fifth</span></div><div class="trk">Aurora<span class="j g">Match</span></div><div class="trk">Pure Action<span class="j g">Match</span></div><div class="trk">Perseverance<span class="j">Down a fifth</span></div></div></div>
+        <span class="ann" style="right:16px;top:-10px">3a · open one section like a drawer; the rest stay fronts</span>
+      </div>
+    </div>
+    <div class="bar"><div class="ic"></div><div class="tx">Noir<small>Bench › peak · Up a fifth · 174 BPM</small></div><div class="pl"></div></div>
+  </div>
+</div>
+<div class="phone">
+  <div class="pt"><div class="row1"><b>Bench</b><span class="btn pri" style="height:34px">▶ Play</span></div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div></div>
+  <div class="pb" style="gap:0">
+    <div class="front" style="margin-bottom:8px"><div style="flex:1"><b>Warm-up</b><div class="lab">15 min · match</div></div><svg viewBox="0 0 70 24" style="width:70px;height:24px"><path d="M0 20 C30 18 50 8 70 4" fill="none" stroke="var(--blue)" stroke-width="2"/></svg></div>
+    <div class="front" style="background:oklch(24% .03 235);border-bottom-color:var(--blue);border-radius:12px 12px 0 0"><div style="flex:1"><b>Peak</b><div class="lab">30 min · Up a fifth at ½</div></div><div class="pull" style="width:36px"></div></div>
+    <div style="background:oklch(24% .03 235);border-radius:0 0 14px 14px;padding:12px;box-shadow:inset 0 8px 16px oklch(0% 0 0/.35);display:flex;flex-direction:column;gap:8px">
+      <svg viewBox="0 0 340 60" style="width:100%;height:60px;background:var(--house);border-radius:6px"><path d="M0 50 C120 44 240 14 340 6" fill="none" stroke="var(--blue)" stroke-width="2.5"/><circle cx="3" cy="50" r="7" fill="var(--house)" stroke="var(--blue)" stroke-width="2"/><circle cx="337" cy="6" r="7" fill="var(--house)" stroke="var(--blue)" stroke-width="2"/></svg>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="chip">172 → 175</span><span class="chip b">Up a fifth at ½</span><span class="chip">D&amp;B</span><span class="chip">or Deep if skipped</span></div>
+      <div class="trk" style="outline:1px solid var(--blue)">📌 Noir<span class="j g">Up a fifth ✓</span></div><div class="trk">Wanna<span class="j g">Match</span></div>
+    </div>
+    <div class="front" style="margin-top:8px"><div style="flex:1"><b>Come-down</b><div class="lab">15 min · Break</div></div><svg viewBox="0 0 70 24" style="width:70px;height:24px"><path d="M0 4 C30 8 50 18 70 22" fill="none" stroke="var(--blue)" stroke-width="2"/></svg></div>
+  </div>
+  <div class="pbar"><div class="np"><div class="ic"></div><div class="tx">Noir<small>Bench › peak</small></div><div class="pl"></div></div><div class="dock"><span><i></i>Home</span><span><i></i>Media</span><span class="s"></span><span class="on"><i></i>Music</span><span><i></i>Library</span></div></div>
+</div>
+</div></section>
+
+<!-- ===== 4. CABINET ===== -->
+<section class="sec"><h2>4 · Cabinet: every flow is a drawer</h2>
+<p>The Flows page is a cabinet: each flow is a closed drawer whose front shows its name, length and energy shape. Pull one out and it slides open in place to its bench (the tape of track blocks and its sections); the others stay shut above and below. The playing flow's drawer has a light on its front. Presets are a lower row of smaller drawers.</p>
+<div class="pair">
+<div class="desk">
+  <div class="rail"><div class="logo"></div><div class="q"></div><div class="it"><i></i>Home</div><div class="it"><i></i>Media</div><div class="it"><i></i>Discover</div><div class="it on"><i></i>Music</div><div class="it"><i></i>Library</div></div>
+  <div class="main">
+    <div class="top"><div class="t">Music<small>Night is playing</small></div><div class="search">Search your libraries and online, or paste a link</div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div><div class="bell"></div></div>
+    <div class="body" style="flex-direction:column;gap:6px">
+      <div class="front"><span style="width:8px;height:8px;border-radius:4px;background:var(--good);box-shadow:0 0 8px var(--good)"></span><b style="width:150px">Night</b><svg viewBox="0 0 600 26" style="flex:1;height:26px"><path d="M0 22 C120 20 220 6 420 4 C500 10 560 18 600 22" fill="none" stroke="var(--blue)" stroke-width="2"/></svg><span class="lab tab" style="width:90px;text-align:right">1 h · 2 futures</span><div class="pull"></div></div>
+      <div class="front" style="border-radius:12px 12px 0 0;background:oklch(24% .03 235);border-bottom:0"><span style="width:8px"></span><b style="width:150px">Friday peak</b><span class="dim" style="font-size:12px;flex:1">open · climb, lift then home</span><span class="btn">Save</span><span class="play sm"></span><div class="pull"></div></div>
+      <div style="background:oklch(24% .03 235);border-radius:0 0 14px 14px;padding:14px 16px;box-shadow:inset 0 10px 18px oklch(0% 0 0/.4);margin-top:-6px;position:relative">
+        <div style="display:flex;gap:6px;align-items:flex-end;height:130px">
+          <div style="display:flex;gap:3px;align-items:flex-end;padding:6px;border-radius:10px;background:oklch(72% .16 230/.08);height:100%"><span class="blk m" style="width:36px;height:24%"></span><span class="blk m" style="width:36px;height:30%"></span><span class="blk mod" style="width:36px;height:40%"></span><span class="blk m" style="width:36px;height:48%"></span><span class="blk m" style="width:36px;height:56%"></span></div>
+          <div style="display:flex;gap:3px;align-items:flex-end;padding:6px;border-radius:10px;background:oklch(72% .16 230/.16);height:100%"><span class="blk m" style="width:36px;height:64%"></span><span class="blk m" style="width:36px;height:72%"></span><span class="blk mod" style="width:36px;height:80%"></span><span class="blk m" style="width:36px;height:86%"></span><span class="blk m" style="width:36px;height:92%"></span><span class="blk mod" style="width:36px;height:96%"></span></div>
+          <div style="width:90px;height:100%;border-radius:10px;border:1px dashed var(--slate);display:grid;place-items:center;color:var(--faint);font-size:12px">+ section</div>
+        </div>
+        <div style="display:flex;gap:6px;margin-top:8px"><div class="lab" style="width:212px"><b style="color:var(--ink)">Climb</b> · Up a fifth at 40 %</div><div class="lab" style="width:254px"><b style="color:var(--ink)">Top</b> · Down a fifth at 80 %</div></div>
+        <span class="ann" style="right:16px;top:-10px">4a · pull a flow out to build it in place</span>
+      </div>
+      <div class="front"><span style="width:8px"></span><b style="width:150px">Sunday deep</b><svg viewBox="0 0 600 26" style="flex:1;height:26px"><path d="M0 14 C200 13 400 14 600 12" fill="none" stroke="var(--blue)" stroke-width="2"/></svg><span class="lab tab" style="width:90px;text-align:right">endless</span><div class="pull"></div></div>
+      <div class="h" style="margin-top:10px">Presets</div>
+      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px"><div class="front" style="padding:10px 12px"><b style="font-size:13px;flex:1">Warm-up</b><div class="pull" style="width:28px"></div></div><div class="front" style="padding:10px 12px"><b style="font-size:13px;flex:1">Peak</b><div class="pull" style="width:28px"></div></div><div class="front" style="padding:10px 12px"><b style="font-size:13px;flex:1">Plateau</b><div class="pull" style="width:28px"></div></div><div class="front" style="padding:10px 12px"><b style="font-size:13px;flex:1">Deep</b><div class="pull" style="width:28px"></div></div><div class="front" style="padding:10px 12px"><b style="font-size:13px;flex:1">Come-down</b><div class="pull" style="width:28px"></div></div></div>
+    </div>
+    <div class="bar"><div class="ic"></div><div class="tx">Noir<small>Night › peak · Up a fifth · 174 BPM</small></div><div class="pl"></div></div>
+  </div>
+</div>
+<div class="phone">
+  <div class="pt"><div class="row1"><b>Music</b><span class="ib"></span><span class="ib"></span></div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div></div>
+  <div class="pb" style="gap:6px">
+    <div class="front" style="padding:12px"><span style="width:8px;height:8px;border-radius:4px;background:var(--good);box-shadow:0 0 8px var(--good)"></span><b style="flex:1">Night</b><span class="lab">1 h</span><div class="pull" style="width:30px"></div></div>
+    <div class="front" style="padding:12px;border-radius:12px 12px 0 0;background:oklch(24% .03 235);border-bottom:0"><span style="width:8px"></span><b style="flex:1">Friday peak</b><span class="play sm"></span></div>
+    <div style="background:oklch(24% .03 235);border-radius:0 0 14px 14px;padding:10px;box-shadow:inset 0 10px 18px oklch(0% 0 0/.4);margin-top:-6px;display:flex;flex-direction:column;gap:3px">
+      <span class="lab"><b style="color:var(--ink)">Climb</b></span><span class="blk m" style="height:12px;width:30%"></span><span class="blk m" style="height:12px;width:40%"></span><span class="blk mod" style="height:12px;width:50%"></span><span class="blk m" style="height:12px;width:58%"></span>
+      <span class="lab" style="margin-top:4px"><b style="color:var(--ink)">Top</b></span><span class="blk m" style="height:12px;width:70%"></span><span class="blk mod" style="height:12px;width:82%"></span><span class="blk m" style="height:12px;width:90%"></span>
+      <span class="chip" style="align-self:flex-start;margin-top:6px">+ section</span>
+    </div>
+    <div class="front" style="padding:12px"><span style="width:8px"></span><b style="flex:1">Sunday deep</b><span class="lab">endless</span><div class="pull" style="width:30px"></div></div>
+    <div class="h" style="margin-top:6px">Presets</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><div class="front" style="padding:10px"><b style="font-size:13px">Warm-up</b></div><div class="front" style="padding:10px"><b style="font-size:13px">Peak</b></div></div>
+  </div>
+  <div class="pbar"><div class="np"><div class="ic"></div><div class="tx">Noir<small>Night › peak</small></div><div class="pl"></div></div><div class="dock"><span><i></i>Home</span><span><i></i>Media</span><span class="s"></span><span class="on"><i></i>Music</span><span><i></i>Library</span></div></div>
+</div>
+</div></section>
+</body></html>

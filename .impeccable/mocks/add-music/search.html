@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Queue search · sources</title>
+<style>
+:root{--p:oklch(72% .16 230);--pi:oklch(18% .05 230);--tx:#e3eaf0;--mut:rgba(227,234,240,.5);--glass:rgba(16,28,40,.78);--line:rgba(255,255,255,.08);--b2:#0d1a26}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{display:flex;flex-direction:column;gap:44px;padding-bottom:16px}
+h2{font-size:20px;margin:0 0 4px;letter-spacing:-.01em}
+h2 .k{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--p);color:var(--pi);font-size:15px;margin-right:10px;vertical-align:2px}
+.lede{margin:0 0 6px;font-size:14px;line-height:1.45;color:var(--foreground)}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 14px}
+.tags span{font-size:11.5px;padding:3px 8px;border-radius:999px;background:var(--secondary);color:var(--secondary-foreground)}
+.tags .best{background:var(--p);color:var(--pi);font-weight:600}
+.cap{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted-foreground);margin:10px 0 6px}
+.grid2{display:grid;grid-template-columns:195px 1fr;gap:16px;align-items:start;margin-top:12px}
+ol.notes{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:6px;counter-reset:n}
+ol.notes li{counter-increment:n;font-size:13px;line-height:1.45;position:relative;padding-left:30px;min-height:20px}
+ol.notes li::before{content:counter(n);position:absolute;left:0;top:0;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--p);color:var(--pi);font-size:11px;font-weight:700}
+ol.notes li.g::before{background:#f2c14e;color:#2a2000}
+svg.i{width:1.05em;height:1.05em;vertical-align:-.15em;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.i.f{fill:currentColor;stroke:none}
+/* device frames */
+.dev{position:relative;overflow:hidden;border-radius:12px;box-shadow:0 0 0 1px rgba(255,255,255,.1)}
+.dev.ph{border-radius:22px}
+.scr{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;color:var(--tx);font-size:13px;
+ background:radial-gradient(120% 70% at 30% 85%,#0b3a44 0%,transparent 55%),linear-gradient(#03070c,#060d16 60%,#04121a)}
+.scr *{line-height:1.25}
+.abs{position:absolute}
+.glass{background:var(--glass);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:16px}
+.flat{background:var(--b2);border-radius:8px}
+.title .ar{font-size:15px;color:rgba(227,234,240,.62)}
+.title .ar b{font-weight:400;color:rgba(227,234,240,.5);margin-left:6px;font-size:14px}
+.title h1{margin:0;font-weight:600;letter-spacing:-.035em;color:#dfe8ee}
+.seek{display:flex;align-items:center;gap:12px;font-size:13px;color:rgba(227,234,240,.6)}
+.seek i{flex:1;height:4px;border-radius:3px;background:linear-gradient(90deg,var(--p) 78%,rgba(255,255,255,.15) 78%)}
+.tp{display:flex;align-items:center;justify-content:center;gap:14px}
+.tp span{display:grid;place-items:center;width:48px;height:48px;border-radius:12px;background:rgba(255,255,255,.07);font-size:16px}
+.tp span.pl{width:64px;height:64px;border-radius:18px;background:var(--p);color:var(--pi);font-size:22px}
+.qh{display:flex;align-items:center;gap:8px;padding:12px 12px 8px;font-weight:600;font-size:13px}
+.qh .lf{margin-left:auto;font-weight:400;font-size:12px;color:var(--mut)}
+.r{display:flex;align-items:center;gap:10px;padding:7px 12px;height:50px;font-size:13px}
+.r .g{color:rgba(255,255,255,.25);font-size:11px;letter-spacing:-2px;width:12px}
+.r .tt{flex:1;min-width:0}
+.r .tt b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r .tt span{display:block;font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r .tt em{font-style:normal;opacity:.6;margin-left:6px}
+.r .m{display:flex;gap:2px;align-items:flex-end;height:15px}
+.r .m i{width:4px;border-radius:2px;background:#3fd1a8}
+.r .m i:nth-child(1){height:9px;opacity:.5}.r .m i:nth-child(2){height:15px}.r .m i:nth-child(3){height:11px;opacity:.75}
+.r .d{width:30px;text-align:right;font-size:11px;color:var(--mut)}
+.r.dim{opacity:.42}
+.r.cur{background:rgba(0,170,230,.22)}
+.r.cur .tt b,.r.cur .tt span{color:var(--p)}
+.r.ghost{background:rgba(30,46,62,.95);border:1px solid rgba(255,255,255,.12);border-radius:12px;box-shadow:0 14px 34px rgba(0,0,0,.6);transform:rotate(-1.5deg) scale(1.02)}
+.drop{height:2px;margin:0 10px;border-radius:2px;background:var(--p);box-shadow:0 0 0 3px rgba(0,170,230,.22)}
+.btn{display:inline-flex;align-items:center;gap:6px;border-radius:10px;font-weight:600;white-space:nowrap}
+.btn.pri{background:rgba(0,170,230,.2);color:var(--p)}
+.btn.solid{background:var(--p);color:var(--pi)}
+.btn.gh{background:rgba(255,255,255,.07);color:var(--tx)}
+.ico{display:grid;place-items:center;border-radius:10px;font-weight:600}
+.field{display:flex;align-items:center;gap:8px;border-radius:12px;background:rgba(255,255,255,.08);color:rgba(227,234,240,.55);padding:0 12px}
+.field kbd{margin-left:auto;font:11px ui-monospace,monospace;padding:2px 6px;border-radius:5px;border:1px solid rgba(255,255,255,.18);color:rgba(227,234,240,.6)}
+.field.on{box-shadow:0 0 0 2px var(--p);color:var(--tx)}
+.seg{display:flex;padding:3px;border-radius:11px;background:rgba(255,255,255,.07);gap:2px}
+.seg span{flex:1;text-align:center;padding:6px 10px;border-radius:8px;font-weight:600;font-size:12.5px;color:var(--mut)}
+.seg span.on{background:rgba(0,170,230,.22);color:var(--p)}
+.tail{margin:6px 10px;border:1.5px dashed rgba(0,170,230,.45);border-radius:12px;display:flex;align-items:center;gap:10px;padding:0 12px;height:48px;color:var(--p);font-weight:600}
+.tail small{font-weight:400;color:var(--mut);font-size:11px}
+.toast{display:flex;align-items:center;gap:12px;background:rgba(0,0,0,.78);border-radius:10px;padding:8px 12px;font-size:12px}
+.toast b{color:var(--p);margin-left:auto}
+.rail{left:12px;top:12px;bottom:12px;width:84px;display:flex;flex-direction:column;align-items:center;gap:18px;padding-top:22px}
+.rail i{width:28px;height:28px;border-radius:9px;background:rgba(255,255,255,.1)}
+.rail i.on{background:rgba(0,170,230,.35)}
+.tl-lbl{font-size:12px;color:rgba(227,234,240,.45)}
+.nx{font-size:13px}.nx span{display:block;color:var(--p);font-size:12px}
+/* annotation layer */
+.co{position:absolute;z-index:50;display:grid;place-items:center;border-radius:50%;background:var(--p);color:var(--pi);font-weight:800;
+ width:calc(22px / var(--s));height:calc(22px / var(--s));font-size:calc(12px / var(--s));box-shadow:0 0 0 calc(3px / var(--s)) rgba(0,0,0,.55)}
+.co.g{background:#f2c14e;color:#2a2000}
+.ring{position:absolute;z-index:45;border:calc(2px / var(--s)) dashed #f2c14e;border-radius:14px}
+.ann{position:absolute;inset:0;z-index:48;pointer-events:none;overflow:visible}
+.finger{position:absolute;z-index:49;width:46px;height:46px;border-radius:50%;background:rgba(242,193,78,.28);border:2px solid #f2c14e;transform:translate(-50%,-50%)}
+.today{display:grid;grid-template-columns:1fr 150px;gap:14px;align-items:start}
+.today img{width:100%;border-radius:10px;display:block;box-shadow:0 0 0 1px rgba(255,255,255,.1)}
+.rec{border-left:3px solid var(--p);padding:10px 14px;background:var(--card);border-radius:0 var(--radius) var(--radius) 0;font-size:14px;line-height:1.5}
+.gt{width:100%;border-collapse:collapse;font-size:12.5px}
+.gt th,.gt td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--border);vertical-align:top}
+.gt th{font-weight:600;color:var(--muted-foreground);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+</style></head><body><div class="wrap" id="app"></div>
+<script>
+const W=1280,H=800,PW=390,PH=844,LW=844,LH=390;
+// deterministic waveform
+function wave(n,seed,amp){const a=[];for(let i=0;i<=n;i++){const x=i/n;a.push(amp*(.45+.25*Math.sin(x*23+seed)+.18*Math.sin(x*61+seed*2)+.12*Math.sin(x*137+seed*3)))}return a}
+function aur(w,h,y0,{gap=null,lift=1}={}){
+ const n=90,up=wave(n,1.3,h*.42*lift),fr=wave(n,4.1,h*.16*lift),dn=wave(n,2.2,h*.38*lift);
+ const pt=(arr,sign)=>arr.map((v,i)=>{let x=i/n*w;let k=1;if(gap){const d=Math.abs(x-gap.x);if(d<gap.w)k=Math.max(0,(d/gap.w)**2.2)}return `${x.toFixed(1)},${(y0+sign*v*k).toFixed(1)}`}).join(' ');
+ return `<svg class="abs" style="left:0;top:0" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+ <defs><linearGradient id="gu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2fae8c" stop-opacity=".25"/><stop offset="1" stop-color="#3fbf98" stop-opacity=".85"/></linearGradient>
+ <linearGradient id="gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b6e80" stop-opacity=".9"/><stop offset="1" stop-color="#062a36" stop-opacity=".1"/></linearGradient></defs>
+ <polygon points="0,${y0} ${pt(up,-1)} ${w},${y0}" fill="url(#gu)"/>
+ <polygon points="0,${y0} ${pt(dn,1)} ${w},${y0}" fill="url(#gd)"/>
+ <polygon points="0,${y0} ${pt(fr,-1)} ${w},${y0}" fill="#8fe6b6" opacity=".75"/>
+ ${[.32,.55,.76].map(f=>`<line x1="${f*w}" x2="${f*w}" y1="${y0-h*.5}" y2="${y0+h*.35}" stroke="#2ab0d0" stroke-opacity=".25"/>`).join('')}
+ </svg>`}
+const Q=[['Elysium','Fade Black','175','4:06','dim'],['Blej (Fade Black Remix)','Halogenix','172','4:44','dim'],['Sunder','Emperor','174','4:35','cur'],['Dopamine Hits','Mefjus & Maksim MC','172','3:09'],['Concussion (Mefjus Remix)','Noisia','172','3:46'],['Noir','Teddy Killerz','174','3:46'],['Pure Action','Kumarion','174','3:22'],['Stargazer','Skylark','172','3:20'],['Statues','Virtual Riot','150','4:03']];
+const L=[['A Taste Of Hope','Emperor','172','5:14'],['Aurora (Justin Hawkes Remix)','neuro soundcloud','175','3:51'],['Black Bloc','neuro soundcloud','172','4:11'],['Systematic','D Minds & Mefjus','172','4:30'],["I'm Back",'Dodge & Fuski','150','3:20'],['Dune','neuro soundcloud','174','2:07'],['You left me','Eluun','174','3:33'],['All I Ever Wanted','Emperor','172','4:57']];
+const row=(t,{trail='',cls='',grip=true,h=50,style=''}={})=>`<div class="r ${cls||t[4]||''}" style="height:${h}px;${style}">${grip?'<span class="g">⠿</span>':''}<div class="tt"><b>${t[0]}</b><span>${t[1]}<em>${t[2]}</em></span></div><span class="m"><i></i><i></i><i></i></span><span class="d">${t[3]}</span>${trail}</div>`;
+const rows=(arr,o)=>arr.map(t=>row(t,o)).join('');
+const co=(n,x,y,g)=>`<i class="co${g?' g':''}" style="left:${x}px;top:${y}px">${n}</i>`;
+const ring=(x,y,w,h,r=14)=>`<span class="ring" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:${r}px"></span>`;
+const finger=(x,y)=>`<span class="finger" style="left:${x}px;top:${y}px"></span>`;
+// arrow: path d in screen coords
+const arrow=(w,h,d,col='#f2c14e')=>`<svg class="ann" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><defs><marker id="ah${col.slice(1)}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${col}"/></marker></defs>${[].concat(d).map(p=>`<path d="${p}" fill="none" stroke="${col}" stroke-width="3" stroke-dasharray="7 6" stroke-linecap="round" vector-effect="non-scaling-stroke" marker-end="url(#ah${col.slice(1)})"/>`).join('')}</svg>`;
+function dev(w,h,s,inner,ph){return `<div class="dev${ph?' ph':''}" style="width:${w*s}px;height:${h*s}px"><div class="scr" style="width:${w}px;height:${h}px;transform:scale(${s});--s:${s}">${inner}</div></div>`}
+const rail=`<div class="abs glass rail"><i></i><i></i><i></i><i class="on"></i><i></i></div>`;
+const title=(x,y,sz,ar=true)=>`<div class="abs title" style="left:${x}px;top:${y}px">${ar?`<div class="ar" style="font-size:${Math.max(11,sz*.16)}px">Emperor · neuro soundcloud<b>• 174 BPM</b></div>`:''}<h1 style="font-size:${sz}px">Sunder</h1></div>`;
+const seekTp=(x,y,w,sc=1)=>`<div class="abs" style="left:${x}px;top:${y}px;width:${w}px;transform:scale(${sc});transform-origin:0 0"><div class="seek"><span>3:55</span><i></i><span>4:35</span></div><div class="tp" style="margin-top:12px"><span>⏮</span><span class="pl">❚❚</span><span>⏭</span><span>⎚</span></div></div>`;
+const playhead=(x,top,h)=>`<div class="abs" style="left:${x}px;top:${top}px;width:2px;height:${h}px;background:rgba(255,255,255,.75)"></div><div class="abs" style="left:${x-11}px;top:${top+h*.62-11}px;width:22px;height:22px;border-radius:50%;background:#dfe8ee"></div>`;
+const desktopImmersive=(qsheet,extra='')=>`${rail}
+ <div class="abs" style="left:0;top:430px;width:${W}px;height:370px">${aur(W,370,212)}</div>
+ ${playhead(132,440,330)}
+ <div class="abs nx" style="left:380px;top:432px">Dopamine Hits<span>in 0:23 · 8 bars · +1.2 %</span></div>
+ ${title(136,118,96)}${seekTp(136,250,420)}
+ <div class="abs tl-lbl" style="left:540px;top:776px">+1 min</div><div class="abs tl-lbl" style="left:1100px;top:776px">+20 min</div>
+ ${qsheet}${extra}`;
+const phoneImmersive=(sheet,extra='',sheetTop=674)=>`
+ <div class="abs" style="left:0;top:250px;width:${PW}px;height:220px">${aur(PW,220,130)}</div>
+ ${playhead(31,250,210)}
+ <div class="abs ico glass" style="left:14px;top:14px;width:40px;height:40px;border-radius:12px">⌄</div>
+ <div class="abs btn gh" style="right:14px;top:14px;height:40px;padding:0 12px;font-size:12px">⎚ TV</div>
+ ${title(22,76,54)}${seekTp(14,487,362)}${sheet}${extra}`;
+const landBase=(right,extra='')=>`
+ <div class="abs ico glass" style="left:12px;top:12px;width:40px;height:40px;border-radius:12px">⌄</div>
+ ${title(66,10,38)}
+ <div class="abs" style="left:0;top:100px;width:470px;height:170px">${aur(470,170,100,{lift:.9})}</div>
+ ${playhead(36,104,150)}
+ <div class="abs" style="left:24px;top:276px;width:420px;transform:scale(.82);transform-origin:0 0"><div class="seek"><span>3:55</span><i></i><span>4:35</span></div><div class="tp" style="margin-top:10px"><span>⏮</span><span class="pl">❚❚</span><span>⏭</span><span>⎚</span></div></div>
+ ${right}${extra}`;
+
+/* ---------- search across sources: local vs online ---------- */
+const S=[];
+S.push(`<style>
+.th{position:relative;flex:0 0 36px;width:36px;height:36px;border-radius:8px}
+.sb{position:absolute;right:-4px;bottom:-4px;font:800 8.5px/1 system-ui;color:#fff;padding:2px 3px;border-radius:4px;box-shadow:0 0 0 2px #0d1a26}
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:5px;color:#fff}
+.sec{display:flex;align-items:center;gap:8px;padding:10px 12px 6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:rgba(227,234,240,.55)}
+.sec .n{font-weight:500;letter-spacing:0;text-transform:none}
+.sec .rt{margin-left:auto;font-weight:500;letter-spacing:0;text-transform:none}
+.online{background:linear-gradient(rgba(120,170,255,.05),rgba(120,170,255,.025));border-top:1px solid rgba(255,255,255,.07)}
+.chips{display:flex;gap:6px;padding:2px 12px 8px;flex-wrap:nowrap;overflow:hidden}
+.chip{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:999px;font-size:11.5px;font-weight:600;background:rgba(255,255,255,.07);color:rgba(227,234,240,.8);white-space:nowrap}
+.chip.on{background:rgba(0,170,230,.22);color:var(--p)}
+.chip .dot{width:7px;height:7px;border-radius:50%}
+.chip.add{border:1px dashed rgba(255,255,255,.25);background:none;color:rgba(227,234,240,.55)}
+.spin{display:inline-block;width:11px;height:11px;border-radius:50%;border:2px solid rgba(255,255,255,.2);border-top-color:var(--p)}
+.sub{display:flex;align-items:center;gap:7px;padding:8px 12px 2px;font-size:11.5px;font-weight:700;color:rgba(227,234,240,.75)}
+.sub .rt{margin-left:auto;font-weight:500;color:rgba(227,234,240,.45)}
+.rl{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 0;width:58px;border-right:1px solid rgba(255,255,255,.07)}
+.rb{position:relative;display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:rgba(255,255,255,.06);font:800 11px system-ui;color:#fff}
+.rb.on{box-shadow:0 0 0 2px var(--p)}
+.rb .c{position:absolute;right:-5px;top:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#0d1a26;border:1px solid rgba(255,255,255,.18);font:700 10px/15px system-ui;color:rgba(227,234,240,.85);text-align:center}
+.rsep{width:30px;height:1px;background:rgba(255,255,255,.14);margin:4px 0}
+.rcap{font:600 9px system-ui;color:rgba(227,234,240,.45);text-transform:uppercase;letter-spacing:.06em}
+.ask{margin:10px 12px;border-radius:14px;border:1.5px dashed rgba(0,170,230,.45);padding:12px 14px;display:flex;align-items:center;gap:12px}
+.ask b{color:var(--p);font-size:13px}
+.ask small{display:block;color:rgba(227,234,240,.5);font-size:11px;margin-top:2px}
+.ask kbd{margin-left:auto;font:11px ui-monospace,monospace;padding:3px 7px;border-radius:6px;border:1px solid rgba(255,255,255,.2);color:rgba(227,234,240,.6)}
+</style>`);
+const SRC={ytm:{label:'YouTube Music',short:'YTM',c:'#ff2d55',h:340},sc:{label:'SoundCloud',short:'SC',c:'#ff6a00',h:24},yt:{label:'YouTube',short:'YT',c:'#d81f1f',h:0}};
+const LOC=[['Dune','neuro soundcloud','174 · F min','2:07'],['Dune (VIP edit)','Emperor','172 · A min','3:41']];
+const ON={ytm:[['Dune','Pola & Bryson','3:58'],['Dunes','Etherwood','4:41'],['Dune Sea','Hybrid Minds','4:05']],sc:[['Dune (Bou Remix)','Bou','4:12'],['dune — liquid vip','fadeblack','3:33']],yt:[['Dune · liquid dnb mix','Liquicity','58:20']]};
+const thumb=(k,i=0)=>`<span class="th" style="background:linear-gradient(135deg,hsl(${(SRC[k].h+i*47)%360} 45% 38%),hsl(${(SRC[k].h+i*47+60)%360} 55% 16%))"><i class="sb" style="background:${SRC[k].c}">${SRC[k].short}</i></span>`;
+const tag=k=>`<span class="tag" style="background:${SRC[k].c}">${SRC[k].short}</span>`;
+const lrow=(t,h=54)=>`<div class="r" style="height:${h}px;background:var(--rowbg)"><div class="tt"><b>${t[0]}</b><span>${t[1]}<em>${t[2]}</em></span></div><span class="m"><i></i><i></i><i></i></span><span class="d">${t[3]}</span></div>`;
+const orow=(k,t,i=0,{h=54,badge=false}={})=>`<div class="r" style="height:${h}px">${thumb(k,i)}<div class="tt"><b>${t[0]}</b><span>${t[1]}${badge?'':` · ${SRC[k].label}`}</span></div>${badge?tag(k):''}<span class="d">${t[2]}</span><span style="color:rgba(227,234,240,.4)">☁</span></div>`;
+const colHead=(q='dune')=>`<div style="display:flex;align-items:center;padding:12px 12px 8px;font-weight:600">Add from<span style="margin-left:6px;color:var(--p)">everywhere ▾</span><span class="btn gh" style="margin-left:auto;height:30px;padding:0 9px;font-size:11.5px">Paste a link</span><span class="ico" style="margin-left:6px;width:30px;height:30px;background:rgba(255,255,255,.07)">×</span></div>
+ <div style="padding:0 12px 6px"><div class="field on" style="height:40px">⌕ <span>${q}</span><span style="margin-left:auto;font-size:11px;color:var(--mut)">Esc</span></div></div>`;
+const expBase=(col,extra='')=>`${rail}
+ <div class="abs glass" style="left:128px;top:12px;right:20px;height:64px;display:flex;align-items:center;gap:12px;padding:0 14px">
+  <span class="ico" style="width:40px;height:40px;background:rgba(255,255,255,.06)">⌄</span><b style="font-size:19px;font-weight:500">Music</b></div>
+ <div class="abs" style="left:128px;top:92px;width:372px;height:496px;border-radius:12px;overflow:hidden;background:radial-gradient(120% 80% at 40% 80%,#0b3a44,transparent 60%),#050c14">
+  <div class="abs" style="left:0;top:180px;width:372px;height:316px">${aur(372,316,190)}</div>
+  ${playhead(50,190,280)}${title(24,22,58)}</div>
+ ${seekTp(128,604,372,.9)}
+ <div class="abs flat" style="left:520px;top:92px;width:360px;height:688px;overflow:hidden;--rowbg:#0d1a26">${col}</div>
+ <div class="abs flat" style="left:900px;top:92px;width:360px;height:688px;overflow:hidden">
+  <div class="qh">Queue<span class="lf">7 left · 25 min</span><span class="btn gh" style="height:30px;padding:0 9px;font-size:11.5px">Library</span></div>
+  ${rows(Q.slice(1,9))}</div>${extra}`;
+const phoneBase=(sheet)=>`
+ <div class="abs glass" style="left:12px;top:12px;width:366px;height:60px;display:flex;align-items:center;gap:10px;padding:0 10px"><span class="ico" style="width:40px;height:40px;background:rgba(255,255,255,.06)">⌄</span><b>Sunder</b></div>
+ <div class="abs" style="left:14px;top:84px;width:362px;height:150px;border-radius:12px;overflow:hidden;background:#050c14"><div class="abs" style="left:0;top:20px;width:362px;height:130px">${aur(362,130,80)}</div>${playhead(48,24,110)}</div>
+ <div class="abs flat" style="left:14px;top:246px;width:362px;height:586px;overflow:hidden;--rowbg:#0d1a26">${handle}
+  <div style="padding:2px 10px 8px"><div class="seg"><span>Queue · 7</span><span class="on">Library</span></div></div>
+  <div style="padding:0 10px 6px"><div class="field on" style="height:44px">⌕ <span>dune</span></div></div>${sheet}</div>`;
+const handle=`<div style="display:grid;place-items:center;height:20px"><i style="width:36px;height:4px;border-radius:3px;background:rgba(255,255,255,.3)"></i></div>`;
+const section=(k,name,lede,tags,d,p,notes,pnotes)=>S.push(`<section><h2><span class="k">${k}</span>${name}</h2>
+ <p class="lede">${lede}</p><div class="tags">${tags}</div>
+ ${dev(W,H,.56,d)}
+ <ol class="notes">${notes}</ol>
+ <div class="grid2">${dev(PW,PH,.5,p,1)}<div><ol class="notes" style="margin-top:0">${pnotes}</ol></div></div></section>`);
+
+/* intro */
+S.push(`<section><h2>Search every source from the queue</h2>
+ <p class="lede">Today the library column, the crate and the phone's Library page only search your own files. The music search behind the header already asks YouTube Music, YouTube and SoundCloud, each answering on its own time. These four directions bring that search into the add surfaces, and differ in how they keep <b>your files</b> apart from <b>streams</b>.</p>
+ <table class="gt" style="margin-top:10px"><tr><th></th><th>Your files</th><th>Online</th></tr>
+ <tr><td>Speed</td><td>Instant, as you type</td><td>Each source answers in 0.5–3 s, some fail</td></tr>
+ <tr><td>Looks</td><td>No artwork; tempo, key and the balance meter</td><td>Artwork; no analysis until played or saved</td></tr>
+ <tr><td>On play</td><td>Read from disk</td><td>Streams; can be saved to the library</td></tr></table>
+ <p class="lede" style="margin-top:10px">Every direction keeps those cues: <b>local rows have no thumbnail</b> and show the meter, <b>online rows carry the artwork with a source badge</b> and a cloud. All rows keep the same gestures (tap = last, swipe right = next, hold = place).</p>
+</section>`);
+
+/* A stacked */
+{
+const col=`${colHead()}
+ <div class="sec">On this machine <span class="n">2</span></div>${LOC.map(t=>lrow(t)).join('')}
+ <div class="online">
+  <div class="sec" style="padding-top:12px">Online <span class="n">6</span><span class="rt" style="font-size:11px">streams · ⭳ to save</span></div>
+  <div class="chips"><span class="chip on">All</span><span class="chip"><i class="dot" style="background:${SRC.ytm.c}"></i>YT Music 3</span><span class="chip"><i class="dot" style="background:${SRC.sc.c}"></i>SoundCloud 2</span><span class="chip"><i class="dot" style="background:${SRC.yt.c}"></i>YouTube <i class="spin"></i></span></div>
+  <div class="sub">${tag('ytm')} YouTube Music<span class="rt">3</span></div>${ON.ytm.map((t,i)=>orow('ytm',t,i,{h:52})).join('')}
+  <div class="sub">${tag('sc')} SoundCloud<span class="rt">2</span></div>${ON.sc.map((t,i)=>orow('sc',t,i,{h:52})).join('')}
+  <div class="sub">${tag('yt')} YouTube<span class="rt"><i class="spin"></i> searching…</span></div></div>`;
+const d=expBase(col,`${co(1,520,186)}${co(2,520,320)}${co(3,860,350)}${co(4,860,410)}`);
+const p=phoneBase(`<div class="sec">On this machine <span class="n">2</span></div>${lrow(LOC[0],50)}
+ <div class="online"><div class="sec">Online <span class="n">6</span></div>
+ <div class="chips"><span class="chip on">All</span><span class="chip"><i class="dot" style="background:${SRC.ytm.c}"></i>YT Music 3</span><span class="chip"><i class="dot" style="background:${SRC.sc.c}"></i>SoundCloud 2</span></div>
+ <div class="sub">${tag('ytm')} YouTube Music</div>${ON.ytm.slice(0,2).map((t,i)=>orow('ytm',t,i,{h:52})).join('')}
+ <div class="sub">${tag('sc')} SoundCloud</div>${orow('sc',ON.sc[0],0,{h:52})}</div>`);
+section('A','Two floors',
+ 'One list, two floors: your files on top, answering as you type; a tinted <b>Online</b> floor below, grouped by source, filling in as each one answers.',
+ '<span class="best">My pick</span><span>Sees everything at once</span><span>Least new UI</span>',
+ d,p,
+ `<li><b>On this machine</b> comes first and is never pushed down by a slow source.</li>
+ <li>The <b>Online</b> floor has its own tint and header ("streams · ⭳ to save"), so the line between your files and the internet is a surface, not a label.</li>
+ <li>Source chips narrow the floor; each shows its count, or a spinner while it searches. A source that fails says so in its chip, the rest still show.</li>
+ <li>Each source is a sub-group with its badge. A new source (Bandcamp, Deezer…) is one more chip and one more group: nothing else moves.</li>`,
+ `<li>Phones get the same two floors in the Library page and the crate sheet; the chips scroll sideways.</li>
+ <li class="g">Online rows take the same swipe right (play next) and hold (place). A long press on the cloud saves the track to the library.</li>`);
+}
+
+/* B scope */
+{
+const col=`${colHead()}
+ <div style="padding:2px 12px 8px"><div class="seg"><span>On this machine · 2</span><span class="on">Online · 6 <i class="spin" style="vertical-align:-1px;margin-left:3px"></i></span></div></div>
+ <div class="chips"><span class="chip on">All</span><span class="chip"><i class="dot" style="background:${SRC.ytm.c}"></i>YT Music 3</span><span class="chip"><i class="dot" style="background:${SRC.sc.c}"></i>SoundCloud 2</span><span class="chip"><i class="dot" style="background:${SRC.yt.c}"></i>YouTube <i class="spin"></i></span></div>
+ ${[['ytm',0],['sc',0],['ytm',1],['sc',1],['ytm',2]].map(([k,i])=>orow(k,ON[k][i],i,{h:54,badge:true})).join('')}
+ <div style="padding:10px 12px;font-size:11.5px;color:var(--mut)">Sorted by match across sources · <span style="color:var(--p)">group by source</span></div>`;
+const d=expBase(col,`${co(1,860,214)}${co(2,860,262)}${co(3,860,330)}`);
+const p=phoneBase(`<div style="padding:0 10px 6px"><div class="seg"><span class="on">On this machine · 2</span><span>Online · 6</span></div></div>
+ ${LOC.map(t=>lrow(t,52)).join('')}
+ <div style="margin:10px 12px;padding:12px;border-radius:12px;background:rgba(255,255,255,.05);font-size:12.5px;display:flex;align-items:center;gap:10px">
+ <span style="display:flex">${['ytm','sc','yt'].map(k=>`<i style="width:20px;height:20px;border-radius:6px;background:${SRC[k].c};margin-right:-4px;box-shadow:0 0 0 2px #0d1a26"></i>`).join('')}</span>
+ <span style="margin-left:6px">6 more online</span><b style="margin-left:auto;color:var(--p)">Online →</b></div>`);
+section('B','Two rooms',
+ 'A switch under the search: <b>On this machine</b> or <b>Online</b>. One room at a time, each with its live count, so the two never mix in one list.',
+ '<span>Clearest separation</span><span>One extra tap to see streams</span>',
+ d,p,
+ `<li>The switch is the separation. Both counts update live; Online shows a spinner while a source is still answering.</li>
+ <li>Inside Online, chips pick a source, like the header search's chips today.</li>
+ <li>Results are one list sorted by match, each with its source badge; "group by source" turns it into A's groups.</li>`,
+ `<li>The search remembers the last room. On this machine is the default.</li>
+ <li>When the local room has few hits, a card says "6 more online" and opens the other room in one tap.</li>`);
+}
+
+/* C rail */
+{
+const rail2=`<div class="rl">
+ <div class="rb" style="background:rgba(0,170,230,.18);color:var(--p)">PC<span class="c">2</span></div><span class="rcap">files</span>
+ <div class="rsep"></div><span class="rcap">online</span>
+ <div class="rb on" style="background:${SRC.ytm.c}">YTM<span class="c">3</span></div>
+ <div class="rb" style="background:${SRC.sc.c}">SC<span class="c">2</span></div>
+ <div class="rb" style="background:${SRC.yt.c}">YT<span class="c" style="padding:0 2px"><i class="spin" style="width:9px;height:9px;margin-top:2px"></i></span></div>
+ <div class="rb" style="background:none;border:1.5px dashed rgba(255,255,255,.25);color:rgba(227,234,240,.5);font-size:18px;font-weight:400">+</div></div>`;
+const col=`${colHead()}<div style="display:flex;height:600px">${rail2}<div style="flex:1;min-width:0">
+ <div class="sub" style="padding-top:10px">${tag('ytm')} YouTube Music<span class="rt">3 results</span></div>
+ ${ON.ytm.map((t,i)=>orow('ytm',t,i,{h:56,badge:false}).replace(' · YouTube Music','')).join('')}
+ <div style="padding:12px;font-size:11.5px;color:var(--mut)">Albums and playlists from YouTube Music open in place.</div></div></div>`;
+const d=expBase(col,`${co(1,574,214)}${co(2,574,330)}${co(3,574,452)}${co(4,860,260)}`);
+const p=phoneBase(`<div class="chips" style="padding-top:2px"><span class="chip" style="background:rgba(0,170,230,.18);color:var(--p)">This PC 2</span><span style="width:1px;height:20px;background:rgba(255,255,255,.2);align-self:center;margin:0 2px"></span><span class="chip on"><i class="dot" style="background:${SRC.ytm.c}"></i>YT Music 3</span><span class="chip"><i class="dot" style="background:${SRC.sc.c}"></i>SoundCloud 2</span><span class="chip"><i class="dot" style="background:${SRC.yt.c}"></i>YouTube <i class="spin"></i></span></div>
+ ${ON.ytm.map((t,i)=>orow('ytm',t,i,{h:54}).replace(' · YouTube Music','')).join('')}`);
+section('C','Source rail',
+ 'Each source is a stop on a short rail beside the results: your files on top, a divider, then the online sources. The rail shows every source\'s count and state at a glance; the list shows one source at a time.',
+ '<span>Scales to many sources</span><span>Per-source status always visible</span><span>Narrower list</span>',
+ d,p,
+ `<li><b>Your files</b> sit above a divider labelled "online"; the online sources stack below it in your preferred order.</li>
+ <li>Each stop carries its count, a spinner while searching, or a red dot when the source failed.</li>
+ <li><b>+</b> adds a future source (an account, a new service) right where it will live.</li>
+ <li>The list is one source at a time, so each can show what it does best (YouTube Music's albums, SoundCloud's reposts).</li>`,
+ `<li>On a phone the rail turns into a row of chips with the same divider between This PC and the online sources.</li>`);
+}
+
+/* D on request */
+{
+const col=`${colHead()}
+ <div class="sec">On this machine <span class="n">2</span></div>${LOC.map(t=>lrow(t)).join('')}
+ <div class="ask"><span style="display:flex">${['ytm','sc','yt'].map(k=>`<i style="width:24px;height:24px;border-radius:7px;background:${SRC[k].c};margin-right:-6px;box-shadow:0 0 0 2px #0d1a26"></i>`).join('')}</span>
+  <div style="margin-left:6px"><b>Search online for "dune"</b><small>YouTube Music · SoundCloud · YouTube</small></div><kbd>Enter</kbd></div>
+ <div style="padding:2px 14px;font-size:11px;color:var(--mut)">Nothing leaves this machine until you ask.</div>`;
+const d=expBase(col,`${co(1,860,300)}${co(2,520,372)}`);
+const p=phoneBase(`<div class="sec">On this machine <span class="n">2</span></div>${lrow(LOC[0],50)}
+ <div class="online"><div class="sec">Online <span class="n">6</span><span class="rt">streams</span></div>
+ ${[['ytm',0],['sc',0],['ytm',1],['sc',1]].map(([k,i])=>orow(k,ON[k][i],i,{h:52,badge:true})).join('')}</div>`);
+section('D','Online on request',
+ 'Typing searches your files only. One more <b>Enter</b> (or a tap on the card) asks the online sources; their answers then arrive as A\'s tinted floor, as one list with badges.',
+ '<span>Quiet and private by default</span><span>No wasted calls</span><span>One extra step</span>',
+ d,p,
+ `<li>Your files answer as you type, like today.</li>
+ <li>The card says exactly which sources will be asked, and that nothing goes online before.</li>`,
+ `<li>Right: after the tap. The online floor appears under your files; rows carry their source badge in one list sorted by match.</li>`);
+}
+
+/* crate */
+{
+const lane=(x,y,w,cards)=>`<div class="abs" style="left:${x}px;top:${y}px;width:${w}px;display:flex;gap:10px;align-items:center">${cards}</div>`;
+const lcard=t=>`<div style="flex:0 0 168px;height:58px;border-radius:12px;background:rgba(20,34,48,.92);border:1px solid var(--line);padding:9px 11px"><b style="display:block;font-size:12.5px">${t[0]}</b><span style="font-size:11px;color:var(--mut)">${t[2].split(' ·')[0]} BPM · ${t[3]}</span></div>`;
+const ocard=(k,t,i)=>`<div style="flex:0 0 200px;height:58px;border-radius:12px;background:rgba(30,44,66,.92);border:1px solid rgba(120,170,255,.18);padding:8px 10px;display:flex;gap:9px;align-items:center">${thumb(k,i)}<div style="min-width:0"><b style="display:block;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t[0]}</b><span style="font-size:11px;color:var(--mut)">${t[1]} · ${t[2]}</span></div></div>`;
+const d=`${rail}
+ <div class="abs" style="left:0;top:330px;width:${W}px;height:330px">${aur(W,330,200)}</div>${playhead(132,340,290)}
+ ${title(136,96,80)}${seekTp(136,210,420,.9)}
+ <div class="abs glass" style="left:20px;top:620px;width:1240px;height:164px;border-radius:16px;padding:10px 14px">
+  <div style="display:flex;align-items:center;gap:10px"><b style="font-size:13px">Add to queue</b><div class="field on" style="height:30px;width:220px;font-size:12px">⌕ <span>dune</span></div><span class="chip" style="height:26px">All sources ▾</span><span class="btn gh" style="margin-left:auto;height:28px;padding:0 10px;font-size:11.5px">Paste a link</span><span class="ico" style="width:28px;height:28px;background:rgba(255,255,255,.07);border-radius:8px">×</span></div></div>
+ <div class="abs" style="left:34px;top:672px;font-size:10.5px;font-weight:700;letter-spacing:.06em;color:rgba(227,234,240,.5)">THIS PC</div>
+ ${lane(34,690,400,LOC.map(lcard).join(''))}
+ <div class="abs" style="left:412px;top:670px;width:1px;height:80px;background:rgba(255,255,255,.14)"></div>
+ <div class="abs" style="left:428px;top:672px;font-size:10.5px;font-weight:700;letter-spacing:.06em;color:rgba(227,234,240,.5)">ONLINE · STREAMS <i class="spin" style="width:9px;height:9px;vertical-align:-1px"></i></div>
+ <div class="abs" style="left:428px;top:690px;width:820px;height:62px;overflow:hidden;border-radius:12px;background:rgba(120,170,255,.05)"></div>
+ ${lane(434,692,810,[['ytm',0],['sc',0],['ytm',1],['sc',1]].map(([k,i])=>ocard(k,ON[k][i],i)).join(''))}
+ ${co(1,404,640)}${co(2,1240,640)}`;
+S.push(`<section><div class="cap">The crate (immersive view), for every direction</div>
+ ${dev(W,H,.56,d)}
+ <ol class="notes"><li>The crate's row of cards splits in two lanes: <b>This PC</b>, a divider, then <b>Online · streams</b> on a tinted ground. Online cards carry artwork and the source badge.</li>
+ <li>"All sources ▾" filters by source (A, D), or becomes the room switch (B) or the rail's stops as chips (C).</li></ol>
+ <div class="rec" style="margin-top:14px"><b>Recommendation:</b> <b>A</b>, two floors. It keeps everything visible, makes the local/online line a surface rather than a word, and a new source is just one more chip and group. Add <b>D</b>'s "online on request" as a setting if you'd rather nothing leaves the machine by default.</div>
+</section>`);
+}
+const sv=(d,f)=>`<svg class="i${f?' f':''}" viewBox="0 0 24 24">${d}</svg>`;
+const G={'⏮':sv('<path d="M6 5v14M18 6l-9 6 9 6z"/>'),'⏭':sv('<path d="M18 5v14M6 6l9 6-9 6z"/>'),'❚❚':sv('<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',1),
+'⎚':sv('<path d="M3 8V6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-6M3 12a7 7 0 0 1 7 7M3 16a3 3 0 0 1 3 3"/>'),'⌕':sv('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>'),
+'＋':sv('<path d="M12 5v14M5 12h14"/>'),'⤒':sv('<path d="M5 4h14M12 20V9M7 13l5-5 5 5"/>'),'⌄':sv('<path d="M6 9l6 6 6-6"/>'),
+'☁':sv('<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.6 4.2 4.2 0 0 0 7 18z"/>'),'⭳':sv('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>')};
+document.getElementById('app').innerHTML=S.join('').replace(/⏮|⏭|❚❚|⎚|⌕|＋|⤒|⌄|☁|⭳/g,m=>G[m]||m);
+</script></body></html>
