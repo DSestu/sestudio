@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.20.0](https://github.com/DSestu/sestudio/compare/v1.19.0...v1.20.0) (2026-12-19)
+
+
+### New features
+
+* a Twitch account token in Settings lets subscriber-only VODs play, and a locked VOD says how to unlock it ([#608](https://github.com/DSestu/sestudio/issues/608)) ([611b1a6](https://github.com/DSestu/sestudio/commit/611b1a6b6bbfdbc75717c941751a1643122ba046))
+* **cast:** Send to TV opens a sheet with TV tiles and a rescan ([#692](https://github.com/DSestu/sestudio/issues/692)) ([7982c62](https://github.com/DSestu/sestudio/commit/7982c62063ab682e15217ca04c49dae8f88067ee))
+* **storage:** send downloads to an FTP, SFTP or SMB storage ([#691](https://github.com/DSestu/sestudio/issues/691)) ([35c3c4d](https://github.com/DSestu/sestudio/commit/35c3c4d1bca01f3c66991d1f6503d112ecaf217f))
+
+
+### Bug fixes
+
+* **android:** give nightly servers the default TMDB key so BFlix searches ([#689](https://github.com/DSestu/sestudio/issues/689)) ([872b447](https://github.com/DSestu/sestudio/commit/872b44769edb2f1a36362ee2d210a3269fd74278))
+* **cast:** a page on a Tailscale address casts from the server's LAN address ([#690](https://github.com/DSestu/sestudio/issues/690)) ([bc78f6c](https://github.com/DSestu/sestudio/commit/bc78f6c0a8f26839bea34ff3a7d4f5926b493925))
+* **downloads:** scroll the download sheet as one on phones, rank flemmix's player slots ([#688](https://github.com/DSestu/sestudio/issues/688)) ([3efd0df](https://github.com/DSestu/sestudio/commit/3efd0dfaa3e7a946ff9f4f7dbba378f5558067b4))
+
 ## [1.19.0](https://github.com/DSestu/sestudio/compare/v1.18.2...v1.19.0) (2026-12-19)
 
 
