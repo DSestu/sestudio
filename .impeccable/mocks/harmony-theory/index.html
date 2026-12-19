@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Harmony guide: the theory cards</title>
+<style>
+:root{--p:oklch(72% .16 230);--pi:oklch(18% .05 230);--tx:#e3eaf0;--mut:rgba(227,234,240,.58);--mut2:rgba(227,234,240,.4);--glass:rgba(16,28,40,.82);--line:rgba(255,255,255,.08);--warn:oklch(80% .15 75);--coral:oklch(70% .17 25);--teal:oklch(75% .12 180);--bg:#060c13;--panel:#0b141d;--sheet:#0d1822}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;padding:32px 24px 80px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--tx);background:var(--bg)}
+.wrap{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:56px}
+h1{font-size:30px;margin:0 0 6px;letter-spacing:-.03em;font-weight:600}
+h2{font-size:21px;margin:0 0 6px;letter-spacing:-.02em;font-weight:600}
+h2 .k{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--p);color:var(--pi);font-size:15px;margin-right:10px;vertical-align:2px}
+h3{font-size:14px;margin:22px 0 8px;font-weight:600}
+p{margin:0}
+.lede{font-size:14.5px;line-height:1.55;max-width:72ch;color:var(--tx);margin-bottom:14px}
+.mut{color:var(--mut)}.mut2{color:var(--mut2)}
+.cap{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--mut2);font-weight:600}
+.row{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap}
+ol.notes{margin:0;padding:0;list-style:none;display:grid;gap:8px;counter-reset:n;flex:1;min-width:240px;max-width:520px}
+ol.notes li{counter-increment:n;font-size:13.5px;line-height:1.5;position:relative;padding-left:30px}
+ol.notes li::before{content:counter(n);position:absolute;left:0;top:1px;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--p);color:var(--pi);font-size:11px;font-weight:700}
+.tag{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.04em;padding:2px 7px;border-radius:6px;background:rgba(0,170,230,.18);color:var(--p);margin-right:4px}
+svg.i{width:1em;height:1em;vertical-align:-.13em;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+/* devices */
+.dev{position:relative;overflow:hidden;border-radius:12px;box-shadow:0 0 0 1px rgba(255,255,255,.12);flex:none}
+.dev.ph{border-radius:24px}
+.scr{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;color:var(--tx);font-size:13px;background:var(--bg)}
+.scr *{line-height:1.3}
+.abs{position:absolute}
+.glass{background:var(--glass);border:1px solid var(--line);border-radius:16px}
+.btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:8px;font-weight:600;font-size:12.5px;white-space:nowrap;border:0;font-family:inherit;cursor:pointer}
+.btn.solid{background:var(--p);color:var(--pi)}
+.btn.gh{background:rgba(255,255,255,.07);color:var(--tx)}
+.btn.pri{background:rgba(0,170,230,.18);color:var(--p)}
+.btn:focus-visible,.seg button:focus-visible,.nd:focus-visible,.cell:focus-visible{outline:2px solid var(--p);outline-offset:2px}
+.chip{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:500;background:rgba(255,255,255,.06);color:var(--mut);white-space:nowrap}
+.chip.on{background:rgba(0,170,230,.2);color:var(--p)}
+.seg{display:flex;padding:3px;border-radius:10px;background:rgba(255,255,255,.07);gap:2px}
+.seg button,.seg span{flex:1;text-align:center;padding:7px 8px;border-radius:8px;font-weight:600;font-size:12px;color:var(--mut);white-space:nowrap;border:0;background:none;font-family:inherit;cursor:pointer}
+.seg .on{background:rgba(0,170,230,.22);color:var(--p)}
+.pop{position:absolute;border-radius:14px;background:#15222e;box-shadow:0 18px 44px rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.08);padding:14px}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--sheet);border-radius:22px 22px 0 0;box-shadow:0 -20px 50px rgba(0,0,0,.6)}
+.grab{width:40px;height:4px;border-radius:2px;background:rgba(255,255,255,.25);margin:8px auto 4px}
+.dock{position:absolute;left:12px;right:12px;bottom:14px;height:62px;display:flex;align-items:center;justify-content:space-around;padding:0 8px}
+.dock span{display:grid;justify-items:center;gap:3px;font-size:10px;color:var(--mut)}
+.dock span i{width:22px;height:22px;border-radius:7px;background:rgba(255,255,255,.12)}
+.dock span.on{color:var(--p)}.dock span.on i{background:rgba(0,170,230,.4)}
+.dock .srch{width:52px;height:52px;border-radius:16px;background:var(--p)}
+/* guide pieces */
+.gcard{background:var(--panel);border-radius:16px;padding:18px;box-shadow:inset 0 0 0 1px var(--line)}
+.gcard h4{margin:0;font-size:17px;font-weight:600;letter-spacing:-.02em}
+.take{font-size:15px;font-weight:600;color:var(--p);margin:4px 0 12px;letter-spacing:-.01em}
+.demo{border-radius:14px;background:rgba(255,255,255,.035);padding:14px;margin:10px 0}
+.fold{border-radius:12px;background:rgba(255,255,255,.04);margin-top:8px}
+.fold>b{display:flex;align-items:center;gap:8px;padding:10px 12px;font-size:12.5px;font-weight:600}
+.fold>div{padding:0 12px 12px;font-size:12.5px;line-height:1.55;color:var(--mut)}
+.fold>div b{color:var(--tx);font-weight:600}
+.eg{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.04);font-size:12.5px;margin-top:6px}
+.eg .tt{flex:1;min-width:0}.eg .tt b{display:block;font-weight:500;font-size:13px}.eg .tt span{color:var(--mut);font-size:11.5px}
+.mood{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.mood i{width:8px;height:8px;border-radius:50%;flex:none}
+.cnt{font-size:12.5px;line-height:1.5}
+.nav{display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:10px;font-size:13.5px;color:var(--mut)}
+.nav.on{background:rgba(0,170,230,.18);color:var(--p)}
+.nav .tick{margin-left:auto;font-size:11px;color:var(--mut2)}
+.nav .tick.d{color:oklch(76% .17 155)}
+/* demo bits */
+.nd{cursor:pointer}
+.nd circle.r{transition:r .15s}
+.cell{border:0;font-family:inherit;color:var(--tx);cursor:pointer;border-radius:8px;display:grid;place-items:center;align-content:center;gap:1px}
+.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:18px}
+.spec{display:grid;grid-template-columns:repeat(auto-fill,minmax(285px,1fr));gap:12px}
+.sc{background:var(--panel);border-radius:14px;padding:14px;box-shadow:inset 0 0 0 1px var(--line);font-size:12.5px;line-height:1.5;display:flex;flex-direction:column;gap:6px}
+.sc h5{margin:0;font-size:14px;font-weight:600;display:flex;gap:8px;align-items:center}
+.sc h5 i{font-style:normal;display:grid;place-items:center;min-width:22px;height:22px;padding:0 4px;border-radius:7px;background:rgba(0,170,230,.2);color:var(--p);font-size:12px}
+.sc .st{font-size:10.5px;font-weight:700;letter-spacing:.05em;margin-top:auto}
+.sc .st.live{color:oklch(76% .17 155)}.sc .st.spec2{color:var(--warn)}
+.st3{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.stories{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:8px}
+.story{display:flex;gap:10px;font-size:13px;line-height:1.45;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04)}
+.story b{color:var(--p);min-width:26px}
+.grp{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--mut2);font-weight:600;margin:18px 0 6px}
+.slot{border:0;font-family:inherit;color:var(--tx);cursor:pointer;border-radius:12px;background:rgba(255,255,255,.07);display:grid;place-items:center;align-content:center;gap:2px;padding:10px 6px;min-width:0;transition:background .15s}
+.slot b{font-size:20px;font-weight:700;letter-spacing:-.02em}.slot span{font-size:12px;color:var(--mut)}
+.slot.sel{box-shadow:inset 0 0 0 2px var(--p)}.slot.now{background:rgba(0,170,230,.3)}
+.arr{display:grid;place-items:center;font-size:10.5px;line-height:1.25;text-align:center;color:var(--mut);min-width:0}
+.pal{border:0;font-family:inherit;color:var(--tx);cursor:pointer;border-radius:9px;background:rgba(255,255,255,.06);padding:7px 10px;font-size:13px;font-weight:600}
+.pal span{display:block;font-size:10.5px;font-weight:400;color:var(--mut)}
+@media (max-width:640px){.big{grid-template-columns:1fr}}
+</style></head><body>
+<div class="wrap" id="app"></div>
+<script>
+/* ============ data ============ */
+const NOTE=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
+const NOTE_SH=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+const nn=pc=>NOTE[(pc%12+12)%12];
+const IVS=[
+ ['Unison','1:1','perfect','One note.'],
+ ['Minor 2nd','16:15','sharp','Grinding, pressing, menace.'],
+ ['Major 2nd','9:8','mild','A step: motion, open.'],
+ ['Minor 3rd','6:5','soft','Soft, shaded, sad.'],
+ ['Major 3rd','5:4','soft','Bright, settled, sunny.'],
+ ['Perfect 4th','4:3','perfect','Open, hollow; wants to fall to the 3rd.'],
+ ['Tritone','45:32','sharp','Unstable; wants to resolve.'],
+ ['Perfect 5th','3:2','perfect','Strong, empty, stable. The power chord.'],
+ ['Minor 6th','8:5','soft','Dark, yearning.'],
+ ['Major 6th','5:3','soft','Warm, sweet.'],
+ ['Minor 7th','16:9','mild','Bluesy, relaxed tension.'],
+ ['Major 7th','15:8','sharp','Strains toward the octave.'],
+ ['Octave','2:1','perfect','The same note, higher.']];
+const CLS={perfect:['oklch(72% .16 230)','Perfect'],soft:['oklch(75% .12 180)','Soft'],mild:['oklch(80% .15 75)','Mild tension'],sharp:['oklch(70% .17 25)','Sharp']};
+const MODES=[['Lydian','Floating',3,'oklch(88% .12 95)'],['Ionian','Bright',2,'oklch(83% .13 75)'],['Mixolydian','Warm',1,'oklch(77% .13 45)'],['Dorian','Smooth',0,'oklch(72% .13 10)'],['Aeolian','Dark',-1,'oklch(66% .15 340)'],['Phrygian','Menacing',-2,'oklch(62% .17 310)'],['Locrian','Unstable',-3,'oklch(56% .18 290)']];
+const STACK=[5,0,7,2,9,4,11];
+/* Per mode, from the research doc §4.5: degree labels, each note's job, the mood-maker index, and one line each of tension and relief. */
+const JOBS={rest:['oklch(72% .16 230)','#06121c','rests'],lean:['oklch(80% .15 75)','#06121c','leans'],pull:['oklch(76% .17 155)','#06121c','pulls home'],press:['oklch(70% .17 25)','#06121c','presses']};
+const WHY={
+ Lydian:{d:['1','2','3','♯4','5','6','7'],r:['rest','lean','rest','lean','rest','lean','pull'],mk:3,tension:'The ♯4 is a tritone from home itself, but it leans up into the fifth, away from home. The tension never asks to resolve.',relief:'Major triad, a leading tone, and every note generated above home.'},
+ Ionian:{d:['1','2','3','4','5','6','7'],r:['rest','lean','rest','lean','rest','lean','pull'],mk:-1,tension:'One tritone (4–7), entirely outside the home chord, and both notes resolve into it.',relief:'Major triad; ^7 up to ^1 and ^4 down to ^3 land inside home. The reference: the most resolved mode.'},
+ Mixolydian:{d:['1','2','3','4','5','6','♭7'],r:['rest','lean','rest','lean','rest','lean','lean'],mk:6,tension:'The tritone (3–♭7) is the home chord with its seventh, which pulls away to the fourth, not back to itself.',relief:'Still a major triad, but ♭7 is a whole step from home: no leading tone, no snap shut.'},
+ Dorian:{d:['1','2','♭3','4','5','6','♭7'],r:['rest','lean','rest','lean','rest','lean','lean'],mk:5,tension:'The tritone (♭3–6) sits in the IV chord, away from home.',relief:'Minor triad, no leading tone. The raised ^6 removes the sigh onto ^5: a dark chord with one bright note.'},
+ Aeolian:{d:['1','2','♭3','4','5','♭6','♭7'],r:['rest','lean','rest','lean','rest','lean','lean'],mk:5,tension:'♭6 sits a semitone above ^5 and leans down onto it: a small constant sigh.',relief:'Minor triad, no leading tone: a soft landing from ♭7. Dark but at rest.'},
+ Phrygian:{d:['1','♭2','♭3','4','5','♭6','♭7'],r:['rest','press','rest','lean','rest','lean','lean'],mk:1,tension:'♭2 presses on home from a semitone above, and the tritone (♭2–5) reaches the home chord\'s own fifth.',relief:'Minor triad; the only release is ♭2 sinking onto ^1, a dark one.'},
+ Locrian:{d:['1','♭2','♭3','4','♭5','♭6','♭7'],r:['rest','press','rest','lean','press','lean','lean'],mk:4,tension:'The tritone is ^1–♭5, inside the home chord itself. ♭2 also presses from above.',relief:'Almost none: the home chord is diminished and has no stable fifth.'}}; // F C G D A E B as pitch classes
+const KM=[6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88];
+const Km=[6.33,2.68,3.52,5.38,2.60,3.53,2.54,4.75,3.98,2.69,3.34,3.17];
+const FIFTHS=[0,7,2,9,4,11,6,1,8,3,10,5];
+const MAJ=[0,2,4,5,7,9,11];
+const mood=(m)=>{const x=MODES.find(a=>a[0]===m);return `<span class="mood" style="color:${x[3]}"><i style="background:${x[3]}"></i>${x[1]}</span>`};
+const ic={
+ play:'<svg class="i" viewBox="0 0 24 24" style="stroke:none;fill:currentColor"><path d="M8 5l11 7-11 7z"/></svg>',
+ x:'<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+ back:'<svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+ chev:'<svg class="i" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
+ down:'<svg class="i" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg>',
+ q:'<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/></svg>',
+ ear:'<svg class="i" viewBox="0 0 24 24"><path d="M6 10a6 6 0 1 1 12 0c0 3-3 4-3 7a3 3 0 0 1-6 0"/></svg>'};
+
+/* ============ audio ============ */
+let ac,bus;
+const A=()=>{if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();bus=ac.createGain();bus.gain.value=1.0;bus.connect(ac.destination)}if(ac.state==='suspended')ac.resume();return ac};
+const mf=m=>440*2**((m-69)/12);
+let wave;
+const W_=c=>wave||(wave=c.createPeriodicWave(new Float32Array(10),new Float32Array([0,1,.5,.33,.25,.2,.16,.14,.12,.1])));
+let curve;
+const CURVE=()=>curve||(curve=Float32Array.from({length:1024},(_,i)=>Math.tanh((i/512-1)*14)));
+let noise;
+const NB=c=>noise||(noise=(()=>{const b=c.createBuffer(1,c.sampleRate*.05,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return b})());
+/* Piano by additive synthesis: inharmonic partials that each decay on their own (high ones fast), a hammer thump,
+   two slightly detuned strings per note (the slow shimmer), and a damper when the key is released. */
+function piano(m,t,d,g,pad){const c=A(),f=mf(m),t0=c.currentTime+t,B=.00018*2**((m-48)/12);
+ const base=Math.min(5,Math.max(.6,2.4*2**(-(m-48)/24)))*(pad?2.6:1);
+ const master=c.createGain(),lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=Math.min(9000,f*9+1200);lp.Q.value=.3;
+ master.gain.setValueAtTime(1,t0);master.gain.setValueAtTime(1,t0+d);master.gain.linearRampToValueAtTime(0,t0+d+.28);
+ master.connect(lp);lp.connect(bus);
+ let norm=0;const parts=[];for(let k=1;k<=10;k++){if(f*k>7500)break;const amp=Math.abs(Math.sin(Math.PI*k/8.3))/k**1.05+.0001;parts.push([k,amp]);norm+=amp}
+ for(const [k,amp] of parts){const fk=f*k*Math.sqrt(1+B*k*k),tau=base/(1+.55*(k-1)),a=g*1.6*amp/norm;
+  for(const det of (k<=5?[-1.1,1.1]:[0])){const o=c.createOscillator(),e=c.createGain();o.frequency.value=fk;o.detune.value=det;
+   const aa=k<=5?a/2:a;e.gain.setValueAtTime(0,t0);e.gain.linearRampToValueAtTime(aa,t0+.004);e.gain.setTargetAtTime(0,t0+.004,tau);
+   o.connect(e);e.connect(master);o.start(t0);o.stop(t0+d+.35)}}
+ const n=c.createBufferSource();n.buffer=NB(c);const bp=c.createBiquadFilter();bp.type='bandpass';bp.frequency.value=Math.min(4000,f*3);bp.Q.value=.8;const ng=c.createGain();
+ ng.gain.setValueAtTime(g*.5,t0);ng.gain.exponentialRampToValueAtTime(.0001,t0+.04);n.connect(bp);bp.connect(ng);ng.connect(master);n.start(t0);n.stop(t0+.05)}
+function tone(m,t,d,{g=.11,dist=false,type}={}){if(!dist)return piano(m,t,d,g,type==='sine');
+ const c=A(),o=c.createOscillator(),e=c.createGain();o.setPeriodicWave(W_(c));o.frequency.value=mf(m);
+ e.gain.setValueAtTime(0,c.currentTime+t);e.gain.linearRampToValueAtTime(g,c.currentTime+t+.03);e.gain.setValueAtTime(g,c.currentTime+t+d-.12);e.gain.linearRampToValueAtTime(0,c.currentTime+t+d);
+ const w=c.createWaveShaper();w.curve=CURVE();w.oversample='4x';const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2600;const post=c.createGain();post.gain.value=.5;o.connect(w);w.connect(lp);lp.connect(post);post.connect(e);
+ e.connect(bus);o.start(c.currentTime+t);o.stop(c.currentTime+t+d+.05)}
+const ROOT=48;
+const playInterval=(n,mode)=>{if(mode==='melodic'){tone(ROOT,0,.9);tone(ROOT+n,.9,.9)}else{tone(ROOT,0,1.8);tone(ROOT+n,.45,1.35)}};
+const playChord=q=>{[0,q==='maj'?4:3,7].forEach(s=>tone(ROOT+s,0,1.8,{g:.09}))};
+const playStack=i=>{const home=STACK[i];const set=[...STACK].sort((a,b)=>((a-home+12)%12)-((b-home+12)%12));tone(36+home,0,set.length*.42+.6,{g:.12,type:'sine'});set.concat([home]).forEach((pc,k)=>{tone(48+home+((pc-home+12)%12)+(k===set.length?12:0),.25+k*.42,.4,{g:.09})})};
+const TEND={Ionian:[11,12,'^7 pulls up into ^1'],Mixolydian:[10,12,'♭7 does not pull'],Lydian:[6,7,'♯4 leans up into ^5'],Phrygian:[1,0,'♭2 presses down onto ^1'],Aeolian:[8,7,'♭6 sighs down to ^5']};
+const playTend=m=>{const [a,b]=TEND[m];tone(36,0,2.2,{g:.12,type:'sine'});tone(48+a,.2,.9);tone(48+b,1.1,1.0)};
+const playDist=(s,on)=>{tone(40,0,1.8,{g:.1,dist:on});tone(40+s,0,1.8,{g:.1,dist:on})};
+/* chord engine: smooth voicings, loops */
+let timers=[];const clr=()=>{timers.forEach(clearTimeout);timers=[]};
+const triad=(pc,minor)=>[pc,pc+(minor?3:4),pc+7];
+const playKeys=(pc,minor)=>{triad(0,false).forEach(s=>tone(48+s,0,1,{g:.08}));triad(pc,minor).forEach(s=>tone(48+((s%12)),1.1,1.2,{g:.08}))};
+
+/* ============ shared state + render ============ */
+const S={prog:{mode:'Ionian',slots:[0,4,5,3],sel:0,now:-1},shape:{now:-1},interval:{n:7},majmin:{},stack:{i:1},tend:{m:'Ionian'},dist:{s:7,on:true},torus:{pc:7,minor:false}};
+const D={};
+function corr(a,b){const m=x=>x.reduce((p,q)=>p+q)/12,ma=m(a),mb=m(b);let n=0,da=0,db=0;for(let i=0;i<12;i++){n+=(a[i]-ma)*(b[i]-mb);da+=(a[i]-ma)**2;db+=(b[i]-mb)**2}return n/Math.sqrt(da*db)}
+const rot=(p,k)=>p.map((_,i)=>p[(i-k+12)%12]);
+const keyProfile=(pc,minor)=>rot(minor?Km:KM,pc);
+const keySet=(pc,minor)=>MAJ.map(s=>(s+(minor?pc+3:pc))%12);
+const shared=(a,b)=>a.filter(x=>b.includes(x)).length;
+
+/* 3: interval wheel */
+D.interval=(o={})=>{const n=S.interval.n,[nm,ratio,cl,ch]=IVS[n],col=CLS[cl][0],R=116,cx=150,cy=150;
+ const r=2**(n/12);const rootP=[1,2,3,4,5,6,7,8],noteP=[];for(let j=1;j*r<=8.05;j++)noteP.push(j*r);
+ const x=v=>16+Math.log2(v)/3*(o.ph?248:300);const lw=o.ph?280:332;
+ const co=[];rootP.forEach(a=>noteP.forEach(b=>{if(Math.abs(1200*Math.log2(a/b))<20)co.push(a)}));
+ const nodes=Array.from({length:12},(_,i)=>{const a=-Math.PI/2+i*Math.PI/6,px=cx+R*Math.cos(a),py=cy+R*Math.sin(a),c=CLS[IVS[i][2]][0],sel=i===n;
+  return `<g class="nd" tabindex="0" role="button" aria-label="${IVS[i][0]}" data-act="interval" data-n="${i}"><circle r="${sel?21:15}" cx="${px}" cy="${py}" fill="${sel?c:'#101c28'}" stroke="${c}" stroke-width="2"/><text x="${px}" y="${py+4}" text-anchor="middle" font-size="12" font-weight="700" fill="${sel?'#06121c':c}">${i}</text></g>`}).join('');
+ return `<div data-demo="interval"><div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;justify-content:center">
+ <svg viewBox="0 0 300 300" width="${o.ph?240:270}" height="${o.ph?240:270}" aria-label="Interval wheel: 12 semitones from the tonic"><circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="rgba(255,255,255,.07)"/>${nodes}
+  <text x="${cx}" y="${cy-6}" text-anchor="middle" font-size="16" font-weight="700" fill="${col}">${nm}</text><text x="${cx}" y="${cy+14}" text-anchor="middle" font-size="12" fill="rgba(227,234,240,.6)">${n} semitones · ${ratio}</text></svg>
+ <div style="flex:1;min-width:${o.ph?200:190}px"><div style="font-size:13px;line-height:1.5"><b style="color:${col}">${CLS[cl][1]}.</b> ${ch}</div>
+  <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><button class="btn solid" data-act="interval-play" data-m="harmonic">${ic.play}Together</button><button class="btn gh" data-act="interval-play" data-m="melodic">One after the other</button></div></div></div>
+ <div class="cap" style="margin:12px 0 4px">Overtones of C, and of the second note</div>
+ <svg viewBox="0 0 ${lw} 62" width="100%" style="max-width:${lw}px" aria-label="Overtones of both notes">
+  <text x="0" y="12" font-size="10" fill="rgba(227,234,240,.45)">C</text><text x="0" y="46" font-size="10" fill="rgba(227,234,240,.45)">${nn(n)}</text>
+  ${rootP.map(v=>`<circle cx="${x(v)+8}" cy="9" r="${co.includes(v)?5:3.5}" fill="${co.includes(v)?col:'rgba(227,234,240,.5)'}"/>`).join('')}
+  ${noteP.map(v=>{const hit=rootP.some(a=>Math.abs(1200*Math.log2(a/v))<20);return `<circle cx="${x(v)+8}" cy="43" r="${hit?5:3.5}" fill="${hit?col:'rgba(227,234,240,.5)'}"/>`}).join('')}
+  ${co.map(v=>`<line x1="${x(v)+8}" x2="${x(v)+8}" y1="15" y2="38" stroke="${col}" stroke-dasharray="2 3"/>`).join('')}
+  <text x="${lw-2}" y="60" text-anchor="end" font-size="10.5" fill="${col}">${new Set(co).size} overtone${new Set(co).size===1?'':'s'} line${new Set(co).size===1?'s':''} up</text></svg></div>`};
+
+/* 4: major vs minor */
+function series(rootPc){const names=[];for(let k=1;k<=16;k++)names.push(nn(rootPc+Math.round(12*Math.log2(k))));return names}
+D.majmin=(o={})=>{const cols=[['maj','C major','C E G','4 : 5 : 6',0,[4,5,6]],['min','C minor','C E♭ G','10 : 12 : 15',8,[10,12,15]]];
+ return `<div data-demo="majmin" class="big" style="grid-template-columns:repeat(auto-fit,minmax(${o.ph?250:320}px,1fr));gap:12px">${cols.map(([q,t,notes,ratio,rp,hi])=>{const names=series(rp);
+  return `<div><div style="display:flex;align-items:center;gap:8px"><b style="font-size:14px">${t}</b><span class="mut" style="font-size:12px">${notes} · ${ratio}</span><button class="btn pri" style="margin-left:auto;height:28px" data-act="chord" data-q="${q}">${ic.play}Hear</button></div>
+  <div class="cap" style="margin:8px 0 4px">Overtone series of ${nn(rp)} (the chord's implied root)</div>
+  <div style="display:grid;grid-template-columns:repeat(8,1fr);gap:3px">${names.map((n,i)=>{const on=hi.includes(i+1);return `<div style="border-radius:6px;padding:4px 0;text-align:center;font-size:10.5px;background:${on?'oklch(72% .16 230 / .85)':'rgba(255,255,255,.05)'};color:${on?'#06121c':'rgba(227,234,240,.5)'};font-weight:${on?700:400}"><div style="font-size:9px;opacity:.7">${i+1}</div>${n}</div>`}).join('')}</div>
+  <div style="font-size:12.5px;margin-top:8px;line-height:1.45">${q==='maj'?`Root <b>C</b> is <b style="color:oklch(76% .17 155)">in the chord</b>. The three notes are overtones 4, 5 and 6: close to the bottom, easy to hear as one sound.`:`Root <b>A♭</b> is <b style="color:var(--warn)">not in the chord</b>. The notes sit at overtones 10, 12 and 15: high up and far apart, so the ear's root guess is shakier.`}</div></div>`}).join('')}</div>`};
+
+/* 7 + 14: mood ladder as a stack of fifths */
+D.stack=(o={})=>{const i=S.stack.i,m=MODES[i],home=STACK[i],set=[...STACK].sort((a,b)=>((a-home+12)%12)-((b-home+12)%12));
+ const cellH=o.ph?34:36;
+ return `<div data-demo="stack"><div style="display:flex;gap:16px;flex-wrap:wrap">
+ <div style="width:${o.ph?120:130}px"><div class="cap" style="margin-bottom:6px">Seven fifths, stacked (bottom = F)</div><div style="display:flex;flex-direction:column-reverse;gap:3px">${STACK.map((pc,k)=>`<button class="cell" data-act="stack" data-i="${k}" aria-pressed="${k===i}" style="height:${cellH}px;font-size:14px;font-weight:600;background:${k===i?m[3]:'rgba(255,255,255,.06)'};color:${k===i?'#06121c':'var(--tx)'};box-shadow:${k===i?'0 0 0 2px #fff3':'none'}">${nn(pc)}${k===i?'<span style="font-size:9.5px;font-weight:700;letter-spacing:.05em">HOME</span>':''}</button>`).join('')}</div></div>
+ <div style="flex:1;min-width:${o.ph?170:210}px">
+  <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><b style="font-size:20px;color:${m[3]};letter-spacing:-.02em">${m[1]}</b><span class="mut" style="font-size:12.5px">${nn(home)} ${m[0]} · brightness ${m[2]>0?'+':''}${m[2]}</span></div>
+  <p style="font-size:12.5px;line-height:1.5;margin:8px 0">${i===0?'Home is at the bottom: every other note sits above it by fifths. Nothing competes with home.':i===6?'Home is at the top: every other note is below it. Nothing leads up to home, so it feels unsteady.':`${i} note${i>1?'s':''} of the stack ${i===1?'sits':'sit'} below home, ${6-i} above. The lower home sits, the brighter the mode.`}</p>
+  <div class="cap" style="margin:8px 0 4px">The scale from home, by what each note does</div>
+  <div style="display:flex;gap:3px;flex-wrap:wrap">${set.map((pc,k)=>{const w=WHY[m[0]],j=JOBS[w.r[k]],mk=k===w.mk;return `<span style="display:grid;justify-items:center;gap:2px"><span style="font-size:10px;color:var(--mut2)">${w.d[k]}</span><span style="width:32px;height:32px;display:grid;place-items:center;border-radius:8px;font-size:12px;font-weight:700;background:${j[0]};color:${j[1]};box-shadow:${mk?'0 0 0 2px #fff, 0 0 0 4px '+m[3]:'none'}">${nn(pc)}</span></span>`}).join('')}</div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;font-size:10.5px;color:var(--mut)">${Object.values(JOBS).map(j=>`<span><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${j[0]};margin-right:4px"></i>${j[2]}</span>`).join('')}${WHY[m[0]].mk>=0?'<span>ringed = what makes the mood</span>':''}</div>
+  <div style="margin-top:10px;font-size:12.5px;line-height:1.5"><div><b style="color:var(--warn)">Tension.</b> ${WHY[m[0]].tension}</div><div style="margin-top:4px"><b style="color:oklch(76% .17 155)">Relief.</b> ${WHY[m[0]].relief}</div></div>
+  <div style="display:flex;gap:6px;margin-top:12px;flex-wrap:wrap"><button class="btn solid" data-act="stack-play">${ic.play}Walk the scale</button><button class="btn gh" data-act="stack-next" data-d="-1" aria-label="Brighter">Brighter</button><button class="btn gh" data-act="stack-next" data-d="1" aria-label="Darker">Darker</button></div>
+  <div class="mut" style="font-size:11.5px;margin-top:8px">All seven rows use the same seven notes (C major's). Only the home note moves.</div></div></div></div>`};
+
+/* 13: tendency tones */
+const DEGS={Ionian:[['^1',0,1,null],['^2',2,.5,'d'],['^3',4,.75,null],['^4',5,.45,'d'],['^5',7,.85,null],['^6',9,.5,'d'],['^7',11,.3,'u']],
+ Mixolydian:[['^1',0,1,null],['^2',2,.5,'d'],['^3',4,.75,null],['^4',5,.45,'d'],['^5',7,.85,null],['^6',9,.5,'d'],['♭7',10,.5,null]],
+ Lydian:[['^1',0,1,null],['^2',2,.5,'d'],['^3',4,.75,null],['♯4',6,.3,'u'],['^5',7,.85,null],['^6',9,.5,'d'],['^7',11,.4,'u']],
+ Phrygian:[['^1',0,1,null],['♭2',1,.3,'d'],['♭3',3,.75,null],['^4',5,.45,'d'],['^5',7,.85,null],['♭6',8,.45,'d'],['♭7',10,.5,null]],
+ Aeolian:[['^1',0,1,null],['^2',2,.5,'d'],['♭3',3,.75,null],['^4',5,.45,'d'],['^5',7,.85,null],['♭6',8,.4,'d'],['♭7',10,.5,null]]};
+D.tend=(o={})=>{const m=S.tend.m,ds=DEGS[m],w=o.ph?290:380,col=MODES.find(a=>a[0]===m)[3],y=70,xs=i=>26+i/7*(w-52);
+ const lean=m==='Ionian'?'^7 → ^1 and ^4 → ^3':m==='Mixolydian'?'nothing pulls hard':m==='Lydian'?'♯4 → ^5':m==='Phrygian'?'♭2 → ^1 (from above)':'♭6 → ^5';
+ const arrows=ds.map((d,i)=>[d,i]).filter(([d])=>d[3]).map(([d,i])=>{const target=d[3]==='u'?i+1:i-1;const x1=xs(i),x2=xs(target),mid=(x1+x2)/2;
+  const strong=(d[0]==='^7'||d[0]==='♭2'||d[0]==='♯4'||d[0]==='^4'||d[0]==='♭6');return `<path d="M${x1} ${y-16} Q${mid} ${y-48} ${x2} ${y-18}" fill="none" stroke="${col}" stroke-opacity="${strong?.9:.35}" stroke-width="${strong?2:1.2}" marker-end="url(#ah)"/>`}).join('');
+ return `<div data-demo="tend"><div class="seg" style="margin-bottom:10px;overflow:auto">${Object.keys(DEGS).map(k=>`<button class="${k===m?'on':''}" data-act="tend" data-m="${k}">${k}</button>`).join('')}</div>
+ <svg viewBox="0 0 ${w} 118" width="100%" style="max-width:${w}px" aria-label="Scale degrees sized by stability, with arrows to where they lean"><defs><marker id="ah" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" fill="${col}"/></marker></defs>
+ ${arrows}<line x1="12" x2="${w-12}" y1="${y}" y2="${y}" stroke="rgba(255,255,255,.1)"/>
+ <circle cx="${xs(7)}" cy="${y}" r="9" fill="none" stroke="rgba(227,234,240,.3)" stroke-dasharray="2 3"/><text x="${xs(7)}" y="${y+4}" text-anchor="middle" font-size="10" fill="rgba(227,234,240,.5)">^1</text>
+ ${ds.map((d,i)=>{const r=7+d[2]*13;return `<g><circle cx="${xs(i)}" cy="${y}" r="${r}" fill="${d[2]>=.7?col:'rgba(255,255,255,.1)'}" fill-opacity="${d[2]>=.7?.4+d[2]*.5:1}" stroke="${col}" stroke-opacity="${d[2]>=.7?1:.5}"/><text x="${xs(i)}" y="${y+4}" text-anchor="middle" font-size="11" font-weight="700" fill="#e3eaf0">${d[0]}</text></g>`}).join('')}
+ <text x="12" y="112" font-size="10" fill="rgba(227,234,240,.45)">Bigger = more at rest. Arrows: where a restless note leans.</text></svg>
+ <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap"><button class="btn solid" data-act="tend-play">${ic.play}Hear the pull</button><span class="mut" style="font-size:12.5px">${lean}</span></div></div>`};
+
+/* 15: no third, distortion */
+const DS={7:['Fifth','2:3',2],4:['Major third','4:5',4],3:['Minor third','5:6',5]};
+D.dist=(o={})=>{const {s,on}=S.dist,[nm,rat,den]=DS[s],r=2**(s/12);
+ const prods=[['f₂ − f₁',r-1],['2f₁ − f₂',2-r],['2f₂ − f₁',2*r-1]].map(([t,v])=>{const f0=1/den,k=Math.max(1,Math.round(v/f0)),cents=1200*Math.log2(v/(k*f0));return [t,v,cents]});
+ const bad=prods.filter(p=>Math.abs(p[2])>25).length;
+ return `<div data-demo="dist"><div class="seg" style="margin-bottom:10px">${Object.entries(DS).map(([k,v])=>`<button class="${+k===s?'on':''}" data-act="dist" data-s="${k}">${v[0]}</button>`).join('')}</div>
+ <div class="cap" style="margin-bottom:6px">New tones that distortion adds, and how far each is off the chord's overtone grid</div>
+ ${prods.map(([t,v,c])=>{const off=Math.abs(c),ok=off<=25;return `<div style="display:grid;grid-template-columns:78px 1fr 64px;gap:8px;align-items:center;margin:5px 0;font-size:12px"><span class="mut">${t}</span><div style="height:8px;border-radius:4px;background:rgba(255,255,255,.07);position:relative"><i style="position:absolute;left:50%;top:-2px;width:1px;height:12px;background:rgba(255,255,255,.3)"></i><i style="position:absolute;top:0;height:8px;border-radius:4px;background:${ok?'oklch(76% .17 155)':'var(--warn)'};${c>=0?`left:50%;width:${Math.min(50,off/100*50)}%`:`right:50%;width:${Math.min(50,off/100*50)}%`}"></i></div><span style="text-align:right;color:${ok?'oklch(76% .17 155)':'var(--warn)'};font-variant-numeric:tabular-nums">${c>=0?'+':''}${c.toFixed(0)}¢</span></div>`}).join('')}
+ <p style="font-size:12.5px;line-height:1.5;margin:8px 0;color:${bad?'var(--warn)':'oklch(76% .17 155)'}">${bad?`${bad} of 3 new tones miss the grid: they beat against the chord, so it turns muddy.`:'Every new tone lands on the same overtone grid: the chord just gets heavier.'}</p>
+ <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn solid" data-act="dist-play" data-on="1">${ic.play}Distorted</button><button class="btn gh" data-act="dist-play" data-on="0">${ic.play}Clean</button></div>
+ <div class="mut" style="font-size:11.5px;margin-top:8px">Computed from equal-tempered ${nm.toLowerCase()} (${rat}); a 25¢ miss is about where beating becomes audible. Played low (E2) on purpose.</div></div>`};
+
+/* 16: key torus */
+D.torus=(o={})=>{const {pc,minor}=S.torus,base=keyProfile(0,false),tp=keyProfile(pc,minor),c0=corr(base,tp),sh=shared(keySet(0,false),keySet(pc,minor));
+ const cellFor=(p,mn)=>{const c=corr(base,keyProfile(p,mn)),sel=p===pc&&mn===minor,isBase=p===0&&!mn;const a=Math.max(.06,Math.abs(c));const bg=c>=0?`oklch(72% .16 230 / ${a*.85})`:`oklch(70% .17 25 / ${a*.7})`;
+  return `<button class="cell" data-act="torus" data-pc="${p}" data-mn="${mn?1:0}" aria-label="${nn(p)} ${mn?'minor':'major'}" aria-pressed="${sel}" style="background:${bg};height:${o.ph?34:46}px;box-shadow:${sel?'inset 0 0 0 2px #fff':isBase?'inset 0 0 0 2px var(--p)':'none'};font-size:${o.ph?12:13}px;font-weight:600">${nn(mn?(p+9)%12:p)}${mn?'m':''}<span style="font-size:9.5px;font-weight:400;opacity:.8">${c.toFixed(2)}</span></button>`};
+ const colsOf=FIFTHS;
+ const grid=o.ph?`<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:3px;width:150px">${colsOf.map(p=>cellFor(p,false)+cellFor((p+3)%12,true)).join('')}</div>`
+  :`<div style="display:grid;grid-template-columns:34px repeat(12,1fr);gap:3px;align-items:center"><span class="mut" style="font-size:10.5px"></span>${colsOf.map((_,i)=>`<span class="mut2" style="font-size:9.5px;text-align:center">${i===0?'↔ wraps':''}</span>`).join('')}<span class="mut" style="font-size:11px">Maj</span>${colsOf.map(p=>cellFor(p,false)).join('')}<span class="mut" style="font-size:11px">Min</span>${colsOf.map(p=>cellFor((p+3)%12,true)).join('')}</div>`;
+ const side=`<div style="flex:1;min-width:180px"><div style="font-size:13px;line-height:1.5">C major → <b>${nn(minor?(pc+9)%12:pc)} ${minor?'minor':'major'}</b></div>
+  <div style="display:grid;grid-template-columns:70px 1fr 40px;gap:6px;align-items:center;margin:8px 0;font-size:12px"><span class="mut">By feel</span><div style="height:8px;border-radius:4px;background:rgba(255,255,255,.07)"><i style="display:block;height:8px;border-radius:4px;width:${Math.max(0,c0)*100}%;background:var(--p)"></i></div><b style="text-align:right">${c0.toFixed(2)}</b>
+  <span class="mut">By notes</span><div style="height:8px;border-radius:4px;background:rgba(255,255,255,.07)"><i style="display:block;height:8px;border-radius:4px;width:${sh/7*100}%;background:var(--teal)"></i></div><b style="text-align:right">${sh}/7</b></div>
+  <button class="btn solid" data-act="torus-play">${ic.play}Hear C, then this key</button></div>`;
+ return `<div data-demo="torus"><div class="mut" style="font-size:12px;margin-bottom:8px">Tap a key. Blue = listeners hear it as close to C major; coral = far. Columns run round the circle of fifths.</div>
+ <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">${grid}${side}</div>
+ <div class="mut" style="font-size:11.5px;margin-top:8px">Try C minor: only 4 of 7 notes, yet nearly as close by feel as G major (6 of 7). Same home counts.</div></div>`};
+
+/* ----- chord progressions (§11) ----- */
+const MODE_SC={Lydian:[0,2,4,6,7,9,11],Ionian:[0,2,4,5,7,9,11],Mixolydian:[0,2,4,5,7,9,10],Dorian:[0,2,3,5,7,9,10],Aeolian:[0,2,3,5,7,8,10],Phrygian:[0,1,3,5,7,8,10],Locrian:[0,1,3,5,6,8,10]};
+const NUM=['I','II','III','IV','V','VI','VII'];
+function chordsFor(mode){const sc=MODE_SC[mode];return sc.map((r,d)=>{const t=(sc[(d+2)%7]-r+12)%12,f=(sc[(d+4)%7]-r+12)%12;
+ const q=t===4&&f===7?'maj':t===3&&f===7?'min':t===3&&f===6?'dim':t===4&&f===8?'aug':'?';const acc=r-MAJ[d];
+ const num=(acc<0?'♭':acc>0?'♯':'')+(q==='maj'||q==='aug'?NUM[d]:NUM[d].toLowerCase())+(q==='dim'?'°':q==='aug'?'+':'');
+ return {d,r,q,pcs:[r,(r+t)%12,(r+f)%12],num,name:nn(r)+(q==='min'?'m':q==='dim'?'dim':q==='aug'?'aug':'')}})}
+function voice(pcs,prev){const base=prev||[60,64,67];let best=null,bc=1e9;const opts=pcs.map(pc=>{const o=[];for(let m=52;m<=76;m++)if(m%12===pc)o.push(m);return o});
+ for(const a of opts[0])for(const b of opts[1])for(const c of opts[2]){const v=[a,b,c].sort((x,y)=>x-y);const cost=v.reduce((p,x,i)=>p+Math.abs(x-base[i]),0)+(v[2]-v[0]>14?20:0);if(cost<bc){bc=cost;best=v}}return best}
+function voiced(list){let prev=null;return list.map(ch=>{prev=voice(ch.pcs,prev);return {ch,v:prev,bass:36+ch.r}})}
+// function weights: tonic family rests, predominant leans, dominant pulls; modes without a leading tone pull less
+function tension(ch,mode){const d=ch.d;if(d===0)return 0;if([2,5].includes(d))return .15;if([1,3].includes(d))return .5;
+ if(d===4)return ch.q==='maj'?1:.5;if(d===6)return ch.q==='dim'?1:.35;return .4}
+function motion(a,b){const d=(b.r-a.r+12)%12,sh=a.pcs.filter(x=>b.pcs.includes(x)).length;
+ const m={0:['stays',''],1:['up a 2nd','every note changes'],2:['up a 2nd','every note changes'],3:['up a 3rd','smooth'],4:['up a 3rd','smooth'],5:['falls a 5th','strongest'],6:['tritone','jarring'],7:['rises a 5th','open'],8:['down a 3rd','smooth'],9:['down a 3rd','smooth'],10:['down a 2nd','weak, backwards'],11:['down a 2nd','weak, backwards']}[d];return {txt:m[0],feel:m[1],sh}}
+const PISTON={0:{u:[3,4],s:[5,1,2]},1:{u:[4],s:[5]},2:{u:[5],s:[3]},3:{u:[4],s:[0,1]},4:{u:[0],s:[5,3]},5:{u:[1,4],s:[2,3]},6:{u:[0],s:[2]}};
+const usual=(a,b,mode)=>{if(mode!=='Ionian')return null;const p=PISTON[a.d];return p.u.includes(b.d)?'usual':p.s.includes(b.d)?'sometimes':'unusual'};
+const PRESETS=[['Pop loop','Ionian',[0,4,5,3]],['Doo-wop','Ionian',[0,5,3,4]],['Circle of fifths','Ionian',[5,1,4,0]],['Rock vamp','Mixolydian',[0,6,3,0]],['Dorian i – IV','Dorian',[0,3,0,3]],['Natural-minor loop','Aeolian',[0,5,2,6]],['Phrygian i – ♭II','Phrygian',[0,1,0,1]],['Lydian I – II','Lydian',[0,1,0,1]]];
+function playSeq(list,beat=1.25){A();const vs=voiced(list);vs.forEach(({v,bass},i)=>{tone(bass,i*beat,beat*.95,{g:.1});v.forEach(n=>tone(n,i*beat+.02,beat*.95,{g:.06}))});return vs.length*beat}
+const tcurve=(vals,w,h)=>{const n=vals.length,xs=i=>10+i*(w-20)/(n-1||1);const pts=vals.map((v,i)=>[xs(i),h-8-v*(h-20)]);
+ return `<svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px" aria-label="Tension curve"><line x1="10" x2="${w-10}" y1="${h-8}" y2="${h-8}" stroke="rgba(255,255,255,.12)"/><path d="M${pts.map(p=>p.join(' ')).join(' L')}" fill="none" stroke="var(--warn)" stroke-width="2.2" stroke-linejoin="round"/>${pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="var(--warn)"/>`).join('')}<text x="10" y="11" font-size="10" fill="rgba(227,234,240,.45)">tension (simple model: rest → lean → pull)</text></svg>`}
+
+D.prog=(o={})=>{const {mode,slots,sel,now}=S.prog,ch=chordsFor(mode),list=slots.map(d=>ch[d]),col=MODES.find(m=>m[0]===mode)[3];
+ const links=list.map((a,i)=>{const b=list[(i+1)%list.length],m=motion(a,b),u=usual(a,b,mode);return `<div class="arr"><span style="color:${i===list.length-1?'var(--mut2)':'var(--tx)'}">${i===list.length-1?'↺ loop':'→'}</span><span>${m.txt}</span><span style="color:var(--mut2)">${m.sh} shared${u?' · '+u:''}</span></div>`});
+ const row=list.map((c,i)=>`<button class="slot ${i===sel?'sel':''} ${i===now?'now':''}" data-act="prog-slot" data-i="${i}" aria-pressed="${i===sel}" aria-label="Slot ${i+1}: ${c.num}"><b>${c.num}</b><span>${c.name}</span></button>`);
+ const grid=o.ph?`<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px">${row.join('')}</div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:4px">${links.map(l=>l).join('')}</div>`
+  :`<div style="display:grid;grid-template-columns:minmax(0,1fr) 92px minmax(0,1fr) 92px minmax(0,1fr) 92px minmax(0,1fr);gap:4px;align-items:center">${row.map((r,i)=>r+(i<3?links[i]:'')).join('')}</div><div style="text-align:right">${links[3]}</div>`;
+ return `<div data-demo="prog"><div class="cap" style="margin-bottom:6px">Mode (home is C)</div>
+ <div style="display:flex;gap:4px;flex-wrap:wrap">${MODES.map(m=>`<button class="pal" data-act="prog-mode" data-m="${m[0]}" style="${m[0]===mode?'background:'+m[3]+';color:#06121c':''}">${m[0]}</button>`).join('')}</div>
+ <div class="cap" style="margin:12px 0 6px">Start from a shape</div>
+ <div style="display:flex;gap:4px;flex-wrap:wrap">${PRESETS.map((p,i)=>`<button class="chip ${p[1]===mode&&p[2].join()===slots.join()?'on':''}" data-act="prog-preset" data-i="${i}" style="border:0;cursor:pointer;font-family:inherit">${p[0]}</button>`).join('')}</div>
+ <div class="cap" style="margin:14px 0 6px">Your four chords (tap one, then pick a chord below)</div>${grid}
+ <div class="cap" style="margin:14px 0 6px">Chords of ${mode} on C</div>
+ <div style="display:flex;gap:4px;flex-wrap:wrap">${ch.map(c=>`<button class="pal" data-act="prog-pick" data-d="${c.d}">${c.num}<span>${c.name}</span></button>`).join('')}</div>
+ <div style="margin-top:14px">${tcurve(list.concat(list[0]).map(c=>tension(c,mode)),o.ph?270:420,70)}</div>
+ <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap"><button class="btn solid" data-act="prog-play">${ic.play}Play the loop</button><button class="btn gh" data-act="prog-stop">Stop</button></div>
+ <div class="mut" style="font-size:11.5px;margin-top:8px;line-height:1.5">Chords are voiced to move as little as possible from one to the next (§13.1). ${mode==='Ionian'?'"usual / sometimes / unusual" is Piston\'s table for major (§11.6).':'Piston\'s table only describes major; for modes the tags are left off.'} Tension is a simple function model, not a measurement.</div></div>`};
+
+D.motion=(o={})=>{const C=chordsFor('Ionian');const rows=[['Falls a 5th','V → I',4,0],['Down a 3rd','I → vi',0,5],['Up a 3rd','I → iii',0,2],['Up a 5th / down a 4th','I → V',0,4],['Up a 2nd','I → ii',0,1],['Down a 2nd','I → vii°',0,6]];
+ return `<div data-demo="motion">${rows.map(([t,ex,a,b])=>{const A_=C[a],B_=C[b],sh=A_.pcs.filter(x=>B_.pcs.includes(x)).length,m=motion(A_,B_);return `<div style="display:grid;grid-template-columns:${o.ph?'1fr 40px 38px':'1.1fr 80px 100px 90px'};gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:12.5px"><div><b style="font-weight:600">${t}</b><div class="mut" style="font-size:11px">${ex} · ${m.feel}</div></div>${o.ph?'':`<div style="display:flex;gap:3px">${[0,1,2].map(i=>`<i style="width:14px;height:14px;border-radius:50%;background:${i<sh?'var(--teal)':'rgba(255,255,255,.1)'}"></i>`).join('')}</div><div class="mut" style="font-size:11.5px">${sh} shared</div>`}<button class="btn pri" style="height:28px;justify-content:center" data-act="motion-play" data-a="${a}" data-b="${b}">${ic.play}${o.ph?'':'Hear'}</button></div>`}).join('')}
+ <div class="mut" style="font-size:11.5px;margin-top:8px">Shared notes counted between the two triads in C major (research doc §11.6). Falling fifths share one note yet sound the most directed; thirds share two and sound smooth.</div></div>`};
+
+const SHAPE=[['Verse','calm',[0,5,3,0]],['Pre-chorus','building',[3,1,3,4]],['Chorus','arrival',[0,4,5,3]]];
+D.shape=(o={})=>{const ch=chordsFor('Ionian'),all=SHAPE.flatMap(s=>s[2].map(d=>ch[d])),now=S.shape.now,w=o.ph?280:760,h=96;
+ const xs=i=>10+i*(w-20)/11;const vals=all.map(c=>tension(c,'Ionian'));
+ return `<div data-demo="shape"><svg viewBox="0 0 ${w} ${h+34}" width="100%" style="max-width:${w}px" aria-label="Tension across verse, pre-chorus and chorus">
+ ${SHAPE.map((s,k)=>`<rect x="${10+k*4*(w-20)/11-4}" y="2" width="${4*(w-20)/11}" height="${h}" rx="8" fill="rgba(255,255,255,${k===1?.06:.03})"/><text x="${10+k*4*(w-20)/11+4}" y="16" font-size="11" font-weight="600" fill="rgba(227,234,240,.75)">${s[0]}</text>`).join('')}
+ <path d="M${vals.map((v,i)=>xs(i)+' '+(h-10-v*(h-40))).join(' L')}" fill="none" stroke="var(--warn)" stroke-width="2.4" stroke-linejoin="round"/>
+ ${all.map((c,i)=>`<circle cx="${xs(i)}" cy="${h-10-vals[i]*(h-40)}" r="${i===now?6:3.5}" fill="${i===now?'#fff':'var(--warn)'}"/><text x="${xs(i)}" y="${h+16}" text-anchor="middle" font-size="${o.ph?9:11}" font-weight="${i===now?700:500}" fill="${i===now?'#fff':'rgba(227,234,240,.7)'}">${c.num}</text>`).join('')}</svg>
+ <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px"><button class="btn solid" data-act="shape-play">${ic.play}Hear the section</button><span class="mut" style="font-size:12px">Verse rests on I, the pre-chorus ends on V (a question), the chorus lands on I.</span></div></div>`};
+
+D.sus=(o={})=>{const cols=[['G chord','G B D',['G','B','D'],null],['Add a C on top','C held over G',['G','B','D','C'],'sus'],['C falls to B','resolved',['G','B','D'],'res']];
+ return `<div data-demo="sus"><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${cols.map(([t,sub,ns,k])=>`<div style="padding:10px;border-radius:12px;background:rgba(255,255,255,.04);text-align:center"><div style="font-size:12px;font-weight:600">${t}</div><div class="mut" style="font-size:10.5px;margin-bottom:6px">${sub}</div><div style="display:flex;flex-direction:column-reverse;gap:3px;align-items:center">${(k==='sus'?['G','B','D','C']:['G','B','D']).map(n=>`<span style="width:44px;height:22px;border-radius:6px;display:grid;place-items:center;font-size:11.5px;font-weight:700;background:${n==='C'&&k==='sus'?'var(--warn)':'rgba(0,170,230,.5)'};color:#06121c">${n}</span>`).join('')}</div></div>`).join('')}</div>
+ <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px"><button class="btn solid" data-act="sus-play">${ic.play}Hear the suspension</button><span class="mut" style="font-size:12px">The C clashes with the B below it, then steps down: tension, then release.</span></div></div>`};
+
+/* ----- chord graphs ----- */
+S.flow={sel:0,path:[0]};S.tonn={sel:'u2,1',trail:[]};
+const FUNC_COL={T:'oklch(72% .16 230)',S:'oklch(75% .12 180)',D:'oklch(70% .17 25)'};
+const FUNC={0:'T',2:'T',5:'T',1:'S',3:'S',4:'D',6:'D'};
+const FLOW_POS=(w,h)=>({2:[.12*w,.2*h],0:[.12*w,.52*h],5:[.12*w,.84*h],1:[.5*w,.3*h],3:[.5*w,.76*h],4:[.88*w,.3*h],6:[.88*w,.76*h]});
+D.flow=(o={})=>{const w=o.ph?300:600,h=o.ph?290:290,P=FLOW_POS(w,h),ch=chordsFor('Ionian'),{sel,path}=S.flow,r=o.ph?19:24;
+ const geo=(a,b)=>{const [x1,y1]=P[a],[x2,y2]=P[b],dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy);if(!L)return '';const ux=dx/L,uy=dy/L;
+  const sx=x1+ux*r,sy=y1+uy*r,ex=x2-ux*(r+5),ey=y2-uy*(r+5),k=L*.16;return `M${sx} ${sy} Q${(sx+ex)/2-uy*k} ${(sy+ey)/2+ux*k} ${ex} ${ey}`};
+ let edges='';
+ for(const a of Object.keys(PISTON).map(Number)){for(const b of PISTON[a].u){const on=a===sel;edges+=`<path d="${geo(a,b)}" fill="none" stroke="${on?'#fff':'rgba(227,234,240,.55)'}" stroke-opacity="${on?.95:.28}" stroke-width="${on?3:2}" marker-end="url(#fa)"/>`}
+  if(a===sel)for(const b of PISTON[a].s)edges+=`<path d="${geo(a,b)}" fill="none" stroke="var(--warn)" stroke-dasharray="4 4" stroke-width="1.8" marker-end="url(#fa)"/>`}
+ let pe='';for(let i=0;i<path.length-1;i++)pe+=`<path d="${geo(path[i],path[i+1])}" fill="none" stroke="var(--warn)" stroke-width="3.4" marker-end="url(#fa)" opacity=".95"/>`;
+ const nodes=Object.keys(P).map(Number).map(d=>{const [x,y]=P[d],c=FUNC_COL[FUNC[d]],on=d===sel;return `<g class="nd" tabindex="0" role="button" aria-label="${ch[d].num} ${ch[d].name}" data-act="flow-node" data-d="${d}"><circle cx="${x}" cy="${y}" r="${on?r+3:r}" fill="${c}" fill-opacity="${on?1:.8}" stroke="${on?'#fff':'none'}" stroke-width="2"/><text x="${x}" y="${y+4}" text-anchor="middle" font-size="${o.ph?12:14}" font-weight="700" fill="#06121c">${ch[d].num}</text><text x="${x}" y="${y+r+14}" text-anchor="middle" font-size="10.5" fill="rgba(227,234,240,.6)">${ch[d].name}</text></g>`}).join('');
+ const heads=[['Tonic','rests',.12],['Predominant','leans',.5],['Dominant','pulls',.88]].map(([t,s,x])=>`<text x="${x*w}" y="14" text-anchor="middle" font-size="11" font-weight="700" fill="rgba(227,234,240,.7)">${t}</text><text x="${x*w}" y="27" text-anchor="middle" font-size="10" fill="rgba(227,234,240,.4)">${s}</text>`).join('');
+ const txt=path.map((d,i)=>{const b=ch[d].num;if(!i)return b;const u=usual(ch[path[i-1]],ch[d],'Ionian');return (u==='unusual'?'<span style="color:var(--warn)"> ⚠ </span>':' → ')+b}).join('');
+ const warn=path.some((d,i)=>i&&usual(ch[path[i-1]],ch[d],'Ionian')==='unusual');
+ return `<div data-demo="flow"><svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px" aria-label="Chord flow graph"><defs><marker id="fa" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 0L8 4L0 8z" fill="context-stroke"/></marker></defs>${heads}${edges}${pe}${nodes}</svg>
+ <div style="margin-top:8px;font-size:13px;min-height:20px"><span class="mut">Your path: </span><b>${txt}</b></div>
+ <div class="mut" style="font-size:11.5px;margin-top:2px">${warn?'<span style="color:var(--warn)">⚠ no arrow in Piston\'s table: unusual, so it will sound like a surprise.</span>':'Bold arrows: usual moves. Dashed: sometimes (shown for the selected chord).'}</div>
+ <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn solid" data-act="flow-play">${ic.play}Hear the path</button><button class="btn gh" data-act="flow-clear">Clear</button></div></div>`};
+
+D.circle=(o={})=>{const size=o.ph?300:360,c=size/2,R1=size*.39,R2=size*.255,rr=size*.062,ang=i=>(-90+30*i)*Math.PI/180,pt=(i,R)=>[c+R*Math.cos(ang(i)),c+R*Math.sin(ang(i))];
+ const {mode,slots,now}=S.prog,ch=chordsFor(mode),list=slots.map(d=>ch[d]);
+ const cellOf=chd=>chd.q==='maj'||chd.q==='aug'?['o',FIFTHS.indexOf(chd.r)]:chd.q==='min'?['i',FIFTHS.indexOf((chd.r+3)%12)]:['i',FIFTHS.indexOf(chd.r)];
+ const lit=new Map();ch.forEach(chd=>{const [ring,i]=cellOf(chd);lit.set(ring+i,chd)});
+ const pos=chd=>{const [ring,i]=cellOf(chd);return pt(i,ring==='o'?R1:R2)};
+ let cells='';for(let i=0;i<12;i++)for(const ring of ['o','i']){const [x,y]=pt(i,ring==='o'?R1:R2),l=lit.get(ring+i),maj=ring==='o',pc=maj?FIFTHS[i]:(FIFTHS[i]+9)%12;
+  const lab=l?l.name.replace('dim','°'):nn(pc)+(maj?'':'m');const home=l&&l.d===0;
+  cells+=`<g class="nd" tabindex="0" role="button" aria-label="${lab}" data-act="circ-play" data-r="${l?l.r:pc}" data-q="${l?(l.q==='dim'?'min':l.q):(maj?'maj':'min')}"><circle cx="${x}" cy="${y}" r="${rr}" fill="${l?(l.q==='dim'?'rgba(255,255,255,.1)':FUNC_COL[FUNC[l.d]]):'rgba(255,255,255,.05)'}" fill-opacity="${l?.85:1}" stroke="${home?'#fff':l&&l.q==='dim'?'rgba(255,255,255,.4)':'none'}" stroke-width="${home?2.5:1.2}" ${l&&l.q==='dim'?'stroke-dasharray="3 3"':''}/><text x="${x}" y="${y+3.6}" text-anchor="middle" font-size="${o.ph?10:11.5}" font-weight="${l?700:500}" fill="${l?(l.q==='dim'?'#e3eaf0':'#06121c'):'rgba(227,234,240,.4)'}">${lab.replace('dim','°')}</text></g>`}
+ let arrows='';for(let i=0;i<list.length;i++){const a=list[i],b=list[(i+1)%list.length];if(a===b)continue;const [x1,y1]=pos(a),[x2,y2]=pos(b),dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,k=L*.12;
+  arrows+=`<path d="M${x1+ux*rr} ${y1+uy*rr} Q${(x1+x2)/2-uy*k} ${(y1+y2)/2+ux*k} ${x2-ux*(rr+4)} ${y2-uy*(rr+4)}" fill="none" stroke="var(--warn)" stroke-width="${i===now?4:2.4}" marker-end="url(#ca)" opacity="${i===now?1:.85}"/>`}
+ return `<div data-demo="circle"><svg viewBox="0 0 ${size} ${size}" width="100%" style="max-width:${size}px;display:block;margin:0 auto" aria-label="Circle of fifths with the chords of the chosen mode"><defs><marker id="ca" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 0L8 4L0 8z" fill="context-stroke"/></marker></defs>
+ <circle cx="${c}" cy="${c}" r="${R1}" fill="none" stroke="rgba(255,255,255,.06)"/><circle cx="${c}" cy="${c}" r="${R2}" fill="none" stroke="rgba(255,255,255,.06)"/>${cells}${arrows}
+ <text x="${c}" y="${c-4}" text-anchor="middle" font-size="12" font-weight="700" fill="rgba(227,234,240,.8)">${mode}</text><text x="${c}" y="${c+11}" text-anchor="middle" font-size="10" fill="rgba(227,234,240,.45)">home = C</text></svg>
+ <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:8px;font-size:10.5px;color:var(--mut)">${[['T','tonic'],['S','predominant'],['D','dominant']].map(([k,t])=>`<span><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${FUNC_COL[k]};margin-right:4px"></i>${t}</span>`).join('')}<span><i style="display:inline-block;width:14px;height:2px;background:var(--warn);margin-right:4px;vertical-align:middle"></i>your loop</span></div>
+ <div class="mut" style="font-size:11.5px;margin-top:8px;text-align:center">Following the loop from Build a loop: <b style="color:var(--tx)">${list.map(c=>c.num).join(' → ')}</b>. Change it there and it moves here.</div></div>`};
+
+const TN={dx:0,xs:0};
+D.tonnetz=(o={})=>{const dx=o.ph?46:72,dy=dx*.866,x0=o.ph?16:30,y0=3*dy+(o.ph?14:20),w=Math.round(x0*2+5.5*dx),h=Math.round(3*dy+(o.ph?30:40));
+ const pc=(i,j)=>(((7*(i-2)+4*(j-1))%12)+12)%12,xy=(i,j)=>[x0+(i+j*.5)*dx,y0-j*dy];
+ const tris=[];for(let i=0;i<5;i++)for(let j=0;j<3;j++){tris.push({id:`u${i},${j}`,v:[[i,j],[i+1,j],[i,j+1]],root:pc(i,j),q:'maj'});tris.push({id:`d${i},${j}`,v:[[i+1,j],[i+1,j+1],[i,j+1]],root:pc(i,j+1),q:'min'})}
+ tris.forEach(t=>{t.pcs=[t.root,(t.root+(t.q==='maj'?4:3))%12,(t.root+7)%12];t.name=nn(t.root)+(t.q==='min'?'m':'');t.key=t.v.map(a=>a.join()).sort()});
+ const sel=tris.find(t=>t.id===S.tonn.sel)||tris[0];
+ const nb=tris.filter(t=>t!==sel&&t.key.filter(k=>sel.key.includes(k)).length===2).map(t=>{const rel=sel.q==='maj'?(t.q==='min'&&t.root===sel.root?'P':t.q==='min'&&t.root===(sel.root+9)%12?'R':'L'):(t.q==='maj'&&t.root===sel.root?'P':t.q==='maj'&&t.root===(sel.root+3)%12?'R':'L');
+  const gone=sel.pcs.find(p=>!t.pcs.includes(p)),came=t.pcs.find(p=>!sel.pcs.includes(p));return {t,rel,gone,came}});
+ const cen=t=>{const p=t.v.map(([i,j])=>xy(i,j));return [(p[0][0]+p[1][0]+p[2][0])/3,(p[0][1]+p[1][1]+p[2][1])/3]};
+ const poly=tris.map(t=>{const p=t.v.map(([i,j])=>xy(i,j).join(',')).join(' '),isSel=t===sel,n=nb.find(x=>x.t===t),[cx,cy]=cen(t);
+  const fill=isSel?(t.q==='maj'?'oklch(72% .16 230)':'oklch(62% .17 310)'):n?(t.q==='maj'?'oklch(72% .16 230 / .45)':'oklch(62% .17 310 / .5)'):t.q==='maj'?'oklch(72% .16 230 / .13)':'oklch(62% .17 310 / .14)';
+  return `<g class="nd" tabindex="0" role="button" aria-label="${t.name}" data-act="tonn-sel" data-id="${t.id}"><polygon points="${p}" fill="${fill}" stroke="${n?'var(--warn)':'rgba(255,255,255,.14)'}" stroke-width="${n?2:1}" stroke-linejoin="round"/><text x="${cx}" y="${cy+(n?1:4)}" text-anchor="middle" font-size="${o.ph?10:12}" font-weight="${isSel||n?700:500}" fill="${isSel?'#06121c':'rgba(227,234,240,.85)'}">${t.name}</text>${n?`<text x="${cx}" y="${cy+(o.ph?11:13)}" text-anchor="middle" font-size="${o.ph?8:9.5}" font-weight="700" fill="var(--warn)">${n.rel}</text>`:''}</g>`}).join('');
+ const nodes=[];for(let j=0;j<4;j++)for(let i=0;i<6;i++){const [x,y]=xy(i,j);nodes.push(`<text x="${x}" y="${y+3}" text-anchor="middle" font-size="9" fill="rgba(227,234,240,.35)" pointer-events="none">${nn(pc(i,j))}</text>`)}
+ const tr=S.tonn.trail;const trailTxt=tr.length?tr.map((t,i)=>{if(!i)return t.name;const a=tr[i-1],sh=a.pcs.filter(p=>t.pcs.includes(p)).length;return ` →<sup style="color:var(--teal)">${3-sh}</sup> ${t.name}`}).join(''):'<span class="mut">click triangles to build a path</span>';
+ const RELTXT={P:'Parallel',L:'Leading-tone',R:'Relative'};
+ return `<div data-demo="tonnetz"><svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px;display:block;margin:0 auto" aria-label="Tonnetz: chords as triangles">${poly}${nodes.join('')}</svg>
+ <div style="margin-top:10px;font-size:12.5px;line-height:1.5"><b>${sel.name}${sel.q==='maj'?' major':' minor'}</b> touches three chords, each one note away:
+ ${nb.map(n=>`<div style="display:flex;gap:8px;align-items:baseline;margin-top:3px"><b style="color:var(--warn);width:14px">${n.rel}</b><span style="width:${o.ph?120:150}px">${RELTXT[n.rel]} · <b>${n.t.name}</b></span><span class="mut">${nn(n.gone)} → ${nn(n.came)}</span></div>`).join('')}</div>
+ <div style="margin-top:10px;font-size:13px">Your walk: <b>${trailTxt}</b></div><div class="mut" style="font-size:11px;margin-top:2px">Small number = notes that changed on that step.</div>
+ <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn solid" data-act="tonn-play">${ic.play}Hear the walk</button><button class="btn gh" data-act="tonn-reset">Reset</button></div></div>`};
+
+/* ============ events ============ */
+const redo=name=>{document.querySelectorAll(`[data-demo="${name}"]`).forEach(el=>{const ph=!!el.closest('.ph');el.outerHTML=D[name]({ph})});if(name==='prog')redo('circle')};
+document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t)return;const a=t.dataset.act;
+ if(a==='interval'){S.interval.n=+t.dataset.n;redo('interval');playInterval(S.interval.n,'harmonic')}
+ else if(a==='interval-play')playInterval(S.interval.n,t.dataset.m);
+ else if(a==='chord')playChord(t.dataset.q);
+ else if(a==='stack'){S.stack.i=+t.dataset.i;redo('stack')}
+ else if(a==='stack-next'){S.stack.i=Math.max(0,Math.min(6,S.stack.i+ +t.dataset.d));redo('stack');playStack(S.stack.i)}
+ else if(a==='stack-play')playStack(S.stack.i);
+ else if(a==='tend'){S.tend.m=t.dataset.m;redo('tend')}
+ else if(a==='tend-play')playTend(S.tend.m);
+ else if(a==='dist'){S.dist.s=+t.dataset.s;redo('dist')}
+ else if(a==='dist-play')playDist(S.dist.s,t.dataset.on==='1');
+ else if(a==='torus'){S.torus={pc:+t.dataset.pc,minor:t.dataset.mn==='1'};redo('torus')}
+ else if(a==='prog-mode'){S.prog.mode=t.dataset.m;clr();S.prog.now=-1;redo('prog')}
+ else if(a==='prog-preset'){const p=PRESETS[+t.dataset.i];S.prog={...S.prog,mode:p[1],slots:[...p[2]],sel:0,now:-1};clr();redo('prog');playProg()}
+ else if(a==='prog-slot'){S.prog.sel=+t.dataset.i;redo('prog')}
+ else if(a==='prog-pick'){S.prog.slots[S.prog.sel]=+t.dataset.d;S.prog.sel=(S.prog.sel+1)%4;redo('prog')}
+ else if(a==='prog-play')playProg();
+ else if(a==='prog-stop'){clr();S.prog.now=-1;redo('prog')}
+ else if(a==='motion-play'){const C=chordsFor('Ionian');playSeq([C[+t.dataset.a],C[+t.dataset.b]],1.1)}
+ else if(a==='shape-play'){clr();const ch=chordsFor('Ionian'),all=SHAPE.flatMap(x=>x[2].map(d=>ch[d]));const beat=.95;playSeq(all,beat);all.forEach((_,i)=>timers.push(setTimeout(()=>{S.shape.now=i;redo('shape')},i*beat*1000)));timers.push(setTimeout(()=>{S.shape.now=-1;redo('shape')},all.length*beat*1000))}
+ else if(a==='sus-play'){const G=[55,59,62];G.forEach(n=>tone(n,0,2.6,{g:.07}));tone(43,0,2.6,{g:.1});tone(72,0,1.3,{g:.09});tone(71,1.3,1.3,{g:.09})}
+ else if(a==='flow-node'){const d=+t.dataset.d;S.flow.sel=d;const pth=S.flow.path;S.flow.path=pth[pth.length-1]===d?pth:pth.length>=8?[d]:[...pth,d];redo('flow');const C=chordsFor('Ionian');playSeq([C[d]],1.1)}
+ else if(a==='flow-play'){const C=chordsFor('Ionian');playSeq(S.flow.path.map(d=>C[d]),1.0)}
+ else if(a==='flow-clear'){S.flow={sel:S.flow.sel,path:[S.flow.sel]};redo('flow')}
+ else if(a==='circ-play'){const r=+t.dataset.r,q=t.dataset.q;playSeq([{r,pcs:[r,(r+(q==='maj'?4:3))%12,(r+7)%12]}],1.1)}
+ else if(a==='tonn-sel'){const tn=t.dataset.id;S.tonn.sel=tn;const poly=t.querySelector('text').textContent;const m=/^([A-G][♯♭]?)(m?)$/.exec(poly);const r=NOTE.indexOf(m[1]);const q=m[2]?'min':'maj';const pcs=[r,(r+(q==='maj'?4:3))%12,(r+7)%12];S.tonn.trail=[...S.tonn.trail.slice(-5),{name:poly,pcs,r}];redo('tonnetz');playSeq([{r,pcs}],1.1)}
+ else if(a==='tonn-play')playSeq(S.tonn.trail.map(x=>({r:x.r,pcs:x.pcs})),1.0);
+ else if(a==='tonn-reset'){S.tonn={sel:'u2,1',trail:[]};redo('tonnetz')}
+ else if(a==='torus-play')playKeys(S.torus.minor?(S.torus.pc+9)%12:S.torus.pc,S.torus.minor);
+});
+function playProg(){clr();const {mode,slots}=S.prog,ch=chordsFor(mode),list=slots.map(d=>ch[d]);const beat=1.3,loops=2;
+ const seq=Array.from({length:loops},()=>list).flat();playSeq(seq,beat);seq.forEach((_,i)=>timers.push(setTimeout(()=>{S.prog.now=i%4;redo('prog')},i*beat*1000)));timers.push(setTimeout(()=>{S.prog.now=-1;redo('prog')},seq.length*beat*1000))}
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('.nd')){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}))}});
+
+/* ============ scaffolding ============ */
+const dev=(w,h,s,inner,ph)=>`<div class="dev${ph?' ph':''}" style="width:${w*s}px;height:${h*s}px"><div class="scr" style="width:${w}px;height:${h}px;transform:scale(${s})">${inner}</div></div>`;
+const W=1280,H=800,PW=390,PH=844;
+const rail=`<div class="abs glass" style="left:12px;top:12px;bottom:12px;width:84px;display:flex;flex-direction:column;align-items:center;gap:22px;padding-top:24px">${['Home','Media','Discover','Music','Library'].map(n=>`<span style="display:grid;justify-items:center;gap:5px;font-size:11px;color:${n==='Music'?'var(--p)':'var(--mut)'}"><i style="width:${n==='Music'?52:22}px;height:${n==='Music'?32:22}px;border-radius:8px;background:${n==='Music'?'rgba(0,170,230,.25)':'rgba(255,255,255,.12)'}"></i>${n}</span>`).join('')}</div>`;
+const dock=`<div class="dock glass">${['Home','Media'].map(n=>`<span><i></i>${n}</span>`).join('')}<i class="srch"></i>${['Music','Library'].map(n=>`<span class="${n==='Music'?'on':''}"><i></i>${n}</span>`).join('')}</div>`;
+
+const CARDS=[
+ [1,'Notes and octaves','Foundations','12 notes repeat','Keyboard; tap C in three octaves','"Same note, higher."',[3],'spec','Reuses the keyboard from the join popover'],
+ [2,'The fifth','Foundations','3:2 fuses','Overtone dots for C+G vs C+F♯','"The fifth is the closest friend of a note."',[3],'live','Interval wheel at 7 and 6'],
+ [3,'Intervals','Foundations','Distance = colour; simple ratio = consonant','Interval wheel: tap a semitone, hear it with the tonic','"Every distance between two notes has its own feeling."',[3],'live','Card C1'],
+ [4,'Major and minor','Foundations','Same three intervals upside down; root clarity','C E G vs C E♭ G as overtone series','"Minor isn\'t tense, it\'s darker."',[1,3],'live','Card C2'],
+ [5,'A scale is 7 notes','Scales and modes','A key is a window on the line of fifths','Drag a 7-note window along the line of fifths','"A key is a choice of 7 notes."',[3],'spec','Pairs with the ladder'],
+ [6,'Home','Scales and modes','Same notes, different home','Same 7 notes over a drone on C, then on A','"Where the music rests changes the mood."',[3,6],'spec','Reuses the drone from card 7'],
+ [7,'The mood ladder','Scales and modes','Brightness = how many notes are raised','Drone on one note, walk the seven rungs','"Each step down darkens one note."',[1,3,6],'live','Card C3, shared with card 14'],
+ [14,'The fifth stack','Scales and modes','Brightness = where home sits among 7 fifths','Vertical stack F C G D A E B, home slides','"The lower home sits, the brighter the mode."',[3,4],'live','Card C3, same widget as 7'],
+ [11,'Exotic scales','Scales and modes','Harmonic minor, Phrygian dominant','Cm natural vs harmonic: hear the B','"A dark scale with a bright pull home."',[1,7],'spec','Feeds the "Exotic" mood'],
+ [8,'Pull and release','Pull and motion','Dominance, leading tone, tritone','G7 → C, then D♭ → Cm with arrows closing in','"Tension wants to land."',[3],'spec','Pairs with card 13'],
+ [13,'Notes that lean','Pull and motion','Tendency tones','Scale dots sized by stability, arrows to where they lean','"Some notes want to go somewhere."',[1,3],'live','Card C4'],
+ [9,'Moving between tracks','Mixing','Pivot / Modal shift / Next door, one picture','Two windows on the line of fifths + a home marker','"Fewer changed notes, smoother join."',[2,6],'spec','Opens from the join popover'],
+ [10,'Lifts','Mixing','Transposition: same shape, new height','Same riff up 1 and 2 semitones','"Same shape, new height: energy, not harmony."',[2],'spec','Backs the Lift / Drop moves'],
+ [12,'Why Camelot isn\'t enough','Mixing','Camelot only knows major and natural minor','A Dorian track placed by Camelot vs by notes','"Two tracks can share all their notes and still have different homes."',[4,6],'spec','Uses two real tracks from the library'],
+ [16,'How far is far?','Mixing','Key torus: feel vs notes','Keys on a doughnut; tap one for feel vs notes','"Same home counts, even with different notes."',[2,4],'live','Card C6'],
+ [15,'No third','Real-world sound','Power chords, sus, distortion','Distort toggle on a fifth vs a third; then a riff-only track marked unsure','"Without a third, a track has a home but no mood."',[7,6],'live','Card C5'],
+ [17,'Other worlds','Real-world sound','Maqam, raga, gamelan','Hijaz vs Phrygian dominant; a drone with a raga phrase','"The same sound has other names elsewhere."',[4],'spec','Names appear beside "Exotic"']];
+const GROUPS=['Foundations','Scales and modes','Pull and motion','Mixing','Real-world sound'];
+
+/* ----- header + stories ----- */
+const STORIES=[
+ ['U1','On a track row I see "Menacing" and wonder why. One tap gives me a short answer and lets me hear it.','phone, every day'],
+ ['U2','A join shows a Clash. I want to know what that means and what to do, without a lecture.','phone + desktop, while building a set'],
+ ['U3','I want to learn why major sounds happy and minor sad by hearing it, not by reading.','desktop, an evening, curious'],
+ ['U4','I already know some theory. I want real names (Phrygian, tritone, V → I) and the deeper why, one fold away.','desktop'],
+ ['U5','On the couch with one hand, a card must fit one screen and have a big Play button.','phone'],
+ ['U6','I want examples from my own tracks, not a stock piano.','both'],
+ ['U7','The app says a track\'s mode is "unsure". I want to understand why that is honest, not broken.','both'],
+ ['U8','I want to find a topic fast, and see what I have already read.','both'],
+ ['U9','I am writing a loop and want to hear why some chord orders work and others do not, while I build it.','desktop, writing'],
+ ['U10','I want to see where a section builds tension and where it lands, before I write the chords.','desktop + phone'],
+ ['U11','I have a progression and want to hear it voiced smoothly, not as four blocks jumping around.','both']];
+function header(){return `<header><h1>Harmony guide: the theory cards</h1>
+ <p class="lede">A mockup of how <code>docs/RESEARCH-harmony-theory.md</code> (§20, 17 explanation cards) could appear in the app: where it opens from, what a card looks like on phone and desktop, six demos you can <b>actually play</b> (turn the sound on), and all 17 cards laid out. Modes shown on tracks are illustrative, like the earlier harmony mockups. Every number in the demos is computed from the theory (overtones, tuning error, listener correlations), not drawn by hand.</p>
+ <div class="cap" style="margin:18px 0 8px">User stories (screens below are tagged with these)</div>
+ <div class="stories">${STORIES.map(s=>`<div class="story"><b>${s[0]}</b><div>${s[1]}<div class="mut2" style="font-size:11.5px;margin-top:2px">${s[2]}</div></div></div>`).join('')}</div></header>`}
+
+/* ----- A: entry points ----- */
+const rowEg=(n,sub,m,hl)=>`<div style="display:flex;align-items:center;gap:10px;height:48px;padding:0 10px;border-radius:12px;${hl?'background:rgba(0,170,230,.1)':''}"><i style="width:34px;height:34px;border-radius:7px;background:linear-gradient(135deg,#27465e,#15222e)"></i><div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:500">${n}</div><div class="mut" style="font-size:11.5px">${sub}</div></div>${m}</div>`;
+function popDesk(){return `${rail}<div class="abs glass" style="left:127px;top:20px;width:1134px;height:64px;padding:16px 20px;font-size:20px;font-weight:600;letter-spacing:-.02em">Music</div>
+ <div class="abs" style="left:127px;top:110px;width:760px">${rowEg('Farewell','Neurofunk · 174 bpm',mood('Aeolian'))}${rowEg('Noir','Neurofunk · 174 bpm',mood('Phrygian'),1)}${rowEg('Stargazer','Liquid · 172 bpm',mood('Lydian'))}${rowEg('Mesmer','Neurofunk · 174 bpm',mood('Dorian'))}</div>
+ <div class="pop" style="left:580px;top:176px;width:420px"><div style="display:flex;align-items:center;gap:8px">${mood('Phrygian')}<b style="font-size:13.5px">G Phrygian · brightness −2</b></div>
+  <p class="mut" style="font-size:12.5px;line-height:1.5;margin:8px 0">Like a minor key, with one note pressed lower: the second note sits just above home, a half-step away. That press is what makes it sound tense.</p>
+  <div style="display:flex;gap:8px;margin:10px 0"><button class="btn solid" style="height:30px">${ic.play}Hear it</button><span class="btn gh" style="height:30px">Open: The mood ladder</span></div>
+  <div class="fold"><b>${ic.chev}In theory</b></div><div class="mut2" style="font-size:11px;margin-top:8px">Tap target in Plain + tap and Theory levels. Plain level shows no tap.</div></div>`}
+function sheetPh(){return `<div class="abs" style="left:0;right:0;top:0;padding:18px 16px"><div style="font-size:20px;font-weight:600;letter-spacing:-.02em">Music</div></div>
+ <div class="abs" style="left:8px;right:8px;top:70px">${rowEg('Farewell','Neurofunk',mood('Aeolian'))}${rowEg('Noir','Neurofunk',mood('Phrygian'),1)}${rowEg('Stargazer','Liquid',mood('Lydian'))}</div>
+ <div class="abs" style="inset:0;background:rgba(0,0,0,.5)"></div>
+ <div class="sheet" style="height:430px;padding:0 18px"><div class="grab"></div>
+  <div style="display:flex;align-items:center;gap:8px;margin-top:8px">${mood('Phrygian')}<b style="font-size:15px;flex:1">Noir · G Phrygian</b>${ic.x}</div>
+  <p style="font-size:13.5px;line-height:1.55;margin:10px 0">Like a minor key, with one note pressed lower: the note just above home is a half-step away. That press is what sounds tense.</p>
+  <div style="display:flex;gap:6px;flex-wrap:wrap">${MODES.map(m=>`<span class="chip ${m[0]==='Phrygian'?'on':''}">${m[1]}</span>`).join('')}</div>
+  <button class="btn solid" style="width:100%;height:46px;justify-content:center;margin-top:16px;font-size:14px">${ic.play}Hear it against home</button>
+  <button class="btn gh" style="width:100%;height:44px;justify-content:center;margin-top:8px">Open the mood ladder card</button></div>`}
+function setPh(){return `<div class="abs glass" style="left:10px;top:10px;right:10px;height:56px;padding:0 14px;display:flex;align-items:center;gap:10px">${ic.back}<span style="font-size:17px;font-weight:600">Harmony</span></div>
+ <div class="abs" style="left:18px;right:18px;top:84px"><div class="cap" style="margin-bottom:8px">How much theory</div>${['Plain','Plain, theory on tap','Theory'].map((t,i)=>`<div style="display:flex;gap:10px;padding:12px;border-radius:12px;margin-bottom:6px;background:${i===1?'rgba(0,170,230,.1)':'rgba(255,255,255,.04)'};${i===1?'box-shadow:inset 0 0 0 1px rgba(0,170,230,.45)':''}"><i style="width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 ${i===1?5:2}px ${i===1?'var(--p)':'rgba(227,234,240,.4)'};flex:none;margin-top:2px"></i><b style="font-size:13.5px">${t}</b></div>`).join('')}
+ <div style="margin-top:18px;padding:14px;border-radius:14px;background:rgba(255,255,255,.04)"><div style="display:flex;align-items:center;gap:10px"><div style="flex:1"><div style="font-size:14px;font-weight:600">Harmony guide</div><div class="mut" style="font-size:12px;margin-top:2px">17 short cards you can play · 3 read</div></div>${ic.chev}</div>
+  <div style="height:4px;border-radius:2px;background:rgba(255,255,255,.1);margin-top:12px"><i style="display:block;width:18%;height:4px;border-radius:2px;background:var(--p)"></i></div></div></div>${dock}`}
+function secA(){return `<section><h2><span class="k">A</span>Where it opens from</h2>
+ <p class="lede">Three doors, in order of how often they are used. The guide is never in the way: the first two give one paragraph and a Play button, and only then offer the full card.</p>
+ ${dev(W,H,.94,popDesk())}
+ <div class="row" style="margin-top:20px">${dev(PW,PH,.62,sheetPh(),1)}${dev(PW,PH,.62,setPh(),1)}
+ <ol class="notes"><li><span class="tag">U1</span><span class="tag">U2</span>Tap a mood word or a join dot: a short answer (2 sentences), <b>Hear it</b>, and a link to the matching card. Desktop shows a popover, phone a bottom sheet.</li>
+ <li><span class="tag">U7</span>An "unsure" mode opens the same sheet with the explanation from card 15: "Built on power chords and riffs: home is clear, mode is not."</li>
+ <li><span class="tag">U8</span>Settings → Music → Harmony gets a <b>Harmony guide</b> row with progress. It is the only place that lists all cards; no new tab in the nav bar.</li>
+ <li>"In theory" appears in the popover only at the Plain + tap and Theory levels; at Plain the popover shows plain words only.</li></ol></div></section>`}
+
+/* ----- B: the guide ----- */
+const nav=(sel)=>`${GROUPS.map(g=>`<div class="grp" style="margin:12px 0 4px">${g}</div>${CARDS.filter(c=>c[2]===g).map(c=>`<div class="nav ${c[0]===sel?'on':''}"><span style="width:20px;color:var(--mut2);font-size:11px">${c[0]}</span>${c[1]}<span class="tick ${[1,2,3,4].includes(c[0])?'d':''}">${[1,2,3,4].includes(c[0])?'✓':''}</span></div>`).join('')}`).join('')}`;
+function cardBody(ph){return `<div style="display:flex;align-items:center;gap:8px"><span class="mut" style="font-size:11.5px">Card 4 of 17 · Foundations</span></div>
+ <h4 style="margin:6px 0 0;font-size:${ph?22:24}px;font-weight:600;letter-spacing:-.03em">Major and minor</h4>
+ <div class="take">Minor isn't tense, it's darker.</div>
+ <p class="cnt" style="max-width:62ch">A major and a minor chord use the <b>same three distances</b>, stacked the other way round. The difference you hear comes from how clearly the ear finds the chord's root.</p>
+ <div class="demo">${D.majmin({ph})}</div>
+ <div class="fold"><b>${ic.chev}Why does minor sound sad?</b></div>
+ <div class="fold"><b>${ic.chev}In theory (Theory level)</b></div>
+ <div class="cap" style="margin:14px 0 4px">In your library</div>
+ <div class="eg"><i style="width:30px;height:30px;border-radius:7px;background:linear-gradient(135deg,#6a5a2a,#2a2a1a)"></i><div class="tt"><b>Stargazer</b><span>C Lydian · the brightest rung</span></div>${mood('Lydian')}<button class="btn pri" style="height:28px">${ic.play}</button></div>
+ <div class="eg"><i style="width:30px;height:30px;border-radius:7px;background:linear-gradient(135deg,#3a2a5a,#1a1a2a)"></i><div class="tt"><b>Noir</b><span>G Phrygian · among the darkest</span></div>${mood('Phrygian')}<button class="btn pri" style="height:28px">${ic.play}</button></div>`}
+function guideDesk(){return `${rail}<div class="abs glass" style="left:127px;top:20px;width:1134px;height:64px;padding:0 20px;display:flex;align-items:center;gap:12px"><span style="font-size:20px;font-weight:600;letter-spacing:-.02em">Harmony guide</span><span class="mut" style="font-size:12.5px">17 cards · 4 read</span><div class="seg" style="margin-left:auto;width:300px"><span class="on">Plain</span><span>Plain + tap</span><span>Theory</span></div></div>
+ <div class="abs" style="left:127px;top:104px;width:260px;bottom:20px;overflow:hidden">${nav(4)}</div>
+ <div class="abs gcard" style="left:410px;top:104px;width:851px;bottom:20px;overflow:hidden;padding:22px 26px">${cardBody(false)}<div style="display:flex;gap:8px;position:absolute;left:26px;right:26px;bottom:18px"><span class="btn gh">${ic.back}Intervals</span><span style="flex:1"></span><span class="btn solid">Next: A scale is 7 notes${ic.chev}</span></div></div>`}
+function hubPh(){return `<div class="abs glass" style="left:10px;top:10px;right:10px;height:56px;padding:0 14px;display:flex;align-items:center;gap:10px">${ic.back}<span style="font-size:17px;font-weight:600;flex:1">Harmony guide</span><span class="mut" style="font-size:12px">4 of 17</span></div>
+ <div class="abs" style="left:14px;right:14px;top:78px;bottom:90px;overflow:hidden">${GROUPS.slice(0,4).map(g=>`<div class="grp" style="margin:10px 0 4px">${g}</div>${CARDS.filter(c=>c[2]===g).map(c=>`<div class="nav" style="padding:11px 12px;background:rgba(255,255,255,.035);margin-bottom:4px"><span style="width:20px;color:var(--mut2);font-size:11px">${c[0]}</span><span style="color:var(--tx)">${c[1]}</span><span class="tick ${[1,2,3,4].includes(c[0])?'d':''}">${[1,2,3,4].includes(c[0])?'✓':''}</span></div>`).join('')}`).join('')}</div>${dock}`}
+function cardPh(){return `<div class="abs glass" style="left:10px;top:10px;right:10px;height:56px;padding:0 14px;display:flex;align-items:center;gap:10px">${ic.back}<span style="font-size:15px;font-weight:600;flex:1">Major and minor</span><span class="mut" style="font-size:12px">4 / 17</span></div>
+ <div class="abs" style="left:0;right:0;top:66px;display:flex;gap:4px;padding:0 14px">${Array.from({length:17},(_,i)=>`<i style="flex:1;height:3px;border-radius:2px;background:${i<4?'var(--p)':'rgba(255,255,255,.12)'}"></i>`).join('')}</div>
+ <div class="abs" style="left:14px;right:14px;top:84px;bottom:92px;overflow:hidden"><div class="take" style="font-size:19px;margin:6px 0 8px">Minor isn't tense, it's darker.</div><p class="cnt">Same three distances, stacked the other way round. The difference is how clearly the ear finds the root.</p><div class="demo">${D.majmin({ph:1})}</div></div>
+ <div class="abs" style="left:14px;right:14px;bottom:20px;display:flex;gap:8px"><span class="btn gh" style="height:46px">${ic.back}</span><span class="btn solid" style="height:46px;flex:1;justify-content:center;font-size:14px">Next: A scale is 7 notes</span></div>`}
+function secB(){return `<section><h2><span class="k">B</span>The guide itself</h2>
+ <p class="lede">One card = one idea, one demo, one sentence of takeaway. Desktop shows the list on the left (so you can jump anywhere) and the card on the right. Phone shows one card per screen with a 17-segment progress bar.</p>
+ ${dev(W,H,.94,guideDesk())}
+ <div class="row" style="margin-top:20px">${dev(PW,PH,.62,hubPh(),1)}${dev(PW,PH,.62,cardPh(),1)}
+ <ol class="notes"><li><span class="tag">U8</span>The list groups the 17 cards into 5 groups and ticks the ones you've opened. Order is a path: each card only needs the ones before it.</li>
+ <li><span class="tag">U3</span><span class="tag">U5</span>The demo is always the biggest thing on the card, and Play is the biggest button. Prose stays under ~60 words above the demo.</li>
+ <li><span class="tag">U4</span>Folds hold the deeper why and the real terms. At the <b>Theory</b> level the folds are open by default.</li>
+ <li><span class="tag">U6</span><b>In your library</b> picks sure readings (not "unsure") that match the card, with a Play button; falls back to a synthesised example if none fits.</li>
+ <li>Phone's demo scales to 290 px wide; wheels and grids switch to vertical layouts (see the torus).</li></ol></div></section>`}
+
+/* ----- C: playable demos ----- */
+const demoCard=(id,title,takeaway,body,tags,note,wide)=>`<div class="gcard"${wide?' style="grid-column:1/-1"':''}><div style="display:flex;gap:6px;align-items:center;margin-bottom:2px"><span class="mut" style="font-size:11px">${id}</span>${tags.map(t=>`<span class="tag" style="margin:0">${t}</span>`).join('')}</div><h4>${title}</h4><div class="take">${takeaway}</div>${body}${note?`<div class="mut2" style="font-size:11.5px;margin-top:10px">${note}</div>`:''}</div>`;
+function secC(){return `<section><h2><span class="k">C</span>Six demos, playable</h2>
+ <p class="lede">Click anything. Sound starts on your first click (browsers require it). The same demo shown inside the phone and desktop frames above is the live one: changing it in one place changes it everywhere.</p>
+ <div class="big">
+ ${demoCard('C1 · card 3 (and 2)','Intervals','Every distance between two notes has its own feeling.',D.interval(),['U3','U4'],'Pick 7 (fifth) then 6 (tritone): the fifth lines up many overtones, the tritone almost none. That is the whole of consonance in one picture.')}
+ ${demoCard('C2 · card 4','Major and minor','Minor isn\'t tense, it\'s darker.',D.majmin(),['U3'],'Overtone names are the nearest note to each overtone; 7, 11, 13 are only approximate in equal temperament.')}
+ ${demoCard('C3 · cards 7 and 14','The mood ladder','The lower home sits, the brighter the mode.',D.stack(),['U1','U3'],'One widget for both cards: the stack explains why the ladder is ordered the way it is. Open question: merge cards 7 and 14?')}
+ ${demoCard('C4 · card 13','Notes that lean','Some notes want to go somewhere.',D.tend(),['U3','U4'],'Stability sizes follow listener ratings (Krumhansl); arrows are the tendencies in §10.2.')}
+ ${demoCard('C5 · card 15','No third','Without a third, a track has a home but no mood.',D.dist(),['U7'],'Distortion adds tones at f₂−f₁, 2f₁−f₂ and 2f₂−f₁; the bars show how far each lands from the chord\'s overtone grid.')}
+ ${demoCard('C6 · card 16','How far is far?','Same home counts, even with different notes.',D.torus(),['U4'],'Correlations are Krumhansl–Kessler key profiles correlated with C major. Phone version runs the same grid vertically.',1)}
+ </div>
+ <h3>The same demos at phone size</h3>
+ <div class="row">${dev(PW,PH,.62,`<div class="abs" style="left:14px;right:14px;top:20px"><div class="take" style="font-size:18px">Every distance has its own feeling.</div><div class="demo">${D.interval({ph:1})}</div></div>`,1)}
+ ${dev(PW,PH,.62,`<div class="abs" style="left:14px;right:14px;top:20px"><div class="take" style="font-size:18px">The lower home sits, the brighter.</div><div class="demo">${D.stack({ph:1})}</div></div>`,1)}
+ ${dev(PW,PH,.62,`<div class="abs" style="left:14px;right:14px;top:20px"><div class="take" style="font-size:18px">Same home counts.</div><div class="demo">${D.torus({ph:1})}</div></div>`,1)}
+ ${dev(PW,PH,.62,`<div class="abs" style="left:14px;right:14px;top:20px"><div class="take" style="font-size:18px">Without a third, no mood.</div><div class="demo">${D.dist({ph:1})}</div></div>`,1)}</div></section>`}
+
+/* ----- D: all 17 ----- */
+function secD(){return `<section><h2><span class="k">D</span>All 17 cards</h2>
+ <p class="lede">In reading order within each group. <span style="color:oklch(76% .17 155)">Live</span> = playable in section C. <span style="color:var(--warn)">Specced</span> = demo described, not built. Cards numbered as in the research doc §20.</p>
+ ${GROUPS.map(g=>`<div class="grp">${g}</div><div class="spec">${CARDS.filter(c=>c[2]===g).map(c=>`<div class="sc"><h5><i>${c[0]}</i>${c[1]}</h5><div class="mut">${c[3]}</div><div><b style="font-weight:600">Demo:</b> ${c[4]}</div><div style="color:var(--p);font-weight:600">${c[5]}</div><div>${c[6].map(n=>`<span class="tag">U${n}</span>`).join('')}<span class="mut2" style="font-size:11px">${c[8]}</span></div><div class="st ${c[7]==='live'?'live':'spec2'}">${c[7]==='live'?'LIVE DEMO IN C':'SPECCED'}</div></div>`).join('')}</div>`).join('')}</section>`}
+
+/* ----- E: levels ----- */
+const LV=[['Plain','No jargon. Mood words and the notes you can hear.',`A major and a minor chord use the same three distances, stacked the other way round. A major chord's notes fit together like the low overtones of one note, so you hear one clear sound. A minor chord's don't, so it feels darker and a little less sure.`],
+ ['Plain, theory on tap','Plain text; terms appear on tap.',`A major and a minor chord use the same three distances (<u>a major third and a minor third</u>), stacked the other way round. The major chord's notes are overtones 4, 5 and 6 of its <u>root</u>; the minor chord's are 10, 12 and 15 of a note that is <u>not in the chord</u>.`],
+ ['Theory','Real terms, ratios, citations.',`Major = M3 + m3 (4:5:6, root in the chord). Minor = m3 + M3 (10:12:15, implied root A♭, outside the chord; Terhardt 1974, Parncutt 1988). Riemann's dualism: minor as the major triad built downward from undertones. Also: Cook & Fujisawa 2006 on triad tension; Bowling et al. 2010 on speech.`]];
+function secE(){return `<section><h2><span class="k">E</span>One card at three theory levels</h2>
+ <p class="lede">The cards plug into the existing Settings → Music → Harmony level (Plain / Plain + tap / Theory). Same demo, same takeaway; only the text changes. <span class="tag">U4</span></p>
+ <div class="st3">${LV.map(([t,d,txt],i)=>`<div class="gcard"><div style="display:flex;align-items:center;gap:8px"><b style="font-size:14px">${t}</b>${i===1?'<span class="chip on" style="height:20px;font-size:10.5px">default</span>':''}</div><div class="mut" style="font-size:12px;margin:2px 0 10px">${d}</div><div class="take" style="font-size:14px">Minor isn't tense, it's darker.</div><p class="cnt">${txt}</p></div>`).join('')}</div></section>`}
+
+/* ----- progressions (§11) ----- */
+const WCARDS=[[18,'Why chords move','Root motion and shared notes'],[19,'Build a loop','Four chords, voiced smoothly'],[20,'Shape a section','Verse, pre-chorus, chorus'],[21,'Suspensions','Tension you control'],[22,'Chord maps','Flow, circle, smoothness']];
+const navW=sel=>`<div class="grp" style="margin:6px 0 2px">Foundations</div><div class="nav"><span class="tick d" style="margin:0">✓</span>Notes · The fifth · Intervals · Major and minor</div>
+ <div class="grp" style="margin:10px 0 2px">Scales and modes</div><div class="nav"><span class="tick d" style="margin:0">✓</span>5 cards</div>
+ <div class="grp" style="margin:10px 0 2px">Writing <span class="tag" style="margin-left:6px">NEW</span></div>${WCARDS.map(c=>`<div class="nav ${c[0]===sel?'on':''}"><span style="width:20px;color:var(--mut2);font-size:11px">${c[0]}</span>${c[1]}</div>`).join('')}`;
+function progDesk(){return `${rail}<div class="abs glass" style="left:127px;top:20px;width:1134px;height:64px;padding:0 20px;display:flex;align-items:center;gap:12px"><span style="font-size:20px;font-weight:600;letter-spacing:-.02em">Harmony guide</span><span class="mut" style="font-size:12.5px">Writing · 5 cards</span></div>
+ <div class="abs" style="left:127px;top:104px;width:260px;bottom:20px;overflow:hidden">${navW(19)}</div>
+ <div class="abs gcard" style="left:410px;top:104px;width:851px;bottom:20px;overflow:hidden;padding:20px 26px"><span class="mut" style="font-size:11.5px">Card 19 · Writing</span><h4 style="margin:4px 0 0;font-size:24px;letter-spacing:-.03em">Build a loop</h4><div class="take">Every chord is a legitimate step from the last.</div>
+  <p class="cnt mut" style="margin-bottom:8px">Pick a mode, then four chords. The curve shows where the loop leans and where it rests.</p>${D.prog({ph:0})}</div>`}
+function progPh(k){const body=k===0?`<div class="take" style="font-size:19px;margin:6px 0 8px">Every chord is a legitimate step from the last.</div><div class="demo" style="padding:10px">${D.prog({ph:1})}</div>`
+ :k===1?`<div class="take" style="font-size:19px;margin:6px 0 8px">Roots that fall a fifth feel inevitable.</div><div class="demo" style="padding:10px">${D.motion({ph:1})}</div>`
+ :`<div class="take" style="font-size:19px;margin:6px 0 8px">Verse rests, pre-chorus asks, chorus answers.</div><div class="demo" style="padding:10px">${D.shape({ph:1})}</div>`;
+ const title=['Build a loop','Why chords move','Shape a section'][k],n=[19,18,20][k];
+ return `<div class="abs glass" style="left:10px;top:10px;right:10px;height:56px;padding:0 14px;display:flex;align-items:center;gap:10px">${ic.back}<span style="font-size:15px;font-weight:600;flex:1">${title}</span><span class="mut" style="font-size:12px">${n} / 22</span></div>
+ <div class="abs" style="left:14px;right:14px;top:76px;bottom:90px;overflow:hidden">${body}</div>
+ <div class="abs" style="left:14px;right:14px;bottom:20px;display:flex;gap:8px"><span class="btn gh" style="height:46px">${ic.back}</span><span class="btn solid" style="height:46px;flex:1;justify-content:center;font-size:14px">Next card</span></div>`}
+function secProg(){return `<section><h2><span class="k">F</span>Chord progressions (research doc §11)</h2>
+ <p class="lede">§11.6–11.12 become a new <b>Writing</b> group of four cards after the mode cards. They are for people who write, so the demos are things you <b>build and hear</b>, not diagrams to read. Same rules as before: one idea, one demo, Play is the biggest button. Chords are voiced smoothly and played on the piano. <span class="tag">U9</span><span class="tag">U10</span><span class="tag">U11</span></p>
+ ${dev(W,H,.94,progDesk())}
+ <div class="row" style="margin-top:20px">${dev(PW,PH,.62,progPh(0),1)}${dev(PW,PH,.62,progPh(1),1)}${dev(PW,PH,.62,progPh(2),1)}
+ <ol class="notes"><li><span class="tag">U9</span><b>Build a loop:</b> choose a mode, tap a slot, tap a chord. Each join shows how the root moves, how many notes the two chords share and (in major) whether Piston's table calls it usual. Presets are the families in §11.7.</li>
+ <li><span class="tag">U11</span>Playback voices each chord as close as possible to the last (a real voice-leading choice), with the bass underneath.</li>
+ <li><span class="tag">U10</span><b>Shape a section</b> plays verse, pre-chorus and chorus with a moving dot on the tension curve. The pre-chorus ends on V, the question; the chorus lands on I.</li>
+ <li><b>Why chords move</b> lets you hear each root motion from §11.6 against I, with the shared-note dots next to it.</li>
+ <li>Numbers on the phone frames read "n / 21": the guide goes from 17 to 22 cards when these ship (card 22 is in section G).</li></ol></div>
+ <h3>Playable at full size</h3>
+ <div class="big">
+ ${demoCard('F1 · card 19','Build a loop','Every chord is a legitimate step from the last.',D.prog(),['U9','U11'],'Try Phrygian i – ♭II: only two chords, but the ♭II chord is a semitone from home. Then Pop loop: four stable steps, no V → I demanded.')}
+ <div style="display:grid;gap:18px;align-content:start">
+ ${demoCard('F2 · card 18','Why chords move','Roots that fall a fifth feel inevitable; thirds are smooth.',D.motion(),['U9'])}
+ ${demoCard('F3 · card 21','Suspensions','A clash that resolves is a tension you control.',D.sus(),['U10'],'A suspended note held over from the last chord, then stepped down (§11.11).')}</div>
+ ${demoCard('F4 · card 20','Shape a section','Verse rests, pre-chorus asks, chorus answers.',D.shape(),['U10'],'Tension values are a simple function model: tonic chords rest, subdominants lean, V pulls. In modes with no leading tone, the dominant pulls less.',1)}
+ </div></section>`}
+
+/* ----- G: chord maps ----- */
+const HOW={
+ flow:{ask:'What can come next from this chord?',read:'Columns are jobs: tonic rests, predominant leans, dominant pulls. Bold arrows are the usual moves. Select a chord and its “sometimes” moves appear dashed. No arrow means unusual.',use:'Write backwards: start your path at the goal (I), tap the chord before it (V), then the one before that (ii or IV). Or go forward along bold arrows to stay conventional, and take a dashed one, or no arrow at all, where you want a surprise.',hides:'It is major-key, classical statistics: rock and modal music break it (IV → I, ♭VII). It says nothing about how smooth a step sounds.'},
+ circle:{ask:'How close is each chord to home, and which chords belong to this key?',read:'Outer ring: major chords. Inner ring: their relative minors. The lit cells are the chords of the chosen mode, always one connected arc with home near its middle. The yellow path is your loop from Build a loop.',use:'Neighbours on the ring make smooth, safe steps; jumps across it are the surprises. A cell just outside the lit arc is a borrowed chord you can add for colour (§11.3): one step outside is usually safe, three or more is a change of key.',hides:'Direction and function: it shows closeness, not which way to go. It counts roots only, not how many notes two chords share.'},
+ tonn:{ask:'How many notes change between two chords?',read:'Each triangle is a chord (blue major, purple minor). Triangles that touch share an edge, which means two notes. The three neighbours of any chord are P, L and R (§7.3); the label under each shows the single note that moves.',use:'For smooth, cinematic walks, step across touching triangles: each step moves one note by a step or semitone, so the top line barely changes. Use the walk to plan a progression where only one voice moves, then fill in function with the flow graph.',hides:'Function: it does not know which chord is V or I. Use it beside the flow graph, not instead of it.'}};
+const howBox=h=>`<div style="margin-top:12px;display:grid;gap:7px">${[['Answers',h.ask,'var(--p)'],['How to read it',h.read,'var(--tx)'],['How to use it',h.use,'oklch(76% .17 155)'],['What it hides',h.hides,'var(--warn)']].map(([t,x,c])=>`<div style="padding:9px 11px;border-radius:11px;background:rgba(255,255,255,.04);font-size:12.5px;line-height:1.5"><b style="color:${c};font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;display:block;margin-bottom:2px">${t}</b>${x}</div>`).join('')}</div>`;
+function mapDesk(){return `${rail}<div class="abs glass" style="left:127px;top:20px;width:1134px;height:64px;padding:0 20px;display:flex;align-items:center;gap:12px"><span style="font-size:20px;font-weight:600;letter-spacing:-.02em">Harmony guide</span><span class="mut" style="font-size:12.5px">Writing · 5 cards</span></div>
+ <div class="abs" style="left:127px;top:104px;width:260px;bottom:20px;overflow:hidden">${navW(22)}</div>
+ <div class="abs gcard" style="left:410px;top:104px;width:851px;bottom:20px;overflow:hidden;padding:18px 24px"><span class="mut" style="font-size:11.5px">Card 22 · Writing</span><h4 style="margin:4px 0 0;font-size:24px;letter-spacing:-.03em">Chord maps</h4><div class="take" style="margin-bottom:8px">Three maps of the same chords: what follows, what is near, what is smooth.</div>
+  <div class="seg" style="width:420px;margin-bottom:12px"><span>Flow</span><span class="on">Circle</span><span>Smoothness</span></div>
+  <div style="display:grid;grid-template-columns:380px 1fr;gap:22px;align-items:start"><div class="demo" style="margin:0">${D.circle({ph:0})}</div><div style="margin-top:-12px">${howBox(HOW.circle)}</div></div></div>`}
+function mapPh(k){const t=k===0?['Flow','What can come next?',D.flow({ph:1}),HOW.flow]:['Smoothness','How many notes change?',D.tonnetz({ph:1}),HOW.tonn];
+ return `<div class="abs glass" style="left:10px;top:10px;right:10px;height:56px;padding:0 14px;display:flex;align-items:center;gap:10px">${ic.back}<span style="font-size:15px;font-weight:600;flex:1">Chord maps</span><span class="mut" style="font-size:12px">22 / 22</span></div>
+ <div class="abs" style="left:14px;right:14px;top:74px"><div class="seg" style="margin-bottom:8px">${['Flow','Circle','Smoothness'].map(x=>`<span class="${x===t[0]?'on':''}" style="font-size:11px">${x}</span>`).join('')}</div>
+ <div class="take" style="font-size:16px;margin:2px 0 6px">${t[1]}</div><div class="demo" style="padding:8px;margin:6px 0">${t[2]}</div>
+ <div class="fold"><b>${ic.chev}How to use it</b></div><div style="padding:8px 4px 0;font-size:11.5px;line-height:1.5;color:var(--mut)"><b style="color:oklch(76% .17 155)">Use it:</b> ${t[3].use.split('. ')[0]}.</div></div>`}
+function secMaps(){return `<section><h2><span class="k">G</span>Chord maps: graphs of how chords relate</h2>
+ <p class="lede">One new card, <b>22 · Chord maps</b>, with three views of the same chords. Each tab opens with the same four notes: what the map <b>answers</b>, <b>how to read</b> it, <b>how to use it</b> while writing, and <b>what it hides</b>. The circle follows the loop you built in section F, so changing a chord there moves the yellow path here. Click anything to hear it.</p>
+ <table style="border-collapse:collapse;font-size:12.5px;width:100%;max-width:980px;margin:6px 0 18px"><thead><tr style="text-align:left;color:var(--mut2);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase">${['Your question','Use this map','It shows','Mocked?'].map(h=>`<th style="padding:6px 10px">${h}</th>`).join('')}</tr></thead><tbody>
+ ${[['What can I play after this chord?','Flow graph','direction and function (usual vs unusual moves)','Yes, G1'],['Is this chord in my key, and how far from home?','Circle of fifths','closeness to home, the key as one arc','Yes, G2'],['Which chords change the fewest notes?','Tonnetz','smoothness: touching triangles share two notes','Yes, G3'],['How far is this other key?','Key map (C6)','listener closeness across all 24 keys','Already in section C'],['What do real songs play after this chord?','Transition graph from a corpus','actual frequencies, including rock moves','No: needs corpus data, and I will not invent numbers']].map(r=>`<tr style="border-top:1px solid var(--line)">${r.map((c,i)=>`<td style="padding:8px 10px;${i===1?'font-weight:600':'color:var(--mut)'}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table>
+ ${dev(W,H,.94,mapDesk())}
+ <div class="row" style="margin-top:20px">${dev(PW,PH,.62,mapPh(0),1)}${dev(PW,PH,.62,mapPh(1),1)}
+ <ol class="notes"><li><span class="tag">U9</span>The three tabs live in one card so the same chords can be seen three ways. The circle is the default tab because it explains the key at a glance.</li>
+ <li><span class="tag">U5</span>On phone the map is the card, and “How to use it” folds to one line: the first sentence shows, the rest opens on tap.</li>
+ <li><span class="tag">U10</span>The flow tab doubles as a path builder: tap chords to build a path, and unusual joins are flagged ⚠.</li>
+ <li>The loop from Build a loop is drawn on the circle; the circle never edits it, so there is one source of truth.</li>
+ <li>The guide grows from 21 to 22 cards.</li></ol></div>
+ <h3>Playable at full size</h3>
+ <div class="big">
+ ${demoCard('G1 · card 22','Flow graph','Follow the bold arrows to stay safe; leave them to surprise.',D.flow()+howBox(HOW.flow),['U9','U10'],'Try I → vi → ii → V: every step is on a bold arrow. Then I → vii° → ii: the second step has no arrow and the ⚠ shows.',1)}
+ ${demoCard('G2 · card 22','Circle of fifths','The chords of a key are one arc; distance is how far they stray.',D.circle()+howBox(HOW.circle),['U9'],'Switch the mode in section F: the lit arc slides around the ring, and flats and sharps appear where the mode borrows.',1)}
+ ${demoCard('G3 · card 22','Tonnetz','Chords that touch share two notes.',D.tonnetz()+howBox(HOW.tonn),['U9','U11'],'Start at C major, tap A minor (R), then F major (L from A minor): I → vi → IV, one note moving each step.',1)}
+ </div></section>`}
+
+
+
+function secF(){return `<section><h2><span class="k">H</span>What I assumed, and need your call on</h2>
+ <ol class="notes" style="max-width:none">
+ <li><b>Merge cards 7 and 14?</b> They share one widget (the stack of fifths). Merging gives 16 cards and removes a repeat.</li>
+ <li><b>"In your library" needs sure readings.</b> Where none matches (say, no sure Locrian track) the card falls back to a synthesised example. That is fine for the mood ladder but weak for "Camelot isn't enough", which needs two real tracks.</li>
+ <li><b>Sound.</b> Demos use plain WebAudio overtone tones, not your music. They cost no data and work offline; the TV station never needs them.</li>
+ <li><b>No new nav tab.</b> The guide lives under Settings → Music → Harmony and in popovers. If you would rather have a "Learn" door in the Music page, say so.</li>
+ <li><b>Not built yet:</b> the ten specced cards, the "Go deeper" fold content, progress ticks that persist, and the "in your library" picker.</li>
+ <li><b>Facts to check before shipping text:</b> the sources and research claims in the doc come from memory (no web search yet), including the Temperley &amp; Tan mood ranking and the Krumhansl–Kessler minor profile values used in C6.</li></ol></section>`}
+
+document.getElementById('app').innerHTML=[header(),secA(),secB(),secC(),secD(),secE(),secProg(),secMaps(),secF()].join('');
+</script></body></html>

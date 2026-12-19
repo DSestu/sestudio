@@ -1,0 +1,76 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Playlist rows: energy thread, alternatives</title>
+<style>
+:root{--bg:#0b0f16;--line:#1c232f;--tx:#e8edf5;--mut:#8a94a6;--acc:#00b4f0;--chip:#1a212c}
+*{box-sizing:border-box}body{margin:0;background:#06090e;color:var(--tx);font:13px/1.3 system-ui,Segoe UI,sans-serif;padding:24px}
+h1{font-size:15px;margin:0 0 4px}p.n{color:var(--mut);margin:0 0 20px}
+.v{margin:0 0 36px}.v h2{font-size:14px;margin:0 0 2px}.v h2 span{color:var(--acc);margin-right:6px}.v p{color:var(--mut);margin:0 0 10px}
+.pair{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}
+.desk{width:880px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:4px 16px}
+.phone{width:380px;background:var(--bg);border:1px solid var(--line);border-radius:24px;padding:4px 14px}
+.row{display:flex;align-items:center;gap:14px;padding:10px 0;position:relative;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}.row.on{background:linear-gradient(90deg,#0e3f5233,transparent)}
+.t{width:290px;flex:none}.t b{display:block;font-size:13px}.t i{font-style:normal;color:var(--mut);font-size:12px}
+.chips{display:flex;gap:6px;margin-top:6px}.chip{background:var(--chip);border-radius:10px;padding:2px 8px;font-size:11px;color:#b9c2d0;white-space:nowrap}
+.mid{flex:1;min-width:100px;position:relative}.mid canvas{width:100%;display:block}
+.meta{display:flex;gap:8px;align-items:center;color:var(--mut);font-size:11px;white-space:nowrap}
+.dnb{color:#2fc7a0;border:1px solid #17493f;border-radius:10px;padding:1px 6px}.mood{display:flex;gap:4px;align-items:center;color:#d6dbe6}
+.mood:before{content:"";width:8px;height:8px;border-radius:50%;background:#d457a8}
+.p{padding:10px 0;border-top:1px solid var(--line);position:relative}.p:first-child{border-top:0}
+.l1{display:flex;justify-content:space-between;gap:8px}.p b{font-size:14px}.p i{display:block;font-style:normal;color:var(--mut);font-size:12px}
+.r{text-align:right;color:var(--mut);font-size:11px;white-space:nowrap}.p canvas{width:100%;display:block}.p .chips{margin-top:8px}
+</style></head><body>
+<h1>Energy thread in playlist rows: 5 alternatives</h1>
+<p class="n">Same data and Reef colours as the queue in every one; only the drawing and the placement change. First row of each is the playing one. The earlier chunky-bars version is kept as <code>v1-bars.html</code>.</p>
+<div id="out"></div>
+<script>
+const T=[["Before You","Maysev & The Caracal Project","Energy holds","DnB 39%","Dark","165","3:44"],
+["Black Bloc","Unknown artist","Energy lifts","DnB 46%","Dark","172","4:11"],
+["Damage ft. Shaquille O'Neal","Virtual Riot & DIESEL","Energy eases off","DnB 43%","Menacing","174","3:15"]];
+const REEF=[[0,44,.11,215],[.5,74,.13,188],[.9,90,.13,155],[1,97,.07,155]],H={intro:.45,breakdown:.45,buildup:.7,drop:1,outro:.45};
+const reef=(v,a=1)=>{v=Math.max(0,Math.min(1,v));let i=0;while(i<2&&v>REEF[i+1][0])i++;const[p0,l0,c0,h0]=REEF[i],[p1,l1,c1,h1]=REEF[i+1],f=(v-p0)/(p1-p0);return`oklch(${l0+(l1-l0)*f}% ${c0+(c1-c0)*f} ${h0+(h1-h0)*f} / ${a})`};
+const rnd=s=>()=>(s=Math.imul(s^s>>>15,2246822507)>>>0,(s^s>>>13)/4294967296+.5);
+function bars(seed){const r=rnd(seed*977+3),secs=[["intro",8],["buildup",8],["drop",24],["breakdown",12],["buildup",8],["drop",24],["outro",8]],o=[];let b=0;
+ for(const[k,n]of secs){const base=k==="drop"?.8:k==="buildup"?.55:.25;for(let i=0;i<n;i++)o.push({k,s:i===0&&b>0,v:Math.min(1,Math.max(0,base+(r()-.5)*.2))});b+=n}
+ const sm=o.map((x,i)=>{let a=0,n=0;for(let j=i-2;j<=i+2;j++)if(o[j]){a+=o[j].v;n++}return{...x,v:a/n}});return sm}
+// each style draws into canvas c; on = playing (lit up to 40%)
+const S={
+ // A: smooth area under an energy line, section ticks
+ area(g,w,h,b,on){const n=b.length,x=i=>(i+.5)/n*w,y=v=>h-3-v*(h-8);
+  const grad=g.createLinearGradient(0,0,w,0);b.forEach((q,i)=>grad.addColorStop(i/(n-1),reef(q.v,.9)));
+  g.beginPath();g.moveTo(0,h);b.forEach((q,i)=>g.lineTo(x(i),y(q.v)));g.lineTo(w,h);g.closePath();
+  const fl=g.createLinearGradient(0,0,0,h);fl.addColorStop(0,'rgba(255,255,255,.0)');g.fillStyle=grad;g.globalAlpha=.28;g.fill();g.globalAlpha=1;
+  g.beginPath();b.forEach((q,i)=>i?g.lineTo(x(i),y(q.v)):g.moveTo(x(i),y(q.v)));g.strokeStyle=grad;g.lineWidth=1.8;g.lineJoin='round';g.stroke();
+  g.fillStyle='rgba(255,255,255,.14)';b.forEach((q,i)=>{if(q.s)g.fillRect(x(i)-.5,3,1,h-6)})},
+ // B: thin strip, section height, flush at the bottom (as in the queue)
+ edge(g,w,h,b,on){const bw=w/b.length;b.forEach((q,i)=>{const hh=h*(.5+.5*H[q.k]);g.fillStyle=reef(q.v,on&&i/b.length>.4?.3:1);g.fillRect(i*bw+(q.s?1.5:0),h-hh,bw-(q.s?1.5:0)+.4,hh)})},
+ // C: one rounded ribbon, colour only, gaps between sections
+ ribbon(g,w,h,b,on){const bw=w/b.length,y=(h-8)/2;g.save();g.beginPath();g.roundRect(0,y,w,8,4);g.clip();
+  b.forEach((q,i)=>{g.fillStyle=reef(q.v,on&&i/b.length>.4?.3:1);g.fillRect(i*bw+(q.s?2:0),y,bw-(q.s?2:0)+.4,8)});g.restore()},
+ // D: fine 2px bars with space, dim until playing/hover
+ fine(g,w,h,b,on){const step=3,n=Math.floor(w/step);for(let k=0;k<n;k++){const q=b[Math.floor(k/n*b.length)],hh=Math.max(3,(h-2)*(.25+.75*q.v)*(q.k==='drop'?1:.7));
+  g.fillStyle=reef(q.v,on?(k/n<.4?1:.35):.55);g.beginPath();g.roundRect(k*step,h-hh,2,hh,1);g.fill()}},
+ // E: white energy line + dashed mood, like the header chart
+ line(g,w,h,b,on){const n=b.length,x=i=>(i+.5)/n*w,y=v=>h-4-v*(h-10);
+  g.beginPath();b.forEach((q,i)=>i?g.lineTo(x(i),y(q.v)):g.moveTo(x(i),y(q.v)));g.strokeStyle='rgba(255,255,255,.85)';g.lineWidth=1.4;g.stroke();
+  g.setLineDash([3,3]);g.beginPath();b.forEach((q,i)=>{const m=.3+.2*Math.sin(i/9);i?g.lineTo(x(i),y(m)):g.moveTo(x(i),y(m))});g.strokeStyle='#d457a8';g.lineWidth=1;g.stroke();g.setLineDash([]);
+  const sw=h>20?4:3,bw=w/n;b.forEach((q,i)=>{g.fillStyle=reef(q.v,on&&i/n>.4?.3:1);g.fillRect(i*bw+(q.s?1.5:0),h-sw+1,bw-(q.s?1.5:0)+.4,sw-1)})}
+};
+// variant = style, desktop height, desktop placement, phone height, phone placement
+const V=[
+ ["A","Soft area","Smooth curve of the energy with a gradient fill and faint section ticks. Reads as one shape, not a bar chart. Middle of the row on PC, under the title on phone.","area",36,"mid",30,"under"],
+ ["B","Edge strip (like the queue)","No new space: a 6px strip along the bottom edge of the row, exactly as the queue does today. Calmest, zero layout change.","edge",6,"edge",5,"edge"],
+ ["C","Ribbon","One thin rounded ribbon, colour only (no heights). Quiet and tidy, easy to scan down a column.","ribbon",8,"mid",8,"under"],
+ ["D","Fine bars","Hairline 2px bars, dim at rest, bright up to the playhead on the playing row. Looks like a waveform.","fine",28,"mid",24,"under"],
+ ["E","Line + mood","The white energy line and pink dashed mood from the header chart, with a thin colour strip under them. Matches the chart above the list.","line",34,"mid",30,"under"]];
+const chips=t=>`<div class="chips"><span class="chip">8 bars · synced</span><span class="chip">Same key</span><span class="chip">${t[2]}</span></div>`;
+const meta=t=>`<div class="meta"><span class="dnb">${t[3]}</span><span class="mood">${t[4]}</span><span>${t[5]} bpm</span><span>${t[6]}</span><span>···</span></div>`;
+out.innerHTML=V.map(([k,name,desc,st,dh,dp,ph,pp])=>{
+ const desk=T.map((t,i)=>dp==="edge"
+  ?`<div class="row ${i?'':'on'}"><div class="t"><b>${t[0]}</b><i>${t[1]}</i>${chips(t)}</div><div style="flex:1"></div>${meta(t)}<canvas data-s="${st}" data-i="${i}" data-h="${dh}" style="position:absolute;left:0;right:0;bottom:0;height:${dh}px;width:100%"></canvas></div>`
+  :`<div class="row ${i?'':'on'}"><div class="t"><b>${t[0]}</b><i>${t[1]}</i>${chips(t)}</div><div class="mid"><canvas data-s="${st}" data-i="${i}" data-h="${dh}" style="height:${dh}px"></canvas></div>${meta(t)}</div>`).join('');
+ const phone=T.map((t,i)=>`<div class="p ${i?'':'on'}"><div class="l1"><div><b>${t[0]}</b><i>${t[1]}</i></div><div class="r">${t[3]} · ${t[5]} bpm<br>${t[6]}</div></div>${pp==="edge"?'':`<canvas data-s="${st}" data-i="${i}" data-h="${ph}" style="height:${ph}px;margin-top:8px"></canvas>`}${chips(t)}${pp==="edge"?`<canvas data-s="${st}" data-i="${i}" data-h="${ph}" style="position:absolute;left:0;right:0;bottom:0;height:${ph}px;width:100%"></canvas>`:''}</div>`).join('');
+ return`<div class="v"><h2><span>${k}</span>${name}</h2><p>${desc}</p><div class="pair"><div class="desk">${desk}</div><div class="phone">${phone}</div></div></div>`}).join('');
+function paint(){document.querySelectorAll('canvas[data-s]').forEach(c=>{const w=c.clientWidth,h=+c.dataset.h,d=devicePixelRatio||1;c.width=w*d;c.height=h*d;const g=c.getContext('2d');g.scale(d,d);S[c.dataset.s](g,w,h,bars(+c.dataset.i+1),c.dataset.i==0)})}
+paint();addEventListener('resize',paint);
+</script></body></html>

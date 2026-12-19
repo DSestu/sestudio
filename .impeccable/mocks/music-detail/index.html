@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Music: album and artist pages</title>
+<style>
+:root{--bg:oklch(16% .015 240);--aisle:oklch(20% .02 240);--row:oklch(26% .025 240);--ink:oklch(92% .01 240);--mute:oklch(92% .01 240 / .6);--blue:oklch(72% .16 230);--blue-ink:oklch(18% .05 230)}
+*{box-sizing:border-box;margin:0}
+body{background:#05080c;color:var(--ink);font:14px/1.43 ui-sans-serif,system-ui,sans-serif;padding:24px}
+h1{font-size:20px;font-weight:600;margin-bottom:4px}
+.lede{color:var(--mute);margin-bottom:20px;max-width:900px}
+.opt{margin-bottom:40px}
+.opt>h2{font-size:16px;font-weight:600;margin-bottom:4px}
+.opt>p{color:var(--mute);margin-bottom:14px;max-width:900px}
+.pair{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+.cap{font-size:12px;color:var(--mute);margin-bottom:6px}
+.phone{width:390px;height:844px;background:var(--bg);border-radius:28px;overflow:hidden;position:relative;border:1px solid #ffffff14}
+.desk{width:1100px;height:700px;background:var(--bg);border-radius:14px;overflow:hidden;position:relative;border:1px solid #ffffff14;display:flex}
+.glass{background:hsl(205 62% 14% / .66);box-shadow:inset 0 0 0 1px #ffffff14,0 8px 24px #00000059;backdrop-filter:blur(24px)}
+.card{margin:10px 12px;border-radius:24px;padding:12px 18px}
+.top{display:flex;align-items:center;gap:8px;min-height:44px}
+.gb{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:#ffffff0d;flex:none}
+.ttl{flex:1;min-width:0;line-height:1.2}
+.ttl b{display:block;font-size:20px;font-weight:600;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ttl span{font-size:12px;color:var(--mute)}
+.cover{display:grid;place-items:center;background:linear-gradient(135deg,#0ea5e9,#4338ca);color:#ffffffe6;font-weight:600}
+.hero{display:flex;gap:16px;align-items:flex-end;padding:8px 22px 4px}
+.facts{font-size:12px;color:var(--mute);line-height:1.6}
+.chip{display:inline-block;padding:0 10px;height:24px;line-height:24px;border-radius:99px;background:#ffffff0f;font-size:11px;margin:4px 4px 0 0;color:#ffffffb3}
+.acts{display:flex;gap:8px;padding:14px 22px 6px}
+.btn{height:40px;padding:0 16px;border-radius:12px;display:inline-flex;align-items:center;gap:8px;font-weight:600;font-size:13px;background:#ffffff0f}
+.btn.p{background:var(--blue);color:var(--blue-ink)}
+.rows{list-style:none;padding:6px 10px}
+.rows li{display:flex;align-items:center;gap:10px;height:48px;padding:0 12px;border-radius:12px}
+.rows li.now{background:#ffffff0a}
+.n{width:18px;text-align:right;color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
+.t{flex:1;min-width:0;line-height:1.2}
+.t b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t span{font-size:12px;color:var(--mute);white-space:nowrap}
+.d{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+.plus{width:32px;text-align:center;font-size:18px;color:#ffffffcc}
+.bar{position:absolute;left:12px;right:12px;bottom:90px;height:64px;border-radius:16px;display:flex;align-items:center;gap:12px;padding:0 12px}
+.dock{position:absolute;left:12px;right:12px;bottom:12px;height:66px;border-radius:22px;display:flex;justify-content:space-around;align-items:center;font-size:11px;color:#ffffffb3}
+.dock .on{color:var(--ink);background:oklch(72% .16 230 / .24);padding:6px 12px;border-radius:12px}
+.dock .s{width:52px;height:52px;border-radius:16px;background:var(--blue)}
+.rail{width:108px;padding:12px;flex:none}
+.rail .in{height:100%;border-radius:20px;display:flex;flex-direction:column;align-items:center;gap:18px;padding-top:70px;font-size:11px;color:#ffffffb3}
+.rail .on{color:var(--ink);background:oklch(72% .16 230 / .24);padding:8px 14px;border-radius:12px}
+.main{flex:1;min-width:0;padding:10px 20px 0 12px;position:relative}
+.side{width:230px;flex:none;font-size:13px;color:#ffffffcc}
+.side h3{font-size:11px;letter-spacing:.08em;color:var(--mute);font-weight:500;margin:10px 12px 6px}
+.side div{padding:9px 12px;border-radius:10px}
+.side .on{background:#0a3a55}
+.grid2{display:flex;gap:24px;margin-top:14px}
+.crumb{font-size:12px;color:var(--mute)}
+.crumb a{color:var(--blue);text-decoration:none}
+.inline-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;padding:8px 10px}
+.expand{grid-column:1/-1;border-radius:18px;background:#ffffff08;padding:6px 0}
+</style></head><body>
+<h1>Album and artist pages</h1>
+<p class="lede">Today an album card does nothing when tapped; only its small Play button works, and that replaces the queue. Both options give an album (and an artist) its track list. Phone first, then desktop. Real data from your neuro soundcloud library.</p>
+
+<section class="opt">
+<h2>A · A page per album and artist (recommended)</h2>
+<p>Tapping a card opens a page: the header card shows Back + the album name; a cover, its facts, then Play, Shuffle, Add to queue; then the tracks. Back (button, gesture or Android Back) returns to the grid where you were. A track tap plays from it and you stay on the page (step 2). Artist pages are the same with a round cover and the artist's albums above the tracks.</p>
+<div class="pair">
+<div><p class="cap">Phone · album</p>
+<div class="phone">
+  <div class="card glass"><div class="top"><div class="gb">‹</div><div class="ttl"><b>neuro soundcloud</b><span>Album · Various artists</span></div></div></div>
+  <div class="hero"><div class="cover" style="width:132px;height:132px;border-radius:20px;font-size:34px">NS</div>
+    <div class="facts"><b style="color:var(--ink);font-size:13px">46 tracks · 2 h 58</b><br>124–175 BPM<br><span class="chip">Drum &amp; Bass 36</span><span class="chip">Dubstep 9</span></div></div>
+  <div class="acts"><span class="btn p">▶ Play</span><span class="btn">Shuffle</span><span class="btn">+ Queue</span></div>
+  <ul class="rows">
+    <li><span class="n">1</span><span class="t"><b>A Taste Of Hope (Emperor Remix)</b><span>Unknown artist · 172 · 5A</span></span><span class="d">5:14</span><span class="plus">+</span></li>
+    <li class="now"><span class="n" style="color:var(--blue)">▶</span><span class="t"><b style="color:var(--blue)">Aurora (Justin Hawkes Remix)</b><span>Unknown artist · 175 · 5A</span></span><span class="d">3:51</span><span class="plus">+</span></li>
+    <li><span class="n">3</span><span class="t"><b>Best Of Me ft. Dia Frampton</b><span>Unknown artist · 124 · 5A</span></span><span class="d">4:13</span><span class="plus">+</span></li>
+    <li><span class="n">4</span><span class="t"><b>Black Bloc</b><span>Unknown artist · 172 · 10A</span></span><span class="d">4:11</span><span class="plus">+</span></li>
+    <li><span class="n">5</span><span class="t"><b>D_Minds &amp; Mefjus - Systematic V4</b><span>Unknown artist · 172 · 10A</span></span><span class="d">4:31</span><span class="plus">+</span></li>
+  </ul>
+  <div class="bar glass"><div class="cover" style="width:40px;height:40px;border-radius:10px;font-size:12px">AJ</div><div class="t"><b>Aurora (Justin Hawkes Remix)</b><span>Unknown artist · 175 BPM</span></div><span class="gb" style="background:var(--blue);color:var(--blue-ink)">❚❚</span></div>
+  <div class="dock glass"><span>Home</span><span>Media</span><span class="s"></span><span class="on">Music</span><span>Library</span></div>
+</div></div>
+<div><p class="cap">Desktop · album (libraries column stays, so you keep your place)</p>
+<div class="desk">
+  <div class="rail"><div class="in glass"><span>Home</span><span>Media</span><span>Discover</span><span class="on">Music</span><span>Library</span></div></div>
+  <div class="main">
+    <div class="glass" style="border-radius:24px;padding:14px 20px"><div class="top"><div class="gb">‹</div><div class="ttl"><b>neuro soundcloud</b><span>Album · Various artists · <span class="crumb"><a>Music</a> › Albums</span></span></div></div></div>
+    <div class="grid2">
+      <div class="side"><h3>LIBRARIES</h3><div class="on">All <span style="float:right;opacity:.6">46</span></div><div>This PC <span style="float:right;opacity:.6">0</span></div><div>neuro soundcloud <span style="float:right;opacity:.6">46</span></div><h3>PLAYLISTS</h3><h3>SMART LISTS</h3></div>
+      <div style="flex:1;min-width:0">
+        <div style="display:flex;gap:20px;align-items:flex-end"><div class="cover" style="width:168px;height:168px;border-radius:22px;font-size:40px">NS</div>
+          <div><div class="facts"><b style="color:var(--ink);font-size:14px">46 tracks · 2 h 58 · 124–175 BPM</b><br><span class="chip">Drum &amp; Bass 36</span><span class="chip">Dubstep 9</span><span class="chip">Ambient 1</span></div>
+          <div class="acts" style="padding:12px 0 0"><span class="btn p">▶ Play</span><span class="btn">Shuffle</span><span class="btn">+ Add to queue</span></div></div></div>
+        <ul class="rows" style="padding:14px 0">
+          <li><span class="n">1</span><span class="t"><b>A Taste Of Hope (Emperor Remix)</b><span>Unknown artist</span></span><span class="d">172 bpm · 5A · 5:14</span><span class="plus">+</span></li>
+          <li class="now"><span class="n" style="color:var(--blue)">▶</span><span class="t"><b style="color:var(--blue)">Aurora (Justin Hawkes Remix) [feat. Metrik]</b><span>Unknown artist</span></span><span class="d">175 bpm · 5A · 3:51</span><span class="plus">+</span></li>
+          <li><span class="n">3</span><span class="t"><b>Best Of Me ft. Dia Frampton</b><span>Unknown artist</span></span><span class="d">124 bpm · 5A · 4:13</span><span class="plus">+</span></li>
+          <li><span class="n">4</span><span class="t"><b>Black Bloc</b><span>Unknown artist</span></span><span class="d">172 bpm · 10A · 4:11</span><span class="plus">+</span></li>
+          <li><span class="n">5</span><span class="t"><b>D_Minds &amp; Mefjus - Systematic V4</b><span>Unknown artist</span></span><span class="d">172 bpm · 10A · 4:31</span><span class="plus">+</span></li>
+          <li><span class="n">6</span><span class="t"><b>I'm Back</b><span>Dodge &amp; Fuski</span></span><span class="d">150 bpm · 5A · 3:20</span><span class="plus">+</span></li>
+        </ul>
+      </div>
+    </div>
+    <div class="glass" style="position:absolute;left:50%;transform:translateX(-50%);bottom:14px;width:540px;height:64px;border-radius:16px;display:flex;align-items:center;gap:12px;padding:0 12px"><div class="cover" style="width:40px;height:40px;border-radius:10px;font-size:12px">AJ</div><div class="t"><b>Aurora (Justin Hawkes Remix)</b><span>Unknown artist · 175 BPM</span></div><span class="gb" style="background:var(--blue);color:var(--blue-ink)">❚❚</span></div>
+  </div>
+</div></div>
+</div>
+</section>
+
+<section class="opt">
+<h2>B · Open in place (no new page)</h2>
+<p>Tapping a card unfolds its track list right under its row in the grid, like a drawer; tapping again folds it. Fewer screens, but on a phone a 46-track album pushes the rest of the grid far down, and Back cannot fold it.</p>
+<div class="pair">
+<div><p class="cap">Phone · album unfolded in the grid</p>
+<div class="phone">
+  <div class="card glass"><div class="top"><div class="ttl"><b>Music</b><span>46 tracks</span></div><div class="gb">🔔</div><div class="gb">⚙</div></div></div>
+  <div class="inline-grid">
+    <div><div class="cover" style="aspect-ratio:1;border-radius:18px;font-size:30px;outline:2px solid var(--blue)">NS</div><p style="margin-top:6px;font-weight:500">neuro soundcloud</p></div>
+    <div><div class="cover" style="aspect-ratio:1;border-radius:18px;font-size:30px">VR</div><p style="margin-top:6px;font-weight:500">Virtual Riot</p></div>
+    <div class="expand"><div class="acts" style="padding:6px 12px"><span class="btn p">▶ Play</span><span class="btn">Shuffle</span><span class="btn">+ Queue</span></div>
+      <ul class="rows" style="padding:0 2px">
+        <li><span class="n">1</span><span class="t"><b>A Taste Of Hope (Emperor Remix)</b><span>Unknown artist</span></span><span class="d">5:14</span></li>
+        <li><span class="n">2</span><span class="t"><b>Aurora (Justin Hawkes Remix)</b><span>Unknown artist</span></span><span class="d">3:51</span></li>
+        <li><span class="n">3</span><span class="t"><b>Best Of Me ft. Dia Frampton</b><span>Unknown artist</span></span><span class="d">4:13</span></li>
+        <li style="color:var(--mute);font-size:12px;justify-content:center">43 more</li>
+      </ul></div>
+  </div>
+  <div class="dock glass"><span>Home</span><span>Media</span><span class="s"></span><span class="on">Music</span><span>Library</span></div>
+</div></div>
+</div>
+</section>
+</body></html>

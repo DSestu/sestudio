@@ -1,0 +1,252 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>A flow is its futures</title>
+<style>
+:root{--house:oklch(16% .015 240);--aisle:oklch(20% .02 240);--row:oklch(26% .025 240);--slate:oklch(30% .02 240);--ink:oklch(92% .01 240);--dim:oklch(92% .01 240/.6);--faint:oklch(92% .01 240/.42);--blue:oklch(72% .16 230);--blue-ink:oklch(18% .05 230);--coral:oklch(70% .17 25);--good:oklch(76% .17 155);--violet:oklch(58% .2 300);--rose:oklch(70% .15 350);--gold:oklch(85% .12 85);--ease:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box}html{color-scheme:dark}body{margin:0;background:#06080b;color:var(--ink);font:14px/1.43 ui-sans-serif,system-ui,sans-serif}
+::selection{background:oklch(72% .16 230/.35)}
+h1{font-size:20px;font-weight:600;letter-spacing:-.02em;margin:28px 28px 4px}h1+p{margin:0 28px 20px;color:var(--dim);max-width:72ch}
+.sec{padding:8px 28px 40px}.sec>h2{font-size:15px;font-weight:600;letter-spacing:-.02em;margin:0 0 4px}.sec>p{margin:0 0 14px;color:var(--dim);max-width:78ch;font-size:13px}
+.pair{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+/* chrome */
+.desk{width:1280px;height:800px;background:var(--house);border-radius:14px;overflow:hidden;display:flex;position:relative}
+.rail{width:84px;margin:12px 0 12px 12px;border-radius:16px;background:oklch(20% .02 240/.6);display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:6px}
+.rail .logo{width:26px;height:30px;border-radius:8px;background:linear-gradient(180deg,var(--ink),var(--blue));margin-bottom:12px;clip-path:polygon(30% 0,100% 0,70% 50%,100% 100%,0 100%,30% 50%)}
+.rail .q{width:52px;height:52px;border-radius:14px;background:var(--blue);display:grid;place-items:center;margin-bottom:10px}
+.rail .q:after{content:"";width:16px;height:16px;border:2.5px solid var(--blue-ink);border-radius:50%}
+.rail .it{width:62px;padding:7px 0 5px;border-radius:10px;font-size:11px;color:var(--dim);text-align:center}
+.rail .it i{display:block;width:18px;height:18px;margin:0 auto 4px;border:1.6px solid currentColor;border-radius:5px}
+.rail .it.on{background:var(--row);color:var(--blue)}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;padding:12px 16px 0}
+.top{background:var(--aisle);border-radius:14px;padding:10px 14px;display:flex;align-items:center;gap:14px}
+.top .t{font-size:19px;font-weight:600;letter-spacing:-.02em;line-height:1.1}.top .t small{display:block;font-size:11px;font-weight:400;color:var(--dim);letter-spacing:0}
+.search{flex:1;height:40px;border-radius:9px;border:2px solid oklch(72% .16 230/.8);box-shadow:0 0 0 4px oklch(72% .16 230/.15);background:var(--house);display:flex;align-items:center;gap:8px;padding:0 12px;color:var(--faint);font-size:13px}
+.search:before{content:"";width:11px;height:11px;border:2px solid var(--blue);border-radius:50%}
+.tabs{display:flex;gap:2px;background:var(--house);border-radius:10px;padding:3px}.tabs span{padding:6px 14px;border-radius:8px;font-size:13px;color:var(--dim)}.tabs .on{background:var(--row);color:var(--blue)}
+.bell{width:38px;height:38px;border-radius:10px;background:var(--row)}
+.body{flex:1;min-height:0;display:flex;gap:16px;padding:14px 0 84px}
+.bar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:576px;height:62px;border-radius:16px;background:oklch(20% .02 240/.96);border:1px solid oklch(76% .17 155/.35);display:flex;align-items:center;gap:12px;padding:0 14px;box-shadow:0 10px 30px oklch(0% 0 0/.5)}
+.bar .ic{width:34px;height:34px;border-radius:9px;background:var(--row)}.bar .tx{flex:1;font-size:13px;line-height:1.3}.bar .tx small{display:block;font-size:11px;color:var(--dim)}
+.bar .pl{width:40px;height:40px;border-radius:12px;background:var(--blue)}
+.phone{width:390px;height:844px;background:var(--house);border-radius:34px;overflow:hidden;position:relative;border:1px solid var(--row);display:flex;flex-direction:column}
+.pt{margin:10px 10px 0;background:var(--aisle);border-radius:18px;padding:12px 14px 10px}
+.pt .row1{display:flex;align-items:center;gap:8px}.pt b{font-size:19px;font-weight:600;letter-spacing:-.02em;flex:1}.pt .ib{width:34px;height:34px;border-radius:10px;background:var(--row)}
+.pt .tabs{margin-top:10px}.pt .tabs span{flex:1;text-align:center;padding:6px 0}
+.pb{flex:1;min-height:0;overflow:hidden;padding:12px 12px 150px;display:flex;flex-direction:column;gap:12px}
+.pbar{position:absolute;left:10px;right:10px;bottom:10px;border-radius:20px;background:oklch(20% .02 240/.97);border:1px solid oklch(76% .17 155/.35);overflow:hidden}
+.pbar .np{display:flex;align-items:center;gap:10px;padding:10px 12px}.pbar .np .ic{width:34px;height:34px;border-radius:9px;background:var(--row)}.pbar .np .tx{flex:1;font-size:13px;line-height:1.25}.pbar .np small{display:block;font-size:11px;color:var(--dim)}.pbar .np .pl{width:40px;height:40px;border-radius:12px;background:var(--blue)}
+.pbar .dock{display:flex;justify-content:space-around;align-items:center;padding:6px 6px 10px;font-size:11px;color:var(--dim);border-top:1px solid var(--row)}.pbar .dock span{text-align:center;width:60px}.pbar .dock i{display:block;width:18px;height:18px;border:1.6px solid currentColor;border-radius:5px;margin:0 auto 3px}.pbar .dock .s{width:50px;height:46px;border-radius:14px;background:var(--blue)}.pbar .dock .on{color:var(--blue)}
+/* bits */
+.panel{background:var(--aisle);border-radius:12px}
+.h{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+.chip{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:99px;font-size:11px;font-weight:500;background:var(--row);color:oklch(92% .01 240/.8)}.chip.b{background:oklch(72% .16 230/.16);color:var(--blue)}.chip.c{background:oklch(70% .17 25/.16);color:var(--coral)}
+.play{width:34px;height:34px;border-radius:50%;background:var(--blue);display:grid;place-items:center;flex:none}.play:after{content:"";margin-left:3px;border-left:10px solid var(--blue-ink);border-top:6.5px solid transparent;border-bottom:6.5px solid transparent}
+.play.sm{width:28px;height:28px}.play.sm:after{border-left-width:8px;border-top-width:5px;border-bottom-width:5px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 12px;border-radius:7px;font-size:13px;font-weight:500;background:var(--row)}.btn.pri{background:var(--blue);color:var(--blue-ink)}.btn.gh{background:transparent}
+.dim{color:var(--dim)}.faint{color:var(--faint)}.tab{font-variant-numeric:tabular-nums}
+.ann{position:absolute;z-index:5;background:var(--gold);color:#221b06;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap}
+svg{display:block}
+</style></head><body>
+</head><body>
+<style>
+.tile{border-radius:12px;background:var(--house);outline:1px solid var(--row);padding:10px 12px;position:relative}
+.tile.on{outline:1.5px solid var(--blue)}.tile.alt{background:transparent;outline:1px dashed var(--slate)}
+.lab{font-size:11px;color:var(--faint)}
+.trk{display:flex;align-items:center;gap:6px;height:26px;font-size:12px;border-radius:6px;padding:0 8px;background:oklch(26% .025 240/.6);white-space:nowrap;overflow:hidden}
+.trk .j{margin-left:auto;font-size:11px;color:var(--dim)}.trk .j.g{color:var(--good)}.trk .j.c{color:var(--coral)}
+.blk{border-radius:5px;flex:none}
+.m{background:oklch(76% .17 155/.5)}.mod{background:oklch(72% .16 230/.6)}.brk{background:var(--coral)}.cur{background:var(--blue);outline:2px solid var(--ink)}
+.grab{width:40px;height:5px;border-radius:3px;background:oklch(92% .01 240/.3);margin:0 auto}
+.drawer{background:oklch(22% .022 240);box-shadow:0 -12px 40px oklch(0% 0 0/.55);border-top:1px solid var(--row)}
+.handle{display:flex;align-items:center;gap:10px}
+.front{border-radius:12px;background:var(--aisle);padding:12px 16px;display:flex;align-items:center;gap:14px;border-bottom:3px solid oklch(14% .015 240)}
+.pull{width:56px;height:8px;border-radius:4px;background:var(--slate)}
+</style>
+<style>
+.row2{display:flex;align-items:center;gap:8px}
+.why{font-size:12px;color:var(--dim)}
+.np-big{font-size:22px;font-weight:600;letter-spacing:-.02em;line-height:1.15}
+.story{display:inline-flex;gap:4px;flex-wrap:wrap;margin:0 0 12px}.story span{font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:oklch(70% .15 350/.16);color:var(--rose)}
+.fl{border-radius:16px;background:var(--aisle);padding:14px 16px;position:relative}
+.fl h3{margin:0;font-size:16px;font-weight:600;letter-spacing:-.01em}
+.phonep{background:oklch(12% .02 260)}
+.transport{display:flex;align-items:center;justify-content:center;gap:28px;font-size:13px;color:var(--dim)}
+.transport .pp{width:52px;height:52px;border-radius:50%;background:var(--blue)}
+svg text{font-family:ui-sans-serif,system-ui,sans-serif}
+</style>
+<h1>A flow is its futures · four ways to draw the multiverse</h1>
+<p>Fixing two faults of the first board: a flow looked like a playlist (card, length, play), and its branching was hidden in a chip. Here the drawing of a flow <i>is</i> its possible futures. Same three flows in each: <b>Night</b> (warm-up, then peak or deep, both to a come-down, deep can loop), <b>Sunday deep</b> (one road that loops forever), <b>Friday peak</b> (one road, no fork). Night is playing, in the warm-up, near its fork.</p>
+
+<!-- ===== 1 DELTA ===== -->
+<section class="sec"><h2>1 · Delta: a flow is a river with arms</h2>
+<div class="story"><span>F1</span><span>F2</span><span>F3</span><span>F4</span></div>
+<p>Each flow is drawn as a river running left to right; a fork splits it into arms, an arm that loops curls back. Width is the energy, so a river swells at its peak. A single-road flow is one stream; a branching one is a delta, recognisable at a glance. While playing, the water you have passed is lit, a glowing point is now, the arms ahead are clear and tappable: touching an arm takes it.</p>
+<div class="pair">
+<div class="desk">
+  <div class="rail"><div class="logo"></div><div class="q"></div><div class="it"><i></i>Home</div><div class="it"><i></i>Media</div><div class="it"><i></i>Discover</div><div class="it on"><i></i>Music</div><div class="it"><i></i>Library</div></div>
+  <div class="main">
+    <div class="top"><div class="t">Music<small>Night is playing</small></div><div class="search">Search your libraries and online, or paste a link</div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div><div class="bell"></div></div>
+    <div class="body" style="flex-direction:column;gap:12px">
+      <div class="fl" style="outline:1px solid oklch(72% .16 230/.45)"><div class="row2"><h3>Night</h3><span class="why">warm-up, then peak or deep, then come-down</span></div>
+        <svg viewBox="0 0 1060 150" style="width:100%;height:150px;margin-top:6px">
+          <defs><linearGradient id="dl" x1="0" x2="1"><stop offset="0" stop-color="oklch(72% .16 230)" stop-opacity=".9"/><stop offset="1" stop-color="oklch(72% .16 230)" stop-opacity=".55"/></linearGradient></defs>
+          <path d="M0 75 C80 70 160 62 260 75 C160 88 80 80 0 75Z" fill="url(#dl)"/>
+          <path d="M0 68 C100 64 200 58 300 66 L300 84 C200 92 100 86 0 82Z" fill="oklch(72% .16 230/.85)"/>
+          <path d="M300 66 C400 60 460 20 560 18 C700 14 760 30 820 56 L820 64 C760 50 700 40 560 42 C470 44 410 76 300 84Z" fill="oklch(72% .16 230/.45)"/>
+          <path d="M300 74 C400 80 460 116 560 118 C680 120 760 104 820 84 L820 92 C760 108 680 128 560 128 C470 126 410 96 300 84Z" fill="oklch(72% .16 230/.3)"/>
+          <path d="M600 128 C640 146 700 146 720 132" fill="none" stroke="oklch(72% .16 230/.35)" stroke-width="5" stroke-linecap="round"/><text x="640" y="148" fill="var(--faint)" font-size="11">loops</text>
+          <path d="M820 56 C900 62 980 70 1060 74 L1060 78 C980 82 900 88 820 92Z" fill="oklch(72% .16 230/.4)"/>
+          <circle cx="250" cy="75" r="7" fill="var(--ink)"/><circle cx="250" cy="75" r="14" fill="none" stroke="var(--ink)" opacity=".35"/>
+          <g font-size="12"><text x="20" y="110" fill="var(--dim)">warm-up</text><text x="520" y="12" fill="var(--ink)">peak</text><text x="520" y="146" fill="var(--dim)">deep</text><text x="900" y="56" fill="var(--dim)">come-down</text><text x="236" y="56" fill="var(--ink)">now</text></g>
+        </svg>
+        <div class="row2"><span class="why" style="flex:1">the flow reaches its fork in 2 tracks · tap an arm to take it</span><span class="btn">Edit</span></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div class="fl"><div class="row2"><h3 style="flex:1">Sunday deep</h3><span class="play sm"></span></div><svg viewBox="0 0 500 70" style="width:100%;height:70px"><path d="M0 30 C150 28 300 32 400 30 L400 40 C300 42 150 38 0 40Z" fill="oklch(72% .16 230/.45)"/><path d="M400 35 C460 35 480 60 440 64 C400 66 380 50 400 40" fill="none" stroke="oklch(72% .16 230/.45)" stroke-width="8" stroke-linecap="round"/></svg><div class="why">one stream that loops: endless</div></div>
+        <div class="fl"><div class="row2"><h3 style="flex:1">Friday peak</h3><span class="play sm"></span></div><svg viewBox="0 0 500 70" style="width:100%;height:70px"><path d="M0 34 C150 32 300 26 500 20 L500 50 C300 44 150 38 0 36Z" fill="oklch(72% .16 230/.45)"/></svg><div class="why">one stream, swelling: no fork</div></div>
+      </div>
+    </div>
+    <div class="bar"><div class="ic"></div><div class="tx">Noir<small>Night · warm-up</small></div><div class="pl"></div></div>
+  </div>
+</div>
+<div class="phone phonep">
+  <div class="pb" style="padding-top:18px;gap:12px;padding-bottom:100px">
+    <div><div class="np-big">Noir</div><div class="why">Night · warm-up</div></div>
+    <svg viewBox="0 0 360 420" style="width:100%;height:420px">
+      <path d="M170 0 C166 60 168 120 180 150 L196 150 C204 120 206 60 202 0Z" fill="oklch(72% .16 230/.85)"/>
+      <path d="M180 150 C170 200 90 230 80 300 C76 340 90 380 120 420 L150 420 C120 380 110 340 112 300 C120 240 190 210 196 150Z" fill="oklch(72% .16 230/.5)"/>
+      <path d="M190 150 C200 210 280 240 290 300 C296 340 280 380 250 420 L230 420 C258 380 266 340 262 300 C252 250 196 210 196 150Z" fill="oklch(72% .16 230/.3)"/>
+      <circle cx="186" cy="120" r="8" fill="var(--ink)"/><circle cx="186" cy="120" r="16" fill="none" stroke="var(--ink)" opacity=".35"/>
+      <g font-size="13"><text x="206" y="124" fill="var(--ink)">now</text><text x="40" y="270" fill="var(--ink)">peak</text><text x="290" y="270" fill="var(--dim)">deep</text></g>
+      <rect x="40" y="300" width="110" height="34" rx="17" fill="var(--blue)" opacity=".18"/><text x="58" y="322" fill="var(--blue)" font-size="12">tap to take it</text>
+    </svg>
+    <div class="why">the river runs down: past above, arms ahead. The brighter arm is where it goes if you do nothing.</div>
+  </div>
+  <div class="transport" style="position:absolute;left:0;right:0;bottom:16px"><span>Previous</span><span class="pp"></span><span>Skip</span></div>
+</div>
+</div></section>
+
+<!-- ===== 2 CONE ===== -->
+<section class="sec"><h2>2 · Forecast cone: futures fan out from now</h2>
+<div class="story"><span>F1</span><span>F2</span><span>F3</span></div>
+<p>Like a storm-track forecast: from the present point, every future the flow can take is drawn as a line fanning out; lines are thick where the flow is likely to go (its default, its conditions), thin where it could. A flow without a fork is a single tight beam; a branching one is a wide fan. On the card, the cone starts at the beginning; while playing, it starts at now and narrows as forks are passed.</p>
+<div class="pair">
+<div class="desk">
+  <div class="rail"><div class="logo"></div><div class="q"></div><div class="it"><i></i>Home</div><div class="it"><i></i>Media</div><div class="it"><i></i>Discover</div><div class="it on"><i></i>Music</div><div class="it"><i></i>Library</div></div>
+  <div class="main">
+    <div class="top"><div class="t">Music<small>Night is playing</small></div><div class="search">Search your libraries and online, or paste a link</div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div><div class="bell"></div></div>
+    <div class="body" style="flex-direction:column;gap:12px">
+      <div style="display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:12px">
+        <div class="fl" style="outline:1px solid oklch(72% .16 230/.45)"><div class="row2"><h3 style="flex:1">Night</h3><span class="chip b">playing</span></div>
+          <svg viewBox="0 0 440 220" style="width:100%;height:220px;margin-top:6px">
+            <path d="M20 170 C80 160 110 140 140 130" fill="none" stroke="var(--ink)" stroke-width="3"/>
+            <circle cx="140" cy="130" r="7" fill="var(--ink)"/>
+            <path d="M140 130 C220 90 300 40 420 30" fill="none" stroke="var(--blue)" stroke-width="5" opacity=".9"/>
+            <path d="M140 130 C220 100 300 70 420 70" fill="none" stroke="var(--blue)" stroke-width="3" opacity=".6"/>
+            <path d="M140 130 C220 130 300 140 420 120" fill="none" stroke="var(--blue)" stroke-width="2" opacity=".4"/>
+            <path d="M140 130 C220 150 300 170 420 180" fill="none" stroke="var(--blue)" stroke-width="2" opacity=".35"/>
+            <path d="M140 130 C220 160 300 200 420 205" fill="none" stroke="var(--blue)" stroke-width="1.5" opacity=".25"/>
+            <g font-size="12"><text x="150" y="152" fill="var(--ink)">now</text><text x="330" y="22" fill="var(--blue)">peak · likely</text><text x="330" y="214" fill="var(--dim)">deep, if you skip</text></g>
+          </svg>
+          <div class="why">futures from here · the thick line is where it goes unless you steer or skip</div></div>
+        <div class="fl"><div class="row2"><h3 style="flex:1">Sunday deep</h3><span class="play sm"></span></div><svg viewBox="0 0 280 220" style="width:100%;height:220px"><path d="M20 110 C100 108 180 112 260 110" fill="none" stroke="var(--blue)" stroke-width="5" opacity=".8"/><path d="M20 110 C100 104 180 100 260 98" fill="none" stroke="var(--blue)" stroke-width="1.5" opacity=".3"/><path d="M20 110 C100 116 180 120 260 122" fill="none" stroke="var(--blue)" stroke-width="1.5" opacity=".3"/></svg><div class="why">a tight beam: always the same road</div></div>
+        <div class="fl"><div class="row2"><h3 style="flex:1">Friday peak</h3><span class="play sm"></span></div><svg viewBox="0 0 280 220" style="width:100%;height:220px"><path d="M20 190 C100 170 180 90 260 40" fill="none" stroke="var(--blue)" stroke-width="5" opacity=".8"/><path d="M20 190 C100 176 180 110 260 60" fill="none" stroke="var(--blue)" stroke-width="1.5" opacity=".3"/></svg><div class="why">one road up</div></div>
+      </div>
+    </div>
+    <div class="bar"><div class="ic"></div><div class="tx">Noir<small>Night · warm-up</small></div><div class="pl"></div></div>
+  </div>
+</div>
+<div class="phone phonep">
+  <div class="pb" style="padding-top:18px;gap:12px;padding-bottom:100px">
+    <div><div class="np-big">Noir</div><div class="why">Night · warm-up</div></div>
+    <svg viewBox="0 0 360 380" style="width:100%;height:380px">
+      <path d="M180 0 C178 40 180 80 180 110" fill="none" stroke="var(--ink)" stroke-width="3"/><circle cx="180" cy="110" r="8" fill="var(--ink)"/>
+      <path d="M180 110 C150 200 90 300 60 380" fill="none" stroke="var(--blue)" stroke-width="6" opacity=".9"/>
+      <path d="M180 110 C170 210 140 300 130 380" fill="none" stroke="var(--blue)" stroke-width="3" opacity=".55"/>
+      <path d="M180 110 C190 210 220 300 230 380" fill="none" stroke="var(--blue)" stroke-width="2" opacity=".35"/>
+      <path d="M180 110 C210 200 270 300 300 380" fill="none" stroke="var(--blue)" stroke-width="2" opacity=".3"/>
+      <g font-size="13"><text x="196" y="114" fill="var(--ink)">now</text><text x="20" y="360" fill="var(--blue)">peak</text><text x="290" y="360" fill="var(--dim)">deep</text></g>
+    </svg>
+    <div class="why">the fan narrows as forks pass; thick = likely, thin = possible</div>
+  </div>
+  <div class="transport" style="position:absolute;left:0;right:0;bottom:16px"><span>Previous</span><span class="pp"></span><span>Skip</span></div>
+</div>
+</div></section>
+
+<!-- ===== 3 METRO ===== -->
+<section class="sec"><h2>3 · Metro map: sections are stations, forks are interchanges</h2>
+<div class="story"><span>F1</span><span>F2</span><span>F3</span><span>F4</span></div>
+<p>Each flow is a line on a transit map: stations are its sections, an interchange is a fork where lines part, a loop line circles back. Clear, familiar, labels sit well. Your flows together read as a network; while playing, the train is at its station, the lines ahead are the futures, and tapping a line at the interchange chooses it.</p>
+<div class="pair">
+<div class="desk">
+  <div class="rail"><div class="logo"></div><div class="q"></div><div class="it"><i></i>Home</div><div class="it"><i></i>Media</div><div class="it"><i></i>Discover</div><div class="it on"><i></i>Music</div><div class="it"><i></i>Library</div></div>
+  <div class="main">
+    <div class="top"><div class="t">Music<small>Night is playing</small></div><div class="search">Search your libraries and online, or paste a link</div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div><div class="bell"></div></div>
+    <div class="body" style="flex-direction:column;gap:12px">
+      <div class="fl" style="padding:18px">
+        <svg viewBox="0 0 1060 360" style="width:100%;height:360px">
+          <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="8">
+            <path d="M60 90 L320 90 L420 40 L760 40 L860 90 L1000 90" stroke="var(--blue)"/>
+            <path d="M320 90 L420 140 L760 140 L860 90" stroke="oklch(70% .15 350)"/>
+            <path d="M60 210 L760 210 C860 210 860 290 760 290 L560 290 C480 290 480 210 560 210" stroke="oklch(76% .17 155)"/>
+            <path d="M60 330 L500 330 L620 270 L1000 270" stroke="oklch(85% .12 85)"/>
+          </g>
+          <g fill="var(--house)" stroke="var(--ink)" stroke-width="3"><circle cx="60" cy="90" r="9"/><circle cx="320" cy="90" r="12"/><circle cx="590" cy="40" r="9"/><circle cx="560" cy="140" r="9"/><circle cx="1000" cy="90" r="9"/><circle cx="60" cy="210" r="9"/><circle cx="400" cy="210" r="9"/><circle cx="60" cy="330" r="9"/><circle cx="1000" cy="270" r="9"/></g>
+          <circle cx="250" cy="90" r="9" fill="var(--ink)"/><rect x="226" y="62" width="48" height="18" rx="9" fill="var(--ink)"/><text x="236" y="75" fill="var(--house)" font-size="11" font-weight="600">now</text>
+          <g font-size="13" fill="var(--ink)"><text x="40" y="70">Night</text><text x="70" y="114" fill="var(--dim)">warm-up</text><text x="300" y="120" fill="var(--dim)">fork</text><text x="560" y="26">peak</text><text x="530" y="168" fill="var(--dim)">deep</text><text x="940" y="114" fill="var(--dim)">come-down</text>
+          <text x="40" y="192">Sunday deep</text><text x="380" y="236" fill="var(--dim)">plateau</text><text x="600" y="316" fill="var(--dim)">loops</text>
+          <text x="40" y="356">Friday peak</text><text x="940" y="296" fill="var(--dim)">top</text></g>
+        </svg>
+        <div class="why">your flows as lines · the fork on Night is an interchange · tap a line beyond it to take it</div>
+      </div>
+    </div>
+    <div class="bar"><div class="ic"></div><div class="tx">Noir<small>Night · warm-up</small></div><div class="pl"></div></div>
+  </div>
+</div>
+<div class="phone phonep">
+  <div class="pb" style="padding-top:18px;gap:12px;padding-bottom:100px">
+    <div><div class="np-big">Noir</div><div class="why">Night · warm-up</div></div>
+    <svg viewBox="0 0 360 440" style="width:100%;height:440px">
+      <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="9"><path d="M180 20 L180 170 L100 240 L100 360 L180 420" stroke="var(--blue)"/><path d="M180 170 L260 240 L260 360 L180 420" stroke="oklch(70% .15 350)"/></g>
+      <g fill="var(--house)" stroke="var(--ink)" stroke-width="3"><circle cx="180" cy="20" r="9"/><circle cx="180" cy="170" r="13"/><circle cx="100" cy="300" r="9"/><circle cx="260" cy="300" r="9"/><circle cx="180" cy="420" r="9"/></g>
+      <circle cx="180" cy="110" r="10" fill="var(--ink)"/><text x="198" y="114" fill="var(--ink)" font-size="13">now · 2 tracks to the fork</text>
+      <g font-size="13"><text x="196" y="24" fill="var(--dim)">warm-up</text><text x="198" y="174" fill="var(--dim)">fork</text><text x="30" y="304" fill="var(--ink)">peak</text><text x="276" y="304" fill="var(--dim)">deep</text><text x="198" y="434" fill="var(--dim)">come-down</text></g>
+    </svg>
+  </div>
+  <div class="transport" style="position:absolute;left:0;right:0;bottom:16px"><span>Previous</span><span class="pp"></span><span>Skip</span></div>
+</div>
+</div></section>
+
+<!-- ===== 4 CONSTELLATION ===== -->
+<section class="sec"><h2>4 · Constellation: the flow lights up as you travel it</h2>
+<div class="story"><span>F1</span><span>F2</span><span>F3</span></div>
+<p>Each flow is a small constellation: sections are stars (bigger = longer, brighter = more energy), lines between them are the ways it can go. At rest the whole figure glows evenly, its shape telling you how branching it is. While playing, the stars you have passed stay lit, the current one pulses, the ones still reachable glow, and the futures you can no longer reach fade out.</p>
+<div class="pair">
+<div class="desk">
+  <div class="rail"><div class="logo"></div><div class="q"></div><div class="it"><i></i>Home</div><div class="it"><i></i>Media</div><div class="it"><i></i>Discover</div><div class="it on"><i></i>Music</div><div class="it"><i></i>Library</div></div>
+  <div class="main">
+    <div class="top"><div class="t">Music<small>Night is playing</small></div><div class="search">Search your libraries and online, or paste a link</div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div><div class="bell"></div></div>
+    <div class="body" style="flex-direction:column;gap:12px">
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">
+        <div class="fl" style="height:300px;background:radial-gradient(circle at 50% 40%,oklch(22% .04 250),oklch(16% .02 240));outline:1px solid oklch(72% .16 230/.45)"><div class="row2"><h3 style="flex:1">Night</h3><span class="chip b">playing</span></div>
+          <svg viewBox="0 0 320 230" style="width:100%;height:230px"><g stroke="oklch(72% .16 230/.5)" stroke-width="1.5"><line x1="40" y1="170" x2="120" y2="120"/><line x1="120" y1="120" x2="200" y2="60"/><line x1="120" y1="120" x2="200" y2="170"/><line x1="200" y1="60" x2="280" y2="120"/><line x1="200" y1="170" x2="280" y2="120"/><path d="M200 170 C230 210 180 220 190 190" fill="none"/></g>
+            <circle cx="40" cy="170" r="8" fill="oklch(92% .01 240)"/><circle cx="120" cy="120" r="10" fill="var(--ink)"/><circle cx="120" cy="120" r="18" fill="none" stroke="var(--ink)" opacity=".4"/><circle cx="200" cy="60" r="13" fill="var(--blue)"/><circle cx="200" cy="170" r="11" fill="oklch(72% .16 230/.55)"/><circle cx="280" cy="120" r="8" fill="oklch(72% .16 230/.55)"/>
+            <g font-size="11" fill="var(--dim)"><text x="22" y="194">warm-up</text><text x="98" y="148" fill="var(--ink)">now</text><text x="216" y="56" fill="var(--ink)">peak</text><text x="214" y="190">deep</text><text x="248" y="146">come-down</text></g></svg></div>
+        <div class="fl" style="height:300px;background:radial-gradient(circle at 50% 40%,oklch(22% .04 250),oklch(16% .02 240))"><div class="row2"><h3 style="flex:1">Sunday deep</h3><span class="play sm"></span></div><svg viewBox="0 0 320 230" style="width:100%;height:230px"><g stroke="oklch(72% .16 230/.5)" stroke-width="1.5"><line x1="60" y1="120" x2="160" y2="110"/><path d="M160 110 C240 60 280 160 200 150 C180 148 170 130 160 110" fill="none"/></g><circle cx="60" cy="120" r="9" fill="oklch(72% .16 230/.7)"/><circle cx="160" cy="110" r="12" fill="oklch(72% .16 230/.7)"/></svg><div class="why">two stars, a loop</div></div>
+        <div class="fl" style="height:300px;background:radial-gradient(circle at 50% 40%,oklch(22% .04 250),oklch(16% .02 240))"><div class="row2"><h3 style="flex:1">Friday peak</h3><span class="play sm"></span></div><svg viewBox="0 0 320 230" style="width:100%;height:230px"><g stroke="oklch(72% .16 230/.5)" stroke-width="1.5"><line x1="50" y1="180" x2="160" y2="120"/><line x1="160" y1="120" x2="270" y2="50"/></g><circle cx="50" cy="180" r="8" fill="oklch(72% .16 230/.6)"/><circle cx="160" cy="120" r="10" fill="oklch(72% .16 230/.7)"/><circle cx="270" cy="50" r="13" fill="oklch(72% .16 230/.9)"/></svg><div class="why">a straight line rising</div></div>
+      </div>
+    </div>
+    <div class="bar"><div class="ic"></div><div class="tx">Noir<small>Night · warm-up</small></div><div class="pl"></div></div>
+  </div>
+</div>
+<div class="phone phonep">
+  <div class="pb" style="padding-top:18px;gap:12px;padding-bottom:100px">
+    <div><div class="np-big">Noir</div><div class="why">Night · warm-up</div></div>
+    <svg viewBox="0 0 360 420" style="width:100%;height:420px;background:radial-gradient(circle at 50% 40%,oklch(22% .04 250),oklch(12% .02 260));border-radius:16px">
+      <g stroke="oklch(72% .16 230/.5)" stroke-width="2"><line x1="180" y1="380" x2="180" y2="260"/><line x1="180" y1="260" x2="90" y2="140"/><line x1="180" y1="260" x2="270" y2="150"/><line x1="90" y1="140" x2="180" y2="40"/><line x1="270" y1="150" x2="180" y2="40"/></g>
+      <circle cx="180" cy="380" r="10" fill="oklch(92% .01 240)"/><circle cx="180" cy="260" r="12" fill="var(--ink)"/><circle cx="180" cy="260" r="22" fill="none" stroke="var(--ink)" opacity=".4"/><circle cx="90" cy="140" r="17" fill="var(--blue)"/><circle cx="270" cy="150" r="14" fill="oklch(72% .16 230/.5)"/><circle cx="180" cy="40" r="10" fill="oklch(72% .16 230/.5)"/>
+      <g font-size="13"><text x="198" y="264" fill="var(--ink)">now</text><text x="40" y="118" fill="var(--ink)">peak</text><text x="282" y="130" fill="var(--dim)">deep</text><text x="198" y="44" fill="var(--dim)">come-down</text></g>
+    </svg>
+  </div>
+  <div class="transport" style="position:absolute;left:0;right:0;bottom:16px"><span>Previous</span><span class="pp"></span><span>Skip</span></div>
+</div>
+</div></section>
+</body></html>

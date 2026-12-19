@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flow bricks</title>
+<style>
+:root{--bg:oklch(14% .015 240);--house:oklch(18% .02 240);--row:oklch(23% .02 240);--line:oklch(30% .02 240);--ink:oklch(94% .01 240);--dim:oklch(72% .02 240);--faint:oklch(56% .02 240);--accent:oklch(72% .16 230);--warn:oklch(80% .14 75)}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+button{font:inherit;color:inherit}
+.wrap{max-width:1280px;margin:0 auto;padding:16px 20px 40px}
+.top{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:12px}
+.top h1{margin:0;font-size:22px;font-weight:650}
+.eyebrow{font-size:12px;color:var(--faint)}
+.len{color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+.seg{margin-left:auto;display:flex;background:var(--house);border-radius:10px;padding:3px}
+.seg button{border:0;background:none;padding:6px 14px;border-radius:8px;cursor:pointer;color:var(--dim)}
+.seg button[aria-selected=true]{background:var(--row);color:var(--ink)}
+.body{display:grid;grid-template-columns:232px minmax(0,1fr);gap:20px}
+.pal{background:var(--house);border-radius:14px;padding:14px;align-self:start;position:sticky;top:12px}
+.ptabs{display:none}
+.grp+.grp{margin-top:14px}
+.grp h3{margin:0 0 8px;font-size:12px;font-weight:600;color:var(--faint)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--row);border-radius:9px;padding:6px 9px;cursor:grab;touch-action:none;user-select:none}
+.chip:hover{border-color:var(--faint)}
+.chip .sw{width:14px;height:14px;border-radius:4px;flex:none}
+.chip svg{flex:none}
+.hint{margin:0 0 10px;color:var(--faint);font-size:13px}
+.hint .ph{display:none}
+.canvas{background:var(--house);border-radius:14px;padding:14px 14px 10px;overflow-x:auto;position:relative}
+.ruler{position:relative;height:18px;color:var(--faint);font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ruler span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
+.ruler span:first-child{transform:none}
+/* blocks */
+.stage{position:relative;height:250px}
+.blk{position:absolute;top:0;height:100%;padding:0 2px;cursor:grab;outline:none}
+.blk .zone{position:relative;height:172px}
+.blk .shape{position:absolute;inset:0 0 0 0;border-radius:8px 8px 0 0;transition:clip-path .18s}
+.blk .gband{height:6px}
+.blk .lbl{padding:6px 6px 0;font-size:12px;line-height:1.35;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--dim)}
+.blk .lbl b{display:block;color:var(--ink);font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.blk .cap{position:absolute;top:6px;left:8px;font-size:11px;font-weight:600;padding:1px 6px;border-radius:6px;background:oklch(14% .015 240 / .72);font-variant-numeric:tabular-nums;white-space:nowrap}
+.cap.thin{color:var(--warn)}
+.blk.sel .zone,.blk:focus-visible .zone{outline:2px solid var(--ink);outline-offset:-2px;border-radius:8px 8px 0 0}
+.blk.over .zone,.lb.over{outline:2px dashed var(--accent);outline-offset:-2px}
+.rz{position:absolute;top:0;right:-5px;width:12px;height:150px;cursor:ew-resize;z-index:3;touch-action:none}
+.rz::after{content:"";position:absolute;left:4px;top:50%;width:4px;height:34px;margin-top:-17px;border-radius:2px;background:oklch(94% .01 240 / .55)}
+.blk:not(:hover):not(.sel) .rz::after{opacity:0}
+.plus{position:absolute;width:26px;height:26px;margin-left:-13px;border-radius:50%;border:1px solid var(--line);background:var(--row);color:var(--dim);display:grid;place-items:center;cursor:pointer;z-index:4;font-size:16px;line-height:1;padding:0}
+.plus:hover{color:var(--ink);border-color:var(--faint)}
+.plus.end{width:40px;height:40px;margin-left:8px;border-style:dashed;font-size:20px;border-radius:12px}
+body.dragging .plus{width:36px;height:36px;margin-left:-18px;border:1px dashed var(--accent);color:var(--accent)}
+body.dragging .plus.end{width:56px;height:150px;margin-left:8px}
+.plus.over{background:var(--accent);color:var(--bg)!important}
+.stage .plus{top:162px}
+.stage .plus.end{top:66px}
+body.dragging .stage .plus:not(.end){top:157px}
+/* lanes */
+.lanes{display:grid;grid-template-columns:84px auto;row-gap:8px;align-items:center}
+.lname{font-size:12px;color:var(--faint);position:sticky;left:-14px;background:var(--house);z-index:5;height:100%;display:flex;align-items:center;padding-left:2px}
+.ltrack{position:relative;height:54px}
+.ltrack.lib{height:34px}
+.lb{position:absolute;top:0;height:100%;border-radius:8px;padding:6px 8px;font-size:12px;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:grab;border:2px solid var(--house);outline:none}
+.lb.sel,.lb:focus-visible{border-color:var(--ink)}
+.lb svg{position:absolute;inset:0;width:100%;height:100%;z-index:0}
+.lb span{position:relative;z-index:1;padding-left:10px}
+.lb[data-i="0"] span{padding-left:0}
+.lb .rz{height:100%;right:-7px}
+.lanes .plus{top:14px}
+.lanes .plus.end{top:7px}
+body.dragging .lanes .plus.end{height:44px;top:5px}
+.seg2{position:absolute;top:0;height:100%;border-radius:6px;font-size:11px;display:flex;align-items:center;padding:0 7px;font-variant-numeric:tabular-nums;border:2px solid var(--house);background:var(--row);color:var(--dim);overflow:hidden;white-space:nowrap}
+.seg2.thin{color:var(--warn);background:oklch(80% .14 75 / .12)}
+/* inspector */
+.insp{margin-top:14px;background:var(--house);border-radius:14px;padding:14px 16px}
+.insp h2{margin:0 0 2px;font-size:15px}
+.insp .sub{color:var(--faint);font-size:13px;margin-bottom:12px}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0}
+.row .k{width:70px;font-size:12px;color:var(--faint)}
+.pick{border:1px solid var(--line);background:var(--row);border-radius:8px;padding:4px 9px;cursor:pointer;font-size:13px;display:flex;gap:6px;align-items:center}
+.pick[aria-pressed=true]{border-color:var(--ink);background:oklch(32% .02 240)}
+.pick .sw{width:10px;height:10px;border-radius:3px}
+.btn{border:1px solid var(--line);background:var(--row);border-radius:8px;padding:6px 11px;cursor:pointer}
+.btn:hover{border-color:var(--faint)}
+.btn:disabled{opacity:.4;cursor:default}
+.num{min-width:64px;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fits{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.fits p{margin:0 0 6px}
+.fits .thin{color:var(--warn)}
+.fits ol{margin:0;padding-left:20px;color:var(--dim);columns:2;column-gap:28px;font-size:13px}
+.fits li{break-inside:avoid;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ghost{position:fixed;pointer-events:none;z-index:50;opacity:.92;transform:translate(-50%,-60%) rotate(-3deg);box-shadow:0 8px 24px oklch(0% 0 0 / .45)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--row);border:1px solid var(--line);border-radius:10px;padding:8px 14px;z-index:60}
+@media (max-width:700px){
+  .wrap{padding:12px 12px 210px}
+  .body{display:block}
+  .seg{margin-left:0}
+  .len{flex-basis:100%;order:3;margin-top:-8px}
+  .hint .dt{display:none}.hint .ph{display:inline}
+  .pal{position:fixed;left:0;right:0;bottom:0;top:auto;border-radius:16px 16px 0 0;z-index:20;padding:10px 12px 16px;box-shadow:0 -6px 24px oklch(0% 0 0 / .4)}
+  .ptabs{display:flex;gap:4px;margin-bottom:10px}
+  .ptabs button{flex:1;border:0;background:none;padding:7px;border-radius:8px;color:var(--dim)}
+  .ptabs button[aria-selected=true]{background:var(--row);color:var(--ink)}
+  .grp{display:none}.grp.on{display:block}.grp h3{display:none}
+  .grp+.grp{margin-top:0}
+  .chip{padding:8px 10px}
+  .chip small{display:none}
+  .fits ol{columns:1}
+}
+</style>
+</head>
+<body>
+<div class="wrap" id="app">Loading the flow…</div>
+<script type="module">
+const lib = await (await fetch('lib.json')).json()
+
+// Energy levels are relative to this library: five equal slices, quietest to loudest.
+const byE = [...lib].sort((a, b) => a.energy - b.energy)
+const band = new Map(byE.map((t, i) => [t.id, Math.min(4, Math.floor(i / byE.length * 5))]))
+const hgroup = t => { const b = t.harmony?.track?.brightness; return b == null ? 'Exotic' : b >= 2 ? 'Bright' : b >= 0 ? 'Warm' : 'Dark' }
+const AVG = lib.reduce((s, t) => s + t.dur, 0) / lib.length / 60
+
+const KINDS = {
+  energy: { label: 'Energy', vals: ['Calm', 'Low', 'Mid', 'High', 'Peak', 'Build', 'Ease'] },
+  genre: { label: 'Genre', vals: ['Any', 'Drum & Bass', 'Dubstep', 'Ambient'] },
+  harmony: { label: 'Harmony', vals: ['Any', 'Bright', 'Warm', 'Dark', 'Exotic'] },
+}
+const LV = { Calm: [0, 0], Low: [1, 1], Mid: [2, 2], High: [3, 3], Peak: [4, 4], Build: [1, 4], Ease: [4, 1] }
+const EHINT = { Calm: 'quietest', Low: 'soft', Mid: 'middle', High: 'strong', Peak: 'loudest', Build: 'rises', Ease: 'falls' }
+const GCOL = { Any: 'oklch(58% .02 240)', 'Drum & Bass': 'oklch(72% .14 230)', Dubstep: 'oklch(70% .15 350)', Ambient: 'oklch(78% .13 160)' }
+const HCOL = { Any: 'oklch(42% .02 240)', Bright: 'oklch(86% .13 95)', Warm: 'oklch(74% .13 55)', Dark: 'oklch(46% .12 270)', Exotic: 'oklch(64% .15 320)' }
+const HINT = { Any: 'any key', Bright: 'Lydian, major', Warm: 'Mixolydian, Dorian', Dark: 'minor, Phrygian', Exotic: 'harmonic minor' }
+const ECOL = 'oklch(80% .12 75)'
+const DARK_INK = 'oklch(18% .02 240)'
+const inkOn = (k, v) => (k === 'harmony' && (v === 'Dark' || v === 'Any')) || (k === 'genre' && v === 'Any') ? 'var(--ink)' : DARK_INK
+const colOf = (k, v) => k === 'genre' ? GCOL[v] : k === 'harmony' ? HCOL[v] : ECOL
+const pct = l => 22 + l * 19 // shape height, % of the zone
+
+const fits = s => {
+  const [a, b] = LV[s.energy], lo = Math.min(a, b), hi = Math.max(a, b)
+  return lib.filter(t => (s.genre === 'Any' || t.genre === s.genre) && (s.harmony === 'Any' || hgroup(t) === s.harmony) && band.get(t.id) >= lo && band.get(t.id) <= hi)
+}
+const need = len => Math.max(1, Math.round(len / AVG))
+const fmt = m => m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}`
+const r5 = m => Math.max(5, Math.round(m / 5) * 5)
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const eSvg = (v, w = 22, h = 14, fill = ECOL) => {
+  const [a, b] = LV[v]
+  return `<svg width="${w}" height="${h}" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,${100 - pct(a)} 100,${100 - pct(b)} 100,100 0,100" fill="${fill}"/></svg>`
+}
+
+// Night, the same evening in both layouts.
+let blocks = [
+  { len: 20, energy: 'Build', genre: 'Drum & Bass', harmony: 'Warm' },
+  { len: 30, energy: 'High', genre: 'Drum & Bass', harmony: 'Dark' },
+  { len: 15, energy: 'Peak', genre: 'Dubstep', harmony: 'Dark' },
+  { len: 20, energy: 'Ease', genre: 'Drum & Bass', harmony: 'Exotic' },
+  { len: 15, energy: 'Calm', genre: 'Any', harmony: 'Warm' },
+]
+let lanes = {
+  energy: [{ v: 'Build', len: 20 }, { v: 'High', len: 30 }, { v: 'Peak', len: 15 }, { v: 'Ease', len: 20 }, { v: 'Calm', len: 15 }],
+  genre: [{ v: 'Drum & Bass', len: 50 }, { v: 'Dubstep', len: 15 }, { v: 'Drum & Bass', len: 35 }],
+  harmony: [{ v: 'Warm', len: 20 }, { v: 'Dark', len: 45 }, { v: 'Exotic', len: 35 }],
+}
+let view = new URLSearchParams(location.search).get('v') === 'lanes' ? 'lanes' : 'blocks'
+let sel = null // blocks: {i}; lanes: {k, i}
+let palTab = 'energy'
+let frozenPpm = null
+
+const total = () => view === 'blocks' ? blocks.reduce((s, b) => s + b.len, 0) : lanes.energy.reduce((s, b) => s + b.len, 0)
+const phone = () => innerWidth <= 700
+const ppm = () => frozenPpm ?? (phone() ? 5.5 : Math.max(4, (Math.min(innerWidth, 1280) - 232 - 20 - 40 - 28 - (view === 'lanes' ? 84 : 0) - 70) / total()))
+const starts = arr => arr.reduce((a, b, i) => (a.push(i ? a[i - 1] + arr[i - 1].len : 0), a), [])
+
+function ruler(T, p) {
+  const step = T > 150 ? 30 : 15
+  let s = ''
+  for (let m = 0; m <= T; m += step) s += `<span style="left:${m * p}px">${m ? fmt(m) : 'start'}</span>`
+  return `<div class="ruler" style="width:${T * p + 60}px">${s}</div>`
+}
+
+function blocksHtml() {
+  const p = ppm(), st = starts(blocks), T = total()
+  let h = ''
+  blocks.forEach((b, i) => {
+    const [a, c] = LV[b.energy], n = fits(b).length, w = b.len * p, thin = n < need(b.len)
+    h += `<div class="blk${sel?.i === i ? ' sel' : ''}" data-drop="b:${i}" data-i="${i}" tabindex="0" role="button" style="left:${st[i] * p}px;width:${w}px"
+      aria-label="Section ${i + 1}: ${b.energy}, ${esc(b.genre)}, ${b.harmony}, ${b.len} minutes, ${n} tracks fit">
+      <div class="zone"><div class="shape" style="background:${HCOL[b.harmony]};clip-path:polygon(0 ${100 - pct(a)}%,100% ${100 - pct(c)}%,100% 100%,0 100%)"></div>
+      <div class="cap${thin ? ' thin' : ''}">${n} fit</div></div>
+      <div class="gband" style="background:${GCOL[b.genre]}"></div>
+      <div class="lbl">${w > 56 ? `<b>${b.energy}</b><span>${esc(b.genre)}</span><br><span>${b.harmony} · ${b.len}m</span>` : `<b>${b.len}m</b>`}</div>
+      <div class="rz" data-rz="b:${i}"></div></div>`
+  })
+  for (let i = 1; i < blocks.length; i++) h += `<button class="plus" data-drop="add:${i}" data-add="${i}" style="left:${st[i] * p}px" aria-label="Add a section before section ${i + 1}">+</button>`
+  h += `<button class="plus end" data-drop="add:${blocks.length}" data-add="${blocks.length}" style="left:${T * p}px" aria-label="Add a section at the end">+</button>`
+  return ruler(T, p) + `<div class="stage" style="width:${T * p + 80}px">${h}</div>`
+}
+
+function laneBrick(k, b, i, x, p) {
+  const w = b.len * p, bg = k === 'energy' ? 'oklch(28% .03 75)' : colOf(k, b.v)
+  const shape = k === 'energy' ? eSvg(b.v, 100, 100, 'oklch(80% .12 75 / .85)').replace('width="100" height="100"', '') : ''
+  const ink = k === 'energy' ? 'var(--ink)' : inkOn(k, b.v)
+  return `<div class="lb${sel?.k === k && sel.i === i ? ' sel' : ''}" data-drop="l:${k}:${i}" data-k="${k}" data-i="${i}" tabindex="0" role="button" style="left:${x}px;width:${w}px;background:${bg};color:${ink}"
+    aria-label="${KINDS[k].label} ${b.v}, ${b.len} minutes">${shape}<span>${w > 40 ? esc(b.v) : ''}</span><div class="rz" data-rz="l:${k}:${i}"></div></div>`
+}
+
+function segments() {
+  const cuts = new Set([0])
+  for (const k in lanes) starts(lanes[k]).forEach(s => cuts.add(s))
+  const T = total(), xs = [...cuts].filter(x => x < T).sort((a, b) => a - b)
+  return xs.map((s, i) => {
+    const e = xs[i + 1] ?? T, mid = (s + e) / 2, at = k => { const st = starts(lanes[k]); let j = st.length - 1; while (j > 0 && st[j] > mid) j--; return lanes[k][j].v }
+    const sec = { energy: at('energy'), genre: at('genre'), harmony: at('harmony'), len: e - s }
+    return { s, e, sec, n: fits(sec).length }
+  })
+}
+
+function lanesHtml() {
+  const p = ppm(), T = total()
+  let h = `<div></div>${ruler(T, p)}`
+  for (const k in lanes) {
+    const st = starts(lanes[k])
+    let t = lanes[k].map((b, i) => laneBrick(k, b, i, st[i] * p, p)).join('')
+    for (let i = 1; i < st.length; i++) t += `<button class="plus" data-drop="la:${k}:${i}" data-ladd="${k}:${i}" style="left:${st[i] * p}px" aria-label="Add ${KINDS[k].label.toLowerCase()} here">+</button>`
+    t += `<button class="plus end" data-drop="la:${k}:${st.length}" data-ladd="${k}:${st.length}" style="left:${T * p}px" aria-label="Add ${KINDS[k].label.toLowerCase()} at the end">+</button>`
+    h += `<div class="lname">${KINDS[k].label}</div><div class="ltrack" style="width:${T * p + 70}px">${t}</div>`
+  }
+  const segs = segments().map(g => `<div class="seg2${g.n < need(g.sec.len) ? ' thin' : ''}" style="left:${g.s * p}px;width:${(g.e - g.s) * p}px" title="${g.sec.energy}, ${esc(g.sec.genre)}, ${g.sec.harmony}: ${g.n} tracks fit, needs ${need(g.sec.len)}">${(g.e - g.s) * p > 34 ? `${g.n} fit` : g.n}</div>`).join('')
+  h += `<div class="lname">Library</div><div class="ltrack lib" style="width:${T * p + 70}px">${segs}</div>`
+  return `<div class="lanes">${h}</div>`
+}
+
+function palette() {
+  const chip = (k, v) => {
+    const sw = k === 'energy' ? eSvg(v) : `<span class="sw" style="background:${colOf(k, v)}"></span>`
+    const hint = k === 'energy' ? EHINT[v] : k === 'harmony' ? HINT[v] : ''
+    return `<button class="chip" data-kind="${k}" data-val="${esc(v)}" title="${esc(v)}${hint ? ': ' + hint : ''}">${sw}<span>${esc(v)}</span>${hint ? `<small style="color:var(--faint)">${hint}</small>` : ''}</button>`
+  }
+  const tabs = Object.keys(KINDS).map(k => `<button role="tab" aria-selected="${palTab === k}" data-ptab="${k}">${KINDS[k].label}</button>`).join('')
+  return `<div class="ptabs" role="tablist">${tabs}</div>` + Object.keys(KINDS).map(k => `<div class="grp${palTab === k ? ' on' : ''}"><h3>${KINDS[k].label}</h3><div class="chips">${KINDS[k].vals.map(v => chip(k, v)).join('')}</div></div>`).join('')
+}
+
+function fitsHtml(sec) {
+  const f = fits(sec), n = need(sec.len)
+  const head = f.length < n
+    ? `<p class="thin">Only ${f.length} of your tracks fit, and ${fmt(sec.len)} needs about ${n}: tracks would repeat. Try a wider energy, Any genre or Any harmony.</p>`
+    : `<p>${f.length} of your tracks fit; ${fmt(sec.len)} needs about ${n}.</p>`
+  const list = f.slice(0, 8).map(t => `<li>${esc(t.title)} <span style="color:var(--faint)">${Math.round(t.bpm)} bpm</span></li>`).join('')
+  return `<div class="fits">${head}${f.length ? `<ol>${list}</ol>${f.length > 8 ? `<p style="color:var(--faint);margin-top:6px">+ ${f.length - 8} more</p>` : ''}` : ''}</div>`
+}
+
+function inspector() {
+  if (view === 'blocks') {
+    if (!sel) return `<h2>Night</h2><div class="sub">${blocks.length} sections, ${fmt(total())}. ${phone() ? 'Tap' : 'Click'} a section to change it, or drag a brick onto it.</div>`
+    const b = blocks[sel.i], st = starts(blocks)[sel.i]
+    const picks = k => `<div class="row"><span class="k">${KINDS[k].label}</span>${KINDS[k].vals.map(v => `<button class="pick" data-set="${k}" data-val="${esc(v)}" aria-pressed="${b[k] === v}">${k === 'energy' ? eSvg(v, 16, 10) : `<span class="sw" style="background:${colOf(k, v)}"></span>`}${esc(v)}</button>`).join('')}</div>`
+    return `<h2>Section ${sel.i + 1} of ${blocks.length}</h2><div class="sub">From ${st ? fmt(st) : 'the start'} to ${fmt(st + b.len)}</div>
+      ${picks('energy')}${picks('genre')}${picks('harmony')}
+      <div class="row"><span class="k">Length</span><button class="btn" data-act="len:-5" aria-label="5 minutes shorter">−</button><span class="num">${fmt(b.len)}</span><button class="btn" data-act="len:5" aria-label="5 minutes longer">+</button>
+      <button class="btn" data-act="move:-1" ${sel.i ? '' : 'disabled'} aria-label="Move earlier">◀</button><button class="btn" data-act="move:1" ${sel.i < blocks.length - 1 ? '' : 'disabled'} aria-label="Move later">▶</button>
+      <button class="btn" data-act="split" ${b.len >= 10 ? '' : 'disabled'}>Split in 2</button><button class="btn" data-act="del" ${blocks.length > 1 ? '' : 'disabled'}>Remove</button></div>
+      ${fitsHtml(b)}`
+  }
+  if (!sel) {
+    const thin = segments().filter(g => g.n < need(g.sec.len))
+    return `<h2>Night</h2><div class="sub">${fmt(total())}. Each lane changes on its own; the Library row shows how many of your tracks fit each stretch${thin.length ? `. <span style="color:var(--warn)">${thin.length} stretch${thin.length > 1 ? 'es are' : ' is'} thin.</span>` : '.'}</div>`
+  }
+  const L = lanes[sel.k], b = L[sel.i], st = starts(L)[sel.i]
+  const mid = st + b.len / 2, g = segments().find(x => x.s <= mid && mid < x.e)
+  return `<h2>${KINDS[sel.k].label}: ${esc(b.v)}</h2><div class="sub">From ${st ? fmt(st) : 'the start'} to ${fmt(st + b.len)}</div>
+    <div class="row"><span class="k">${KINDS[sel.k].label}</span>${KINDS[sel.k].vals.map(v => `<button class="pick" data-lset="${esc(v)}" aria-pressed="${b.v === v}">${sel.k === 'energy' ? eSvg(v, 16, 10) : `<span class="sw" style="background:${colOf(sel.k, v)}"></span>`}${esc(v)}</button>`).join('')}</div>
+    <div class="row"><span class="k">Length</span><button class="btn" data-act="len:-5" aria-label="5 minutes shorter">−</button><span class="num">${fmt(b.len)}</span><button class="btn" data-act="len:5" aria-label="5 minutes longer">+</button>
+    <button class="btn" data-act="split" ${b.len >= 10 ? '' : 'disabled'}>Split in 2</button><button class="btn" data-act="del" ${L.length > 1 ? '' : 'disabled'}>Remove</button></div>
+    ${g ? fitsHtml(g.sec) : ''}`
+}
+
+function render(focus) {
+  app.innerHTML = `
+  <header class="top"><div><div class="eyebrow">Flow</div><h1>Night</h1></div>
+    <div class="len">${fmt(total())} · about ${need(total())} tracks</div>
+    <div class="seg" role="tablist">${['blocks', 'lanes'].map(v => `<button role="tab" aria-selected="${view === v}" data-view="${v}">${v === 'blocks' ? 'Blocks' : 'Lanes'}</button>`).join('')}</div></header>
+  <div class="body"><aside class="pal" aria-label="Bricks">${palette()}</aside>
+  <main><p class="hint"><span class="dt">${view === 'blocks' ? 'Drag a brick onto a section to change it, or onto + to add a section. Pull a section’s right edge to resize it; drag a section to move it.' : 'Drag a brick onto its lane. Pull an edge to move a change earlier or later; drag the last edge to make the whole flow longer.'}</span><span class="ph">Drag a brick from below onto ${view === 'blocks' ? 'a section or +' : 'its lane'}. Pull edges to resize. Tap to edit.</span></p>
+  <div class="canvas" id="cv">${view === 'blocks' ? blocksHtml() : lanesHtml()}</div>
+  <section class="insp" aria-live="polite">${inspector()}</section></main></div>`
+  if (focus) document.querySelector(focus)?.focus({ preventScroll: true })
+}
+const selQuery = () => sel ? (view === 'blocks' ? `.blk[data-i="${sel.i}"]` : `.lb[data-k="${sel.k}"][data-i="${sel.i}"]`) : null
+const toast = msg => { const t = Object.assign(document.createElement('div'), { className: 'toast', textContent: msg }); document.body.append(t); setTimeout(() => t.remove(), 1800) }
+
+// ---- edits
+function addBlock(i, kind, val) {
+  const base = blocks[Math.max(0, i - 1)] ?? { energy: 'Mid', genre: 'Any', harmony: 'Any' }
+  blocks.splice(i, 0, { ...base, len: 15, ...(kind ? { [kind]: val } : {}) })
+  sel = { i }
+}
+function addLane(k, i, val) {
+  const L = lanes[k]
+  L.splice(i, 0, { v: val ?? L[Math.max(0, i - 1)].v, len: 15 })
+  for (const o in lanes) if (o !== k) lanes[o].at(-1).len += 15 // the flow grows 15 min; the other lanes stretch their end
+  sel = { k, i }
+}
+function split() {
+  const L = view === 'blocks' ? blocks : lanes[sel.k], b = L[sel.i]
+  if (b.len < 10) return
+  const a = r5(b.len / 2)
+  L.splice(sel.i, 1, { ...b, len: a }, { ...b, len: b.len - a })
+}
+function remove() {
+  if (view === 'blocks') { if (blocks.length < 2) return; blocks.splice(sel.i, 1); sel = null; return }
+  const L = lanes[sel.k]
+  if (L.length < 2) return
+  const [b] = L.splice(sel.i, 1)
+  L[Math.max(0, sel.i - 1)].len += b.len // the neighbour takes its time, so the flow keeps its length
+  sel = null
+}
+function resizeTo(target, len0, dm, others0) {
+  if (target.startsWith('b:')) { blocks[+target.slice(2)].len = r5(len0 + dm); return }
+  const [, k, si] = target.split(':'), i = +si, L = lanes[k]
+  if (i < L.length - 1) { // move the border between this brick and the next
+    const pair = len0 + others0, nl = Math.min(pair - 5, r5(len0 + dm))
+    L[i].len = nl; L[i + 1].len = pair - nl
+  } else { // the last edge: the whole flow
+    const d = Math.max(...Object.keys(lanes).map(o => 5 - others0[o]), Math.round(dm / 5) * 5)
+    for (const o in lanes) lanes[o].at(-1).len = others0[o] + d
+  }
+}
+function lenStep(d) {
+  if (view === 'blocks') { const b = blocks[sel.i]; b.len = r5(b.len + d); return }
+  const L = lanes[sel.k], i = sel.i
+  const snap = { len: L[i].len, next: L[i + 1]?.len, last: Object.fromEntries(Object.keys(lanes).map(o => [o, lanes[o].at(-1).len])) }
+  resizeTo(`l:${sel.k}:${i}`, snap.len, d, i < L.length - 1 ? snap.next : snap.last)
+}
+
+// ---- pointer: drag a brick from the palette, resize an edge, move a section
+let drag = null, suppressClick = false
+const targetAt = (x, y) => document.elementFromPoint(x, y)?.closest('[data-drop]')
+function clearOver() { document.querySelectorAll('.over').forEach(e => e.classList.remove('over')) }
+function accepts(el) {
+  if (!el) return false
+  const d = el.dataset.drop
+  if (drag.kind === 'chip') return d.startsWith('b:') || d.startsWith('add:') || d.split(':')[1] === drag.k
+  if (drag.kind === 'move') return view === 'blocks' ? d.startsWith('b:') : d.startsWith('l:') && d.split(':')[1] === drag.k
+  return false
+}
+
+addEventListener('pointerdown', e => {
+  const chip = e.target.closest('.chip'), rz = e.target.closest('[data-rz]'), body = e.target.closest('.blk,.lb')
+  if (chip) drag = { kind: 'chip', k: chip.dataset.kind, v: chip.dataset.val, src: chip, x0: e.clientX, y0: e.clientY, on: false }
+  else if (rz) {
+    const t = rz.dataset.rz
+    frozenPpm = ppm()
+    if (t.startsWith('b:')) drag = { kind: 'rz', t, x0: e.clientX, len0: blocks[+t.slice(2)].len }
+    else {
+      const [, k, i] = t.split(':'), L = lanes[k]
+      const last = +i === L.length - 1
+      drag = { kind: 'rz', t, x0: e.clientX, len0: L[+i].len, others0: last ? Object.fromEntries(Object.keys(lanes).map(o => [o, lanes[o].at(-1).len])) : L[+i + 1].len }
+    }
+    e.preventDefault()
+  } else if (body && e.pointerType === 'mouse') {
+    drag = { kind: 'move', k: body.dataset.k, i: +body.dataset.i, src: body, x0: e.clientX, y0: e.clientY, on: false }
+  }
+})
+addEventListener('pointermove', e => {
+  if (!drag) return
+  if (drag.kind === 'rz') {
+    const dm = (e.clientX - drag.x0) / frozenPpm
+    resizeTo(drag.t, drag.len0, dm, drag.others0)
+    const keep = document.getElementById('cv').scrollLeft
+    render(); document.getElementById('cv').scrollLeft = keep
+    document.body.style.cursor = 'ew-resize'
+    return
+  }
+  if (!drag.on && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 5) {
+    drag.on = true
+    drag.ghost = drag.src.cloneNode(true)
+    drag.ghost.classList.add('ghost')
+    if (drag.kind === 'move') Object.assign(drag.ghost.style, { left: 0, top: 0, height: '120px', width: Math.min(drag.src.offsetWidth, 160) + 'px', overflow: 'hidden', position: 'fixed' })
+    document.body.append(drag.ghost)
+    document.body.classList.add('dragging')
+  }
+  if (!drag.on) return
+  Object.assign(drag.ghost.style, { left: e.clientX + 'px', top: e.clientY + 'px' })
+  clearOver()
+  const t = targetAt(e.clientX, e.clientY)
+  if (accepts(t)) t.classList.add('over')
+})
+addEventListener('pointerup', e => {
+  if (!drag) return
+  const d = drag; drag = null
+  document.body.style.cursor = ''
+  if (d.kind === 'rz') { frozenPpm = null; suppressClick = true; setTimeout(() => suppressClick = false); render(selQuery()); return }
+  if (!d.on) return
+  suppressClick = true; setTimeout(() => suppressClick = false)
+  d.ghost.remove(); document.body.classList.remove('dragging'); clearOver()
+  const t = targetAt(e.clientX, e.clientY)
+  if (!t) return
+  const [kind, a, b] = t.dataset.drop.split(':')
+  if (d.kind === 'chip') {
+    if (kind === 'b') { blocks[+a][d.k] = d.v; sel = { i: +a } }
+    else if (kind === 'add') addBlock(+a, d.k, d.v)
+    else if (a !== d.k) { toast(`${KINDS[d.k].label} bricks go on the ${KINDS[d.k].label} lane`); return }
+    else if (kind === 'l') { lanes[a][+b].v = d.v; sel = { k: a, i: +b } }
+    else if (kind === 'la') addLane(a, +b, d.v)
+  } else if (d.kind === 'move') {
+    if (view === 'blocks' && kind === 'b' && +a !== d.i) { const [m] = blocks.splice(d.i, 1); blocks.splice(+a, 0, m); sel = { i: +a } }
+    else if (view === 'lanes' && kind === 'l' && a === d.k && +b !== d.i) { const L = lanes[a];[L[d.i].v, L[+b].v] = [L[+b].v, L[d.i].v]; sel = { k: a, i: +b } }
+  }
+  render(selQuery())
+})
+addEventListener('pointercancel', () => { if (drag?.ghost) drag.ghost.remove(); drag = null; frozenPpm = null; document.body.classList.remove('dragging'); clearOver() })
+
+addEventListener('click', e => {
+  if (suppressClick) { suppressClick = false; return }
+  const t = e.target
+  const v = t.closest('[data-view]'); if (v) { view = v.dataset.view; sel = null; history.replaceState(null, '', view === 'lanes' ? '?v=lanes' : '?'); return render() }
+  const pt = t.closest('[data-ptab]'); if (pt) { palTab = pt.dataset.ptab; return render() }
+  const add = t.closest('[data-add]'); if (add) { addBlock(+add.dataset.add); return render(selQuery()) }
+  const ladd = t.closest('[data-ladd]'); if (ladd) { const [k, i] = ladd.dataset.ladd.split(':'); addLane(k, +i); return render(selQuery()) }
+  const chip = t.closest('.chip')
+  if (chip) { // tapping a brick applies it to the selection: the path without dragging
+    const k = chip.dataset.kind, val = chip.dataset.val
+    if (view === 'blocks' && sel) blocks[sel.i][k] = val
+    else if (view === 'lanes' && sel?.k === k) lanes[k][sel.i].v = val
+    else return toast(view === 'blocks' ? 'Select a section first, or drag the brick onto one' : `Select a ${KINDS[k].label.toLowerCase()} brick first, or drag onto its lane`)
+    return render(selQuery())
+  }
+  const set = t.closest('[data-set]'); if (set) { blocks[sel.i][set.dataset.set] = set.dataset.val; return render(selQuery()) }
+  const lset = t.closest('[data-lset]'); if (lset) { lanes[sel.k][sel.i].v = lset.dataset.lset; return render(selQuery()) }
+  const act = t.closest('[data-act]')
+  if (act) {
+    const [a, n] = act.dataset.act.split(':')
+    if (a === 'len') lenStep(+n)
+    if (a === 'split') split()
+    if (a === 'del') remove()
+    if (a === 'move') { const j = sel.i + +n, [m] = blocks.splice(sel.i, 1); blocks.splice(j, 0, m); sel = { i: j } }
+    return render(selQuery())
+  }
+  const brick = t.closest('.blk,.lb')
+  if (brick) { sel = brick.dataset.k ? { k: brick.dataset.k, i: +brick.dataset.i } : { i: +brick.dataset.i }; return render(selQuery()) }
+})
+addEventListener('keydown', e => {
+  if (!sel || !e.target.closest('.blk,.lb')) return
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') lenStep(e.key === 'ArrowRight' ? 5 : -5)
+  else if (e.key === 's') split()
+  else if (e.key === 'Delete' || e.key === 'Backspace') remove()
+  else return
+  e.preventDefault(); render(selQuery())
+})
+addEventListener('resize', () => render(selQuery()))
+render()
+</script>
+</body>
+</html>

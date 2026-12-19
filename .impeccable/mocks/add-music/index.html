@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Add music · directions</title>
+<style>
+:root{--p:oklch(72% .16 230);--pi:oklch(18% .05 230);--tx:#e3eaf0;--mut:rgba(227,234,240,.5);--glass:rgba(16,28,40,.78);--line:rgba(255,255,255,.08);--b2:#0d1a26}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{display:flex;flex-direction:column;gap:44px;padding-bottom:16px}
+h2{font-size:20px;margin:0 0 4px;letter-spacing:-.01em}
+h2 .k{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--p);color:var(--pi);font-size:15px;margin-right:10px;vertical-align:2px}
+.lede{margin:0 0 6px;font-size:14px;line-height:1.45;color:var(--foreground)}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 14px}
+.tags span{font-size:11.5px;padding:3px 8px;border-radius:999px;background:var(--secondary);color:var(--secondary-foreground)}
+.tags .best{background:var(--p);color:var(--pi);font-weight:600}
+.cap{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted-foreground);margin:10px 0 6px}
+.grid2{display:grid;grid-template-columns:195px 1fr;gap:16px;align-items:start;margin-top:12px}
+ol.notes{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:6px;counter-reset:n}
+ol.notes li{counter-increment:n;font-size:13px;line-height:1.45;position:relative;padding-left:30px;min-height:20px}
+ol.notes li::before{content:counter(n);position:absolute;left:0;top:0;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--p);color:var(--pi);font-size:11px;font-weight:700}
+ol.notes li.g::before{background:#f2c14e;color:#2a2000}
+svg.i{width:1.05em;height:1.05em;vertical-align:-.15em;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg.i.f{fill:currentColor;stroke:none}
+/* device frames */
+.dev{position:relative;overflow:hidden;border-radius:12px;box-shadow:0 0 0 1px rgba(255,255,255,.1)}
+.dev.ph{border-radius:22px}
+.scr{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;color:var(--tx);font-size:13px;
+ background:radial-gradient(120% 70% at 30% 85%,#0b3a44 0%,transparent 55%),linear-gradient(#03070c,#060d16 60%,#04121a)}
+.scr *{line-height:1.25}
+.abs{position:absolute}
+.glass{background:var(--glass);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:16px}
+.flat{background:var(--b2);border-radius:8px}
+.title .ar{font-size:15px;color:rgba(227,234,240,.62)}
+.title .ar b{font-weight:400;color:rgba(227,234,240,.5);margin-left:6px;font-size:14px}
+.title h1{margin:0;font-weight:600;letter-spacing:-.035em;color:#dfe8ee}
+.seek{display:flex;align-items:center;gap:12px;font-size:13px;color:rgba(227,234,240,.6)}
+.seek i{flex:1;height:4px;border-radius:3px;background:linear-gradient(90deg,var(--p) 78%,rgba(255,255,255,.15) 78%)}
+.tp{display:flex;align-items:center;justify-content:center;gap:14px}
+.tp span{display:grid;place-items:center;width:48px;height:48px;border-radius:12px;background:rgba(255,255,255,.07);font-size:16px}
+.tp span.pl{width:64px;height:64px;border-radius:18px;background:var(--p);color:var(--pi);font-size:22px}
+.qh{display:flex;align-items:center;gap:8px;padding:12px 12px 8px;font-weight:600;font-size:13px}
+.qh .lf{margin-left:auto;font-weight:400;font-size:12px;color:var(--mut)}
+.r{display:flex;align-items:center;gap:10px;padding:7px 12px;height:50px;font-size:13px}
+.r .g{color:rgba(255,255,255,.25);font-size:11px;letter-spacing:-2px;width:12px}
+.r .tt{flex:1;min-width:0}
+.r .tt b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r .tt span{display:block;font-size:11px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r .tt em{font-style:normal;opacity:.6;margin-left:6px}
+.r .m{display:flex;gap:2px;align-items:flex-end;height:15px}
+.r .m i{width:4px;border-radius:2px;background:#3fd1a8}
+.r .m i:nth-child(1){height:9px;opacity:.5}.r .m i:nth-child(2){height:15px}.r .m i:nth-child(3){height:11px;opacity:.75}
+.r .d{width:30px;text-align:right;font-size:11px;color:var(--mut)}
+.r.dim{opacity:.42}
+.r.cur{background:rgba(0,170,230,.22)}
+.r.cur .tt b,.r.cur .tt span{color:var(--p)}
+.r.ghost{background:rgba(30,46,62,.95);border:1px solid rgba(255,255,255,.12);border-radius:12px;box-shadow:0 14px 34px rgba(0,0,0,.6);transform:rotate(-1.5deg) scale(1.02)}
+.drop{height:2px;margin:0 10px;border-radius:2px;background:var(--p);box-shadow:0 0 0 3px rgba(0,170,230,.22)}
+.btn{display:inline-flex;align-items:center;gap:6px;border-radius:10px;font-weight:600;white-space:nowrap}
+.btn.pri{background:rgba(0,170,230,.2);color:var(--p)}
+.btn.solid{background:var(--p);color:var(--pi)}
+.btn.gh{background:rgba(255,255,255,.07);color:var(--tx)}
+.ico{display:grid;place-items:center;border-radius:10px;font-weight:600}
+.field{display:flex;align-items:center;gap:8px;border-radius:12px;background:rgba(255,255,255,.08);color:rgba(227,234,240,.55);padding:0 12px}
+.field kbd{margin-left:auto;font:11px ui-monospace,monospace;padding:2px 6px;border-radius:5px;border:1px solid rgba(255,255,255,.18);color:rgba(227,234,240,.6)}
+.field.on{box-shadow:0 0 0 2px var(--p);color:var(--tx)}
+.seg{display:flex;padding:3px;border-radius:11px;background:rgba(255,255,255,.07);gap:2px}
+.seg span{flex:1;text-align:center;padding:6px 10px;border-radius:8px;font-weight:600;font-size:12.5px;color:var(--mut)}
+.seg span.on{background:rgba(0,170,230,.22);color:var(--p)}
+.tail{margin:6px 10px;border:1.5px dashed rgba(0,170,230,.45);border-radius:12px;display:flex;align-items:center;gap:10px;padding:0 12px;height:48px;color:var(--p);font-weight:600}
+.tail small{font-weight:400;color:var(--mut);font-size:11px}
+.toast{display:flex;align-items:center;gap:12px;background:rgba(0,0,0,.78);border-radius:10px;padding:8px 12px;font-size:12px}
+.toast b{color:var(--p);margin-left:auto}
+.rail{left:12px;top:12px;bottom:12px;width:84px;display:flex;flex-direction:column;align-items:center;gap:18px;padding-top:22px}
+.rail i{width:28px;height:28px;border-radius:9px;background:rgba(255,255,255,.1)}
+.rail i.on{background:rgba(0,170,230,.35)}
+.tl-lbl{font-size:12px;color:rgba(227,234,240,.45)}
+.nx{font-size:13px}.nx span{display:block;color:var(--p);font-size:12px}
+/* annotation layer */
+.co{position:absolute;z-index:50;display:grid;place-items:center;border-radius:50%;background:var(--p);color:var(--pi);font-weight:800;
+ width:calc(22px / var(--s));height:calc(22px / var(--s));font-size:calc(12px / var(--s));box-shadow:0 0 0 calc(3px / var(--s)) rgba(0,0,0,.55)}
+.co.g{background:#f2c14e;color:#2a2000}
+.ring{position:absolute;z-index:45;border:calc(2px / var(--s)) dashed #f2c14e;border-radius:14px}
+.ann{position:absolute;inset:0;z-index:48;pointer-events:none;overflow:visible}
+.finger{position:absolute;z-index:49;width:46px;height:46px;border-radius:50%;background:rgba(242,193,78,.28);border:2px solid #f2c14e;transform:translate(-50%,-50%)}
+.today{display:grid;grid-template-columns:1fr 150px;gap:14px;align-items:start}
+.today img{width:100%;border-radius:10px;display:block;box-shadow:0 0 0 1px rgba(255,255,255,.1)}
+.rec{border-left:3px solid var(--p);padding:10px 14px;background:var(--card);border-radius:0 var(--radius) var(--radius) 0;font-size:14px;line-height:1.5}
+.gt{width:100%;border-collapse:collapse;font-size:12.5px}
+.gt th,.gt td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--border);vertical-align:top}
+.gt th{font-weight:600;color:var(--muted-foreground);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+</style></head><body><div class="wrap" id="app"></div>
+<script>
+const W=1280,H=800,PW=390,PH=844,LW=844,LH=390;
+// deterministic waveform
+function wave(n,seed,amp){const a=[];for(let i=0;i<=n;i++){const x=i/n;a.push(amp*(.45+.25*Math.sin(x*23+seed)+.18*Math.sin(x*61+seed*2)+.12*Math.sin(x*137+seed*3)))}return a}
+function aur(w,h,y0,{gap=null,lift=1}={}){
+ const n=90,up=wave(n,1.3,h*.42*lift),fr=wave(n,4.1,h*.16*lift),dn=wave(n,2.2,h*.38*lift);
+ const pt=(arr,sign)=>arr.map((v,i)=>{let x=i/n*w;let k=1;if(gap){const d=Math.abs(x-gap.x);if(d<gap.w)k=Math.max(0,(d/gap.w)**2.2)}return `${x.toFixed(1)},${(y0+sign*v*k).toFixed(1)}`}).join(' ');
+ return `<svg class="abs" style="left:0;top:0" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+ <defs><linearGradient id="gu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2fae8c" stop-opacity=".25"/><stop offset="1" stop-color="#3fbf98" stop-opacity=".85"/></linearGradient>
+ <linearGradient id="gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b6e80" stop-opacity=".9"/><stop offset="1" stop-color="#062a36" stop-opacity=".1"/></linearGradient></defs>
+ <polygon points="0,${y0} ${pt(up,-1)} ${w},${y0}" fill="url(#gu)"/>
+ <polygon points="0,${y0} ${pt(dn,1)} ${w},${y0}" fill="url(#gd)"/>
+ <polygon points="0,${y0} ${pt(fr,-1)} ${w},${y0}" fill="#8fe6b6" opacity=".75"/>
+ ${[.32,.55,.76].map(f=>`<line x1="${f*w}" x2="${f*w}" y1="${y0-h*.5}" y2="${y0+h*.35}" stroke="#2ab0d0" stroke-opacity=".25"/>`).join('')}
+ </svg>`}
+const Q=[['Elysium','Fade Black','175','4:06','dim'],['Blej (Fade Black Remix)','Halogenix','172','4:44','dim'],['Sunder','Emperor','174','4:35','cur'],['Dopamine Hits','Mefjus & Maksim MC','172','3:09'],['Concussion (Mefjus Remix)','Noisia','172','3:46'],['Noir','Teddy Killerz','174','3:46'],['Pure Action','Kumarion','174','3:22'],['Stargazer','Skylark','172','3:20'],['Statues','Virtual Riot','150','4:03']];
+const L=[['A Taste Of Hope','Emperor','172','5:14'],['Aurora (Justin Hawkes Remix)','neuro soundcloud','175','3:51'],['Black Bloc','neuro soundcloud','172','4:11'],['Systematic','D Minds & Mefjus','172','4:30'],["I'm Back",'Dodge & Fuski','150','3:20'],['Dune','neuro soundcloud','174','2:07'],['You left me','Eluun','174','3:33'],['All I Ever Wanted','Emperor','172','4:57']];
+const row=(t,{trail='',cls='',grip=true,h=50,style=''}={})=>`<div class="r ${cls||t[4]||''}" style="height:${h}px;${style}">${grip?'<span class="g">⠿</span>':''}<div class="tt"><b>${t[0]}</b><span>${t[1]}<em>${t[2]}</em></span></div><span class="m"><i></i><i></i><i></i></span><span class="d">${t[3]}</span>${trail}</div>`;
+const rows=(arr,o)=>arr.map(t=>row(t,o)).join('');
+const co=(n,x,y,g)=>`<i class="co${g?' g':''}" style="left:${x}px;top:${y}px">${n}</i>`;
+const ring=(x,y,w,h,r=14)=>`<span class="ring" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:${r}px"></span>`;
+const finger=(x,y)=>`<span class="finger" style="left:${x}px;top:${y}px"></span>`;
+// arrow: path d in screen coords
+const arrow=(w,h,d,col='#f2c14e')=>`<svg class="ann" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><defs><marker id="ah${col.slice(1)}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${col}"/></marker></defs>${[].concat(d).map(p=>`<path d="${p}" fill="none" stroke="${col}" stroke-width="3" stroke-dasharray="7 6" stroke-linecap="round" vector-effect="non-scaling-stroke" marker-end="url(#ah${col.slice(1)})"/>`).join('')}</svg>`;
+function dev(w,h,s,inner,ph){return `<div class="dev${ph?' ph':''}" style="width:${w*s}px;height:${h*s}px"><div class="scr" style="width:${w}px;height:${h}px;transform:scale(${s});--s:${s}">${inner}</div></div>`}
+const rail=`<div class="abs glass rail"><i></i><i></i><i></i><i class="on"></i><i></i></div>`;
+const title=(x,y,sz,ar=true)=>`<div class="abs title" style="left:${x}px;top:${y}px">${ar?`<div class="ar" style="font-size:${Math.max(11,sz*.16)}px">Emperor · neuro soundcloud<b>• 174 BPM</b></div>`:''}<h1 style="font-size:${sz}px">Sunder</h1></div>`;
+const seekTp=(x,y,w,sc=1)=>`<div class="abs" style="left:${x}px;top:${y}px;width:${w}px;transform:scale(${sc});transform-origin:0 0"><div class="seek"><span>3:55</span><i></i><span>4:35</span></div><div class="tp" style="margin-top:12px"><span>⏮</span><span class="pl">❚❚</span><span>⏭</span><span>⎚</span></div></div>`;
+const playhead=(x,top,h)=>`<div class="abs" style="left:${x}px;top:${top}px;width:2px;height:${h}px;background:rgba(255,255,255,.75)"></div><div class="abs" style="left:${x-11}px;top:${top+h*.62-11}px;width:22px;height:22px;border-radius:50%;background:#dfe8ee"></div>`;
+const desktopImmersive=(qsheet,extra='')=>`${rail}
+ <div class="abs" style="left:0;top:430px;width:${W}px;height:370px">${aur(W,370,212)}</div>
+ ${playhead(132,440,330)}
+ <div class="abs nx" style="left:380px;top:432px">Dopamine Hits<span>in 0:23 · 8 bars · +1.2 %</span></div>
+ ${title(136,118,96)}${seekTp(136,250,420)}
+ <div class="abs tl-lbl" style="left:540px;top:776px">+1 min</div><div class="abs tl-lbl" style="left:1100px;top:776px">+20 min</div>
+ ${qsheet}${extra}`;
+const phoneImmersive=(sheet,extra='',sheetTop=674)=>`
+ <div class="abs" style="left:0;top:250px;width:${PW}px;height:220px">${aur(PW,220,130)}</div>
+ ${playhead(31,250,210)}
+ <div class="abs ico glass" style="left:14px;top:14px;width:40px;height:40px;border-radius:12px">⌄</div>
+ <div class="abs btn gh" style="right:14px;top:14px;height:40px;padding:0 12px;font-size:12px">⎚ TV</div>
+ ${title(22,76,54)}${seekTp(14,487,362)}${sheet}${extra}`;
+const landBase=(right,extra='')=>`
+ <div class="abs ico glass" style="left:12px;top:12px;width:40px;height:40px;border-radius:12px">⌄</div>
+ ${title(66,10,38)}
+ <div class="abs" style="left:0;top:100px;width:470px;height:170px">${aur(470,170,100,{lift:.9})}</div>
+ ${playhead(36,104,150)}
+ <div class="abs" style="left:24px;top:276px;width:420px;transform:scale(.82);transform-origin:0 0"><div class="seek"><span>3:55</span><i></i><span>4:35</span></div><div class="tp" style="margin-top:10px"><span>⏮</span><span class="pl">❚❚</span><span>⏭</span><span>⎚</span></div></div>
+ ${right}${extra}`;
+
+/* ---------- sections ---------- */
+const S=[];
+S.push(`<section>
+ <div class="cap">Today</div>
+ <div class="today"><img src="/mnt/d/projets_python_ssd/Sencrop/perso/fstream_downloader/.impeccable/mocks/add-music/today-desktop.jpg" alt="Desktop: the add panel floats over the stage">
+ <img src="/mnt/d/projets_python_ssd/Sencrop/perso/fstream_downloader/.impeccable/mocks/add-music/today-phone.jpg" alt="Phone immersive: no add button"></div>
+ <ol class="notes">
+ <li><span><b>"+ Add" says neither what nor where.</b> A 57×26 px chip next to "7 left · 25 min". Add what, to which end of the queue?</span></li>
+ <li><span><b>The panel floats in the middle of the stage.</b> It covers the title and the timeline, and nothing ties it to the queue it fills.</span></li>
+ <li><span><b>Row actions are 22 px tall.</b> "Play next" and "+" sit side by side: easy to miss on a phone, and easy to hit the wrong one.</span></li>
+ <li><span><b>Phone immersive has no way in at all.</b> You have to find the handle, expand, then find the chip.</span></li>
+ <li><span><b>Three of four tabs are disabled.</b> "Coming soon" tabs take the first line the eye reads.</span></li>
+ </ol></section>`);
+
+/* ---- 0 : Say it, size it ---- */
+{
+const d=desktopImmersive(`<div class="abs glass" style="left:910px;top:72px;width:350px;height:470px;overflow:hidden;border-radius:16px 0 0 16px;border-right:0">
+  <div class="qh">Queue<span class="lf">7 left · 25 min</span></div>
+  ${rows(Q.slice(0,7))}
+  <div class="tail">＋ Add to queue <small>search · paste a link</small></div></div>
+ <div class="abs glass" style="left:500px;top:72px;width:412px;height:470px;border-radius:16px 0 0 16px;overflow:hidden">
+  <div class="qh" style="font-size:14px">Add to the end of the queue<span class="lf"></span><span class="ico gh" style="width:32px;height:32px;background:rgba(255,255,255,.07)">×</span></div>
+  <div style="padding:0 12px 10px"><div class="field on" style="height:40px">⌕ <span>mef</span><kbd>Enter</kbd></div></div>
+  <div style="padding:0 12px 8px;font-size:11px;color:var(--mut)">On this server · 3 matches · also: <span style="color:var(--p)">Paste a link</span></div>
+  ${rows([L[3],['Dopamine Hits','Mefjus & Maksim MC','172','3:09'],['Concussion (Mefjus Remix)','Noisia','172','3:46']],{grip:false,h:56,trail:`<span class="ico btn gh" style="width:40px;height:40px" title="Play next">⤒</span><span class="ico btn solid" style="width:40px;height:40px">＋</span>`})}
+ </div>
+ <div class="abs" style="left:906px;top:72px;width:8px;height:470px;background:linear-gradient(90deg,rgba(0,170,230,.0),rgba(0,170,230,.35))"></div>
+ ${co(1,1010,494)}${co(2,478,74)}${co(3,1140,188)}${co(4,880,240)}`);
+const p=phoneImmersive(`<div class="abs glass" style="left:12px;top:654px;width:366px;height:176px;overflow:hidden">
+  <div style="display:grid;place-items:center;height:22px"><i style="width:36px;height:4px;border-radius:3px;background:rgba(255,255,255,.3)"></i></div>
+  <div class="qh" style="padding-top:2px">Queue<span class="lf">7 left · 25 min</span><span class="ico btn solid" style="width:44px;height:44px;border-radius:14px;font-size:20px">＋</span></div>
+  ${rows(Q.slice(2,4))}</div>`, `${co(1,300,640)}`);
+const l=landBase(`<div class="abs glass" style="left:484px;top:12px;width:348px;height:366px;overflow:hidden">
+ <div class="qh">Queue<span class="lf">7 left</span><span class="btn solid" style="height:36px;padding:0 12px;font-size:12.5px">＋ Add</span></div>
+ ${rows(Q.slice(2,7))}</div>`,`${co(1,730,20)}`);
+S.push(`<section><h2><span class="k">0</span>Say it, size it</h2>
+ <p class="lede">Keep the current model, fix what makes it unreadable: a label that names the job, real hit areas, an entry in every mode, and the panel docked to the queue instead of floating mid-stage.</p>
+ <div class="tags"><span>About half a day</span><span>No new gestures</span><span>Safe baseline</span></div>
+ ${dev(W,H,.56,d)}
+ <ol class="notes"><li>The add entry becomes the <b>last row of the queue</b>: "＋ Add to queue", where new tracks will land.</li>
+ <li>The panel's title names the destination; it <b>docks to the queue's left edge</b> (shared edge, blue seam) and stops covering the title.</li>
+ <li>Rows keep their 50 px height; every action button is <b>40 px</b>.</li>
+ <li><b>⤒ Play next</b> and <b>＋ Add</b> become two clearly different buttons: one ghost, one solid. Enter adds the top match.</li></ol>
+ <div class="grid2">${dev(PW,PH,.5,p,1)}<div>${dev(LW,LH,.6,l,1)}
+ <ol class="notes"><li>Phones get the button <b>in immersive too</b>, 44 px, in the thumb zone. A tap opens the same sheet, at 80 % height.</li></ol>
+ <p class="lede" style="font-size:13px;color:var(--muted-foreground);margin-top:10px">Landscape today falls into the desktop layout at 390 px high. Every direction below gives it its own split: stage left, list right.</p></div></div>
+ </section>`);
+}
+
+/* ---- A : search lives in the queue ---- */
+{
+const d=desktopImmersive(`<div class="abs glass" style="left:910px;top:72px;width:350px;height:640px;overflow:hidden">
+  <div style="padding:12px 12px 8px"><div class="field on" style="height:42px">⌕ <span>mef</span><span style="margin-left:auto;font-size:11px;color:var(--mut)">Esc</span></div></div>
+  <div style="padding:2px 14px 6px;font-size:11px;color:var(--mut);display:flex"><span>3 on this server</span><span style="margin-left:auto">Enter add · ⇧Enter next</span></div>
+  ${row(L[3],{grip:false,h:56,cls:'',style:'background:rgba(255,255,255,.06)',trail:`<span class="btn gh" style="height:32px;padding:0 9px;font-size:11.5px">⤒ Next</span>`})}
+  ${rows([['Dopamine Hits','Mefjus & Maksim MC','172','3:09'],['Concussion (Mefjus Remix)','Noisia','172','3:46']],{grip:false,h:56,trail:`<span class="btn gh" style="height:32px;padding:0 9px;font-size:11.5px">⤒ Next</span>`})}
+  <div style="padding:8px 14px;font-size:11px;color:var(--mut)">Not here? <span style="color:var(--p)">Paste a link</span> · YouTube, SoundCloud</div>
+  <div style="position:absolute;left:0;right:0;bottom:0;border-top:1px solid var(--line);background:rgba(10,20,30,.6)">
+   <div class="qh">Queue<span class="lf">7 left · 25 min</span></div>
+   ${rows(Q.slice(2,6))}</div>
+ </div>
+ <div class="abs toast" style="left:930px;top:724px;width:310px">Added Systematic · last in queue<b>Undo</b></div>`,
+ `${co(1,1240,80)}${co(2,1180,140)}${co(3,890,176)}${co(4,1240,452)}`);
+const p=phoneImmersive(`<div class="abs glass" style="left:12px;top:642px;width:366px;height:188px;overflow:hidden">
+  <div style="display:grid;place-items:center;height:22px"><i style="width:36px;height:4px;border-radius:3px;background:rgba(255,255,255,.3)"></i></div>
+  <div style="padding:2px 12px 6px"><div class="field" style="height:44px;font-size:14px">⌕ Add to queue…<span style="margin-left:auto;font-size:12px">7 left · 25 min</span></div></div>
+  ${rows(Q.slice(2,4))}</div>`,
+ `${co(1,350,624)}${arrow(PW,PH,'M 195 706 L 195 560')}${finger(195,706)}`);
+const l=landBase(`<div class="abs glass" style="left:484px;top:12px;width:348px;height:366px;overflow:hidden">
+ <div style="padding:10px 10px 6px"><div class="field on" style="height:40px">⌕ <span>dune</span></div></div>
+ <div style="position:relative;height:56px;overflow:hidden">
+  <div class="abs" style="inset:0;background:var(--p);color:var(--pi);display:flex;align-items:center;padding-left:16px;font-weight:700;font-size:12.5px">⤒ Play next</div>
+  <div class="abs" style="left:118px;top:0;width:348px;background:#13222f">${row(L[5],{grip:false,h:56})}</div></div>
+ ${row(['Dune (VIP)','neuro soundcloud','174','2:51'],{grip:false,h:56})}
+ <div style="position:absolute;left:0;right:0;bottom:0;border-top:1px solid var(--line)"><div class="qh" style="padding-top:8px">Queue<span class="lf">7 left</span></div>${rows(Q.slice(2,4))}</div>
+ </div>`,`${arrow(LW,LH,'M 610 102 L 760 102')}${finger(610,102)}${co(2,800,60,1)}`);
+S.push(`<section><h2><span class="k">A</span>Search lives in the queue</h2>
+ <p class="lede">No separate panel. The queue's header <i>is</i> a search field: type, and matches appear above the queue in the same sheet. The queue stays in view underneath, so you see each track land.</p>
+ <div class="tags"><span class="best">My pick</span><span>About 2 days</span><span>One place to look, every mode</span><span>Keyboard-fast</span></div>
+ ${dev(W,H,.56,d)}
+ <ol class="notes"><li>The field replaces "+ Add". At rest it reads <b>"⌕ Add to queue…"</b>; <b>/</b> focuses it from anywhere in the player.</li>
+ <li>Hints teach the keys once: <b>Enter</b> adds the highlighted match last, <b>⇧ Enter</b> plays it next, ↑↓ move, Esc clears.</li>
+ <li>One click on a row adds it to the end. <b>⤒ Next</b> is the only button: 32 px, labelled, far from the click area's centre.</li>
+ <li>The queue stays visible below; the new row slides in at the bottom and a toast offers <b>Undo</b>.</li></ol>
+ <div class="grid2">${dev(PW,PH,.5,p,1)}<div>${dev(LW,LH,.6,l,1)}
+ <ol class="notes"><li>Portrait immersive: the field sits under the handle, 44 px. Tap it, or <b>swipe the sheet up</b>: it rises to 80 % with the keyboard open.</li>
+ <li class="g">On touch, <b>tap = add last</b>, <b>swipe a result right = play next</b> (blue reveals under the row). Landscape: the list column is a full-height split beside a compact stage.</li></ol></div></div>
+ </section>`);
+}
+
+/* ---- B : library beside the queue ---- */
+{
+const exp=`${rail}
+ <div class="abs glass" style="left:128px;top:12px;right:20px;height:64px;display:flex;align-items:center;gap:12px;padding:0 14px">
+  <span class="ico" style="width:40px;height:40px;background:rgba(255,255,255,.06)">⌄</span><div><b style="font-size:15px">Sunder</b><div style="font-size:12px;color:var(--p)">Emperor · neuro soundcloud</div></div></div>
+ <div class="abs" style="left:128px;top:92px;width:372px;height:496px;border-radius:12px;overflow:hidden;background:radial-gradient(120% 80% at 40% 80%,#0b3a44,transparent 60%),#050c14">
+  <div class="abs" style="left:0;top:180px;width:372px;height:316px">${aur(372,316,190)}</div>
+  ${playhead(50,190,280)}${title(24,22,58)}</div>
+ ${seekTp(128,604,372,.9)}
+ <div class="abs flat" style="left:520px;top:92px;width:360px;height:688px;overflow:hidden">
+  <div style="display:flex;align-items:center;padding:12px 12px 8px;font-weight:600">Library<span style="margin-left:auto;font-size:12px;font-weight:400;color:var(--mut)">neuro soundcloud ▾</span></div>
+  <div style="padding:0 12px 10px"><div class="field" style="height:40px">⌕ Search 46 tracks</div></div>
+  ${rows(L.slice(0,2),{h:52})}
+  <div class="r" style="height:52px;opacity:.3"><span class="g">⠿</span><div class="tt"><b>Black Bloc</b><span>neuro soundcloud<em>172</em></span></div></div>
+  ${rows(L.slice(3,8),{h:52})}</div>
+ <div class="abs flat" style="left:900px;top:92px;width:360px;height:688px;overflow:hidden">
+  <div class="qh">Queue<span class="lf">7 left · 25 min</span><span class="ico" style="width:32px;height:32px;background:rgba(0,170,230,.22);color:var(--p)">⇤</span></div>
+  ${rows(Q.slice(0,4))}<div class="drop"></div>${rows(Q.slice(4,9))}</div>
+ <div class="abs" style="left:770px;top:300px;width:340px">${row(L[2],{cls:'ghost'})}</div>`;
+const d=exp+`${arrow(W,H,'M 640 252 C 720 300, 820 300, 900 318')}${co(1,1200,100)}${co(2,700,300,1)}${co(3,840,740)}${co(4,900,380)}`;
+const p=`
+ <div class="abs glass" style="left:12px;top:12px;width:366px;height:60px;display:flex;align-items:center;gap:10px;padding:0 10px"><span class="ico" style="width:40px;height:40px;background:rgba(255,255,255,.06)">⌄</span><div><b>Sunder</b><div style="font-size:12px;color:var(--p)">Emperor</div></div></div>
+ <div class="abs" style="left:14px;top:84px;width:362px;height:200px;border-radius:12px;overflow:hidden;background:#050c14"><div class="abs" style="left:0;top:40px;width:362px;height:160px">${aur(362,160,100)}</div>${playhead(48,44,150)}</div>
+ ${seekTp(14,296,362,.92)}
+ <div class="abs flat" style="left:14px;top:400px;width:362px;height:430px;overflow:hidden">
+  <div style="display:grid;place-items:center;height:20px"><i style="width:36px;height:4px;border-radius:3px;background:rgba(255,255,255,.3)"></i></div>
+  <div style="padding:2px 10px 8px"><div class="seg" style="font-size:13px"><span>Queue · 7</span><span class="on">Library</span></div></div>
+  <div style="padding:0 10px 8px"><div class="field" style="height:44px">⌕ Search 46 tracks</div></div>
+  ${rows(L.slice(0,1),{h:54})}
+  <div class="r" style="height:54px;opacity:.3"><span class="g">⠿</span><div class="tt"><b>Aurora (Justin Hawkes Remix)</b><span>neuro soundcloud</span></div></div>
+  ${rows(L.slice(2,6),{h:54})}</div>
+ <div class="abs" style="left:40px;top:470px;width:300px">${row(L[1],{cls:'ghost'})}</div>`
+ +`${arrow(PW,PH,['M 170 520 C 150 500, 110 470, 100 445','M 300 600 L 120 600'])}${finger(170,520)}${co(1,30,520,1)}${co(2,330,580,1)}`;
+const l=`
+ <div class="abs ico glass" style="left:12px;top:12px;width:40px;height:40px;border-radius:12px">⌄</div>${title(64,12,30)}
+ <div class="abs" style="left:12px;top:70px;width:300px;height:230px;border-radius:12px;overflow:hidden;background:#050c14"><div class="abs" style="left:0;top:40px;width:300px;height:190px">${aur(300,190,110)}</div>${playhead(40,44,170)}</div>
+ <div class="abs" style="left:12px;top:308px;width:360px;transform:scale(.8);transform-origin:0 0"><div class="tp"><span>⏮</span><span class="pl">❚❚</span><span>⏭</span><span>⎚</span></div></div>
+ <div class="abs flat" style="left:324px;top:12px;width:250px;height:366px;overflow:hidden"><div class="qh">Library</div>${rows(L.slice(0,6),{h:52})}</div>
+ <div class="abs flat" style="left:582px;top:12px;width:250px;height:366px;overflow:hidden"><div class="qh">Queue<span class="lf">7 left</span></div>${rows(Q.slice(2,8),{h:52})}</div>
+ ${arrow(LW,LH,'M 480 140 C 530 120, 560 150, 640 170')}${finger(480,140)}`;
+S.push(`<section><h2><span class="k">B</span>Library beside the queue</h2>
+ <p class="lede">Adding becomes moving things between two lists you can both see: the library on one side, the queue on the other. Nothing floats; the stage makes room.</p>
+ <div class="tags"><span>About 3 days</span><span>Best for building a long set</span><span>Drag first</span><span>Lives in expanded mode</span></div>
+ ${dev(W,H,.56,d)}
+ <ol class="notes"><li>A <b>⇤ Library</b> button in the queue header opens a second column. It <b>pushes</b> the stage narrower; it never covers it.</li>
+ <li class="g">Drag any row across the gutter; the drop line shows where it lands. Double-click adds it last.</li>
+ <li>The library column is the Music page's own list (same search, same library picker), not a second, smaller copy.</li>
+ <li>Dropped rows settle into place with the existing FLIP motion; the timeline grows the new track at the same moment.</li></ol>
+ <div class="grid2">${dev(PW,PH,.5,p,1)}<div>${dev(LW,LH,.6,l,1)}
+ <ol class="notes"><li class="g">Portrait: one sheet, two pages, <b>Queue · Library</b>. Long-press a library row and drag it onto the <b>Queue</b> tab to add it last; drop it on a row to place it.</li>
+ <li class="g"><b>Swipe sideways</b> on the sheet to flip between the two pages. Landscape has room for both columns at once; drag straight across.</li></ol></div></div>
+ </section>`);
+}
+
+/* ---- C : add at the join ---- */
+{
+const shelf=(x,y,w,n,cw=150,ch=64)=>`<div class="abs" style="left:${x}px;top:${y}px;width:${w}px;display:flex;gap:10px;overflow:hidden">${L.slice(0,n).map((t,i)=>`<div style="flex:0 0 ${cw}px;height:${ch}px;border-radius:12px;background:rgba(20,34,48,.92);border:1px solid var(--line);padding:9px 11px;${i==2?'opacity:.3':''}"><b style="display:block;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t[0]}</b><span style="font-size:11px;color:var(--mut)">${t[1].split(' ')[0]} · ${t[2]} · ${t[3]}</span>
+ <span class="m" style="display:flex;gap:2px;align-items:flex-end;height:12px;margin-top:4px"><i style="width:4px;height:7px;background:#3fd1a8;border-radius:2px;opacity:.5"></i><i style="width:4px;height:12px;background:#3fd1a8;border-radius:2px"></i><i style="width:4px;height:9px;background:#3fd1a8;border-radius:2px;opacity:.75"></i></span></div>`).join('')}</div>`;
+const d=`${rail}
+ <div class="abs" style="left:0;top:330px;width:${W}px;height:330px">${aur(W,330,200,{gap:{x:760,w:70}})}</div>
+ ${playhead(132,340,290)}
+ <div class="abs" style="left:742px;top:430px;width:36px;height:200px;border-radius:12px;border:2px dashed var(--p);background:rgba(0,170,230,.12)"></div>
+ <div class="abs glass" style="left:640px;top:362px;width:250px;padding:10px 12px;border-radius:12px;font-size:12px"><b style="color:var(--p)">Black Bloc</b> plays after <b>Dopamine Hits</b><div style="color:var(--mut);margin-top:2px">in 6:41 · beat-synced 8 bars</div></div>
+ <div class="abs nx" style="left:420px;top:350px">Dopamine Hits<span>in 0:23</span></div><div class="abs nx" style="left:830px;top:470px">Concussion</div>
+ ${[400,1040].map(x=>`<span class="abs ico" style="left:${x}px;top:516px;width:30px;height:30px;border-radius:50%;background:rgba(0,0,0,.55);border:1px solid rgba(0,170,230,.6);color:var(--p)">＋</span>`).join('')}
+ ${title(136,96,80)}${seekTp(136,210,420,.9)}
+ <div class="abs glass" style="left:120px;top:680px;width:1140px;height:108px;border-radius:16px 16px 12px 12px;padding:10px 14px">
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><div class="field" style="height:30px;width:240px;font-size:12px">⌕ Search the crate</div><span style="font-size:11.5px;color:var(--mut)">Drag a track onto the horizon · click to add last</span><span class="btn gh" style="margin-left:auto;height:28px;padding:0 10px;font-size:11.5px">Paste a link</span></div></div>
+ ${shelf(134,728,1120,7,150,54)}
+ <div class="abs" style="left:690px;top:560px;width:160px;height:54px;border-radius:12px;background:rgba(30,46,62,.95);border:1px solid rgba(255,255,255,.14);box-shadow:0 14px 34px rgba(0,0,0,.6);padding:9px 11px;transform:rotate(-2deg)"><b style="font-size:12.5px">Black Bloc</b><div style="font-size:11px;color:var(--mut)">172 · 4:11</div></div>
+ ${arrow(W,H,'M 470 740 C 520 650, 640 620, 700 600')}${co(1,1240,690)}${co(2,900,370)}${co(3,1072,520)}${co(4,850,560,1)}`;
+const p=`
+ <div class="abs ico glass" style="left:14px;top:14px;width:40px;height:40px;border-radius:12px">⌄</div>${title(22,70,48)}
+ <div class="abs" style="left:0;top:200px;width:${PW}px;height:230px">${aur(PW,230,140,{gap:{x:250,w:34}})}</div>
+ ${playhead(31,210,200)}
+ <div class="abs" style="left:236px;top:250px;width:28px;height:150px;border-radius:10px;border:2px dashed var(--p);background:rgba(0,170,230,.12)"></div>
+ <div class="abs glass" style="left:120px;top:206px;width:230px;padding:8px 10px;border-radius:10px;font-size:11.5px"><b style="color:var(--p)">Dune</b> after <b>Concussion</b> · in 9:10</div>
+ <div class="abs" style="left:200px;top:330px;width:120px;height:50px;border-radius:12px;background:rgba(30,46,62,.95);border:1px solid rgba(255,255,255,.14);box-shadow:0 14px 34px rgba(0,0,0,.6);padding:8px 10px;transform:rotate(-2deg)"><b style="font-size:12px">Dune</b><div style="font-size:10.5px;color:var(--mut)">174 · 2:07</div></div>
+ ${seekTp(14,450,362,.92)}
+ <div class="abs glass" style="left:0;top:600px;width:${PW}px;height:244px;border-radius:20px 20px 0 0;padding:8px 14px">
+  <div style="display:grid;place-items:center;height:16px"><i style="width:36px;height:4px;border-radius:3px;background:rgba(255,255,255,.3)"></i></div>
+  <div style="display:flex;gap:8px;align-items:center;margin:6px 0 10px"><b style="font-size:14px">Crate</b><span style="font-size:11.5px;color:var(--mut)">tap = add last · hold = place</span></div>
+  <div class="field" style="height:42px;margin-bottom:10px">⌕ Search 46 tracks</div></div>
+ ${shelf(14,724,500,4,132,66)}
+ ${arrow(PW,PH,'M 150 760 C 160 600, 200 480, 240 395')}${finger(150,760)}${co(1,350,610,1)}`;
+const l=`
+ <div class="abs ico glass" style="left:12px;top:12px;width:40px;height:40px;border-radius:12px">⌄</div>${title(64,10,32)}
+ <div class="abs" style="left:0;top:66px;width:${LW}px;height:180px">${aur(LW,180,110,{gap:{x:520,w:40}})}</div>${playhead(40,70,160)}
+ <div class="abs" style="left:504px;top:100px;width:32px;height:120px;border-radius:10px;border:2px dashed var(--p);background:rgba(0,170,230,.12)"></div>
+ <div class="abs" style="left:640px;top:14px;transform:scale(.72);transform-origin:0 0;width:300px"><div class="tp"><span>⏮</span><span class="pl">❚❚</span><span>⏭</span></div></div>
+ <div class="abs glass" style="left:0;top:262px;width:${LW}px;height:128px;border-radius:18px 18px 0 0;padding:8px 14px"><div style="display:flex;gap:10px;align-items:center"><div class="field" style="height:34px;width:220px;font-size:12px">⌕ Search</div><span style="font-size:11.5px;color:var(--mut)">tap = add last · hold & drag onto the horizon</span></div></div>
+ ${shelf(14,312,820,6,132,62)}
+ ${arrow(LW,LH,'M 230 340 C 300 260, 440 200, 510 180')}${finger(230,340)}`;
+S.push(`<section><h2><span class="k">C</span>Add at the join</h2>
+ <p class="lede">The timeline is already where you see what comes next and how it blends. Make it the drop target: drag a track onto the horizon and a gap opens at the join, telling you when it will play.</p>
+ <div class="tags"><span>About 4–5 days</span><span>Most "sestudio"</span><span>Precise drops are hard on small phones</span><span>Needs A or 0 as the plain fallback</span></div>
+ ${dev(W,H,.56,d)}
+ <ol class="notes"><li>A <b>crate</b> shelf replaces the panel: a strip of track cards under the timeline, with search and paste-a-link.</li>
+ <li>While you drag, the <b>nearest join opens</b> and a label says exactly when the track will play, and how it will blend.</li>
+ <li>At rest, small <b>＋ marks sit on each join</b>; clicking one opens the crate pre-aimed at that spot.</li>
+ <li class="g">Drag a card up onto the horizon; let go to drop it in the gap. A click on a card adds it last.</li></ol>
+ <div class="grid2">${dev(PW,PH,.5,p,1)}<div>${dev(LW,LH,.6,l,1)}
+ <ol class="notes"><li class="g">Portrait: <b>pull up from below the transport</b> to open the crate. Tap a card = add last. Hold and drag it up = place it at a join; the timeline zooms out while you drag, so every join is reachable.</li>
+ <li>Landscape is where this direction shines: the whole width is timeline, and the crate is a single row under it.</li></ol></div></div>
+ </section>`);
+}
+
+/* ---- gestures across directions ---- */
+S.push(`<section><div class="cap">The gesture vocabulary (same in every direction)</div>
+<table class="gt"><tr><th>Intent</th><th>Desktop</th><th>Phone, portrait</th><th>Phone, landscape</th></tr>
+<tr><td><b>Open "add"</b></td><td><kbd>/</kbd> or click the field or row</td><td>Swipe the queue sheet up, or tap ＋</td><td>Tap the field in the list column</td></tr>
+<tr><td><b>Add last</b></td><td>Click a row · <kbd>Enter</kbd></td><td>Tap a row</td><td>Tap a row</td></tr>
+<tr><td><b>Play next</b></td><td><kbd>⇧ Enter</kbd> · "⤒ Next" button</td><td>Swipe the row right</td><td>Swipe the row right</td></tr>
+<tr><td><b>Put it at a spot</b></td><td>Drag into the queue (or onto the timeline in C)</td><td>Hold, then drag</td><td>Hold, then drag</td></tr>
+<tr><td><b>Undo</b></td><td><kbd>Ctrl Z</kbd> · toast</td><td>Toast "Undo", 4 s</td><td>Toast "Undo", 4 s</td></tr>
+<tr><td><b>Close</b></td><td><kbd>Esc</kbd></td><td>Swipe the sheet down</td><td>Esc button / swipe down</td></tr></table>
+<p class="lede" style="margin-top:12px">Every gesture has a visible twin (a button or a row tap), so nothing depends on discovering a swipe.</p>
+<div class="rec"><b>Recommendation:</b> ship <b>0</b> now (half a day), then build <b>A</b>. Keep <b>B</b>'s two-column layout as A's desktop-expanded upgrade later, and treat <b>C</b> as an extra, layered on A, if the timeline drop feels good in a quick prototype.</div>
+</section>`);
+const sv=(d,f)=>`<svg class="i${f?' f':''}" viewBox="0 0 24 24">${d}</svg>`;
+const G={'⏮':sv('<path d="M6 5v14M18 6l-9 6 9 6z"/>'),'⏭':sv('<path d="M18 5v14M6 6l9 6-9 6z"/>'),'❚❚':sv('<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>',1),
+'⎚':sv('<path d="M3 8V6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-6M3 12a7 7 0 0 1 7 7M3 16a3 3 0 0 1 3 3"/>'),'⌕':sv('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>'),
+'＋':sv('<path d="M12 5v14M5 12h14"/>'),'⤒':sv('<path d="M5 4h14M12 20V9M7 13l5-5 5 5"/>'),'⌄':sv('<path d="M6 9l6 6 6-6"/>'),'⇤':sv('<path d="M4 5v14M20 12H9M13 7l-5 5 5 5"/>'),'⇧':'Shift '};
+document.getElementById('app').innerHTML=S.join('').replace(/⏮|⏭|❚❚|⎚|⌕|＋|⤒|⌄|⇤|⇧ ?/g,m=>G[m.trim()]||m);
+</script></body></html>

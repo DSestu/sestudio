@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Settings › Storage — motion mockups</title>
+<style>
+:root{
+  --b1:oklch(16% .015 240);--b2:oklch(20% .02 240);--b3:oklch(26% .025 240);--bc:oklch(92% .01 240);
+  --pri:oklch(72% .16 230);--acc:oklch(75% .12 180);--ok:oklch(76% .17 155);--err:oklch(68% .19 25);
+  --ease:cubic-bezier(.2,.8,.2,1);--sans:ui-sans-serif,system-ui,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+*{box-sizing:border-box}
+.page{font-family:var(--sans);color:var(--foreground,var(--bc));display:flex;flex-direction:column;gap:28px}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px}
+.bar label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.sc{display:flex;flex-direction:column;gap:10px}
+.sc h2{margin:0;font-size:16px;font-weight:600;letter-spacing:-.01em}
+.sc .why{margin:0;font-size:13px;line-height:1.5;color:var(--muted-foreground,#9aa)}
+.row{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
+.notes{flex:1;min-width:220px;font-size:12.5px;line-height:1.55;color:var(--muted-foreground,#9aa)}
+.notes b{color:var(--foreground,var(--bc));font-weight:600}
+.notes ol{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
+.notes code{font-family:var(--mono);font-size:11.5px}
+.replay{font:500 12px var(--sans);color:var(--pri);background:none;border:1px solid color-mix(in oklch,var(--pri) 40%,transparent);border-radius:999px;padding:4px 10px;cursor:pointer}
+.tag{font-size:11px;color:var(--muted-foreground,#9aa);text-transform:none;margin-bottom:4px}
+
+/* ---- app surfaces (copied from the live page) ---- */
+.app{background:var(--b1);color:var(--bc);border-radius:16px;padding:18px;font-size:14px;overflow:hidden;position:relative}
+.desk{width:100%;max-width:680px}
+.phone{width:340px;border-radius:28px;padding:0;border:1px solid var(--b3)}
+.phone .top{height:52px;display:flex;align-items:center;gap:8px;padding:0 14px;font-weight:600;font-size:17px;letter-spacing:-.01em}
+.phone .top i{width:32px;height:32px;border-radius:10px;background:var(--b2);display:grid;place-items:center;font-style:normal;color:var(--bc)}
+.phone .body{padding:0 12px 12px;display:flex;flex-direction:column;gap:18px;min-height:var(--mh,0)}
+.phone .tabbar{height:56px;border-top:1px solid var(--b3);display:flex;justify-content:space-around;align-items:center;font-size:10px;color:color-mix(in oklch,var(--bc) 55%,transparent);background:color-mix(in oklch,var(--b2) 85%,transparent)}
+.phone .tabbar span.on{color:var(--pri)}
+.desk .body{display:flex;flex-direction:column;gap:18px;min-height:var(--mh,0)}
+.h{font-size:22px;font-weight:600;letter-spacing:-.015em;margin:0 0 2px}
+.tabs{position:relative;display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--b2)}
+.tabs .pill{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 6px);border-radius:9px;background:var(--b3);transition:translate 180ms var(--ease)}
+.tabs[data-side=music] .pill{translate:calc(100% + 4px) 0}
+.tabs button{position:relative;flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:40px;border:0;background:none;border-radius:9px;font:600 14px var(--sans);color:color-mix(in oklch,var(--bc) 60%,transparent);cursor:pointer;transition:color 160ms}
+.tabs button[aria-selected=true]{color:var(--bc)}
+.tabs button svg{width:17px;height:17px;transition:color 160ms}
+.tabs button[aria-selected=true] svg{color:var(--pri)}
+.tabs .n{font-size:12px;font-weight:500;color:color-mix(in oklch,var(--bc) 45%,transparent)}
+.sec{display:flex;flex-direction:column}
+.sech{display:flex;align-items:center;gap:4px;padding:0 6px 6px;font-size:12px}
+.sech h3{flex:1;margin:0;font-size:12px;font-weight:600;color:color-mix(in oklch,var(--bc) 50%,transparent)}
+.sech a{color:var(--pri);font-weight:500;font-size:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.phone .grid{grid-template-columns:1fr}
+.card{border-radius:14px;background:var(--b2);padding:16px;display:flex;flex-direction:column;gap:10px;border:1.5px solid transparent;transition:border-color 160ms var(--ease);overflow:hidden}
+.card.dl{border-color:color-mix(in oklch,var(--ok) 60%,transparent)}
+.ch{display:flex;align-items:center;gap:10px;min-height:32px}
+.ch svg{width:20px;height:20px;color:color-mix(in oklch,var(--bc) 70%,transparent);flex:none}
+.ch .t{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{margin-left:8px;font-size:11px;font-weight:500;border-radius:999px;padding:2px 8px;background:var(--b3);color:color-mix(in oklch,var(--bc) 80%,transparent)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
+.off{font-size:12px;border-radius:999px;padding:2px 8px;background:color-mix(in oklch,var(--err) 15%,transparent);color:var(--err);white-space:nowrap}
+.more{width:32px;height:32px;display:grid;place-items:center;color:color-mix(in oklch,var(--bc) 70%,transparent)}
+.path{font-family:var(--mono);font-size:12px;color:color-mix(in oklch,var(--bc) 55%,transparent);word-break:break-all}
+.meter{height:8px;border-radius:4px;background:var(--b3);overflow:hidden}
+.meter i{display:block;height:100%;background:var(--pri)}
+.kv{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:color-mix(in oklch,var(--bc) 55%,transparent);font-variant-numeric:tabular-nums}
+.an{display:flex;align-items:center;gap:8px;font-size:12px;color:color-mix(in oklch,var(--bc) 55%,transparent);font-variant-numeric:tabular-nums}
+.an .m{flex:1;height:6px;border-radius:4px;background:var(--b3);overflow:hidden;position:relative}
+.an .m i{position:absolute;inset:0;background:var(--acc);transform-origin:left;transition:transform 420ms linear}
+.an .m i::after{content:"";position:absolute;right:0;top:0;bottom:0;width:14px;background:linear-gradient(90deg,transparent,oklch(92% .08 180));opacity:0;transition:opacity 160ms}
+.an.busy .m i::after{opacity:.9}
+.lbl{display:inline-grid}
+.lbl>*{grid-area:1/1;transition:opacity 160ms}
+.radio{display:flex;align-items:center;gap:8px;font-size:14px;color:color-mix(in oklch,var(--bc) 60%,transparent);cursor:pointer;transition:color 160ms}
+.radio .r{width:20px;height:20px;border-radius:50%;border:1.5px solid currentColor;display:grid;place-items:center}
+.radio .r i{width:10px;height:10px;border-radius:50%;background:currentColor;scale:0;transition:scale 140ms var(--ease)}
+.radio.on{color:var(--ok)}.radio.on .r i{scale:1}
+.acts{display:flex;align-items:center;gap:8px;min-height:32px}
+.btn{font:500 12.5px var(--sans);height:32px;padding:0 12px;border-radius:8px;border:1px solid color-mix(in oklch,var(--bc) 70%,transparent);background:none;color:var(--bc);cursor:pointer;transition:scale 100ms,opacity 160ms}
+.btn:active,.btn.press{scale:.96}
+.btn[disabled]{opacity:.55;cursor:default}
+.btn.err{background:var(--err);border-color:var(--err);color:oklch(20% .07 25)}
+.btn.ghost{border-color:transparent}
+.also{margin-left:auto;white-space:nowrap;display:flex;align-items:center;gap:4px;font-size:12px;color:var(--pri);cursor:pointer;min-height:32px;background:none;border:0;font-family:var(--sans)}
+.confirm{margin-top:-10px;display:grid;grid-template-rows:0fr;transition:grid-template-rows 160ms var(--ease)}
+.confirm.open{grid-template-rows:1fr}
+.confirm>div{overflow:hidden}
+.confirm .box{margin-top:10px;border-radius:8px;background:var(--b3);padding:12px;display:flex;flex-direction:column;gap:8px;font-size:13px}
+.could{border-radius:14px;background:var(--b2);list-style:none;margin:0;padding:0}
+.could li{display:grid;grid-template-rows:1fr;transition:grid-template-rows 140ms var(--ease),opacity 120ms}
+.could li.gone{grid-template-rows:0fr;opacity:0}
+.could li>div{overflow:hidden}
+.could .in{margin:0 12px;min-height:56px;display:flex;align-items:center;gap:12px}
+.could .in p{margin:0}
+.addlink{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 6px;color:var(--pri);font-weight:500;font-size:15px}
+
+/* arrival: already visible, a few px, no delay (memory: no-motion-delay) */
+@keyframes arrive{from{opacity:.4;translate:0 3px}}
+@keyframes arrive-rm{from{opacity:.4}}
+@keyframes leave{to{opacity:0;scale:.98}}
+.in{animation:arrive 140ms var(--ease) both}
+.rm .in{animation-name:arrive-rm;animation-duration:120ms}
+.rm .tabs .pill,.rm .an .m i,.rm .confirm,.rm .could li,.rm .radio .r i{transition-duration:0ms!important}
+.leaving{animation:leave 110ms ease-in both}
+.rm .leaving{animation:arrive-rm 0ms reverse both;opacity:0}
+.cursor{position:absolute;width:22px;height:22px;border-radius:50%;background:color-mix(in oklch,var(--bc) 30%,transparent);border:1.5px solid color-mix(in oklch,var(--bc) 70%,transparent);pointer-events:none;translate:-50% -50%;transition:left 380ms var(--ease),top 380ms var(--ease),scale 100ms;z-index:5;opacity:0}
+.cursor.show{opacity:1}.cursor.tap{scale:.7}
+</style></head>
+<body>
+<div class="page" id="page">
+  <div class="bar">
+    <label><input type="checkbox" id="rmToggle"> Preview with reduced motion</label>
+    <span style="color:var(--muted-foreground,#9aa)">· every clip loops; tap the mocks to drive them yourself</span>
+  </div>
+</div>
+<script>
+(function(){
+const RM=()=>document.getElementById('rmToggle').checked;if(matchMedia('(prefers-reduced-motion: reduce)').matches)document.getElementById('rmToggle').checked=true;
+document.getElementById('rmToggle').onchange=()=>document.querySelectorAll('.app').forEach(a=>a.classList.toggle('rm',RM()));
+
+const ICON={
+ folder:'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z',
+ pc:'M4 5h16v11H4zM9 20h6M12 16v4',
+ server:'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01',
+ phone:'M8 3h8a1 1 0 011 1v16a1 1 0 01-1 1H8a1 1 0 01-1-1V4a1 1 0 011-1zM11 18h2',
+ video:'M5 5h14a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2zM8 20h8',
+ music:'M9 18V6l11-2v12M6.5 15.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM17.5 13.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z',
+};
+const svg=(k,c='')=>`<svg class="${c}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICON[k]}"/></svg>`;
+const chev='<svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>';
+
+// real storages from the live server (GET /api/storages), trimmed
+const S={
+ local:{id:'local',icon:'pc',label:'This PC',path:'R:\\Video\\films-series',roles:['video','music'],dl:true,titles:1185,tracks:0,use:47,place:'here',folder:true},
+ neuro:{id:'neuro',icon:'folder',label:'neuro soundcloud',path:'R:\\Musique\\Android\\neuro soundcloud',roles:['music'],tracks:46,done:46,use:47,place:'here',folder:true},
+ dead:{id:'dead',icon:'folder',label:'Deadmau5',path:'R:\\Musique\\Deadmau5',roles:['music'],tracks:272,done:271,busy:true,use:47,place:'here',folder:true},
+ perso:{id:'perso',icon:'folder',label:'perso',path:'R:\\Musique\\Android\\perso',roles:['music'],tracks:138,done:138,use:47,place:'here',folder:true},
+ pop:{id:'pop',icon:'server',label:'Freebox Pop',chip:'Read only',path:'media server · 192.168.0.254',roles:['video'],titles:0,place:'network'},
+ karl:{id:'karl',icon:'phone',label:'Karlizen',chip:'Bridge',path:'http://100.122.50.85:8080',roles:['video'],titles:0,off:'Offline since 10:13 AM',place:'devices'},
+ films:{id:'films',icon:'folder',label:'Films 4K',path:'D:\\Films',roles:['video'],dl:false,titles:212,use:71,place:'here',folder:true,example:true},
+};
+S.neuro4={...S.neuro,id:'neuro4',roles:['music']};
+const PLACES={here:['On this server','Add a folder'],network:['On your network','Add a server'],devices:['Other devices','Add a sestudio']};
+const n=(x,one)=>`${x.toLocaleString('en')} ${x===1?one:one+'s'}`;
+
+function card(s,side){
+  const v=side==='video',both=s.roles.length>1,other=v?'Music':'Video';
+  const count=v?n(s.titles||0,'title'):n(s.tracks||0,'track');
+  const otherCount=v?n(s.tracks||0,'track'):n(s.titles||0,'title');
+  let h=`<div class="card ${v&&s.dl?'dl':''}" data-id="${s.id}">
+   <div class="ch" data-k="h">${svg(s.icon)}<span class="t">${s.label}${s.chip?`<span class="chip">${s.chip}</span>`:''}</span>${s.off?`<span class="off">${s.off}</span>`:'<span class="dot"></span>'}<span class="more">⋯</span></div>
+   <div class="path" data-k="p">${s.path}</div>`;
+  if(s.folder) h+=`<div class="meter" data-k="m"><i style="width:${s.use}%"></i></div><div class="kv" data-k="c"><span>${count}</span><span>${s.use===71?'1.1 TB free of 4 TB':'12706.9 GB free of 23969.5 GB'}</span></div>`;
+  else h+=`<div class="kv" data-k="c"><span>${count}</span>${s.off?'<span>away</span>':''}</div>`;
+  if(!v&&s.tracks&&s.done!=null) h+=`<div class="an ${s.busy?'busy':''}" data-k="a"><span class="lbl"><span style="opacity:${s.busy?1:0}">Analysing</span><span style="opacity:${s.busy?0:1}">Analysed</span></span><span class="m"><i style="transform:scaleX(${s.done/s.tracks})"></i></span><span class="num">${s.done} / ${s.tracks}</span></div>`;
+  if(v&&s.folder) h+=`<div class="radio ${s.dl?'on':''}" data-k="r"><span class="r"><i></i></span><span class="lbl"><span style="opacity:${s.dl?1:0}">New downloads go here</span><span style="opacity:${s.dl?0:1}">Send downloads here</span></span></div>`;
+  if((!v&&s.folder)||both) h+=`<div class="acts" data-k="x">${!v&&s.folder?'<button class="btn rean">Reanalyse</button>':''}${both?`<button class="also" data-go="${v?'music':'video'}">Also in ${other} · ${otherCount} ${chev}</button>`:''}</div>`;
+  h+=`<div class="confirm"><div><div class="box"><span>Remove “${s.label}”? Its files are not touched; they just stop being listed.</span><div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn ghost no">Cancel</button><button class="btn err yes">Remove</button></div></div></div></div>`;
+  return h+'</div>';
+}
+
+function body(ids,side,{could=[],phone=false}={}){
+  const list=ids.map(i=>S[i]).filter(s=>s.roles.includes(side));
+  let h='';
+  for(const p of ['here','network','devices']){
+    const here=list.filter(s=>s.place===p); if(!here.length) continue;
+    h+=`<section class="sec" data-sec="${p}"><div class="sech"><h3>${PLACES[p][0]}</h3>${p==='network'&&side==='video'?'<a>Look around</a>':''}<a>+ ${PLACES[p][1]}</a></div><div class="grid">${here.map(s=>card(s,side)).join('')}</div></section>`;
+  }
+  const cl=could.map(i=>S[i]).filter(s=>!s.roles.includes(side));
+  if(cl.length) h+=`<section class="sec" data-sec="could"><div class="sech"><h3>Could hold ${side}</h3></div><ul class="could">${cl.map(s=>`<li data-could="${s.id}"><div><div class="in">${svg(s.icon)}<div style="flex:1;min-width:0"><p style="font-size:15px;font-weight:500">${s.label}</p><p style="font-size:12px;opacity:.5">${s.roles[0]==='video'?'Video':'Music'} only</p></div><button class="btn ghost add" style="color:var(--pri)">Add ${side}</button></div></div></li>`).join('')}</ul></section>`;
+  return h;
+}
+
+function tabs(side,counts){
+  return `<div class="tabs" role="tablist" data-side="${side}"><span class="pill"></span>${['video','music'].map(x=>`<button role="tab" data-go="${x}" aria-selected="${x===side}">${svg(x)}${x==='video'?'Video':'Music'}<span class="n">${counts[x]}</span></button>`).join('')}</div>`;
+}
+
+/** Re-render with continuity: kept cards FLIP to their new box and grow/shrink
+ *  in height; rows whose text changed arrive from opacity .4; new cards arrive
+ *  the same way; nothing waits for anything. */
+function morph(root,html){
+  const old=new Map(),rows=new Map();
+  root.querySelectorAll('[data-id]').forEach(el=>{old.set(el.dataset.id,el.getBoundingClientRect());el.querySelectorAll('[data-k]').forEach(r=>rows.set(el.dataset.id+r.dataset.k,r.textContent))});
+  root.innerHTML=html;
+  const rm=RM();
+  root.querySelectorAll('[data-id]').forEach(el=>{
+    const o=old.get(el.dataset.id);
+    if(!o){el.classList.add('in');return}
+    el.querySelectorAll('[data-k]').forEach(r=>{if(rows.get(el.dataset.id+r.dataset.k)!==r.textContent) r.classList.add('in')});
+    if(rm) return;
+    const nr=el.getBoundingClientRect(),dx=o.left-nr.left,dy=o.top-nr.top;
+    if(Math.abs(dx)+Math.abs(dy)+Math.abs(o.height-nr.height)<1) return;
+    el.animate([{translate:`${dx}px ${dy}px`,height:o.height+'px'},{translate:'0 0',height:nr.height+'px'}],{duration:180,easing:'cubic-bezier(.2,.8,.2,1)'});
+  });
+}
+function flipSiblings(root,mutate){
+  const old=new Map();root.querySelectorAll('[data-id]').forEach(el=>old.set(el,el.getBoundingClientRect()));
+  mutate();
+  if(RM()) return;
+  root.querySelectorAll('[data-id]').forEach(el=>{const o=old.get(el);if(!o)return;const r=el.getBoundingClientRect();const dx=o.left-r.left,dy=o.top-r.top;if(Math.abs(dx)+Math.abs(dy)>.5) el.animate([{translate:`${dx}px ${dy}px`},{translate:'0 0'}],{duration:180,easing:'cubic-bezier(.2,.8,.2,1)'})});
+}
+
+function frame(kind,inner){
+  const a=document.createElement('div');a.className='app '+(kind==='phone'?'phone':'desk');
+  if(kind==='phone') a.innerHTML=`<div class="top"><i>‹</i>Storage</div><div class="body">${inner}</div><div class="tabbar"><span>Home</span><span>Media</span><span>Search</span><span>Music</span><span>Library</span><span class="on">Settings</span></div>`;
+  else a.innerHTML=`<div class="body"><p class="h">Storage</p>${inner}</div>`;
+  const c=document.createElement('div');c.className='cursor';a.appendChild(c);
+  if(RM()) a.classList.add('rm');
+  return a;
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function tap(app,el){
+  const c=app.querySelector('.cursor');if(!el)return;
+  const ar=app.getBoundingClientRect(),r=el.getBoundingClientRect();
+  c.style.left=(r.left-ar.left+r.width/2)+'px';c.style.top=(r.top-ar.top+r.height/2)+'px';c.classList.add('show');
+  await sleep(420);c.classList.add('tap');el.classList.add('press');await sleep(110);c.classList.remove('tap');el.classList.remove('press');
+}
+function loop(app,fn){let alive=true,user=false;app.addEventListener('pointerdown',()=>{user=true;app.querySelector('.cursor').classList.remove('show')},{capture:true});if(location.search.includes('still'))return;(async()=>{while(alive){if(!user)await fn();else await sleep(500)}})();}
+
+function scenario(title,why,notes,build){
+  const sc=document.createElement('section');sc.className='sc';
+  sc.innerHTML=`<div style="display:flex;align-items:baseline;gap:10px"><h2>${title}</h2></div><p class="why">${why}</p><div class="tag">Desktop · content column, real size</div><div class="d"></div><div class="row"><div><div class="tag">Phone · 390 px class</div><div class="p"></div></div><div class="notes">${notes}</div></div>`;
+  document.getElementById('page').appendChild(sc);
+  build(sc.querySelector('.d'),'desk');build(sc.querySelector('.p'),'phone');
+}
+
+/* ---------- 1. Video ↔ Music (focal) ---------- */
+scenario('1 · Switching Video ↔ Music — the one storage that holds both stays put',
+ 'The page is one list seen from two sides. The motion says so: This PC is the same card on both sides, so it never blinks; only its numbers and its actions change. Cards that exist on one side only arrive in place. “Also in Music” plays the exact same switch.',
+ `<ol><li><b>Tab pill</b> glides under the new side, <code>translate 180ms ease-smooth</code>; icon tint and label colour crossfade 160 ms.</li>
+ <li><b>Shared card</b> (holds both): keeps its node, FLIPs to its new box and height in 180 ms. Only the rows whose text changed (count, radio ↔ Reanalyse, “Also in …”) arrive from opacity .4 + 3 px, 140 ms.</li>
+ <li><b>One-side cards</b> arrive from opacity .4 + 3 px, 140 ms, no stagger. Leaving cards go at once: exit is faster than entrance.</li>
+ <li><b>Reduced motion:</b> no glide, no FLIP; colour and the .4 → 1 fade stay, 120 ms.</li></ol>`,
+ (host,kind)=>{
+  const ids=['local','neuro','dead','perso','pop'];const counts={video:4,music:6};
+  const app=frame(kind,'');host.appendChild(app);const b=app.querySelector('.body');
+  b.style.setProperty('--mh',kind==='phone'?'880px':'720px');
+  let side='video';
+  b.innerHTML=(kind==='desk'?'<p class="h">Storage</p>':'')+tabs(side,counts)+'<div class="list" style="display:flex;flex-direction:column;gap:18px"></div>';
+  const t=b.querySelector('.tabs'),list=b.querySelector('.list');
+  const draw=()=>{t.dataset.side=side;t.querySelectorAll('button').forEach(x=>x.setAttribute('aria-selected',x.dataset.go===side));
+    morph(list,body(kind==='phone'?ids.slice(0,3).concat('pop'):ids,side))};
+  list.innerHTML=body(kind==='phone'?ids.slice(0,3).concat('pop'):ids,side);
+  app.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g&&g.dataset.go!==side){side=g.dataset.go;draw()}});
+  loop(app,async()=>{await sleep(1300);const tgt=side==='video'?app.querySelector('.also'):app.querySelector('.tabs [data-go=video]');await tap(app,tgt);side=side==='video'?'music':'video';draw();await sleep(900)});
+ });
+
+/* ---------- 2. Video: where downloads go ---------- */
+scenario('2 · Video — moving where new downloads go',
+ 'Only one disk takes new downloads. When you pick another, the green edge and the filled radio travel together: the old card lets go as the new one takes it, in the same 160 ms, so the “one target” rule reads without a word.',
+ `<ol><li><b>Green border</b> crossfades out on the old card and in on the new one, 160 ms, same frame.</li>
+ <li><b>Radio dot</b> scales 0 → 1 (140 ms ease-smooth) on the new card while the old one scales out.</li>
+ <li><b>Label</b> “Send downloads here” ↔ “New downloads go here” crossfade in place, no reflow (stacked in one grid cell).</li>
+ <li>Films 4K is an example second disk; the live server has one video folder.</li></ol>`,
+ (host,kind)=>{
+  const app=frame(kind,'');host.appendChild(app);const b=app.querySelector('.body');
+  let target='local';
+  const set=id=>{target=id;['local','films'].forEach(k=>{const c=b.querySelector(`[data-id=${k}]`);const on=k===id;c.classList.toggle('dl',on);const r=c.querySelector('.radio');r.classList.toggle('on',on);const l=r.querySelectorAll('.lbl>span');l[0].style.opacity=on?1:0;l[1].style.opacity=on?0:1})};
+  b.innerHTML=(kind==='desk'?'<p class="h">Storage</p>':'')+tabs('video',{video:5,music:6})+body(['local','films'],'video');
+  app.addEventListener('click',e=>{const r=e.target.closest('.radio');if(r)set(r.closest('[data-id]').dataset.id)});
+  loop(app,async()=>{await sleep(1000);const id=target==='local'?'films':'local';await tap(app,b.querySelector(`[data-id=${id}] .radio`));set(id);await sleep(1200)});
+ });
+
+/* ---------- 3. Music: analysis is live ---------- */
+scenario('3 · Music — Reanalyse, and analysis you can watch',
+ 'Analysis is the one thing on this page that changes on its own. The bar follows the real count between server updates instead of jumping, and a soft light rides its leading edge only while work is happening, so a stalled bar and a finished one look different.',
+ `<ol><li><b>Reanalyse</b> press: 100 ms press scale; label becomes “Analysing…”, disabled.</li>
+ <li><b>Bar</b> drops to 0 in 120 ms, then follows each update with <code>transform: scaleX</code>, 420 ms linear, so it never lags more than one tick behind the number.</li>
+ <li><b>Count</b> is tabular, it changes in place, no rolling digits.</li>
+ <li><b>Edge light</b> fades in while analysing and out at the end, 160 ms. It is not a loop: it only moves when the count moves.</li>
+ <li>“Analysing” ↔ “Analysed” crossfade at the end. <b>Reduced motion:</b> bar steps per update, light off.</li></ol>`,
+ (host,kind)=>{
+  const app=frame(kind,'');host.appendChild(app);const b=app.querySelector('.body');
+  b.innerHTML=(kind==='desk'?'<p class="h">Storage</p>':'')+tabs('music',{video:4,music:6})+body(kind==='phone'?['dead']:['dead','neuro'],'music');
+  const c=b.querySelector('[data-id=dead]'),an=c.querySelector('.an'),bar=an.querySelector('.m i'),num=an.querySelector('.num'),btn=c.querySelector('.rean'),lb=an.querySelectorAll('.lbl>span');
+  let running=false;
+  const run=async()=>{if(running)return;running=true;btn.disabled=true;btn.textContent='Analysing…';an.classList.add('busy');lb[0].style.opacity=1;lb[1].style.opacity=0;
+    bar.style.transition=RM()?'none':'transform 120ms ease-out';bar.style.transform='scaleX(0)';num.textContent='0 / 272';await sleep(160);bar.style.transition='';
+    let d=0;while(d<272){await sleep(380+Math.random()*260);d=Math.min(272,d+Math.round(12+Math.random()*30));if(Math.random()<.12)await sleep(900);bar.style.transform=`scaleX(${d/272})`;num.textContent=`${d} / 272`}
+    await sleep(420);an.classList.remove('busy');lb[0].style.opacity=0;lb[1].style.opacity=1;btn.disabled=false;btn.textContent='Reanalyse';running=false};
+  app.addEventListener('click',e=>{if(e.target.closest('.rean'))run()});
+  loop(app,async()=>{await sleep(900);await tap(app,btn);await run();await sleep(1500)});
+ });
+
+/* ---------- 4. Adding and removing ---------- */
+scenario('4 · Adding a side, removing a storage — the grid closes the gap',
+ 'Structure changes are the only time cards move. A storage taken from “Could hold video” leaves its row and lands in the grid; a removed card lets go and its neighbours slide into the hole, so you see where things went instead of a page that snaps.',
+ `<ol><li><b>Add video</b> (from “Could hold video”): the row collapses, <code>grid-template-rows 1fr → 0fr</code> + fade, 140 ms; the card arrives in its section from .4 + 3 px; cards already there FLIP aside, 180 ms.</li>
+ <li><b>Remove</b> from ⋯: the confirm opens inside the card, <code>grid-template-rows 0fr → 1fr</code>, 160 ms; neighbours below FLIP down with it.</li>
+ <li><b>Confirm</b>: the card fades and shrinks to .98 in 110 ms (ease-in, exit faster), then the remaining cards FLIP into the gap, 180 ms.</li>
+ <li>Same rules for the bridge’s opened shares (Disconnect / Open / Forget rows).</li></ol>`,
+ (host,kind)=>{
+  const app=frame(kind,'');host.appendChild(app);const b=app.querySelector('.body');
+  b.style.setProperty('--mh',kind==='phone'?'640px':'470px');
+  const reset=()=>{S.neuro4.roles=['music'];b.innerHTML=(kind==='desk'?'<p class="h">Storage</p>':'')+tabs('video',{video:4,music:6})+body(['local','pop'],'video',{could:['neuro4']})};
+  const addVideo=async()=>{const li=b.querySelector('[data-could=neuro4]');if(!li)return;li.classList.add('gone');await sleep(RM()?0:140);S.neuro4.roles=['music','video'];
+    flipSiblings(b,()=>{const grid=b.querySelector('[data-sec=here] .grid');const t=document.createElement('div');t.innerHTML=card(S.neuro4,'video');const el=t.firstElementChild;el.classList.add('in');grid.appendChild(el);const sec=b.querySelector('[data-sec=could]');if(sec)sec.remove()})};
+  const askRemove=el=>flipSiblings(b,()=>el.querySelector('.confirm').classList.add('open'));
+  const doRemove=async el=>{el.classList.add('leaving');await sleep(RM()?0:110);flipSiblings(b,()=>{const sec=el.closest('.sec');el.remove();if(!sec.querySelector('[data-id]'))sec.remove()})};
+  reset();
+  app.addEventListener('click',e=>{const a=e.target.closest('.add');if(a)addVideo();const m=e.target.closest('.more');if(m)askRemove(m.closest('[data-id]'));const y=e.target.closest('.yes');if(y)doRemove(y.closest('[data-id]'));const no=e.target.closest('.no');if(no)no.closest('.confirm').classList.remove('open')});
+  loop(app,async()=>{await sleep(900);await tap(app,b.querySelector('.add'));await addVideo();await sleep(1100);
+    const pop=b.querySelector('[data-id=pop]');await tap(app,pop.querySelector('.more'));askRemove(pop);await sleep(900);await tap(app,pop.querySelector('.yes'));await doRemove(pop);await sleep(1400);
+    app.querySelector('.cursor').classList.remove('show');reset();await sleep(300)});
+ });
+})();
+</script>
+</body></html>

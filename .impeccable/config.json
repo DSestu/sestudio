@@ -29,6 +29,312 @@
         ],
         "createdAt": "2026-11-06T11:00:00.110Z",
         "reason": "Claude: low-fidelity decision board drawn at 0.7 scale (1024px frame for a 1440px app); sizes are not the shipped values"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/view.html"
+        ],
+        "createdAt": "2026-11-06T13:21:21.875Z",
+        "reason": "Claude: concept-round mock; faint axis labels and 11px chart captions are illustrative, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "tiny-text",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/view.html"
+        ],
+        "createdAt": "2026-11-06T13:21:21.913Z",
+        "reason": "Claude: concept-round mock; faint axis labels and 11px chart captions are illustrative, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/view.html"
+        ],
+        "createdAt": "2026-11-06T13:21:53.578Z",
+        "reason": "Claude: concept-round mock; small chips and the 20px status pills are illustrative, shipped spacing follows DESIGN.md"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/sequencer.html"
+        ],
+        "createdAt": "2026-11-06T13:31:42.251Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "tiny-text",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/sequencer.html"
+        ],
+        "createdAt": "2026-11-06T13:31:42.283Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/sequencer.html"
+        ],
+        "createdAt": "2026-11-06T13:31:42.316Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/drawers.html"
+        ],
+        "createdAt": "2026-11-06T13:36:01.161Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "tiny-text",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/drawers.html"
+        ],
+        "createdAt": "2026-11-06T13:36:01.194Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/drawers.html"
+        ],
+        "createdAt": "2026-11-06T13:36:01.226Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/parts.html"
+        ],
+        "createdAt": "2026-11-06T13:42:17.072Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "tiny-text",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/parts.html"
+        ],
+        "createdAt": "2026-11-06T13:42:17.105Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/parts.html"
+        ],
+        "createdAt": "2026-11-06T13:42:17.138Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/context.html"
+        ],
+        "createdAt": "2026-11-06T13:47:09.934Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "tiny-text",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/context.html"
+        ],
+        "createdAt": "2026-11-06T13:47:09.970Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/context.html"
+        ],
+        "createdAt": "2026-11-06T13:47:10.004Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/listen-studio.html"
+        ],
+        "createdAt": "2026-11-06T13:55:14.655Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "tiny-text",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/listen-studio.html"
+        ],
+        "createdAt": "2026-11-06T13:55:14.696Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/listen-studio.html"
+        ],
+        "createdAt": "2026-11-06T13:55:14.743Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/stories.html"
+        ],
+        "createdAt": "2026-11-06T14:11:27.627Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "tiny-text",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/stories.html"
+        ],
+        "createdAt": "2026-11-06T14:11:27.663Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/stories.html"
+        ],
+        "createdAt": "2026-11-06T14:11:27.699Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/steer.html"
+        ],
+        "createdAt": "2026-11-06T14:16:29.055Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "tiny-text",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/steer.html"
+        ],
+        "createdAt": "2026-11-06T14:16:29.089Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/steer.html"
+        ],
+        "createdAt": "2026-11-06T14:16:29.124Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/steer-mix.html"
+        ],
+        "createdAt": "2026-11-06T14:34:21.887Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "tiny-text",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/steer-mix.html"
+        ],
+        "createdAt": "2026-11-06T14:34:21.922Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/steer-mix.html"
+        ],
+        "createdAt": "2026-11-06T14:34:21.958Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/multiverse.html"
+        ],
+        "createdAt": "2026-11-06T14:41:01.051Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "tiny-text",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/multiverse.html"
+        ],
+        "createdAt": "2026-11-06T14:41:01.081Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/multiverse.html"
+        ],
+        "createdAt": "2026-11-06T14:41:01.111Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/constellation-metro.html"
+        ],
+        "createdAt": "2026-11-06T14:45:26.581Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "tiny-text",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/constellation-metro.html"
+        ],
+        "createdAt": "2026-11-06T14:45:26.612Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          ".impeccable/mocks/flows/constellation-metro.html"
+        ],
+        "createdAt": "2026-11-06T14:45:26.643Z",
+        "reason": "Claude: concept-round mock; illustrative labels and chips, shipped sizes follow DESIGN.md"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "docs/assets/music-page-fixes/index.html"
+        ],
+        "createdAt": "2026-12-02T20:30:25.329Z",
+        "reason": "agent: mockup replicates the shipping Seg control (h-7 px-3, 2px track) and Orbit card from the live app; not new design"
       }
     ]
   }

@@ -1,0 +1,256 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Flows from user stories</title>
+<style>
+:root{--house:oklch(16% .015 240);--aisle:oklch(20% .02 240);--row:oklch(26% .025 240);--slate:oklch(30% .02 240);--ink:oklch(92% .01 240);--dim:oklch(92% .01 240/.6);--faint:oklch(92% .01 240/.42);--blue:oklch(72% .16 230);--blue-ink:oklch(18% .05 230);--coral:oklch(70% .17 25);--good:oklch(76% .17 155);--violet:oklch(58% .2 300);--rose:oklch(70% .15 350);--gold:oklch(85% .12 85);--ease:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box}html{color-scheme:dark}body{margin:0;background:#06080b;color:var(--ink);font:14px/1.43 ui-sans-serif,system-ui,sans-serif}
+::selection{background:oklch(72% .16 230/.35)}
+h1{font-size:20px;font-weight:600;letter-spacing:-.02em;margin:28px 28px 4px}h1+p{margin:0 28px 20px;color:var(--dim);max-width:72ch}
+.sec{padding:8px 28px 40px}.sec>h2{font-size:15px;font-weight:600;letter-spacing:-.02em;margin:0 0 4px}.sec>p{margin:0 0 14px;color:var(--dim);max-width:78ch;font-size:13px}
+.pair{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+/* chrome */
+.desk{width:1280px;height:800px;background:var(--house);border-radius:14px;overflow:hidden;display:flex;position:relative}
+.rail{width:84px;margin:12px 0 12px 12px;border-radius:16px;background:oklch(20% .02 240/.6);display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:6px}
+.rail .logo{width:26px;height:30px;border-radius:8px;background:linear-gradient(180deg,var(--ink),var(--blue));margin-bottom:12px;clip-path:polygon(30% 0,100% 0,70% 50%,100% 100%,0 100%,30% 50%)}
+.rail .q{width:52px;height:52px;border-radius:14px;background:var(--blue);display:grid;place-items:center;margin-bottom:10px}
+.rail .q:after{content:"";width:16px;height:16px;border:2.5px solid var(--blue-ink);border-radius:50%}
+.rail .it{width:62px;padding:7px 0 5px;border-radius:10px;font-size:11px;color:var(--dim);text-align:center}
+.rail .it i{display:block;width:18px;height:18px;margin:0 auto 4px;border:1.6px solid currentColor;border-radius:5px}
+.rail .it.on{background:var(--row);color:var(--blue)}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;padding:12px 16px 0}
+.top{background:var(--aisle);border-radius:14px;padding:10px 14px;display:flex;align-items:center;gap:14px}
+.top .t{font-size:19px;font-weight:600;letter-spacing:-.02em;line-height:1.1}.top .t small{display:block;font-size:11px;font-weight:400;color:var(--dim);letter-spacing:0}
+.search{flex:1;height:40px;border-radius:9px;border:2px solid oklch(72% .16 230/.8);box-shadow:0 0 0 4px oklch(72% .16 230/.15);background:var(--house);display:flex;align-items:center;gap:8px;padding:0 12px;color:var(--faint);font-size:13px}
+.search:before{content:"";width:11px;height:11px;border:2px solid var(--blue);border-radius:50%}
+.tabs{display:flex;gap:2px;background:var(--house);border-radius:10px;padding:3px}.tabs span{padding:6px 14px;border-radius:8px;font-size:13px;color:var(--dim)}.tabs .on{background:var(--row);color:var(--blue)}
+.bell{width:38px;height:38px;border-radius:10px;background:var(--row)}
+.body{flex:1;min-height:0;display:flex;gap:16px;padding:14px 0 84px}
+.bar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:576px;height:62px;border-radius:16px;background:oklch(20% .02 240/.96);border:1px solid oklch(76% .17 155/.35);display:flex;align-items:center;gap:12px;padding:0 14px;box-shadow:0 10px 30px oklch(0% 0 0/.5)}
+.bar .ic{width:34px;height:34px;border-radius:9px;background:var(--row)}.bar .tx{flex:1;font-size:13px;line-height:1.3}.bar .tx small{display:block;font-size:11px;color:var(--dim)}
+.bar .pl{width:40px;height:40px;border-radius:12px;background:var(--blue)}
+.phone{width:390px;height:844px;background:var(--house);border-radius:34px;overflow:hidden;position:relative;border:1px solid var(--row);display:flex;flex-direction:column}
+.pt{margin:10px 10px 0;background:var(--aisle);border-radius:18px;padding:12px 14px 10px}
+.pt .row1{display:flex;align-items:center;gap:8px}.pt b{font-size:19px;font-weight:600;letter-spacing:-.02em;flex:1}.pt .ib{width:34px;height:34px;border-radius:10px;background:var(--row)}
+.pt .tabs{margin-top:10px}.pt .tabs span{flex:1;text-align:center;padding:6px 0}
+.pb{flex:1;min-height:0;overflow:hidden;padding:12px 12px 150px;display:flex;flex-direction:column;gap:12px}
+.pbar{position:absolute;left:10px;right:10px;bottom:10px;border-radius:20px;background:oklch(20% .02 240/.97);border:1px solid oklch(76% .17 155/.35);overflow:hidden}
+.pbar .np{display:flex;align-items:center;gap:10px;padding:10px 12px}.pbar .np .ic{width:34px;height:34px;border-radius:9px;background:var(--row)}.pbar .np .tx{flex:1;font-size:13px;line-height:1.25}.pbar .np small{display:block;font-size:11px;color:var(--dim)}.pbar .np .pl{width:40px;height:40px;border-radius:12px;background:var(--blue)}
+.pbar .dock{display:flex;justify-content:space-around;align-items:center;padding:6px 6px 10px;font-size:11px;color:var(--dim);border-top:1px solid var(--row)}.pbar .dock span{text-align:center;width:60px}.pbar .dock i{display:block;width:18px;height:18px;border:1.6px solid currentColor;border-radius:5px;margin:0 auto 3px}.pbar .dock .s{width:50px;height:46px;border-radius:14px;background:var(--blue)}.pbar .dock .on{color:var(--blue)}
+/* bits */
+.panel{background:var(--aisle);border-radius:12px}
+.h{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--dim)}
+.chip{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:99px;font-size:11px;font-weight:500;background:var(--row);color:oklch(92% .01 240/.8)}.chip.b{background:oklch(72% .16 230/.16);color:var(--blue)}.chip.c{background:oklch(70% .17 25/.16);color:var(--coral)}
+.play{width:34px;height:34px;border-radius:50%;background:var(--blue);display:grid;place-items:center;flex:none}.play:after{content:"";margin-left:3px;border-left:10px solid var(--blue-ink);border-top:6.5px solid transparent;border-bottom:6.5px solid transparent}
+.play.sm{width:28px;height:28px}.play.sm:after{border-left-width:8px;border-top-width:5px;border-bottom-width:5px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 12px;border-radius:7px;font-size:13px;font-weight:500;background:var(--row)}.btn.pri{background:var(--blue);color:var(--blue-ink)}.btn.gh{background:transparent}
+.dim{color:var(--dim)}.faint{color:var(--faint)}.tab{font-variant-numeric:tabular-nums}
+.ann{position:absolute;z-index:5;background:var(--gold);color:#221b06;font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap}
+svg{display:block}
+</style></head><body>
+</head><body>
+<style>
+.tile{border-radius:12px;background:var(--house);outline:1px solid var(--row);padding:10px 12px;position:relative}
+.tile.on{outline:1.5px solid var(--blue)}.tile.alt{background:transparent;outline:1px dashed var(--slate)}
+.lab{font-size:11px;color:var(--faint)}
+.trk{display:flex;align-items:center;gap:6px;height:26px;font-size:12px;border-radius:6px;padding:0 8px;background:oklch(26% .025 240/.6);white-space:nowrap;overflow:hidden}
+.trk .j{margin-left:auto;font-size:11px;color:var(--dim)}.trk .j.g{color:var(--good)}.trk .j.c{color:var(--coral)}
+.blk{border-radius:5px;flex:none}
+.m{background:oklch(76% .17 155/.5)}.mod{background:oklch(72% .16 230/.6)}.brk{background:var(--coral)}.cur{background:var(--blue);outline:2px solid var(--ink)}
+.grab{width:40px;height:5px;border-radius:3px;background:oklch(92% .01 240/.3);margin:0 auto}
+.drawer{background:oklch(22% .022 240);box-shadow:0 -12px 40px oklch(0% 0 0/.55);border-top:1px solid var(--row)}
+.handle{display:flex;align-items:center;gap:10px}
+.front{border-radius:12px;background:var(--aisle);padding:12px 16px;display:flex;align-items:center;gap:14px;border-bottom:3px solid oklch(14% .015 240)}
+.pull{width:56px;height:8px;border-radius:4px;background:var(--slate)}
+</style>
+<style>
+.piece{border-radius:10px;background:var(--house);outline:1px solid var(--row);padding:8px 10px}.piece b{font-size:13px}
+.story{display:inline-flex;gap:4px;flex-wrap:wrap;margin:0 0 12px}.story span{font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:oklch(70% .15 350/.16);color:var(--rose)}
+.row2{display:flex;align-items:center;gap:8px}
+.big{border-radius:16px;padding:16px;background:var(--aisle);position:relative;overflow:hidden}
+.nudge{display:grid;place-items:center;height:56px;border-radius:14px;background:var(--row);font-size:13px;font-weight:600}
+.nudge small{display:block;font-size:11px;font-weight:400;color:var(--dim)}
+.ahead{height:46px;border-radius:10px;background:var(--house);position:relative;overflow:hidden}
+.why{font-size:12px;color:var(--dim)}
+.sel{outline:2px solid var(--blue)!important;background:oklch(72% .16 230/.1)!important}
+.np-big{font-size:22px;font-weight:600;letter-spacing:-.02em;line-height:1.15}
+</style>
+<h1>Flows · screens from the user stories</h1>
+<p>Each screen names the stories it serves. Listening first (phone-led: the couch), creating after. Same data throughout: your flows Night, Sunday deep, Friday peak; Night playing.</p>
+
+<!-- ===== A. START ===== -->
+<section class="sec"><h2>A · Start: music in one tap, fresh every time</h2>
+<div class="story"><span>1 start without choosing songs</span><span>2 replay fresh</span><span>11 a mix you liked becomes a flow</span></div>
+<p>The Flows tab is a launcher. The first big button plays what fits right now (the flow you play most at this hour). Your flows are one-tap tiles that say "a new take" because each play is a cousin of the last. Below, mixes you saved can become flows in one tap, the most common way a flow is born.</p>
+<div class="pair">
+<div class="phone">
+  <div class="pt"><div class="row1"><b>Music</b><span class="ib"></span></div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div></div>
+  <div class="pb" style="gap:10px">
+    <div class="big" style="background:linear-gradient(160deg,oklch(30% .06 240),oklch(22% .03 260))"><div class="lab">Tonight, you usually play</div><div class="np-big" style="margin:4px 0 10px">Night</div><svg viewBox="0 0 330 40" style="width:100%;height:40px"><path d="M0 34 C60 32 110 10 220 6 C270 12 310 24 330 30" fill="none" stroke="var(--blue)" stroke-width="2.5"/></svg><div class="row2" style="margin-top:10px"><span class="btn pri" style="flex:1;height:44px;font-size:15px">▶ Play a new take</span></div></div>
+    <div class="h">Your flows</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <div class="big" style="padding:12px"><b>Sunday deep</b><div class="why">calm, dark · endless</div><div class="row2" style="margin-top:10px"><span class="play sm"></span><span class="lab">new take</span></div></div>
+      <div class="big" style="padding:12px"><b>Friday peak</b><div class="why">climbs · 45 min</div><div class="row2" style="margin-top:10px"><span class="play sm"></span><span class="lab">new take</span></div></div>
+    </div>
+    <div class="h">From mixes you kept</div>
+    <div class="piece row2" style="padding:10px 12px"><div style="flex:1"><b>Friday 23:10</b><div class="why">kept from Night · 12 tracks</div></div><span class="btn" style="height:30px">Make it a flow</span></div>
+  </div>
+  <div class="pbar"><div class="np"><div class="ic"></div><div class="tx">Noir<small>Night › peak</small></div><div class="pl"></div></div><div class="dock"><span><i></i>Home</span><span><i></i>Media</span><span class="s"></span><span class="on"><i></i>Music</span><span><i></i>Library</span></div></div>
+</div>
+<div class="desk">
+  <div class="rail"><div class="logo"></div><div class="q"></div><div class="it"><i></i>Home</div><div class="it"><i></i>Media</div><div class="it"><i></i>Discover</div><div class="it on"><i></i>Music</div><div class="it"><i></i>Library</div></div>
+  <div class="main">
+    <div class="top"><div class="t">Music<small>Friday evening</small></div><div class="search">Search your libraries and online, or paste a link</div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div><div class="bell"></div></div>
+    <div class="body" style="flex-direction:column;gap:12px">
+      <div style="display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:12px">
+        <div class="big" style="background:linear-gradient(160deg,oklch(30% .06 240),oklch(22% .03 260));padding:20px"><div class="lab">Tonight, you usually play</div><div class="np-big" style="font-size:30px;margin:4px 0 12px">Night</div><svg viewBox="0 0 400 60" style="width:100%;height:60px"><path d="M0 52 C80 48 140 14 270 8 C330 16 380 36 400 44" fill="none" stroke="var(--blue)" stroke-width="3"/></svg><div class="row2" style="margin-top:14px"><span class="btn pri" style="height:44px;font-size:15px;padding:0 20px">▶ Play a new take</span><span class="why">1 h · warm-up, peak, come-down</span></div></div>
+        <div class="big"><b style="font-size:17px">Sunday deep</b><div class="why">calm, dark · endless</div><svg viewBox="0 0 260 50" style="width:100%;height:50px;margin:14px 0"><path d="M0 28 C90 27 180 28 260 26" fill="none" stroke="var(--blue)" stroke-width="2.5"/></svg><div class="row2"><span class="play"></span><span class="lab">new take</span></div></div>
+        <div class="big"><b style="font-size:17px">Friday peak</b><div class="why">climbs · 45 min</div><svg viewBox="0 0 260 50" style="width:100%;height:50px;margin:14px 0"><path d="M0 46 C90 42 180 12 260 4" fill="none" stroke="var(--blue)" stroke-width="2.5"/></svg><div class="row2"><span class="play"></span><span class="lab">new take</span></div></div>
+      </div>
+      <div class="h">From mixes you kept</div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px"><div class="piece row2" style="padding:12px"><div style="flex:1"><b>Friday 23:10</b><div class="why">kept from Night · 12 tracks</div></div><span class="btn">Make it a flow</span></div><div class="piece row2" style="padding:12px"><div style="flex:1"><b>neuro 2024</b><div class="why">imported playlist · 38 tracks</div></div><span class="btn">Make it a flow</span></div></div>
+    </div>
+    <div class="bar"><div class="ic"></div><div class="tx">Noir<small>Night › peak · 174 BPM</small></div><div class="pl"></div></div>
+  </div>
+</div>
+</div></section>
+
+<!-- ===== B. STEER ===== -->
+<section class="sec"><h2>B · Steer while it plays</h2>
+<div class="story"><span>3 steer what's to come</span><span>4 choose at a fork</span><span>5 skips adapt it</span><span>10 from the couch</span></div>
+<p>The player gains a Steer panel: six big nudges (more energy, calmer, darker, brighter, faster, slower). A nudge reshapes only what is still to come, and the strip above shows how: the next 20 minutes, before and after. The flow itself is untouched. The fork shows up here when it is near, and skips are visible as what they did ("2 skips: going deep").</p>
+<div class="pair">
+<div class="phone" style="background:oklch(12% .02 260)">
+  <div class="pb" style="padding-top:18px;gap:12px">
+    <div class="row2"><span class="lab">Night › peak</span><span style="flex:1"></span><span class="lab">⌄</span></div>
+    <div><div class="np-big">Noir</div><div class="why">Teddy Killerz · 174 BPM · Up a fifth</div></div>
+    <div><div class="row2"><span class="h" style="flex:1">The next 20 minutes</span><span class="lab" style="color:var(--blue)">after "Calmer"</span></div>
+      <div class="ahead" style="margin-top:6px"><svg viewBox="0 0 360 46" preserveAspectRatio="none" style="width:100%;height:100%"><path d="M0 30 C90 24 200 10 360 6" fill="none" stroke="oklch(92% .01 240/.35)" stroke-width="2" stroke-dasharray="5 4"/><path d="M0 30 C90 28 200 26 360 30" fill="none" stroke="var(--blue)" stroke-width="2.5"/><line x1="40" x2="40" y1="0" y2="46" stroke="var(--ink)" stroke-width="1.5"/></svg></div>
+      <div class="why" style="margin-top:4px">holds steady instead of climbing · 4 tracks change</div></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+      <div class="nudge">More energy</div><div class="nudge sel">Calmer<small>applied</small></div><div class="nudge">Faster</div>
+      <div class="nudge">Darker</div><div class="nudge">Brighter</div><div class="nudge">Slower</div>
+    </div>
+    <div style="padding:10px 12px;border:1px dashed var(--blue);border-radius:12px"><div class="row2"><b style="flex:1">In 2 tracks it can go deep</b><span class="lab">2 skips</span></div><div class="row2" style="margin-top:8px"><span class="btn" style="flex:1">Stay on peak</span><span class="btn" style="flex:1">Go deep</span></div><div class="why" style="margin-top:6px">you skipped 2 of the last 4, so it will go deep unless you choose</div></div>
+    <div class="row2"><span class="btn gh" style="flex:1">Undo steering</span><span class="btn gh" style="flex:1">Keep this as a flow…</span></div>
+  </div>
+  <div class="dock" style="position:absolute;left:0;right:0;bottom:0;justify-content:center;gap:34px;font-size:13px;padding:14px;background:oklch(14% .02 260);border-top:1px solid var(--row)"><span>Previous</span><span style="width:52px;height:52px;border-radius:50%;background:var(--blue)"></span><span>Skip</span></div>
+</div>
+<div class="desk" style="background:oklch(12% .02 260)">
+  <div class="main" style="padding:20px 24px;gap:16px">
+    <div class="row2"><span class="lab">Night › peak · 32 min in</span><span style="flex:1"></span><span class="btn">Edit flow</span></div>
+    <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:20px;flex:1">
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div><div class="np-big" style="font-size:40px">Noir</div><div class="why">Teddy Killerz · 174 BPM · Up a fifth from D_Minds</div></div>
+        <div class="big"><div class="row2"><span class="h" style="flex:1">The next 20 minutes</span><span class="lab" style="color:var(--blue)">after "Calmer"</span></div><div class="ahead" style="height:90px;margin-top:8px"><svg viewBox="0 0 600 90" preserveAspectRatio="none" style="width:100%;height:100%"><path d="M0 60 C150 48 330 20 600 10" fill="none" stroke="oklch(92% .01 240/.35)" stroke-width="2" stroke-dasharray="6 5"/><path d="M0 60 C150 56 330 54 600 60" fill="none" stroke="var(--blue)" stroke-width="3"/><line x1="60" x2="60" y1="0" y2="90" stroke="var(--ink)" stroke-width="1.5"/><text x="66" y="14" fill="var(--ink)" font-size="12">now</text></svg></div><div class="why" style="margin-top:6px">holds steady instead of climbing · 4 tracks change · the flow itself is unchanged</div></div>
+        <div style="padding:12px 14px;border:1px dashed var(--blue);border-radius:12px" class="row2"><b>In 2 tracks it can go deep</b><span class="why" style="flex:1">you skipped 2 of the last 4: it will go deep unless you choose</span><span class="btn">Stay on peak</span><span class="btn">Go deep</span></div>
+      </div>
+      <div class="big" style="display:flex;flex-direction:column;gap:10px"><div class="h">Steer</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div class="nudge">More energy</div><div class="nudge sel">Calmer<small>applied</small></div><div class="nudge">Darker</div><div class="nudge">Brighter</div><div class="nudge">Faster</div><div class="nudge">Slower</div></div>
+        <div class="row2" style="margin-top:auto"><span class="btn gh" style="flex:1">Undo steering</span><span class="btn gh" style="flex:1">Keep this as a flow…</span></div>
+      </div>
+    </div>
+    <div style="height:56px;border-radius:14px;background:oklch(16% .02 260);display:flex;align-items:center;justify-content:center;gap:30px;color:var(--dim)"><span>Previous</span><span style="width:44px;height:44px;border-radius:50%;background:var(--blue)"></span><span>Skip</span></div>
+  </div>
+</div>
+</div></section>
+
+<!-- ===== C. WHY + SWAP ===== -->
+<section class="sec"><h2>C · Why this track, and swap it</h2>
+<div class="story"><span>7 understand why</span><span>8 fix one track</span></div>
+<p>Tap any track in Up next: a sheet says in words why it is there (the join, what the flow asked for, what was relaxed), then offers the tracks that would fit the same spot better, each with its own why. Swap changes this one track only.</p>
+<div class="pair">
+<div class="phone">
+  <div class="pb" style="padding-top:18px;gap:4px"><div class="h">Up next</div><div class="trk sel">Wanna<span class="j g">Match</span></div><div class="trk">Dune<span class="j">Down a fifth</span></div><div class="trk">Fade Black – Elysium<span class="j c">Break</span></div></div>
+  <div class="drawer" style="position:absolute;left:0;right:0;bottom:0;height:560px;border-radius:24px 24px 0 0;padding:12px 16px;display:flex;flex-direction:column;gap:10px">
+    <div class="grab"></div>
+    <div><div style="font-size:18px;font-weight:600">Wanna</div><div class="why">next · 172 BPM · G Aeolian</div></div>
+    <div class="big" style="padding:12px;background:var(--house)"><div class="h" style="margin-bottom:6px">Why it's here</div><div style="font-size:14px;line-height:1.5">Same key as Noir, so it flows straight on. The peak wants energy around 0.8; Wanna sits at 0.93. Nothing was relaxed.</div></div>
+    <div class="h">Would fit this spot</div>
+    <div class="piece"><div class="row2"><b style="flex:1">Pure Action</b><span class="btn pri" style="height:30px">Swap</span></div><div class="why">same key too, closer to the energy asked</div></div>
+    <div class="piece"><div class="row2"><b style="flex:1">Aurora (Justin Hawkes Remix)</b><span class="btn" style="height:30px">Swap</span></div><div class="why">relative major: a touch brighter</div></div>
+    <div class="row2"><span class="btn gh" style="flex:1">Keep Wanna here (pin)</span><span class="btn gh" style="flex:1">Remove</span></div>
+  </div>
+</div>
+<div class="desk">
+  <div class="rail"><div class="logo"></div><div class="q"></div><div class="it"><i></i>Home</div><div class="it"><i></i>Media</div><div class="it"><i></i>Discover</div><div class="it on"><i></i>Music</div><div class="it"><i></i>Library</div></div>
+  <div class="main">
+    <div class="top"><div class="t">Night<small>playing · a new take</small></div><div class="search">Search your libraries and online, or paste a link</div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div><div class="bell"></div></div>
+    <div class="body" style="gap:16px">
+      <div style="flex:1;display:flex;flex-direction:column;gap:4px"><div class="h">Up next</div><div class="trk" style="background:oklch(72% .16 230/.18)">▶ Noir<span class="j g">Up a fifth</span></div><div class="trk sel">Wanna<span class="j g">Match</span></div><div class="trk">Dune<span class="j">Down a fifth</span></div><div class="trk">Aurora<span class="j g">Match</span></div><div class="trk">Fade Black – Elysium<span class="j c">Break</span></div></div>
+      <div class="big" style="width:420px;display:flex;flex-direction:column;gap:10px"><div><div style="font-size:20px;font-weight:600">Wanna</div><div class="why">next · 172 BPM · G Aeolian</div></div><div style="font-size:14px;line-height:1.55;padding:12px;border-radius:10px;background:var(--house)">Same key as Noir, so it flows straight on. The peak wants energy around 0.8; Wanna sits at 0.93. Nothing was relaxed.</div><div class="h">Would fit this spot</div><div class="piece"><div class="row2"><b style="flex:1">Pure Action</b><span class="btn pri" style="height:28px">Swap</span></div><div class="why">same key too, closer to the energy asked</div></div><div class="piece"><div class="row2"><b style="flex:1">Aurora</b><span class="btn" style="height:28px">Swap</span></div><div class="why">relative major: a touch brighter</div></div><div class="row2"><span class="btn gh">Pin</span><span class="btn gh">Remove</span></div></div>
+    </div>
+    <div class="bar"><div class="ic"></div><div class="tx">Noir<small>Night › peak · 174 BPM</small></div><div class="pl"></div></div>
+  </div>
+</div>
+</div></section>
+
+<!-- ===== D. KEEP ===== -->
+<section class="sec"><h2>D · Keep a moment</h2>
+<div class="story"><span>6 keep a run that worked</span><span>11 …and make it a flow</span></div>
+<p>In the history of what played, drag over a run of tracks (or "Keep the last hour"). Three ways to keep it: as a mix (these exact tracks), or as a flow (its shape, to replay fresh), or both.</p>
+<div class="pair">
+<div class="phone">
+  <div class="pb" style="padding-top:18px;gap:4px"><div class="h">Played tonight</div>
+    <div class="trk" style="opacity:.6">The Hole</div><div class="trk" style="opacity:.6">Stargazer</div>
+    <div style="border-radius:10px;outline:2px solid var(--blue);background:oklch(72% .16 230/.08);padding:4px;display:flex;flex-direction:column;gap:3px"><div class="trk">A Taste Of Hope<span class="j g">Match</span></div><div class="trk">D_Minds<span class="j">Brighter mode</span></div><div class="trk">Noir<span class="j g">Up a fifth</span></div><div class="trk">Wanna<span class="j g">Match</span></div></div>
+    <div class="trk" style="opacity:.6">Dune</div>
+  </div>
+  <div class="drawer" style="position:absolute;left:0;right:0;bottom:0;height:330px;border-radius:24px 24px 0 0;padding:12px 16px;display:flex;flex-direction:column;gap:10px">
+    <div class="grab"></div><div style="font-size:17px;font-weight:600">Keep these 4 tracks</div><div class="why">14 min · climbs, one lift</div>
+    <div class="piece" style="padding:12px"><b>As a mix</b><div class="why">these exact tracks, to play again as they are</div></div>
+    <div class="piece" style="padding:12px"><b>As a flow</b><div class="why">their shape (the climb, the lift), to replay fresh</div></div>
+    <span class="btn pri" style="height:42px">Keep both</span>
+  </div>
+</div>
+<div class="desk">
+  <div class="rail"><div class="logo"></div><div class="q"></div><div class="it"><i></i>Home</div><div class="it"><i></i>Media</div><div class="it"><i></i>Discover</div><div class="it on"><i></i>Music</div><div class="it"><i></i>Library</div></div>
+  <div class="main">
+    <div class="top"><div class="t">Night<small>played tonight</small></div><div class="search">Search your libraries and online, or paste a link</div><div class="tabs"><span class="on">Flows</span><span>Mixes</span><span>Library</span></div><div class="bell"></div></div>
+    <div class="body" style="gap:16px">
+      <div style="flex:1;display:flex;flex-direction:column;gap:4px"><div class="row2"><span class="h" style="flex:1">Played tonight</span><span class="btn">Keep the last hour</span></div><div class="trk" style="opacity:.6">The Hole</div><div class="trk" style="opacity:.6">Stargazer</div><div style="border-radius:10px;outline:2px solid var(--blue);background:oklch(72% .16 230/.08);padding:4px;display:flex;flex-direction:column;gap:3px"><div class="trk">A Taste Of Hope<span class="j g">Match</span></div><div class="trk">D_Minds<span class="j">Brighter mode</span></div><div class="trk">Noir<span class="j g">Up a fifth</span></div><div class="trk">Wanna<span class="j g">Match</span></div></div><div class="trk" style="opacity:.6">Dune</div></div>
+      <div class="big" style="width:380px;display:flex;flex-direction:column;gap:10px"><div style="font-size:18px;font-weight:600">Keep these 4 tracks</div><div class="why">14 min · climbs, one lift</div><svg viewBox="0 0 340 50" style="width:100%;height:50px"><path d="M0 44 C100 40 200 16 340 8" fill="none" stroke="var(--blue)" stroke-width="2.5"/><path d="M220 10 l5 6 l5 -6z" fill="var(--blue)"/></svg><div class="piece" style="padding:12px"><b>As a mix</b><div class="why">these exact tracks</div></div><div class="piece" style="padding:12px"><b>As a flow</b><div class="why">their shape, to replay fresh</div></div><span class="btn pri" style="height:40px">Keep both</span></div>
+    </div>
+    <div class="bar"><div class="ic"></div><div class="tx">Noir<small>Night › peak · 174 BPM</small></div><div class="pl"></div></div>
+  </div>
+</div>
+</div></section>
+
+<!-- ===== E. CREATE ===== -->
+<section class="sec"><h2>E · Shape an evening (create)</h2>
+<div class="story"><span>12 shape the arc</span><span>13 place a moment</span><span>14 plan alternatives</span><span>15 can my library carry it</span><span>16 reuse pieces</span></div>
+<p>A deliberate place, opened from "Edit flow" or "New flow". You draw the evening's energy as one line over the clock (start 21:30, end 00:30), drop moments on it (a lift, a break), and add an alternative at a point ("if I skip a lot, go deep"). Under the line, the library's answer: where it is comfortable, where it is thin, in words. Pieces you reuse sit in a tray. No tracks.</p>
+<div class="pair">
+<div class="desk">
+  <div class="rail"><div class="logo"></div><div class="q"></div><div class="it"><i></i>Home</div><div class="it"><i></i>Media</div><div class="it"><i></i>Discover</div><div class="it on"><i></i>Music</div><div class="it"><i></i>Library</div></div>
+  <div class="main">
+    <div class="top"><div class="t">Shape · Night<small>21:30 → 00:30</small></div><span style="flex:1"></span><span class="btn">Listen to a take</span><span class="btn pri">Done</span></div>
+    <div class="body" style="flex-direction:column;gap:12px">
+      <div class="big" style="padding:18px 20px">
+        <div class="row2"><span class="h" style="flex:1">Energy over the evening</span><span class="lab">drag the line · tap it to add a moment</span></div>
+        <svg viewBox="0 0 1000 240" style="width:100%;height:240px;margin-top:8px">
+          <g stroke="oklch(30% .02 240)"><line x1="0" x2="1000" y1="220" y2="220"/><line x1="250" x2="250" y1="0" y2="220" stroke-dasharray="3 5"/><line x1="500" x2="500" y1="0" y2="220" stroke-dasharray="3 5"/><line x1="750" x2="750" y1="0" y2="220" stroke-dasharray="3 5"/></g>
+          <g fill="var(--faint)" font-size="12"><text x="0" y="236">21:30</text><text x="236" y="236">22:15</text><text x="486" y="236">23:00</text><text x="736" y="236">23:45</text><text x="950" y="236">00:30</text></g>
+          <path d="M0 190 C150 180 250 110 400 70 S620 40 700 50 C800 90 900 160 1000 190 L1000 220 L0 220Z" fill="oklch(72% .16 230/.14)"/>
+          <path d="M0 190 C150 180 250 110 400 70 S620 40 700 50 C800 90 900 160 1000 190" fill="none" stroke="var(--blue)" stroke-width="3"/>
+          <path d="M520 46 C600 80 680 120 760 140" fill="none" stroke="var(--blue)" stroke-width="2" stroke-dasharray="6 5" opacity=".6"/><text x="600" y="128" fill="var(--dim)" font-size="12">alternative: deep, if I skip a lot</text>
+          <g><path d="M420 30 l7 9 l7 -9z" fill="var(--blue)"/><text x="438" y="38" fill="var(--ink)" font-size="13">a lift</text><path d="M700 22 l7 9 l7 -9z" fill="var(--coral)"/><text x="718" y="30" fill="var(--coral)" font-size="13">a break</text></g>
+          <circle cx="0" cy="190" r="8" fill="var(--house)" stroke="var(--blue)" stroke-width="2.5"/><circle cx="400" cy="70" r="8" fill="var(--house)" stroke="var(--blue)" stroke-width="2.5"/><circle cx="700" cy="50" r="8" fill="var(--house)" stroke="var(--blue)" stroke-width="2.5"/><circle cx="1000" cy="190" r="8" fill="var(--house)" stroke="var(--blue)" stroke-width="2.5"/>
+        </svg>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:6px">
+          <div class="piece"><b style="color:var(--good)">21:30–22:30 comfortable</b><div class="why">22 tracks fit the warm-up</div></div>
+          <div class="piece"><b style="color:var(--good)">22:30–23:30 fine</b><div class="why">14 tracks for the peak; tempo is the limit</div></div>
+          <div class="piece"><b style="color:var(--gold)">after 23:45 thin</b><div class="why">only 5 tracks under 150 BPM: it will repeat feels or relax tempo</div></div>
+        </div>
+      </div>
+      <div class="row2"><span class="h" style="margin-right:6px">Reuse</span><span class="chip">Warm-up shape</span><span class="chip">The lift</span><span class="chip">Come-down</span><span class="chip">D&amp;B only</span><span class="chip" style="background:transparent;outline:1px dashed var(--slate)">+ save a piece of this</span></div>
+    </div>
+  </div>
+</div>
+<div class="phone">
+  <div class="pt"><div class="row1"><b>Shape · Night</b><span class="btn pri" style="height:32px">Done</span></div></div>
+  <div class="pb" style="gap:10px">
+    <div class="big" style="padding:12px"><div class="h">Energy over the evening</div><svg viewBox="0 0 340 180" style="width:100%;height:180px;margin-top:6px"><path d="M0 150 C60 144 100 80 160 56 S250 32 280 40 C310 70 330 120 340 150" fill="none" stroke="var(--blue)" stroke-width="3"/><circle cx="160" cy="56" r="9" fill="var(--house)" stroke="var(--blue)" stroke-width="2.5"/><path d="M168 22 l6 8 l6 -8z" fill="var(--blue)"/><path d="M276 14 l6 8 l6 -8z" fill="var(--coral)"/><g fill="var(--faint)" font-size="11"><text x="0" y="176">21:30</text><text x="150" y="176">23:00</text><text x="300" y="176">00:30</text></g></svg></div>
+    <div class="row2" style="flex-wrap:wrap"><span class="chip b">+ a lift</span><span class="chip c">+ a break</span><span class="chip">+ an alternative</span></div>
+    <div class="piece"><b style="color:var(--gold)">After 23:45 it gets thin</b><div class="why">only 5 tracks under 150 BPM</div></div>
+  </div>
+</div>
+</div></section>
+</body></html>

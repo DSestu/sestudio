@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flow player</title>
+<style>
+:root{--bg:oklch(14% .015 240);--house:oklch(18% .02 240);--row:oklch(23% .02 240);--ink:oklch(94% .01 240);--dim:oklch(70% .02 240);--faint:oklch(55% .02 240);--blue:oklch(72% .16 230);--rose:oklch(70% .15 350);--mint:oklch(78% .14 160)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 ui-sans-serif,system-ui,sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.wrap{max-width:980px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:20px;margin:0 0 14px;letter-spacing:-.01em}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.card{background:var(--house);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px;text-align:left}
+.card:hover{background:var(--row)}
+.card b{font-size:17px}.card .sub{color:var(--dim);font-size:13px}
+.futs{display:grid;gap:6px}.fut{font-size:13px;color:var(--dim)}.fut i{font-style:normal;color:var(--ink)}
+.back{color:var(--dim);font-size:14px;margin-bottom:12px}
+.now{display:flex;gap:16px;align-items:center}
+.art{width:96px;height:96px;border-radius:12px;flex:none}
+.art.sm{width:40px;height:40px;border-radius:8px}
+.title{font-size:26px;font-weight:600;letter-spacing:-.02em;line-height:1.15}
+.meta{color:var(--dim);font-size:13px}
+.bar{height:6px;border-radius:3px;background:var(--row);margin:14px 0 4px;cursor:pointer;position:relative}.bar i{position:absolute;inset:0 auto 0 0;background:var(--ink);border-radius:3px}
+.times{display:flex;justify-content:space-between;font-size:12px;color:var(--faint)}
+.ctl{display:flex;justify-content:center;gap:28px;align-items:center;margin:8px 0 16px}
+.ctl .pp{width:56px;height:56px;border-radius:50%;background:var(--blue);color:oklch(15% .02 240);font-weight:700}
+#route{width:100%;height:70px;display:block;margin:4px 0 14px}
+.h{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--faint);margin:16px 0 8px}
+.trk{display:flex;gap:10px;align-items:center;padding:6px 8px;border-radius:10px}
+.trk .t,.trk .m{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.trk .m{font-size:12px;color:var(--dim)}
+.trk>div{min-width:0}
+.fork{display:grid;gap:10px;align-items:start}
+.lane{display:block;min-width:0;border-radius:14px;padding:8px;background:var(--house);text-align:left;outline:2px solid transparent;opacity:.55}
+.lane.on{opacity:1;outline-color:var(--c)}
+.lane .lh{padding:4px 8px 6px}.lane .lh .r1{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.lane .lh b{font-size:16px;color:var(--c)}.lane .tag{font-size:12px;color:var(--dim);text-align:right}
+.lane .desc{font-size:12px;color:var(--dim);margin-top:2px}
+.lane .cond{display:inline-block;margin-top:6px;font-size:12px;padding:3px 8px;border-radius:99px;background:var(--row);color:var(--ink)}
+.lane .cond i{font-style:normal;color:var(--c);font-weight:600}
+.lane .more{font-size:12px;color:var(--dim);padding:4px 8px}
+.took{border-radius:14px;background:var(--house);padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.took b{color:var(--c)}.took .others{font-size:13px;color:var(--dim)}.took .others span{white-space:nowrap}
+.why{font-size:12px;color:var(--dim);margin-top:6px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--row);padding:10px 16px;border-radius:12px;font-size:14px;box-shadow:0 6px 24px oklch(0% 0 0/.4)}
+.pl .left{display:flex;flex-direction:column;align-items:center;text-align:center}
+.pl .left .art.xl{width:min(64vw,300px);height:min(64vw,300px);border-radius:18px;margin:4px 0 16px}
+.pl .left .bar,.pl .left .times,.pl .left .ctl{width:100%}
+.pl .left .meta{margin-top:2px}
+.pl .right{margin-top:8px}
+.pl .right .h:first-child{margin-top:4px}
+.under{display:block;text-align:center;font-size:12px;color:var(--faint);margin:-4px 0 4px}
+@media (min-width:900px){.wrap.wide{max-width:1240px}.pl{display:grid;grid-template-columns:380px minmax(0,1fr);gap:40px;align-items:start}
+  .pl .left{position:sticky;top:20px}.pl .right{margin-top:0;background:oklch(16% .018 240);border-radius:18px;padding:16px 18px}.under{display:none}}
+.mini{position:fixed;left:12px;right:12px;bottom:12px;max-width:720px;margin:0 auto;background:var(--row);border-radius:16px;padding:10px 12px;display:flex;gap:10px;align-items:center;text-align:left;box-shadow:0 8px 30px oklch(0% 0 0/.45)}
+.mini>div:not(.art){min-width:0;flex:1}.mini .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}.mini .m{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini .fk{font-size:12px;margin-top:2px;color:var(--ink)}.mini .fk b{color:var(--c)}
+.mini .pp{width:40px;height:40px;border-radius:50%;background:var(--blue);color:oklch(15% .02 240);font-size:12px;font-weight:700;flex:none}
+body.has-mini .wrap{padding-bottom:110px}
+@media (max-width:600px){.title{font-size:21px}.art{width:72px;height:72px}.trk{padding:5px 4px;gap:8px}.art.sm{width:32px;height:32px}
+  .fork{gap:6px}.lane{padding:4px}
+  .fork.n3{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px;padding:2px 16px 8px;scroll-padding:0 16px}
+  .fork.n3 .lane{flex:0 0 72%;scroll-snap-align:start}}
+</style></head><body>
+<div class="wrap" id="app">Loading the flow lab…</div>
+<script>addEventListener("error", e => { if (e.target?.tagName === "AUDIO") return; document.getElementById("app").textContent = "Error: " + (e.message || e.target?.src || "a file failed to load") }, true); addEventListener("unhandledrejection", e => { document.getElementById("app").textContent = "Error: " + (e.reason?.message || e.reason) })</script>
+<audio id="au" preload="auto"></audio>
+<script type="module">
+import { load, resolve, render, spans } from './flowgen.js'
+
+const lib = load(await (await fetch('lib.json')).json())
+const night = await (await fetch('night.json')).json()
+night.name = 'Night'
+// the skip condition (spec §5): two skips in the last four tracks before the fork take the deep way
+night.chunks[0].when = { 'deep-stay': { kind: 'skips', count: 2, of: 4 } }
+const late = JSON.parse(JSON.stringify(night))
+late.name = 'Late night'; delete late.chunks[0].when
+late.chunks[0].next = ['peak-lift', 'deep-stay', 'chill']
+late.chunks.splice(3, 0, { id: 'chill', share: 2, next: ['comedown'], layers: { tempo: [[0, 172], [1, 165]], energy: [[0, 0.35], [1, 0.15]], harmony: [{ at: 0.5, kind: 'relative' }] } })
+const FLOWS = [night, late,
+  { name: 'Steady roller', chunks: [{ id: 'roll', share: 1, layers: { tempo: [[0, 172], [1, 174]], energy: [[0, 0.5], [1, 0.7]], harmony: [], genre: [{ from: 0, to: 1, genres: ['Drum & Bass'], strict: 'prefer' }] } }] },
+]
+const LABEL = { warmup: 'Warm-up', 'peak-lift': 'Peak', 'deep-stay': 'Deep', chill: 'Chill', comedown: 'Come-down', roll: 'Roll' }
+const label = id => LABEL[id] || id
+const COLS = ['var(--blue)', 'var(--rose)', 'var(--mint)']
+const FEEL = { up: 'lifts a fifth', down: 'settles a fifth', 'mode+': 'one note brighter', 'mode-': 'one note darker', relative: 'minor ↔ major', break: 'a key reset' }
+const MIN = 60, SEED = 1, SKIP_MARGIN = 30
+const au = document.getElementById('au'), app = document.getElementById('app')
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+// no cover art in the test library: a swatch from the key (hue) and energy (lightness)
+const art = (t, cls = '') => `<div class="art ${cls}" style="background:linear-gradient(135deg,oklch(${40 + t.e * 35}% .13 ${(t.scale?.tonic ?? 6) * 30}),oklch(22% .05 ${(t.scale?.tonic ?? 6) * 30 + 60}))"></div>`
+const row = m => `<div class="trk">${art(m.track, 'sm')}<div><div class="t">${esc(m.track.title)}</div><div class="m">${m.track.bpm} bpm · ${esc(m.track.genre || '')}</div></div></div>`
+const chunk = id => S.flow.chunks.find(c => c.id === id)
+function describe(c) {
+  const L = c.layers || {}, out = []
+  if (L.energy) { const a = L.energy[0][1], b = L.energy.at(-1)[1]; out.push(b - a > .15 ? 'builds up' : a - b > .15 ? 'calms down' : b > .6 ? 'stays intense' : 'stays mellow') }
+  if (L.tempo) out.push(`to ${L.tempo.at(-1)[1]} bpm`)
+  for (const e of L.harmony || []) out.push({ up: 'lifts the key', down: 'settles the key', 'mode+': 'turns brighter', 'mode-': 'turns darker', relative: 'flips minor/major', break: 'resets the key' }[e.kind])
+  const n = {}; out.forEach(x => n[x] = (n[x] || 0) + 1)
+  return Object.entries(n).map(([k, v]) => v > 1 ? `${k} twice` : k).join(', ')
+}
+const condText = c => c.kind === 'skips' ? `if you skip ${c.count} of ${c.of}` : c.kind === 'session' ? `after ${c.minutes} min` : `after ${c.after}`
+const forkOf = flow => flow.chunks.find(c => (c.next || []).length > 1)
+
+// ---------- model ----------
+const S = { flow: null, choices: {}, mix: [], auto: {}, idx: -1, skips: [] }
+function plan(flow, choices, pins = {}) {
+  const r = resolve(flow, choices, lib, { minutes: MIN, seed: SEED })
+  return { chunks: r.chunks, auto: r.auto, mix: render(r.chunks, lib, { minutes: MIN, seed: SEED, pins }) }
+}
+const pastPins = () => Object.fromEntries(S.mix.slice(0, S.idx + 1).map((m, i) => [i, m.track.id]))
+const holds = c => c.kind === 'skips' && S.skips.slice(-c.of).filter(Boolean).length >= c.count
+// the future a condition picks, while the fork is still ahead and nobody chose
+function condPick() {
+  const f = forkOf(S.flow); if (!f?.when || S.choices[f.id] || passed()) return null
+  return Object.entries(f.when).find(([, c]) => holds(c))?.[0] || null
+}
+const passed = () => { const f = forkOf(S.flow); return !!f && S.mix.slice(0, S.idx + 1).some(x => f.next.includes(x.chunk)) }
+const effective = () => { const f = forkOf(S.flow), c = condPick(); return c ? { ...S.choices, [f.id]: c } : S.choices }
+function replan() { const p = plan(S.flow, effective(), pastPins()); S.mix = p.mix; S.auto = { ...S.auto, ...p.auto } }
+function futures() {
+  const f = forkOf(S.flow); if (!f) return null
+  const lanes = f.next.map((n, i) => ({ id: n, col: COLS[i], mix: plan(S.flow, { ...S.choices, [f.id]: n }, pastPins()).mix }))
+  const cond = condPick()
+  return { fork: f, lanes, pick: S.choices[f.id] || cond || S.auto[f.id], by: S.choices[f.id] ? 'you' : cond ? 'cond' : 'flow' }
+}
+
+// ---------- home ----------
+function home() {
+  S.page = 'home'; app.parentElement === document.body && app.classList.remove('wide')
+  app.innerHTML = `<h1>Flows</h1><div class="cards">${FLOWS.map((fl, i) => {
+    const f = forkOf(fl)
+    const base = plan(fl, {})
+    const first = base.mix.filter(m => m.chunk === fl.chunks[0].id).slice(0, 3)
+    const futs = f ? f.next.map(n => { const m = plan(fl, { [f.id]: n }).mix.filter(x => x.chunk === n).slice(0, 2); return `<div class="fut">${label(n)}${f.when?.[n] ? ` (${condText(f.when[n])})` : ''}: <i>${m.map(x => esc(x.track.title)).join(', ')}</i></div>` }).join('') : `<div class="fut">one road: <i>${base.mix.slice(3, 5).map(x => esc(x.track.title)).join(', ')}</i></div>`
+    return `<button class="card" data-i="${i}"><svg viewBox="0 0 300 40" style="width:100%;height:40px">${routeSvg(fl, base, 300, 40, null)}</svg><div><b>${esc(fl.name)}</b><div class="sub">${f ? `${f.next.length} ways after ${label(f.id)}` : 'one road'} · 1 h</div></div><div style="display:flex;gap:6px">${first.map(m => art(m.track, 'sm')).join('')}</div><div class="futs">${futs}</div></button>`
+  }).join('')}</div>`
+  app.querySelectorAll('.card').forEach(b => b.onclick = () => start(FLOWS[+b.dataset.i]))
+  mini()
+}
+// the mini player: one more line when a fork is ahead; tapping it opens the player at the columns
+function mini() {
+  document.querySelector('.mini')?.remove(); document.body.classList.toggle('has-mini', S.idx >= 0)
+  const m = S.mix[S.idx]; if (!m) return
+  const fu = futures(), gone = passed()
+  let fk = ''
+  if (fu && !gone) {
+    const n = S.mix.slice(S.idx + 1).findIndex(x => x.chunk !== fu.fork.id)
+    fk = `<div class="fk" style="--c:${COLS[fu.fork.next.indexOf(fu.pick)]}">${n <= 0 ? 'Fork next' : `Fork in ${n}`} · <b>${label(fu.pick)}</b> ${fu.by === 'you' ? '(your pick)' : fu.by === 'cond' ? '(by your skips)' : ''} · change</div>`
+  }
+  const d = document.createElement('div'); d.className = 'mini'
+  d.innerHTML = `${art(m.track, 'sm')}<div><div class="t">${esc(m.track.title)}</div><div class="m">${esc(S.flow.name)} · ${label(m.chunk)}</div>${fk}</div><button class="pp">${au.paused ? 'Play' : 'Pause'}</button>`
+  d.onclick = e => { if (e.target.closest('.pp')) { au.paused ? au.play() : au.pause(); e.target.textContent = au.paused ? 'Play' : 'Pause'; return } draw(); document.getElementById('fork')?.scrollIntoView({ block: 'start' }) }
+  document.body.append(d)
+}
+const show = () => S.page === 'player' ? draw() : home()
+
+// ---------- route strip: a thin metro line, the fork splits into lanes ----------
+function routeSvg(flow, p, w, h, nowF) {
+  const f = forkOf(flow)
+  const geo = {}
+  const paths = f ? f.next.map(n => resolve(flow, { [f.id]: n }, lib, { minutes: MIN, seed: SEED }).chunks) : [p.chunks]
+  paths.forEach(cs => spans(cs).forEach(s => { geo[s.c.id] ??= { a: s.a, b: s.b, lane: 0, col: COLS[0] } }))
+  if (f) f.next.forEach((n, i) => { geo[n].lane = f.next.length === 2 ? (i ? 1 : -1) : i - (f.next.length - 1) / 2; geo[n].col = COLS[i] })
+  const pad = 8, X = v => pad + v * (w - 2 * pad), Y = l => h / 2 + l * (h / 2 - 8)
+  const taken = new Set(p.chunks.map(c => c.id))
+  const decided = nowF != null && passed()
+  let o = ''
+  for (const c of flow.chunks) {
+    const g = geo[c.id]; if (!g) continue
+    const par = flow.chunks.find(x => (x.next || []).includes(c.id))
+    const y0 = par && geo[par.id] ? Y(geo[par.id].lane) : Y(g.lane), y = Y(g.lane)
+    const op = decided && !taken.has(c.id) ? .12 : taken.has(c.id) ? 1 : .45
+    o += `<path d="M${X(g.a)} ${y0} L${X(g.a) + Math.min(14, (X(g.b) - X(g.a)) / 3)} ${y} L${X(g.b)} ${y}" fill="none" stroke="${g.col}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="${op}"/>`
+    if (c.next?.length === 1 && geo[c.next[0]]?.lane === 0 && g.lane !== 0) o += `<path d="M${X(g.b)} ${y} L${X(g.b) + 10} ${Y(0)}" stroke="${g.col}" stroke-width="4" stroke-linecap="round" opacity="${op}"/>`
+    if (h > 50) o += `<text x="${(X(g.a) + X(g.b)) / 2}" y="${y + 4}" text-anchor="middle" stroke="var(--bg)" stroke-width="5" paint-order="stroke" font-size="11" fill="${taken.has(c.id) ? 'var(--ink)' : 'var(--faint)'}" opacity="${decided && !taken.has(c.id) ? .3 : 1}">${label(c.id)}</text>`
+  }
+  if (nowF != null) o += `<circle cx="${X(nowF)}" cy="${Y(geo[S.mix[S.idx]?.chunk]?.lane || 0)}" r="6" fill="var(--ink)"/>`
+  return o
+}
+
+// ---------- player ----------
+function start(flow) { S.page = 'player'; S.flow = flow; S.choices = {}; S.auto = {}; S.skips = []; S.idx = -1; const p = plan(flow, {}); S.mix = p.mix; S.auto = p.auto; playAt(0) }
+function playAt(i) {
+  if (i >= S.mix.length) { stop(); S.idx = -1; return home() }
+  const before = futures()?.pick
+  S.idx = i
+  const f = forkOf(S.flow)
+  if (f && !S.choices[f.id] && f.next.includes(S.mix[i].chunk)) S.choices[f.id] = S.mix[i].chunk
+  replan() // a skip can flip a condition: the future re-renders, the past stays
+  const after = futures()?.pick
+  if (before && after && before !== after && !passed()) toast(`${label(after)} next: you skipped ${S.skips.slice(-4).filter(Boolean).length} of the last 4`)
+  au.src = 'lib/' + encodeURIComponent(S.mix[i].track.file); au.play().catch(() => {}); show()
+}
+function stop() { au.pause(); au.removeAttribute('src') }
+au.onended = () => { S.skips.push(false); playAt(S.idx + 1) }
+function skip() { const m = S.mix[S.idx]; S.skips.push((m.track.dur - (au.currentTime || 0)) > SKIP_MARGIN); playAt(S.idx + 1) }
+function choose(n) { S.choices[forkOf(S.flow).id] = n; replan(); show() }
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 3500) }
+
+function forkColumns(fu, k) {
+  const own = l => l.mix.slice(k).filter(x => x.chunk === l.id)
+  const tag = l => l.id !== fu.pick ? 'tap to take' : fu.by === 'you' ? 'your pick' : fu.by === 'cond' ? 'by your skips' : "the flow's pick"
+  const cond = l => {
+    const c = fu.fork.when?.[l.id]; if (!c) return ''
+    const n = c.kind === 'skips' ? S.skips.slice(-c.of).filter(Boolean).length : null
+    return `<div class="cond">${condText(c)}${n != null ? ` · <i>${Math.min(n, c.count)}</i> so far` : ''}</div>`
+  }
+  return `<div class="h" id="fork">Then, pick a way</div><div class="fork n${fu.lanes.length}" style="grid-template-columns:repeat(${fu.lanes.length},minmax(0,1fr))">${fu.lanes.map(l => `<button class="lane ${l.id === fu.pick ? 'on' : ''}" style="--c:${l.col}" data-n="${l.id}"><div class="lh"><div class="r1"><b>${label(l.id)}</b><span class="tag">${tag(l)}</span></div><div class="desc">${describe(chunk(l.id))}</div>${cond(l)}</div>${own(l).slice(0, 5).map(row).join('')}${own(l).length > 5 ? `<div class="more">+ ${own(l).length - 5} more</div>` : ''}</button>`).join('')}</div><div class="why">${fu.lanes.length > 2 ? 'Swipe to see every way. ' : ''}The flow takes the outlined way if you do nothing. Every column is the real tracks that way would play.</div>`
+}
+
+function draw() {
+  const m = S.mix[S.idx], fu = futures(), gone = passed()
+  const ahead = S.mix.slice(S.idx + 1)
+  let list = ''
+  if (fu && !gone) {
+    const toFork = ahead.findIndex(x => x.chunk !== fu.fork.id)
+    const before = ahead.slice(0, toFork < 0 ? ahead.length : toFork)
+    const k = S.idx + 1 + before.length
+    if (before.length) list += `<div class="h">${label(fu.fork.id)} · ${before.length} to the fork</div>${before.map(row).join('')}`
+    list += forkColumns(fu, k)
+    const after = S.mix.slice(k).filter(x => !fu.fork.next.includes(x.chunk))
+    if (after.length) list += `<div class="h">Then ${label(after[0].chunk)}</div>${after.slice(0, 4).map(row).join('')}`
+  } else {
+    if (fu) {
+      // past the fork: the way taken, and the others in one line; no switching back, the past is fixed
+      const took = S.mix.find(x => fu.fork.next.includes(x.chunk)).chunk, i = fu.fork.next.indexOf(took)
+      const others = fu.fork.next.filter(n => n !== took)
+      list += `<div class="took" style="--c:${COLS[i]}"><div>You're on <b>${label(took)}</b> · ${describe(chunk(took))}</div><div class="others">Not taken: ${others.map(n => `<span>${label(n)}</span>`).join(' · ')}. Next time this flow plays, the fork comes back.</div></div>`
+    }
+    let last = m.chunk
+    list += `<div class="h">Up next · ${label(m.chunk)}</div>` + ahead.slice(0, 8).map(x => { const hd = x.chunk !== last ? `<div class="h">${label(x.chunk)}</div>` : ''; last = x.chunk; return hd + row(x) }).join('')
+  }
+  S.page = 'player'; document.querySelector('.mini')?.remove(); document.body.classList.remove('has-mini'); app.classList.add('wide')
+  const ahead1 = fu && !gone ? S.mix.slice(S.idx + 1).findIndex(x => x.chunk !== fu.fork.id) : -1
+  app.innerHTML = `<button class="back" id="back">‹ Flows</button><div class="pl">
+  <div class="left">${art(m.track, 'xl')}<div class="title">${esc(m.track.title)}</div><div class="meta">${esc(S.flow.name)} · ${label(m.chunk)} · ${m.track.bpm} bpm${m.join && m.join !== 'match' ? ` · ${FEEL[m.join]}` : ''}</div>
+  <div class="bar" id="bar"><i id="pos"></i></div><div class="times"><span id="cur">0:00</span><span>${fmt(m.track.dur)}</span></div>
+  <div class="ctl"><button id="prev">Previous</button><button class="pp" id="pp">${au.paused ? 'Play' : 'Pause'}</button><button id="next">Skip</button></div>
+  <span class="under">${fu && !gone ? `Fork in ${Math.max(0, ahead1)} · scroll for the ways ↓` : 'Up next ↓'}</span></div>
+  <div class="right"><div class="h">The flow</div><svg id="route" viewBox="0 0 900 70" preserveAspectRatio="none"></svg>${list}</div></div>`
+  document.getElementById('back').onclick = () => { scrollTo(0, 0); home() }
+  document.getElementById('prev').onclick = () => playAt(Math.max(0, S.idx - 1))
+  document.getElementById('next').onclick = skip
+  document.getElementById('pp').onclick = () => { au.paused ? au.play() : au.pause(); document.getElementById('pp').textContent = au.paused ? 'Play' : 'Pause' }
+  document.getElementById('bar').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); au.currentTime = (e.clientX - r.left) / r.width * (au.duration || m.track.dur) }
+  app.querySelectorAll('.lane').forEach(b => b.onclick = () => choose(b.dataset.n))
+  tick()
+}
+function tick() {
+  const m = S.mix[S.idx], r = document.getElementById('route'); if (!m || !r) return
+  const ct = au.currentTime || 0
+  document.getElementById('pos').style.width = `${Math.min(100, ct / m.track.dur * 100)}%`
+  document.getElementById('cur').textContent = fmt(ct)
+  const w = r.clientWidth || 900
+  r.setAttribute('viewBox', `0 0 ${w} 70`)
+  const f = forkOf(S.flow), pick = f && (S.choices[f.id] || condPick() || S.auto[f.id])
+  r.innerHTML = routeSvg(S.flow, { chunks: resolve(S.flow, f ? { ...S.choices, [f.id]: pick } : {}, lib, { minutes: MIN, seed: SEED }).chunks }, w, 70, Math.min(1, (m.at + ct) / (MIN * 60)))
+}
+setInterval(tick, 500)
+home()
+</script></body></html>

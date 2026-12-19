@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Send to TV: hybrid mockup</title>
+<style>
+  :root {
+    --b100: oklch(16% 0.015 240); --b200: oklch(20% 0.02 240); --b300: oklch(26% 0.025 240); --b400: oklch(34% 0.025 240);
+    --fg: oklch(92% 0.01 240); --fg60: oklch(92% 0.01 240 / .62); --fg45: oklch(92% 0.01 240 / .48);
+    --primary: oklch(72% 0.16 230); --primary-c: oklch(18% 0.05 230);
+    --ok: oklch(75% 0.12 180); --err: oklch(68% 0.18 25);
+    --ease: cubic-bezier(.2,.8,.2,1);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: oklch(12% 0.012 240); color: var(--fg); font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; padding: 40px 48px 64px; }
+  h1 { font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
+  .lede { color: var(--fg60); margin: 6px 0 36px; max-width: 70ch; }
+  h2.sec { font-size: 16px; font-weight: 600; letter-spacing: -.01em; margin: 44px 0 6px; }
+  .sec-note { color: var(--fg60); margin-bottom: 20px; max-width: 80ch; }
+  .row { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; }
+  .cap { margin-top: 12px; width: 360px; }
+  .cap b { font-weight: 600; }
+  .cap p { color: var(--fg60); margin-top: 4px; font-size: 13px; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: color-mix(in oklch, var(--primary) 22%, transparent); color: var(--primary); margin-left: 6px; vertical-align: 1px; }
+
+  /* phone */
+  .phone { width: 360px; height: 760px; border-radius: 34px; background: var(--b100); position: relative; overflow: hidden; outline: 1px solid oklch(100% 0 0 / .07); }
+  .page { padding: 14px 12px; opacity: .9; }
+  .hdr { background: var(--b200); border-radius: 18px; padding: 12px; display: flex; gap: 12px; align-items: center; }
+  .back { width: 40px; height: 40px; border-radius: 12px; background: var(--b300); }
+  .hdr b { font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
+  .video { margin-top: 14px; aspect-ratio: 16/9; border-radius: 12px; background:
+      radial-gradient(60% 80% at 70% 40%, oklch(38% 0.04 60), transparent 70%),
+      radial-gradient(40% 60% at 25% 55%, oklch(30% 0.03 230), transparent 70%), oklch(14% 0.01 240); }
+  .bar { display: flex; gap: 8px; margin-top: 14px; }
+  .btn-o { flex: 1; height: 36px; border: 1px solid var(--fg60); border-radius: 8px; display: grid; place-items: center; font-weight: 600; font-size: 13px; }
+  .btn-sq { width: 36px; height: 36px; border-radius: 8px; background: var(--b300); }
+  .btn-sq.p { background: var(--primary); }
+  .scrim { position: absolute; inset: 0; background: oklch(0% 0 0 / .5); }
+  .sheet { position: absolute; inset: auto 0 0 0; border-radius: 22px 22px 0 0; padding: 10px 16px 22px;
+    background: hsl(205 62% 14% / .92); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .08), 0 -8px 24px rgb(0 0 0 / .35); }
+  .grip { display: block; width: 36px; height: 4px; border-radius: 9px; background: oklch(92% 0.01 240 / .25); margin: 0 auto 12px; }
+  .sh-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .sh-head h3 { flex: 1; font-size: 18px; font-weight: 600; letter-spacing: -.02em; }
+  .x { width: 32px; height: 32px; display: grid; place-items: center; color: var(--fg60); }
+  .sub { color: var(--fg60); font-size: 13px; margin-bottom: 14px; }
+  .sub em { font-style: normal; color: var(--fg); }
+  svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  /* device rows (A) */
+  .devs { display: flex; flex-direction: column; gap: 6px; }
+  .dev { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 10px 14px; border-radius: 14px; background: oklch(100% 0 0 / .05); }
+  .dev .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: oklch(100% 0 0 / .07); color: var(--fg); }
+  .dev .t { flex: 1; min-width: 0; }
+  .dev .t b { display: block; font-weight: 600; font-size: 15px; }
+  .dev .t span { color: var(--fg60); font-size: 12.5px; }
+  .dev .go { color: var(--fg45); }
+  .dev.on { background: color-mix(in oklch, var(--primary) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--primary) 55%, transparent); }
+  .dev.on .ic { background: var(--primary); color: var(--primary-c); }
+  .dev.bad .t span { color: var(--err); }
+  .grp { font-size: 12px; color: var(--fg45); margin: 14px 2px 6px; display: flex; justify-content: space-between; }
+  .grp a { color: var(--primary); font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 99px; background: color-mix(in oklch, var(--primary) 14%, transparent); font-size: 12.5px; }
+  .grp a svg { width: 15px; height: 15px; }
+  .grp a.busy { color: var(--fg45); background: oklch(100% 0 0 / .05); }
+  .grp { align-items: center; }
+  .empty { text-align: center; padding: 18px 8px 6px; }
+  .empty b { display: block; font-weight: 600; margin-bottom: 4px; }
+  .empty span { color: var(--fg60); font-size: 13px; }
+  .rescan-big { margin: 14px auto 0; width: max-content; height: 40px; padding: 0 18px; border-radius: 12px; background: color-mix(in oklch, var(--primary) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--primary) 50%, transparent); color: var(--primary); font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .scan { display: flex; gap: 10px; align-items: center; color: var(--fg60); padding: 14px; font-size: 13px; }
+  .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid oklch(92% 0.01 240 / .2); border-top-color: var(--primary); }
+  .opts { margin-top: 16px; padding-top: 14px; border-top: 1px solid oklch(100% 0 0 / .08); display: flex; gap: 10px; }
+  .sel { flex: 1; height: 44px; border-radius: 10px; background: oklch(0% 0 0 / .28); padding: 0 12px; display: flex; flex-direction: column; justify-content: center; }
+  .sel small { font-size: 11px; color: var(--fg45); line-height: 1.2; }
+  .sel span { font-size: 14px; display: flex; justify-content: space-between; align-items: center; }
+  .sel span::after { content: ""; border: 4.5px solid transparent; border-top-color: var(--fg60); margin-top: 4px; }
+
+  /* B: tiles + chips */
+  .what { display: flex; gap: 12px; align-items: center; padding: 10px; border-radius: 14px; background: oklch(0% 0 0 / .25); margin-bottom: 16px; }
+  .poster { width: 44px; height: 64px; border-radius: 6px; background: linear-gradient(160deg, oklch(45% 0.07 60), oklch(22% 0.03 40)); flex: none; }
+  .what b { font-weight: 600; font-size: 15px; display: block; }
+  .what span { color: var(--fg60); font-size: 12.5px; }
+  .chip-v { display: inline-block; font-size: 11px; font-weight: 700; background: var(--primary); color: var(--primary-c); padding: 1px 7px; border-radius: 99px; margin-right: 4px; }
+  .lbl { font-size: 13px; font-weight: 600; margin: 4px 0 8px; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tile { border-radius: 14px; background: oklch(100% 0 0 / .05); padding: 14px 12px; min-height: 92px; display: flex; flex-direction: column; justify-content: space-between; }
+  .tile b { font-weight: 600; font-size: 14px; }
+  .tile span { color: var(--fg60); font-size: 12px; }
+  .tile.on { background: color-mix(in oklch, var(--primary) 16%, transparent); box-shadow: inset 0 0 0 1.5px var(--primary); }
+  .tile.dim { opacity: .45; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { height: 34px; padding: 0 14px; border-radius: 99px; display: grid; place-items: center; background: oklch(100% 0 0 / .06); font-size: 13px; }
+  .chip.on { background: var(--fg); color: var(--b100); font-weight: 600; }
+  .cta { margin-top: 18px; height: 50px; border-radius: 14px; background: var(--primary); color: var(--primary-c); font-weight: 700; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .cta.off { background: oklch(100% 0 0 / .08); color: var(--fg45); }
+  .fine { text-align: center; color: var(--fg45); font-size: 12px; margin-top: 10px; }
+
+  /* C: two step */
+  .steps { display: flex; gap: 6px; margin-bottom: 14px; }
+  .steps i { flex: 1; height: 3px; border-radius: 9px; background: oklch(100% 0 0 / .12); }
+  .steps i.on { background: var(--primary); }
+  .big-dev { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 18px 0 8px; }
+  .big-dev .ic { width: 64px; height: 64px; border-radius: 20px; background: var(--primary); color: var(--primary-c); display: grid; place-items: center; margin-bottom: 10px; }
+  .big-dev .ic svg { width: 30px; height: 30px; }
+  .big-dev b { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+  .big-dev span { color: var(--fg60); font-size: 13px; }
+  .linkback { color: var(--primary); font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 4px; }
+
+  /* progress */
+  .prog { height: 3px; border-radius: 9px; background: oklch(100% 0 0 / .1); margin-top: 8px; overflow: hidden; }
+  .prog i { display: block; height: 100%; width: 55%; background: var(--primary); border-radius: 9px; }
+  .err { margin-top: 10px; padding: 12px; border-radius: 12px; background: color-mix(in oklch, var(--err) 14%, transparent); font-size: 13px; }
+  .err b { display: block; margin-bottom: 2px; }
+  .err span { color: var(--fg60); }
+
+  /* desktop */
+  .desk { width: 1180px; height: 700px; border-radius: 14px; background: var(--b100); position: relative; overflow: hidden; outline: 1px solid oklch(100% 0 0 / .07); display: flex; }
+  .side { width: 220px; background: var(--b200); padding: 20px 14px; }
+  .side i { display: block; height: 30px; border-radius: 8px; background: oklch(100% 0 0 / .04); margin-bottom: 8px; }
+  .side i.on { background: color-mix(in oklch, var(--primary) 20%, transparent); }
+  .main { flex: 1; padding: 24px 32px; }
+  .main .video { width: 640px; margin-top: 16px; }
+  .dlg { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 460px; border-radius: 20px; padding: 20px 22px 22px;
+    background: hsl(205 62% 14% / .94); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .08), 0 24px 60px rgb(0 0 0 / .5); }
+  .sheet .dev:focus-visible, .dlg .dev.kb { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .kbd { font-size: 11px; color: var(--fg45); border: 1px solid oklch(100% 0 0 / .14); border-radius: 5px; padding: 0 5px; }
+  .notes { margin-top: 20px; width: 1180px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; color: var(--fg60); font-size: 13px; }
+  .notes b { color: var(--fg); font-weight: 600; display: block; margin-bottom: 4px; }
+  .rename { display: grid; grid-template-columns: auto auto auto; gap: 8px 18px; align-items: center; font-size: 13.5px; width: max-content; background: var(--b200); padding: 16px 20px; border-radius: 12px; }
+  .rename s { color: var(--fg45); }
+  .rename .arrow { color: var(--fg45); }
+
+  .tile { position: relative; }
+  .tile .spin { position: absolute; top: 12px; right: 12px; }
+  .tile.bad span { color: var(--err); }
+  .tile.scan { border: 1.5px dashed oklch(100% 0 0 / .16); background: none; color: var(--primary); }
+  .tile.scan b { color: var(--primary); }
+  .tile.scan.busy { color: var(--fg45); } .tile.scan.busy b { color: var(--fg60); }
+  .tile.ph { background: oklch(100% 0 0 / .03); }
+  .tile.ph i { display:block; height: 10px; width: 70%; border-radius: 4px; background: oklch(100% 0 0 / .06); }
+  .opts.b { margin-top: 14px; padding-top: 0; border: 0; }
+  .lblrow { display:flex; justify-content: space-between; align-items: center; margin: 4px 0 8px; }
+  .lblrow .lbl { margin: 0; }
+  .hint { font-size: 12px; color: var(--fg45); }
+</style>
+</head>
+<body><svg width="0" height="0" style="position:absolute">
+  <symbol id="cast" viewBox="0 0 24 24"><path d="M3 5a2 2 0 012-2h14a2 2 0 012 2v14a2 2 0 01-2 2h-5M3 11a6 6 0 016 6M3 15a2 2 0 012 2M3 19h.01"/></symbol>
+  <symbol id="tv" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></symbol>
+</svg>
+<h1>Send to TV: B's tiles, A's dropdowns</h1>
+<p class="lede">Your pick: the TVs as B's tiles, with the "what you're sending" card on top, and TV quality and frame rate as A's dropdowns. You tap a TV, then press Play. The last TV you used comes back already picked, so the usual case is a single tap. Renames as before: <b>TV quality</b> here, and <b>Quality on this device</b> in the Playback sheet.</p>
+<h2 class="sec">Mobile</h2><div class="row"><div><div class="phone"><div class="page"><div class="hdr"><div class="back"></div><b>Dune</b></div><div class="video"></div>
+<div class="bar"><div class="btn-o">Send to TV</div><div class="btn-sq"></div><div class="btn-sq p"></div></div></div>
+<div class="scrim"></div><div class="sheet"><span class="grip"></span>
+<div class="sh-head"><h3>Send to TV</h3><span class="x"><svg class="i"><use href="#x"/></svg></span></div>
+<div class="what" style="margin-top:8px"><div class="poster"></div><div><b>Dune</b><span><span class="chip-v">VF</span>FStream · uqload · 2:35:26</span></div></div>
+<div class="lblrow"><p class="lbl">TV</p></div><div class="tiles"><div class="tile "><svg class="i"><use href="#cast"/></svg><div><b>Chromecast</b><br><span>or AirPlay</span></div></div><div class="tile on"><svg class="i"><use href="#tv"/></svg><div><b>Freebox Player</b><br><span>DLNA</span></div></div><div class="tile "><svg class="i"><use href="#tv"/></svg><div><b>Salon · Samsung</b><br><span>DLNA</span></div></div><div class="tile scan"><svg class="i"><use href="#refresh"/></svg><div><b>Scan again</b><br><span>Look for TVs</span></div></div></div><div class="opts b"><div class="sel"><small>TV quality</small><span>Source (804p)</span></div><div class="sel"><small>Frame rate</small><span>Source</span></div></div><div class="cta"><svg class="i"><use href="#play"/></svg>Play on Freebox Player</div></div></div><div class="cap"><b>Picked a TV</b><span class="tag">Main</span><p>Tap a tile to pick the TV, then Play. The last TV you used comes back already picked, so the usual case is a single tap on Play. TV quality and frame rate are A's dropdowns.</p></div></div><div><div class="phone"><div class="page"><div class="hdr"><div class="back"></div><b>Dune</b></div><div class="video"></div>
+<div class="bar"><div class="btn-o">Send to TV</div><div class="btn-sq"></div><div class="btn-sq p"></div></div></div>
+<div class="scrim"></div><div class="sheet"><span class="grip"></span>
+<div class="sh-head"><h3>Send to TV</h3><span class="x"><svg class="i"><use href="#x"/></svg></span></div>
+<div class="what" style="margin-top:8px"><div class="poster"></div><div><b>Dune</b><span><span class="chip-v">VF</span>FStream · uqload · 2:35:26</span></div></div>
+<div class="lblrow"><p class="lbl">TV</p></div><div class="tiles"><div class="tile "><svg class="i"><use href="#cast"/></svg><div><b>Chromecast</b><br><span>or AirPlay</span></div></div><div class="tile "><svg class="i"><use href="#tv"/></svg><div><b>Freebox Player</b><br><span>DLNA</span></div></div><div class="tile "><svg class="i"><use href="#tv"/></svg><div><b>Salon · Samsung</b><br><span>DLNA</span></div></div><div class="tile scan"><svg class="i"><use href="#refresh"/></svg><div><b>Scan again</b><br><span>Look for TVs</span></div></div></div><div class="opts b"><div class="sel"><small>TV quality</small><span>Source (804p)</span></div><div class="sel"><small>Frame rate</small><span>Source</span></div></div><div class="cta off">Pick a TV</div></div></div><div class="cap"><b>Nothing picked yet</b><p>First use, or the last TV wasn't found. Play stays disabled and reads "Pick a TV".</p></div></div><div><div class="phone"><div class="page"><div class="hdr"><div class="back"></div><b>Dune</b></div><div class="video"></div>
+<div class="bar"><div class="btn-o">Send to TV</div><div class="btn-sq"></div><div class="btn-sq p"></div></div></div>
+<div class="scrim"></div><div class="sheet"><span class="grip"></span>
+<div class="sh-head"><h3>Send to TV</h3><span class="x"><svg class="i"><use href="#x"/></svg></span></div>
+<div class="what" style="margin-top:8px"><div class="poster"></div><div><b>Dune</b><span><span class="chip-v">VF</span>FStream · uqload · 2:35:26</span></div></div>
+<div class="lblrow"><p class="lbl">TV</p></div><div class="tiles"><div class="tile dim"><svg class="i"><use href="#cast"/></svg><div><b>Chromecast</b><br><span>or AirPlay</span></div></div><div class="tile on"><span class="spin"></span><svg class="i"><use href="#tv"/></svg><div><b>Freebox Player</b><br><span><span style="font-variant-numeric:tabular-nums">Starting · 6 s</span></span></div></div><div class="tile dim"><svg class="i"><use href="#tv"/></svg><div><b>Salon · Samsung</b><br><span>DLNA</span></div></div><div class="tile scan dim"><svg class="i"><use href="#refresh"/></svg><div><b>Scan again</b><br><span>Look for TVs</span></div></div></div><div class="opts b" style="opacity:.45"><div class="sel"><small>TV quality</small><span>Source (804p)</span></div><div class="sel"><small>Frame rate</small><span>Source</span></div></div><div class="cta off"><span class="spin"></span>Sending to Freebox Player…</div></div></div><div class="cap"><b>Sending</b><p>The picked tile shows the step and a timer, and everything else dims. After 15 s, today's "Check the TV is on…" hint shows under the button. The sheet closes once the TV plays, and the Now Casting bar takes over.</p></div></div></div>
+<div class="row" style="margin-top:36px"><div><div class="phone"><div class="page"><div class="hdr"><div class="back"></div><b>Dune</b></div><div class="video"></div>
+<div class="bar"><div class="btn-o">Send to TV</div><div class="btn-sq"></div><div class="btn-sq p"></div></div></div>
+<div class="scrim"></div><div class="sheet"><span class="grip"></span>
+<div class="sh-head"><h3>Send to TV</h3><span class="x"><svg class="i"><use href="#x"/></svg></span></div>
+<div class="what" style="margin-top:8px"><div class="poster"></div><div><b>Dune</b><span><span class="chip-v">VF</span>FStream · uqload · 2:35:26</span></div></div>
+<div class="lblrow"><p class="lbl">TV</p></div><div class="tiles"><div class="tile "><svg class="i"><use href="#cast"/></svg><div><b>Chromecast</b><br><span>or AirPlay</span></div></div><div class="tile on bad"><svg class="i"><use href="#tv"/></svg><div><b>Freebox Player</b><br><span>Didn't start</span></div></div><div class="tile "><svg class="i"><use href="#tv"/></svg><div><b>Salon · Samsung</b><br><span>DLNA</span></div></div><div class="tile scan"><svg class="i"><use href="#refresh"/></svg><div><b>Scan again</b><br><span>Look for TVs</span></div></div></div><div class="err"><b>The TV said "media not recognizable".</b><span>Try a lower TV quality, or another TV.</span></div><div class="opts b"><div class="sel"><small>TV quality</small><span>Source (804p)</span></div><div class="sel"><small>Frame rate</small><span>Source</span></div></div><div class="cta"><svg class="i"><use href="#refresh"/></svg>Try again on Freebox Player</div></div></div><div class="cap"><b>Failed</b><p>The error sits between the tiles and the settings, so changing quality and retrying is one step. The browser player is left alone. The error text comes from <code>describeCastError</code>; the hint line is only an example.</p></div></div><div><div class="phone"><div class="page"><div class="hdr"><div class="back"></div><b>Dune</b></div><div class="video"></div>
+<div class="bar"><div class="btn-o">Send to TV</div><div class="btn-sq"></div><div class="btn-sq p"></div></div></div>
+<div class="scrim"></div><div class="sheet"><span class="grip"></span>
+<div class="sh-head"><h3>Send to TV</h3><span class="x"><svg class="i"><use href="#x"/></svg></span></div>
+<div class="what" style="margin-top:8px"><div class="poster"></div><div><b>Dune</b><span><span class="chip-v">VF</span>FStream · uqload · 2:35:26</span></div></div>
+<div class="lblrow"><p class="lbl">TV</p><span class="hint">Looking for TVs…</span></div><div class="tiles"><div class="tile dim"><svg class="i"><use href="#cast"/></svg><div><b>Chromecast</b><br><span>Needs HTTPS</span></div></div><div class="tile ph"><i></i><i style="width:45%"></i></div><div class="tile ph"><i></i><i style="width:45%"></i></div><div class="tile scan busy"><span class="spin"></span><svg class="i"><use href="#refresh"/></svg><div><b>Scanning…</b><br><span>about 4 s</span></div></div></div><div class="opts b"><div class="sel"><small>TV quality</small><span>Source (804p)</span></div><div class="sel"><small>Frame rate</small><span>Source</span></div></div><div class="cta off">Pick a TV</div></div></div><div class="cap"><b>Scanning, no Chromecast</b><p>Faint placeholder tiles hold the space while the scan runs, and the Scan again tile turns into "Scanning…". Chromecast without HTTPS greys out; tapping it shows today's HTTPS explanation.</p></div></div><div><div class="phone"><div class="page"><div class="hdr"><div class="back"></div><b>Dune</b></div><div class="video"></div>
+<div class="bar"><div class="btn-o">Send to TV</div><div class="btn-sq"></div><div class="btn-sq p"></div></div></div>
+<div class="scrim"></div><div class="sheet"><span class="grip"></span>
+<div class="sh-head"><h3>Send to TV</h3><span class="x"><svg class="i"><use href="#x"/></svg></span></div>
+<div class="what" style="margin-top:8px"><div class="poster"></div><div><b>Dune</b><span><span class="chip-v">VF</span>FStream · uqload · 2:35:26</span></div></div>
+<div class="lblrow"><p class="lbl">TV</p></div><div class="tiles"><div class="tile "><svg class="i"><use href="#cast"/></svg><div><b>Chromecast</b><br><span>or AirPlay</span></div></div><div class="tile" style="grid-column: span 1; background:none; justify-content:center"><span>No TVs found on your network. Is the TV on, and on the same network as the server?</span></div></div><div class="rescan-big" style="width:100%;justify-content:center;margin-top:10px"><svg class="i" style="width:17px;height:17px"><use href="#refresh"/></svg>Scan again</div><div class="opts b"><div class="sel"><small>TV quality</small><span>Source (804p)</span></div><div class="sel"><small>Frame rate</small><span>Source</span></div></div><div class="cta off">Pick a TV</div></div></div><div class="cap"><b>No TVs found</b><p>The scan found nothing, so Scan again becomes a full-width button, since it's the only useful thing to do here.</p></div></div></div>
+<h2 class="sec">Desktop: the same content as a centered dialog</h2>
+<p class="sec-note">Three tiles per row. Arrow keys move between tiles, Enter plays, and Esc closes.</p><div class="desk"><div class="side"><i class="on"></i><i></i><i></i><i></i><i></i></div>
+<div class="main"><div class="hdr" style="width:640px"><div class="back"></div><b>Dune</b></div><div class="video"></div>
+<div class="bar" style="width:640px"><div class="btn-o" style="flex:none;width:150px">Send to TV</div><div class="btn-sq" style="width:110px"></div><div class="btn-sq p" style="width:120px"></div></div></div>
+<div class="scrim" style="background:oklch(0% 0 0 / .55)"></div>
+<div class="dlg" style="width:520px"><div class="sh-head"><h3>Send to TV</h3><span class="kbd">Esc</span><span class="x"><svg class="i"><use href="#x"/></svg></span></div>
+<div class="what" style="margin-top:10px"><div class="poster"></div><div><b>Dune</b><span><span class="chip-v">VF</span>FStream · uqload · 2:35:26</span></div></div>
+<div class="lblrow"><p class="lbl">TV</p></div><div class="tiles" style="grid-template-columns:1fr 1fr 1fr"><div class="tile "><svg class="i"><use href="#cast"/></svg><div><b>Chromecast</b><br><span>or AirPlay</span></div></div><div class="tile on" style="outline:2px solid var(--primary);outline-offset:2px"><svg class="i"><use href="#tv"/></svg><div><b>Freebox Player</b><br><span>DLNA</span></div></div><div class="tile "><svg class="i"><use href="#tv"/></svg><div><b>Salon · Samsung</b><br><span>DLNA</span></div></div><div class="tile scan"><svg class="i"><use href="#refresh"/></svg><div><b>Scan again</b><br><span>Look for TVs</span></div></div></div><div class="opts b"><div class="sel"><small>TV quality</small><span>Source (804p)</span></div><div class="sel"><small>Frame rate</small><span>Source</span></div></div>
+<div class="cta"><svg class="i"><use href="#play"/></svg>Play on Freebox Player <span class="kbd" style="color:inherit;border-color:currentColor;opacity:.6">Enter</span></div></div></div></body></html>
