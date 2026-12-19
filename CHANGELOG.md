@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.20.2](https://github.com/DSestu/sestudio/compare/v1.20.1...v1.20.2) (2026-12-19)
+
+
+### Documentation
+
+* add design mocks and flow prototypes ([#696](https://github.com/DSestu/sestudio/issues/696)) ([07a7337](https://github.com/DSestu/sestudio/commit/07a73374db6b471d8b39b7f3952a3ea6430f55f2))
+
 ## [1.20.1](https://github.com/DSestu/sestudio/compare/v1.20.0...v1.20.1) (2026-12-19)
 
 
