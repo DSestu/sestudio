@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getServerLan, type ServerLan } from './api'
+import { getCastHttpPort, getServerLan, type ServerLan } from './api'
 import { loadCast } from './cast'
 import { refreshDlna } from './dlnaControl'
 
@@ -25,6 +25,28 @@ export function isLanHost(host: string): boolean {
     /^192\.168\./.test(host) ||
     /^172\.(1[6-9]|2\d|3[01])\./.test(host)
   )
+}
+
+/** A Tailscale address (100.64.0.0/10): a TV is not on the tailnet, so it cannot fetch from one. */
+export function isTailnet(host: string): boolean {
+  return /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host)
+}
+
+/**
+ * Where a Chromecast fetches media from: plain HTTP on the server's LAN
+ * address, as its self-signed cert can't be verified, or this page's own
+ * origin when reached by a public name.
+ *
+ * A page on localhost, or on a Tailscale address (the Android app with
+ * Tailscale on opens itself on the phone's tailnet IP), would point the TV
+ * at an address it can't reach, so it stays at 0:00: use the LAN address
+ * the server has now instead, asked fresh so a network change holds.
+ */
+export async function castMediaBase(): Promise<string> {
+  const { port, lanHost } = await getCastHttpPort()
+  const here = window.location.hostname
+  const host = (isLoopback(here) || isTailnet(here)) && lanHost ? lanHost : here
+  return port !== null && isLanHost(host) ? `http://${host}:${port}` : window.location.origin
 }
 
 /** Missed answers, after a network change, before a page on the server's own
