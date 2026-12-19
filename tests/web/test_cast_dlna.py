@@ -655,6 +655,20 @@ def test_media_metrics_report_load_and_what_is_ready_ahead(client, monkeypatch):
     )
 
 
+def test_metrics_leave_out_the_cpu_where_the_system_will_not_say(monkeypatch):
+    """Android keeps /proc/stat from apps: the rest is still reported, not a 500."""
+    from sestudio import metrics
+
+    def refused(_interval):
+        raise PermissionError(13, "Permission denied", "/proc/stat")
+
+    monkeypatch.setattr(metrics.psutil, "cpu_percent", refused)
+    monkeypatch.setattr(metrics, "gpu", lambda: None)
+    load = metrics.system()
+    assert load["cpu"] is None
+    assert load["memory"]["total"] > 0
+
+
 def test_a_chromecast_is_said_to_show_ai_frames_where_they_were_sent(
     client, monkeypatch
 ):

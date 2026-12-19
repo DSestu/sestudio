@@ -164,7 +164,7 @@ export default function PerformancePanel({ url, position, clientAhead, linkSpeed
   const need = lines.find(m => m.now) ?? null
   const load = [
     ...(last?.gpu ? [{ label: 'GPU', value: last.gpu.load }] : []),
-    ...(last ? [{ label: 'CPU', value: last.cpu }] : []),
+    ...(last && last.cpu !== null ? [{ label: 'CPU', value: last.cpu }] : []),
   ]
   // What plays is the AI's frames when they are asked for.
   const serverAhead = last ? (ai && last.ai_ahead !== null ? last.ai_ahead : last.ahead) : null
@@ -183,7 +183,7 @@ export default function PerformancePanel({ url, position, clientAhead, linkSpeed
   const graphs: Graph[] = []
   if (last) {
     if (last.gpu) graphs.push({ label: 'GPU', values: series(s => s.metrics.gpu?.load ?? null), max: 100, text: percent, warn: last.gpu.load >= BUSY })
-    graphs.push({ label: 'CPU', values: series(s => s.metrics.cpu), max: 100, text: percent, warn: last.cpu >= BUSY })
+    if (last.cpu !== null) graphs.push({ label: 'CPU', values: series(s => s.metrics.cpu), max: 100, text: percent, warn: last.cpu >= BUSY })
     if (last.ahead !== null) {
       graphs.push({ label: 'Ready on the server', values: buffers[0], max: buffered, text: seconds, warn: !ai && low(last.ahead) })
     }
