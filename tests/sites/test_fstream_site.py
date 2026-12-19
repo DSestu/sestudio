@@ -210,3 +210,30 @@ def test_a_wrapped_candidate_reaches_its_host_resolver_unwrapped():
     site = FstreamSite("fstream", "FStream", BASE)
     site.resolve_candidate(StreamCandidate("uqload", FSPROTECT), {"uqload": Uqload()})
     assert seen == ["https://uqload.vc/embed-zk9j981n2jwj.html"]
+
+
+GROUPED_SEARCH_HTML = """
+<div class='search-item search-series' onclick='showSeasons(this)' data-seasons='[{&quot;n&quot;:1,&quot;l&quot;:&quot;\\/15108739-loki-saison-1.html&quot;,&quot;p&quot;:&quot;https:\\/\\/img\\/s1.jpg&quot;},{&quot;n&quot;:2,&quot;l&quot;:&quot;\\/15115181-loki-saison-2.html&quot;,&quot;p&quot;:&quot;https:\\/\\/img\\/s2.jpg&quot;}]'>
+  <div class='search-poster'><img src='https://img/s1.jpg' alt='Loki'></div>
+  <div class='search-info'><div class='search-title'>Loki - série</div></div>
+</div>
+<div class='search-item' onclick="location.href='/15113232-tori-et-lokita.html'">
+  <div class='search-info'><div class='search-title'>Tori et Lokita (2022)</div></div>
+</div>
+"""
+
+
+def test_search_expands_a_series_grouped_by_season(httpx_mock: HTTPXMock):
+    httpx_mock.add_response(url=BASE, method="GET", text="")
+    httpx_mock.add_response(
+        url=f"{BASE}/engine/ajax/search.php", method="POST", text=GROUPED_SEARCH_HTML
+    )
+    cards = FstreamSite("fstream", "FStream", BASE).search("loki")
+    assert [(c.series_name, c.season_number, c.newsid) for c in cards] == [
+        ("Loki", 1, "15108739"),
+        ("Loki", 2, "15115181"),
+        ("Tori et Lokita", 0, "15113232"),
+    ]
+    assert cards[1].poster_url == "https://img/s2.jpg"
+    assert cards[1].page_url == f"{BASE}/15115181-loki-saison-2.html"
+    assert not cards[0].is_film and cards[2].is_film

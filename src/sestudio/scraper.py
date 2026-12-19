@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import json
 import logging
 import re
 
@@ -28,6 +29,7 @@ SEASON_RE = re.compile(r"[Ss]aison\s+(\d+)", re.IGNORECASE)
 _ONCLICK_RE = re.compile(r"location\.href='([^']+)'")
 _NEWSID_RE = re.compile(r"/(\d+)-")
 _YEAR_RE = re.compile(r"\s*\((\d{4})\)\s*$")
+_SERIES_SUFFIX_RE = re.compile(r"\s*-\s*s[ée]rie\s*$", re.IGNORECASE)
 
 
 def _unslash(text: str) -> str:
@@ -77,55 +79,62 @@ def search_one(
     cards: list[SeasonCard] = []
 
     for item in soup.find_all("div", class_="search-item"):
-        onclick: str = item.get("onclick", "")
-        m_url = _ONCLICK_RE.search(onclick)
-        if not m_url:
-            continue
-        rel_url = m_url.group(1)
-        if rel_url.startswith("http"):
-            page_url = rel_url
-        else:
-            page_url = f"{resolved_origin}{rel_url}"
-
-        m_id = _NEWSID_RE.search(rel_url)
-        newsid = m_id.group(1) if m_id else ""
-
         img = item.find("img")
-        poster_url: str = img["src"] if img else ""  # type: ignore[index]
-
         title_el = item.find("div", class_="search-title")
-        raw_title: str = _unslash(title_el.get_text(strip=True)) if title_el else ""
-        # The trailing "(2019)" is stripped from the display title, but kept —
-        # it disambiguates remakes when matching against metadata providers.
-        m_year = _YEAR_RE.search(raw_title)
-        year = int(m_year.group(1)) if m_year else 0
-        title = _YEAR_RE.sub("", raw_title).strip()
-
-        m_season = SEASON_RE.search(title)
-        season_number = int(m_season.group(1)) if m_season else 0
-        series_name = (
-            SEASON_RE.split(title)[0].rstrip(" -").strip() if m_season else title
-        )
-        is_film = not bool(m_season) and not is_anime
-
-        cards.append(
-            SeasonCard(
-                newsid=newsid,
-                title=title,
-                series_name=series_name,
-                season_number=season_number,
-                poster_url=poster_url,
-                page_url=page_url,
-                is_film=is_film,
-                is_anime=is_anime,
-                year=year,
+        item_title = _unslash(title_el.get_text(strip=True)) if title_el else ""
+        # fstream (Dec 2026) groups a series' seasons into one item whose
+        # data-seasons lists them ({"n": season, "l": url, "p": poster}).
+        seasons = item.get("data-seasons")
+        if seasons:
+            name = _SERIES_SUFFIX_RE.sub("", item_title)
+            entries = [
+                (s["l"], s.get("p", ""), f"{name} - Saison {s['n']}")
+                for s in json.loads(seasons)
+            ]
+        else:
+            m_url = _ONCLICK_RE.search(item.get("onclick", ""))
+            if not m_url:
+                continue
+            poster = img["src"] if img else ""  # type: ignore[index]
+            entries = [(m_url.group(1), poster, item_title)]
+        for rel_url, poster_url, raw_title in entries:
+            cards.append(
+                _search_card(rel_url, poster_url, raw_title, resolved_origin, is_anime)
             )
-        )
 
     logger.debug(
         "Search returned %d cards for %r (anime=%s)", len(cards), query, is_anime
     )
     return cards
+
+
+def _search_card(
+    rel_url: str, poster_url: str, raw_title: str, origin: str, is_anime: bool
+) -> SeasonCard:
+    page_url = rel_url if rel_url.startswith("http") else f"{origin}{rel_url}"
+    m_id = _NEWSID_RE.search(rel_url)
+    newsid = m_id.group(1) if m_id else ""
+    # The trailing "(2019)" is stripped from the display title, but kept —
+    # it disambiguates remakes when matching against metadata providers.
+    m_year = _YEAR_RE.search(raw_title)
+    year = int(m_year.group(1)) if m_year else 0
+    title = _YEAR_RE.sub("", raw_title).strip()
+
+    m_season = SEASON_RE.search(title)
+    season_number = int(m_season.group(1)) if m_season else 0
+    series_name = SEASON_RE.split(title)[0].rstrip(" -").strip() if m_season else title
+    is_film = not bool(m_season) and not is_anime
+    return SeasonCard(
+        newsid=newsid,
+        title=title,
+        series_name=series_name,
+        season_number=season_number,
+        poster_url=poster_url,
+        page_url=page_url,
+        is_film=is_film,
+        is_anime=is_anime,
+        year=year,
+    )
 
 
 _LISTING_ID_RE = re.compile(r"newsid=(\d+)|/(\d+)-")
