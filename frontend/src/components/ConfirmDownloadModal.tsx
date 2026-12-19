@@ -107,7 +107,7 @@ export default function ConfirmDownloadModal({
   return (
     <ResponsiveModal
       onClose={onCancel}
-      boxClassName="max-w-2xl max-h-[70dvh] sm:max-h-[80dvh] flex flex-col p-0"
+      boxClassName="max-w-2xl max-h-[90dvh] sm:max-h-[80dvh] flex flex-col p-0 overflow-hidden"
     >
         {/* Header */}
         <div className="px-6 py-4 border-b border-base-300">
@@ -122,6 +122,9 @@ export default function ConfirmDownloadModal({
           </p>
         </div>
 
+        {/* One scroll area between the pinned header and footer: a tree that
+            scrolled alone got squeezed to a sliver under the chips on phones. */}
+        <div className="overflow-y-auto flex-1 min-h-0">
         {/* Destination + output path */}
         <div className="px-6 py-3 bg-base-300 border-b border-base-300 flex flex-wrap items-center gap-x-3 gap-y-2">
           <div role="group" aria-label="Download destination" className="join">
@@ -227,7 +230,7 @@ export default function ConfirmDownloadModal({
         )}
 
         {/* File tree */}
-        <div className="overflow-y-auto flex-1 px-6 py-4 space-y-4">
+        <div className="px-6 py-4 space-y-4">
           {Object.entries(tree).map(([series, seasons]) => (
             <div key={series}>
               <div className="flex items-center gap-2 mb-1">
@@ -269,6 +272,7 @@ export default function ConfirmDownloadModal({
               ))}
             </div>
           ))}
+        </div>
         </div>
 
         {/* Footer */}

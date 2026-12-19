@@ -52,6 +52,10 @@ DEFAULT_DOWNLOAD_ORDER: list[str] = [
     "filmoon",
     "voe",
     "kisskh",
+    # Flemmix's unnamed player tabs, by slot.
+    "lecteur1",
+    "lecteur2",
+    "lecteur3",
     "youtube",
     "twitch",
 ]
