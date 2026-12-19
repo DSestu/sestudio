@@ -89,6 +89,14 @@ class StorageUnavailable(Exception):
 MIN_FREE_BYTES = 1 * 10**9
 
 
+def staging(cfg: AppConfig, target: dict) -> dict:
+    """Where a download to *target* is written: the target, or for a server
+    (FTP, SFTP, SMB) ``local``, from which the finished file moves there."""
+    if target["kind"] == storage.FOLDER:
+        return target
+    return next(s for s in config_storages(cfg) if s["id"] == storage.LOCAL)
+
+
 def download_root(cfg: AppConfig) -> dict:
     """The storage new downloads go to, checked: answers, and has room.
 
@@ -98,13 +106,22 @@ def download_root(cfg: AppConfig) -> dict:
     target = next(s for s in config_storages(cfg) if s["download"])
     if not storage.online(target):
         raise StorageUnavailable(f"{target['label']} is offline")
+    stage = staging(cfg, target)
     try:
-        free = shutil.disk_usage(target["path"]).free
+        free = shutil.disk_usage(stage["path"]).free
     except OSError:
         free = None
     if free is not None and free < MIN_FREE_BYTES:
-        raise StorageUnavailable(f"{target['label']} is full: {free // 10**6} MB free")
+        raise StorageUnavailable(f"{stage['label']} is full: {free // 10**6} MB free")
     return target
+
+
+def _on_target(target: dict, rel: str) -> bool:
+    """Whether a server target already holds *rel*: asked, it is not fetched again."""
+    try:
+        return storage.top_of(target).joinpath(*rel.split("/")).exists()
+    except Exception:  # noqa: BLE001 - unsure: download it, the move then skips it
+        return False
 
 
 def record_downloaded_file(
@@ -213,6 +230,12 @@ async def queue_download(
         source = dataclasses.replace(source, audio_only=True)
 
     safe_ep = sanitize_path_component(spec.episode_name)
+    move_to = ""
+    if not spec.to_device:
+        stage = staging(cfg, target)
+        if stage is not target:
+            move_to = target["id"]
+        target = stage
     if spec.to_device:
         # Staged in a temp dir for the browser to collect; never treated as part
         # of the library, so the "already downloaded" check is skipped.
@@ -231,6 +254,10 @@ async def queue_download(
             logger.info(
                 "Skipping %s: already exists at %s", spec.episode_name, out_path
             )
+            return QueueResult(spec.episode_name, "skipped")
+        rel = out_path.relative_to(target["path"]).as_posix()
+        if move_to and await asyncio.to_thread(_on_target, storage.get(move_to), rel):
+            logger.info("Skipping %s: already on %s", spec.episode_name, move_to)
             return QueueResult(spec.episode_name, "skipped")
 
         # Two watchers can cover the same title, and the user can queue a title a
@@ -261,5 +288,6 @@ async def queue_download(
         series=spec.series_name,
         season=spec.season,
         poster_url=spec.poster_url,
+        move_to=move_to,
     )
     return QueueResult(spec.episode_name, "queued", job=job)

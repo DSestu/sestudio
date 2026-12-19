@@ -5,7 +5,7 @@ import { StorageGlyph } from '../../components/downloaded/StorageSwitcher'
 import { fmtSize, refreshDownloadedLibrary, useDownloadedLibrary } from '../../downloadedLibrary'
 import { librariesApi, reloadLibraries, useLibraries, type LibraryStatus } from '../../musicLibraries'
 import { currentParams, patchParams } from '../../nav'
-import { canHold, holdsFiles, placeOf, refreshStorages, sinceLabel, titleCounts, useStorages, whereOf, type Place, type Side } from '../../storageChoice'
+import { NETWORK_KINDS, canHold, holdsFiles, placeOf, refreshStorages, sinceLabel, titleCounts, useStorages, whereOf, type Place, type Side } from '../../storageChoice'
 
 const KIND_LINE: Record<string, string> = {
   ytmusic_account: 'YouTube Music · likes',
@@ -247,7 +247,8 @@ function DiskCard({ s, side, titles, tracks, lib, onLookAround, onSide, opened =
         </Arrive>
       )}
 
-      {video && folder && (
+      {/* A server takes downloads too: each is saved here first, then moved there. */}
+      {video && (folder || NETWORK_KINDS.includes(s.kind)) && (
         <Arrive key="download">
           <label className={`flex items-center gap-2 text-sm cursor-pointer transition-colors duration-160 ${s.download ? 'text-success' : 'text-base-content/60'}`}>
             <input

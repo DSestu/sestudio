@@ -334,7 +334,13 @@ def _clean_storage(d: dict) -> dict | None:
     out = {k: v for k, v in d.items() if k not in ("roles", "download")}
     out["id"], out["label"] = sid, str(d.get("label", "") or sid)
     out["roles"] = [r for r in ROLES if r in (d.get("roles") or [])] or ["music"]
-    out["download"] = bool(d.get("download")) and kind == FOLDER_STORAGE
+    # A server takes downloads too: each lands in `local`, then moves there.
+    out["download"] = bool(d.get("download")) and kind in (
+        FOLDER_STORAGE,
+        "ftp",
+        "sftp",
+        "smb",
+    )
     return out
 
 
