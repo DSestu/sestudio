@@ -44,15 +44,24 @@ def _probe(url: str) -> str | None:
     return f"HTTP {status}" if status >= 500 else None
 
 
+def _self_test(site: Any) -> str | None:
+    """The site's own deeper check (its search works), past the front page."""
+    return site.self_test()
+
+
 async def _check_site(request: Request, site: Any) -> dict[str, Any]:
     now = time.time()
     error = await asyncio.to_thread(_probe, site.home_url)
+    # A front page that answers can still be a landing page with no search
+    # behind it: fstream.top once was, and Health said FStream was up.
+    broken = None if error else await asyncio.to_thread(_self_test, site)
     entry = {
         "id": site.id,
         "label": site.display_name,
-        "up": error is None,
+        "up": error is None and broken is None,
         "checked_at": _iso(now),
-        "error": error,
+        "error": error or broken,
+        "search_failing": broken is not None,
     }
     request.app.state.site_health[site.id] = (time.monotonic(), entry)
     return entry
@@ -199,7 +208,9 @@ async def get_health(request: Request) -> dict[str, Any]:
         {
             "kind": "site",
             "id": s["id"],
-            "message": f"{s['label']} is down",
+            "message": f"{s['label']} search is failing"
+            if s["search_failing"]
+            else f"{s['label']} is down",
             "retry": "site",
         }
         for s in sites

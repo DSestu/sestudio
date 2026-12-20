@@ -106,6 +106,15 @@ class ContentSite(ABC):
         raising is fine — the caller logs and carries on with the old value.
         """
 
+    def self_test(self) -> str | None:
+        """Why the site is broken though its front page answers, or None.
+
+        Health asks this after the front page probe. Most sites have nothing
+        deeper to check; one whose front page can stay up while its search
+        is gone checks the search here.
+        """
+        return None
+
     def browse(self) -> list[BrowseRow]:
         """Rows of titles to show on Home; most sites have none to offer."""
         return []

@@ -2,15 +2,32 @@ from __future__ import annotations
 
 import base64
 import binascii
+import logging
+import threading
+import time
+from collections.abc import Callable
 from dataclasses import replace
-from urllib.parse import parse_qs, urlsplit
+from typing import Any, TypeVar
+from urllib.parse import parse_qs, urlsplit, urlunsplit
 
-from sestudio import scraper
+from sestudio import resolver, scraper
 from sestudio.catalogs import TtlCache
 from sestudio.models import SeasonCard, StreamSource
 from sestudio.providers.base import StreamProvider
 from sestudio.sites.base import ContentSite, PageResult, SiteError, StreamCandidate
 from sestudio.sites.dle_catalog import DleCatalog, Kind, Listings
+
+logger = logging.getLogger(__name__)
+
+T = TypeVar("T")
+
+# A search that always finds something on fstream: how refresh() tells the
+# site from the other links on its landing page, and what Health asks it.
+PROBE_QUERY = "star"
+# How many of fstream.top's outside links a lookup tries, the live one first.
+MAX_CANDIDATES = 6
+# The shortest gap between two lookups that a failing request starts.
+FOLLOW_COOLDOWN = 60.0
 
 __all__ = [
     "FRENCH_MANGA_LISTINGS",
@@ -52,6 +69,7 @@ class FstreamSite(ContentSite, DleCatalog):
         *,
         is_anime: bool = False,
         listings: Listings | None = None,
+        rotating: bool = False,
     ) -> None:
         self.id = site_id
         self.display_name = display_name
@@ -63,10 +81,19 @@ class FstreamSite(ContentSite, DleCatalog):
         self.description = listings.description if listings else ""
         self._origin = TtlCache(3600)
         self._shelves = TtlCache(600)
+        # fstream's domain rotates (fs10 -> fs11 ...) behind the fstream.top
+        # landing page; refresh() follows it. Until one lookup has worked,
+        # base_url may be that landing page, which serves no titles.
+        self.rotating = rotating
+        self._resolved = False
+        self._follow_lock = threading.Lock()
+        self._followed_at = -FOLLOW_COOLDOWN
 
     def search(self, query: str) -> list[SeasonCard]:
         try:
-            cards = scraper.search_one(query, self.base_url, is_anime=self.is_anime)
+            cards = self._retrying(
+                lambda: scraper.search_one(query, self.base_url, is_anime=self.is_anime)
+            )
         except Exception as exc:
             raise SiteError(f"{self.id} search failed: {exc}") from exc
         for card in cards:
@@ -74,13 +101,97 @@ class FstreamSite(ContentSite, DleCatalog):
         return cards
 
     def fetch_page(self, url: str, lang: str = "vf") -> PageResult:
-        season, episodes, is_film, available_langs = scraper.fetch_page(url, lang)
+        season, episodes, is_film, available_langs = self._retrying(
+            lambda: scraper.fetch_page(self._live(url), lang)
+        )
         return PageResult(
             season=season,
             episodes=episodes,
             is_film=is_film,
             available_langs=available_langs,
         )
+
+    def discover(self, values: dict[str, str], page: int) -> dict[str, Any]:
+        return self._retrying(lambda: DleCatalog.discover(self, values, page))
+
+    def web_url(self, url: str) -> str:
+        return self._live(url)
+
+    def refresh(self) -> None:
+        if self.rotating:
+            with self._follow_lock:
+                self._follow_now()
+
+    def _follow_now(self) -> None:
+        """Move to the live domain: the first link on fstream.top that a search
+        proves is the site, since the page also links a browser, an IPTV
+        site... Raises when none is."""
+        self._followed_at = time.monotonic()
+        candidates = resolver.live_domain_candidates()[:MAX_CANDIDATES]
+        if self._resolved and candidates[:1] == [self.base_url]:
+            return
+        for live in candidates:
+            try:
+                found = scraper.search_one(PROBE_QUERY, live)
+            except Exception as exc:
+                logger.info("%s: %s is not the site (%s)", self.id, live, exc)
+                continue
+            if not found:
+                continue
+            if live != self.base_url:
+                logger.warning("%s moved from %s to %s", self.id, self.base_url, live)
+                self._origin = TtlCache(3600)
+                self._shelves = TtlCache(600)
+                self.base_url = self.home_url = live
+            self._resolved = True
+            return
+        raise SiteError(f"no link on {resolver.FSTREAM_ENTRYPOINT} is the site")
+
+    def self_test(self) -> str | None:
+        if not self.rotating:
+            return None
+        try:
+            # Through search(), so a site that moved is followed, not reported.
+            if not self.search(PROBE_QUERY):
+                return f"search finds nothing for {PROBE_QUERY!r}"
+        except SiteError as exc:
+            return str(exc)
+        return None
+
+    def _retrying(self, call: Callable[[], T]) -> T:
+        """call(), and once more if it failed because the site moved."""
+        before = self.base_url
+        try:
+            return call()
+        except Exception:
+            if not self.rotating:
+                raise
+            self._follow(before)
+            if self.base_url == before:
+                raise
+            return call()
+
+    def _follow(self, before: str) -> None:
+        """Look for the live domain after a failure on *before*: one lookup at
+        a time, and not again within FOLLOW_COOLDOWN, so a site that is simply
+        down isn't asked once per failing request."""
+        with self._follow_lock:
+            if self.base_url != before:  # another request already moved it
+                return
+            if time.monotonic() - self._followed_at < FOLLOW_COOLDOWN:
+                return
+            try:
+                self._follow_now()
+            except Exception as exc:
+                logger.warning("%s: could not find its live domain: %s", self.id, exc)
+
+    def _live(self, url: str) -> str:
+        """A saved page URL moved onto the current domain."""
+        if not (self.rotating and self._resolved):
+            return url
+        parts = urlsplit(url)
+        live = urlsplit(self.base_url)
+        return urlunsplit(parts._replace(scheme=live.scheme, netloc=live.netloc))
 
     def resolve_candidate(
         self,

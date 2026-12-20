@@ -20,8 +20,30 @@ HEADERS: dict[str, str] = {
     # fstream fronts every page with a JS "Verification..." interstitial that just
     # sets this cookie client-side and reloads; sending it up front skips the
     # challenge and returns the real content. (Harmless to the anime domain.)
-    "Cookie": "fsschal=1",
+    # The value changes now and then: fetch() picks up the new one.
+    "Cookie": "fsschal=k7x2m9q4v3b8",
 }
+
+# The interstitial's script: document.cookie="fsschal=<value>; ...".
+_CHALLENGE_RE = re.compile(r'document\.cookie="fsschal=([A-Za-z0-9]+)[;"]')
+
+
+def fetch(
+    client: httpx.Client, method: str, url: str, **kwargs: object
+) -> httpx.Response:
+    """client.request(), past fstream's anti-bot interstitial.
+
+    When the answer is the challenge page, adopt the cookie value its script
+    sets (for this client and every later one) and ask once more.
+    """
+    resp = client.request(method, url, **kwargs)  # type: ignore[arg-type]
+    m = _CHALLENGE_RE.search(resp.text[:4096])
+    if m and HEADERS["Cookie"] != f"fsschal={m[1]}":
+        logger.info("fstream challenge cookie changed to %s", m[1])
+        HEADERS["Cookie"] = client.headers["Cookie"] = f"fsschal={m[1]}"
+        resp = client.request(method, url, **kwargs)  # type: ignore[arg-type]
+    return resp
+
 
 SEASON_RE = re.compile(r"[Ss]aison\s+(\d+)", re.IGNORECASE)
 
@@ -49,7 +71,7 @@ def search_one(
     """Search a single domain and return SeasonCard list."""
     with new_client(headers=HEADERS) as client:
         # Resolve the final URL (some domains redirect to a versioned subdomain)
-        head = client.get(base_url)
+        head = fetch(client, "GET", base_url)
         resolved_origin = "/".join(str(head.url).split("/")[:3])
 
         # fstream's server 403s search.php (Dec 2026) but serves the same search
@@ -57,7 +79,9 @@ def search_one(
         for path in ("search.php", "controller.php?mod=search"):
             search_url = f"{resolved_origin}/engine/ajax/{path}"
             logger.debug("Searching: POST %s query=%r", search_url, query)
-            resp = client.post(
+            resp = fetch(
+                client,
+                "POST",
                 search_url,
                 data={
                     "query": query,
@@ -191,7 +215,7 @@ def fetch_season(url: str, lang: str = "vf") -> tuple[int, list[Episode], list[s
     """Fetch a season page; return (season_number, episodes, available_langs)."""
     logger.debug("Fetching season page: %s (lang=%s)", url, lang)
     with new_client(headers=HEADERS) as client:
-        page_resp = client.get(url)
+        page_resp = fetch(client, "GET", url)
         page_resp.raise_for_status()
 
         soup = BeautifulSoup(page_resp.text, "html.parser")
@@ -408,7 +432,7 @@ def fetch_film(url: str, lang: str = "vf") -> tuple[str, list[Episode], list[str
     news_id = m_id.group(1)
 
     with new_client(headers=HEADERS) as client:
-        page_resp = client.get(url)
+        page_resp = fetch(client, "GET", url)
         page_resp.raise_for_status()
         soup = BeautifulSoup(page_resp.text, "html.parser")
 

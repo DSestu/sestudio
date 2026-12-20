@@ -53,7 +53,7 @@ def serve(
             logger.debug("Resolved live domain: %s", live_domain)
         except Exception as exc:
             logger.warning(
-                "Domain resolution failed (%s), searches will use fstream.top", exc
+                "Domain resolution failed (%s); FStream keeps looking for it", exc
             )
 
     app = create_app(live_domain=live_domain)
