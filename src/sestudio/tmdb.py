@@ -29,7 +29,7 @@ _CAST_LIMIT = 8
 _RECOMMENDATION_LIMIT = 12
 # Bumped whenever _normalise gains fields, so stale disk-cache entries
 # (missing the new fields) are refetched instead of served.
-_CACHE_VERSION = 3
+_CACHE_VERSION = 4
 
 # The sort orders the TMDB website itself offers on its discover pages.
 _MOVIE_SORTS = frozenset(
@@ -215,7 +215,11 @@ def _normalise(detail: dict[str, Any], kind: str) -> dict[str, Any]:
         ],
         "directors": _directors(detail, kind),
         "recommendations": [
-            _light_card(r, r.get("media_type") or kind)
+            # Home's For you keeps only titles enough people rated to be findable.
+            {
+                **_light_card(r, r.get("media_type") or kind),
+                "vote_count": int(r.get("vote_count") or 0),
+            }
             for r in recommendations[:_RECOMMENDATION_LIMIT]
         ],
         "trailer_key": trailer,

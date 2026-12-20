@@ -212,8 +212,7 @@ export default function HomeView({
             key={id}
             style={style}
             group={forYou}
-            lang={settings.lang}
-            onOpen={onOpen}
+            onSearch={onSearchTerm}
             onSeeAll={() => onNavigate('search')}
           />
         )
