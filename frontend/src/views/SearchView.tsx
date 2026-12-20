@@ -126,9 +126,9 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
   const [existingFiles, setExistingFiles] = useState<Set<string>>(new Set())
 
   // Same title listed per language and per mirror collapses to one result.
-  const [merged, regrouping] = useMergedCards(
+  const [merged] = useMergedCards(
     rawResults,
-    settings.tmdb_configured && settings.tmdb_merge,
+    settings.tmdb_configured && settings.tmdb_group,
     settings.preferred_site,
     settings.collapse_seasons !== false,
   )
@@ -507,9 +507,10 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
                     </span>
                   )}
                 </section>
-                {/* The TMDB switches live here rather than in Settings because
-                    they change what this list looks like; they are hidden
-                    without a key, since neither can do anything without one. */}
+                {/* TMDB posters lives here rather than in Settings because it
+                    changes what this list looks like; hidden without a key, since
+                    it can do nothing without one. Grouping by TMDB match is in
+                    Settings › Sources & search. */}
                 <section aria-label="Display" className="flex flex-col gap-2.5">
                   <h3 className={optionsHeading}>Display</h3>
                   <LayoutToggle layout={layout} onChange={next => setLibraryLayout('search', next)} />
@@ -520,22 +521,12 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
                     onChange={v => void onUpdateSettings({ collapse_seasons: v })}
                   />
                   {settings.tmdb_configured && (
-                    <>
-                      <ToolbarToggle
-                        label="TMDB posters"
-                        title="Let TMDB artwork stand in for the source's own posters. Ratings, years, genres and synopses come from TMDB either way."
-                        checked={settings.tmdb_posters}
-                        onChange={v => void onUpdateSettings({ tmdb_posters: v })}
-                      />
-                      <ToolbarToggle
-                        label="Group by TMDB match"
-                        title="Identify a title by its TMDB match rather than its name, so differently-spelled listings of one title group together. Costs a lookup per result."
-                        checked={settings.tmdb_merge}
-                        onChange={v => void onUpdateSettings({ tmdb_merge: v })}
-                        // Regrouping waits on a lookup per result, so it is not instant
-                        busy={regrouping}
-                      />
-                    </>
+                    <ToolbarToggle
+                      label="TMDB posters"
+                      title="Let TMDB artwork stand in for the source's own posters. Ratings, years, genres and synopses come from TMDB either way."
+                      checked={settings.tmdb_posters}
+                      onChange={v => void onUpdateSettings({ tmdb_posters: v })}
+                    />
                   )}
                   <ToolbarToggle
                     label="Play on open"

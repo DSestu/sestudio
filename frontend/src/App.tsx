@@ -277,7 +277,7 @@ export default function App() {
             catalogs={catalogs}
             merge={{
               preferredSite: settings.preferred_site,
-              mergeByTmdb: settings.tmdb_configured && settings.tmdb_merge,
+              mergeByTmdb: settings.tmdb_configured && settings.tmdb_group,
               collapseSeasons: settings.collapse_seasons !== false,
             }}
             query={route.view === 'search' ? route.params.get('q') ?? '' : ''}
@@ -422,7 +422,7 @@ export default function App() {
           catalogId={catalogId}
           onDiscover={route.view === 'search' && !route.params.get('q')}
           preferredSite={settings.preferred_site}
-          mergeByTmdb={settings.tmdb_configured && settings.tmdb_merge}
+          mergeByTmdb={settings.tmdb_configured && settings.tmdb_group}
           collapseSeasons={settings.collapse_seasons !== false}
           onOpenCatalog={openCatalog}
           onOpenCard={card => openTitle(card, 0, settings.lang)}

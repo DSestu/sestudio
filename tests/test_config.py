@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 import os
 import subprocess
 import sys
@@ -36,11 +37,19 @@ def test_partial_config(tmp_path, monkeypatch):
     assert cfg.output_root == "."
 
 
-def test_tmdb_merge_round_trip(tmp_path, monkeypatch):
+def test_tmdb_group_round_trip(tmp_path, monkeypatch):
     monkeypatch.setenv("SESTUDIO_CONFIG", str(tmp_path / "config.json"))
-    assert load_config().tmdb_merge is False
-    save_config(AppConfig(tmdb_merge=True))
-    assert load_config().tmdb_merge is True
+    assert load_config().tmdb_group is True
+    save_config(AppConfig(tmdb_group=False))
+    assert load_config().tmdb_group is False
+
+
+def test_an_old_tmdb_merge_off_no_longer_turns_grouping_off(tmp_path, monkeypatch):
+    path = tmp_path / "config.json"
+    monkeypatch.setenv("SESTUDIO_CONFIG", str(path))
+    path.write_text(json.dumps({"tmdb_merge": False}), encoding="utf-8")
+
+    assert load_config().tmdb_group is True
 
 
 def test_tmdb_posters_round_trip(tmp_path, monkeypatch):

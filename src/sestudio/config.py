@@ -83,9 +83,10 @@ class AppConfig:
     download_destination: str = "server"
     # Optional TMDB key enabling metadata enrichment; empty disables the feature.
     tmdb_api_key: str = ""
-    # Merge search results by their resolved TMDB id rather than by title. Costs
-    # a lookup per result, so it stays opt-in and needs a key to do anything.
-    tmdb_merge: bool = False
+    # Group results by their resolved TMDB id rather than by title. Costs a
+    # lookup per result and needs a key to do anything. Stored under a new name
+    # (it was tmdb_merge, off by default) so it comes on once for every server.
+    tmdb_group: bool = True
     # Dress search result cards in TMDB posters, ratings and years. On by
     # default (it is the point of configuring a key); off falls back to the
     # source's own posters and titles.
@@ -253,7 +254,7 @@ def load_config() -> AppConfig:
             lang=str(data.get("lang", "vf")),
             download_destination=str(data.get("download_destination", "server")),
             tmdb_api_key=str(data.get("tmdb_api_key", "")),
-            tmdb_merge=bool(data.get("tmdb_merge", False)),
+            tmdb_group=bool(data.get("tmdb_group", True)),
             tmdb_posters=bool(data.get("tmdb_posters", True)),
             disabled_sites=[str(s) for s in data.get("disabled_sites", []) or []],
             preferred_site=str(data.get("preferred_site", "fstream")),
