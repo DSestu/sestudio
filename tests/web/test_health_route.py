@@ -26,7 +26,9 @@ def down(monkeypatch):
         return failing.get(url)
 
     monkeypatch.setattr(health, "_probe", fake_probe)
-    return SimpleNamespace(failing=failing, probes=probes)
+    broken: dict[str, str] = {}
+    monkeypatch.setattr(health, "_self_test", lambda site: broken.get(site.id))
+    return SimpleNamespace(failing=failing, probes=probes, broken=broken)
 
 
 @pytest.fixture()
@@ -73,6 +75,24 @@ def test_one_site_down(client, down):
     assert site["error"] == "ConnectTimeout"
     assert body["issues"] == [
         {"kind": "site", "id": "kisskh", "message": "KissKH is down", "retry": "site"}
+    ]
+
+
+def test_a_site_whose_front_page_answers_but_search_fails(client, down):
+    down.broken["fstream"] = "fstream search failed: 404 Not Found"
+    body = client.get("/api/health").json()
+    site = next(s for s in body["sites"] if s["id"] == "fstream")
+    assert (site["up"], site["error"]) == (
+        False,
+        "fstream search failed: 404 Not Found",
+    )
+    assert body["issues"] == [
+        {
+            "kind": "site",
+            "id": "fstream",
+            "message": "FStream search is failing",
+            "retry": "site",
+        }
     ]
 
 

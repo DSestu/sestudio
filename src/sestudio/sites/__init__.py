@@ -45,6 +45,7 @@ def build_sites(fstream_domain: str | None = None) -> dict[str, ContentSite]:
             "FStream",
             fstream_domain or "https://fstream.top",
             listings=FSTREAM_LISTINGS,
+            rotating=True,
         ),
         "french-manga": FstreamSite(
             "french-manga",

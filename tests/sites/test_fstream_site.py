@@ -4,6 +4,7 @@ import pytest
 from pytest_httpx import HTTPXMock
 
 from sestudio.sites import build_sites
+from sestudio.sites.base import SiteError
 from sestudio.sites.fstream import FstreamSite
 from tests.conftest import load_fixture
 from tests.sites.contract import SiteContractMixin
@@ -237,3 +238,144 @@ def test_search_expands_a_series_grouped_by_season(httpx_mock: HTTPXMock):
     assert cards[1].poster_url == "https://img/s2.jpg"
     assert cards[1].page_url == f"{BASE}/15115181-loki-saison-2.html"
     assert not cards[0].is_film and cards[2].is_film
+
+
+STALE = "https://fstream.top"
+OTHER = "https://brave.com"  # the landing page also links a browser, an IPTV site...
+
+
+def _live_site_answers(httpx_mock: HTTPXMock, origin: str = BASE) -> None:
+    httpx_mock.add_response(url=origin, method="GET", text="", is_reusable=True)
+    httpx_mock.add_response(
+        url=f"{origin}/engine/ajax/search.php",
+        method="POST",
+        text=SEARCH_HTML,
+        is_reusable=True,
+    )
+
+
+def _has_no_search(httpx_mock: HTTPXMock, origin: str) -> None:
+    httpx_mock.add_response(url=origin, method="GET", text="", is_reusable=True)
+    httpx_mock.add_response(
+        url=f"{origin}/engine/ajax/search.php",
+        method="POST",
+        status_code=404,
+        is_reusable=True,
+    )
+
+
+def _landing_links(monkeypatch: pytest.MonkeyPatch, *origins: str) -> list[int]:
+    """fstream.top links these origins, in this order; counts the lookups."""
+    lookups: list[int] = []
+
+    def candidates() -> list[str]:
+        lookups.append(1)
+        return list(origins)
+
+    monkeypatch.setattr(
+        "sestudio.sites.fstream.resolver.live_domain_candidates", candidates
+    )
+    return lookups
+
+
+def test_search_moves_to_the_live_domain_when_the_old_one_fails(
+    httpx_mock: HTTPXMock, monkeypatch: pytest.MonkeyPatch
+):
+    _landing_links(monkeypatch, BASE)
+    _has_no_search(httpx_mock, STALE)
+    _live_site_answers(httpx_mock)
+    site = FstreamSite("fstream", "FStream", STALE, rotating=True)
+
+    cards = site.search("stargate")
+
+    assert cards[0].title.startswith("Stargate SG-1")
+    assert site.base_url == site.home_url == BASE
+
+
+def test_a_link_that_is_not_the_site_is_skipped_for_the_one_that_is(
+    httpx_mock: HTTPXMock, monkeypatch: pytest.MonkeyPatch
+):
+    _landing_links(monkeypatch, OTHER, BASE)
+    _has_no_search(httpx_mock, OTHER)
+    _live_site_answers(httpx_mock)
+    site = FstreamSite("fstream", "FStream", STALE, rotating=True)
+
+    site.refresh()
+
+    assert site.base_url == BASE
+
+
+def test_refresh_moves_nowhere_when_no_link_is_the_site(
+    httpx_mock: HTTPXMock, monkeypatch: pytest.MonkeyPatch
+):
+    _landing_links(monkeypatch, OTHER)
+    _has_no_search(httpx_mock, OTHER)
+    site = FstreamSite("fstream", "FStream", BASE, rotating=True)
+
+    with pytest.raises(SiteError):
+        site.refresh()
+
+    assert site.base_url == BASE
+    assert site.web_url(SEASON_URL.replace(BASE, "https://fs02.lol")).startswith(
+        "https://fs02.lol/"
+    )  # nothing proven yet, so saved URLs stay where they are
+
+
+def test_saved_pages_on_an_old_domain_open_on_the_live_one(
+    httpx_mock: HTTPXMock, monkeypatch: pytest.MonkeyPatch
+):
+    _landing_links(monkeypatch, BASE)
+    _live_site_answers(httpx_mock)
+    site = FstreamSite("fstream", "FStream", BASE, rotating=True)
+    site.refresh()
+    old = SEASON_URL.replace(BASE, "https://fs02.lol") + "?x=1"
+
+    assert site.web_url(old) == SEASON_URL + "?x=1"
+
+
+def test_failing_requests_look_the_domain_up_once_a_minute_at_most(
+    httpx_mock: HTTPXMock, monkeypatch: pytest.MonkeyPatch
+):
+    lookups = _landing_links(monkeypatch, STALE)
+    _has_no_search(httpx_mock, STALE)
+    site = FstreamSite("fstream", "FStream", STALE, rotating=True)
+
+    for _ in range(3):
+        with pytest.raises(SiteError):
+            site.search("stargate")
+
+    assert lookups == [1]
+
+
+def test_a_site_that_does_not_rotate_never_looks_up_a_domain(
+    httpx_mock: HTTPXMock, monkeypatch: pytest.MonkeyPatch
+):
+    lookups = _landing_links(monkeypatch, BASE)
+    _has_no_search(httpx_mock, STALE)
+    site = FstreamSite("french-manga", "French-Manga", STALE, is_anime=True)
+
+    site.refresh()
+    with pytest.raises(SiteError):
+        site.search("naruto")
+
+    assert lookups == [] and site.base_url == STALE
+
+
+def test_self_test_reports_a_search_that_is_gone(
+    httpx_mock: HTTPXMock, monkeypatch: pytest.MonkeyPatch
+):
+    _landing_links(monkeypatch, STALE)
+    _has_no_search(httpx_mock, STALE)
+    site = FstreamSite("fstream", "FStream", STALE, rotating=True)
+
+    assert "404" in (site.self_test() or "")
+
+
+def test_self_test_passes_once_the_site_is_followed(
+    httpx_mock: HTTPXMock, monkeypatch: pytest.MonkeyPatch
+):
+    _landing_links(monkeypatch, BASE)
+    _live_site_answers(httpx_mock)
+    site = FstreamSite("fstream", "FStream", BASE, rotating=True)
+
+    assert site.self_test() is None

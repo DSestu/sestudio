@@ -181,3 +181,43 @@ def test_film_api_falls_back_across_dubs_when_one_is_missing(httpx_mock: HTTPXMo
     payload = {"players": {"filmoon": {"vfq": "https://vidaraa.cc/e/ONLYQUEBEC"}}}
     embeds = _film_api_embeds(httpx_mock, payload, "vf")
     assert embeds["filmoon"] == "https://vidaraa.cc/e/ONLYQUEBEC"
+
+
+CHALLENGE_HTML = (
+    "<!doctype html><title>Verification...</title><script>(function(){function sc()"
+    '{document.cookie="fsschal=n3wv4lue; path=/; max-age=86400";}sc();})();</script>'
+)
+
+
+def test_season_page_behind_a_new_challenge_cookie_still_loads(
+    httpx_mock: HTTPXMock, season_html, eps_json, monkeypatch: pytest.MonkeyPatch
+):
+    from sestudio import scraper
+
+    monkeypatch.setitem(scraper.HEADERS, "Cookie", "fsschal=old")
+    httpx_mock.add_response(
+        url=SEASON_URL, match_headers={"Cookie": "fsschal=old"}, text=CHALLENGE_HTML
+    )
+    httpx_mock.add_response(
+        url=SEASON_URL, match_headers={"Cookie": "fsschal=n3wv4lue"}, text=season_html
+    )
+    httpx_mock.add_response(url=httpx.URL(EPS_URL), text=eps_json)
+
+    season, episodes, _ = fetch_season(SEASON_URL)
+
+    assert (season, len(episodes)) == (1, 22)
+    assert scraper.HEADERS["Cookie"] == "fsschal=n3wv4lue"  # later clients skip it
+
+
+def test_a_challenge_the_cookie_cannot_pass_is_asked_only_once(
+    httpx_mock: HTTPXMock, monkeypatch: pytest.MonkeyPatch
+):
+    from sestudio import scraper
+
+    monkeypatch.setitem(scraper.HEADERS, "Cookie", "fsschal=n3wv4lue")
+    httpx_mock.add_response(url=SEASON_URL, text=CHALLENGE_HTML)
+
+    with scraper.new_client(headers=scraper.HEADERS) as client:
+        resp = scraper.fetch(client, "GET", SEASON_URL)
+
+    assert "Verification" in resp.text and len(httpx_mock.get_requests()) == 1

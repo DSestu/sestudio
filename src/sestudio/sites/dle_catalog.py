@@ -129,7 +129,7 @@ class DleCatalog(Catalog):
     def _resolve_origin(self) -> str:
         # Some domains redirect to a versioned subdomain, as search does.
         with new_client(headers=scraper.HEADERS) as client:
-            resp = client.get(self.base_url)
+            resp = scraper.fetch(client, "GET", self.base_url)
         return "/".join(str(resp.url).split("/")[:3])
 
     def discover(self, values: dict[str, str], page: int) -> dict[str, Any]:
@@ -151,11 +151,13 @@ class DleCatalog(Catalog):
             url = f"{origin}{path}" + (f"page/{page}/" if page > 1 else "")
             with new_client(headers=scraper.HEADERS) as client:
                 if sort == "date":
-                    resp = client.get(url)
+                    resp = scraper.fetch(client, "GET", url)
                 else:
                     # DLE sorts a list from a form post, not a query string.
                     scope = "xfsearch" if "/xfsearch/" in path else "cat"
-                    resp = client.post(
+                    resp = scraper.fetch(
+                        client,
+                        "POST",
                         url,
                         data={
                             "dlenewssortby": sort,
