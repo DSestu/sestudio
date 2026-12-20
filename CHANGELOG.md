@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.21.0](https://github.com/DSestu/sestudio/compare/v1.20.3...v1.21.0) (2026-12-20)
+
+
+### New features
+
+* **search:** group results by TMDB match by default, from Settings ([#700](https://github.com/DSestu/sestudio/issues/700)) ([fda1e5b](https://github.com/DSestu/sestudio/commit/fda1e5b6e609a2e6c23f3770b4b59fe7b7ef8fe5))
+
 ## [1.20.3](https://github.com/DSestu/sestudio/compare/v1.20.2...v1.20.3) (2026-12-20)
 
 
