@@ -1,5 +1,4 @@
-import { createPortal } from 'react-dom'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent } from 'react'
 import { togglePlaylistCollapsed, usePlaylistCollapsed } from '../playlistCollapsed'
 import type {
   AppSettings, DownloadDestination, DownloadItem, EpisodeDetail, SeasonDetail,
@@ -35,6 +34,8 @@ import BrowserPerformance from '../components/watch/BrowserPerformance'
 import { framesUrlOf } from '../frameRates'
 import BrowserQuality from '../components/watch/BrowserQuality'
 import SourcesPanel from '../components/watch/SourcesPanel'
+import WhereSwitch from '../components/watch/WhereSwitch'
+import DropCard from '../components/watch/DropCard'
 import VideoPane from '../components/watch/VideoPane'
 import { listingKey, useAlternateSources } from '../useAlternateSources'
 import type { SourceListing } from '../useSourceListings'
@@ -75,8 +76,14 @@ const SINGLE_TABS = ['about'] as const
 const PLAYBACK_OPEN_KEY = 'watch.playbackOpen'
 /** Set while the sources are open across a site switch (session only). */
 const SOURCES_OPEN_KEY = 'watch.sourcesOpen'
-/** The pill's language order, the same on every site. */
+/** The language order, the same on every site. */
 const LANG_ORDER = ['vf', 'vfq', 'vostfr', 'vosta', 'vo']
+/** What the language toggle offers: French audio, or original audio with subtitles. */
+const LANG_CATS = [
+  { id: 'vf', label: 'VF', codes: ['vf', 'vfq'] },
+  { id: 'vost', label: 'VOST', codes: ['vostfr', 'vosta', 'vo'] },
+]
+const catOf = (lang: string) => LANG_CATS.find(c => c.codes.includes(lang))
 const isDesktop = () => matchMedia('(min-width: 64rem)').matches
 
 interface Props {
@@ -184,9 +191,6 @@ export default function WatchView({
     sessionStorage.removeItem(SOURCES_OPEN_KEY)
     return carried
   })
-  /** Play the file whose language is not known. It never stands in for a
-   *  language by itself: only when picked, or when nothing else can play. */
-  const [useUnknown, setUseUnknown] = useState(false)
   const sheetBox = useRef<HTMLDivElement>(null)
   /** The Playback controls folded open under the line (desktop), remembered. */
   const [playbackOpen, setPlaybackOpen] = useState(() => localStorage.getItem(PLAYBACK_OPEN_KEY) === '1')
@@ -520,12 +524,13 @@ export default function WatchView({
   // The downloaded copy of the episode on screen, when there is one. Memoised
   // on the path: the hook reads a new source object as a new episode, so a
   // fresh identity every render would restart playback.
-  const downloadedFile = playing && current
+  // Disk first: a file in this language, else one whose language is not known,
+  // plays before any stream (a host is one tap away in the switch).
+  const epDiskFile = current
     ? fileFor(downloadedTitles, seriesName, season, current.number, activeLang)
     : undefined
-  const downloadedPath = downloadedFile && (
-    downloadedFile.lang !== UNKNOWN_LANG || useUnknown || !Object.keys(current?.embed_urls ?? {}).length
-  ) ? downloadedFile.path : undefined
+  const downloadedFile = playing ? epDiskFile : undefined
+  const downloadedPath = downloadedFile?.path
   // Captions for the copy on disk. A stored file's subtitles are either muxed
   // into it or sitting beside it as `.vtt`, and neither reaches a `<video>` by
   // itself — the server lists both and serves them as WebVTT, which is the one
@@ -603,7 +608,7 @@ export default function WatchView({
     [downloadedPath, fresh, audioTrack, downloadedSubs, subs.playable, subs.hls],
   )
 
-  const { providers, status, sources, active, select, markFailed, retry, probing, failure } =
+  const { providers, status, sources, active, select, markFailed, retry, probing, failure, lost } =
     useProviderSources(
       playing ? (current?.embed_urls ?? NO_EMBEDS) : NO_EMBEDS,
       sourceId,
@@ -614,7 +619,23 @@ export default function WatchView({
   const source = active ? sources[active] : null
   // Graphs exist only for the server's re-encodings.
   const hasPerf = framesUrlOf(source) !== null
-  const sourceFailed = playing && !probing && !source
+  // A host stopped while playing: the next one that answered takes over after a
+  // countdown the viewer can cancel (then nothing plays until they pick one).
+  const nextHost = lost
+    ? providers.find(p => p !== lost && p !== DOWNLOADED_PROVIDER && sources[p] && status[p] !== 'failed') ?? null
+    : null
+  const [cancelledFor, setCancelledFor] = useState<string | null>(null)
+  const lostName = lost === DOWNLOADED_PROVIDER ? 'The file on disk' : lost
+  const stalled = playing && !source && !!lost && !!nextHost
+  const counting = stalled && cancelledFor !== lost
+  useEffect(() => {
+    if (!counting || !nextHost) return
+    const t = window.setTimeout(() => select(nextHost), 2400)
+    return () => clearTimeout(t)
+    // `select` is new each render; the countdown restarts only for another host.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [counting, nextHost])
+  const sourceFailed = playing && !probing && !source && !stalled
   // The copy on disk is being read (tracks, then the decode check). On a drive
   // that spun down this takes many seconds, which a bare spinner reads as a hang.
   const openingNotice = downloadedPath && (!fresh || status[DOWNLOADED_PROVIDER] === 'loading')
@@ -772,35 +793,17 @@ export default function WatchView({
   const episodeFiles = downloadedTitle && currentNumber !== null
     ? downloadedTitle.files.filter(f => downloadedTitle.is_film || f.number === currentNumber)
     : []
-  const downloadedRow = downloadedTitle
-    ? {
-        poster_url: downloadedTitle.poster_url || posterUrl,
-        has: episodeFiles.some(f => f.lang === activeLang),
-        unknown: episodeFiles.some(f => f.lang === UNKNOWN_LANG),
-        summary: `${downloadedTitle.files.length} ${
-          downloadedTitle.files.length === 1 ? 'file' : 'files'
-        } · ${fmtSize(downloadedTitle.size)}`,
-      }
-    : null
   const downloadedActive = active === DOWNLOADED_PROVIDER
-  // Playing a file that sits in no language folder: the pill marks it "?".
-  const unknownActive = downloadedActive && downloadedFile?.lang === UNKNOWN_LANG
 
-  // Back to the file of unknown language: it rejoins the hosts, then is picked.
-  const wantDisk = useRef(false)
-  const playUnknown = () => { wantDisk.current = true; setUseUnknown(true) }
-  useEffect(() => {
-    if (wantDisk.current && providers.includes(DOWNLOADED_PROVIDER)) {
-      wantDisk.current = false
-      select(DOWNLOADED_PROVIDER)
-    }
-  })
-
-  /** A language from the pill. While the file of unknown language plays, any
-   *  pick means "stream this language instead". */
-  const pickLang = (next: string) => {
-    setUseUnknown(false)
-    selectLang(next)
+  // The language toggle: VF or VOST, each the title's first language in it.
+  const rank = (l: string) => (LANG_ORDER.includes(l) ? LANG_ORDER.indexOf(l) : LANG_ORDER.length)
+  const titleLangs = allLangs.filter(l => l !== UNKNOWN_LANG).sort((a, b) => rank(a) - rank(b))
+  const langCats = LANG_CATS.map(c => ({ id: c.id, label: c.label, available: titleLangs.some(l => c.codes.includes(l)) }))
+  const pickCat = (id: string) => {
+    const c = LANG_CATS.find(x => x.id === id)
+    if (!c || c.codes.includes(activeLang)) return
+    const target = titleLangs.find(l => c.codes.includes(l))
+    if (target) selectLang(target)
   }
 
   /** Play the copy on disk, switching language first when asked for another.
@@ -833,8 +836,10 @@ export default function WatchView({
     <SourcesPanel
       listings={listings}
       episodeNumber={currentNumber}
-      episodeLabel={detail?.is_film || currentNumber === null ? null : `S${season} · E${String(currentNumber).padStart(2, '0')}`}
       lang={activeLang}
+      cats={langCats}
+      cat={catOf(activeLang)?.id ?? null}
+      onCat={pickCat}
       seriesName={seriesName}
       loading={siteSourcesLoading}
       // The file is its own row now, so it is not also offered as a host.
@@ -843,14 +848,13 @@ export default function WatchView({
       activeHost={active}
       failed={sourceFailed}
       failure={failure}
-      onSelectHost={host => { setUseUnknown(false); select(host); picked?.() }}
+      lost={stalled ? lostName : null}
+      next={counting ? nextHost : null}
+      onCancelNext={() => setCancelledFor(lost)}
+      onSelectHost={host => { select(host); picked?.() }}
       onSelectSource={listing => { switchListing(listing); picked?.() }}
       onRetryHosts={retry}
-      downloaded={downloadedRow}
       downloadedActive={downloadedActive}
-      unknownActive={unknownActive}
-      onPlayDownloaded={() => { playDownloaded(); picked?.() }}
-      onPlayUnknown={() => { playUnknown(); picked?.() }}
     />
     <MissingVersions
       langs={missingLangs}
@@ -1000,25 +1004,17 @@ export default function WatchView({
   const docked = dock.progress > 0.98
   const controls = useBrowserPlayerControls()
 
-  // The version playing, said in one line: language, site, host. On desktop it
-  // is the switch that opens the sources panel; a failed source opens the panel
-  // by itself, since that is exactly when switching matters.
   const currentListing = listings.find(l => l.current)
-  const versionLabel = [
-    activeLang.toUpperCase(),
-    downloadedActive ? 'On disk' : (currentListing?.label ?? sourceId),
-    // A video site resolves its own streams: its host name would repeat it.
-    !downloadedActive && active && active !== sourceId ? active : null,
-  ].filter(Boolean) as string[]
   // A failure opens the sources by itself (the popover on desktop, the sheet on
   // a phone, both closing again once something plays), so a dead player is never
   // left without the way out on screen.
   const sourcesShown = sourcesOpen
   // Adjusted during render, as the audio track is above, rather than in an effect.
+  const alarm = sourceFailed || counting
   const [failedSeen, setFailedSeen] = useState(false)
-  if (sourceFailed !== failedSeen) {
-    setFailedSeen(sourceFailed)
-    setSourcesOpen(sourceFailed)
+  if (alarm !== failedSeen) {
+    setFailedSeen(alarm)
+    setSourcesOpen(alarm)
   }
   // Hosts that failed on this episode, last one last: the banner names it while
   // the next is tried, and once none is left.
@@ -1041,21 +1037,6 @@ export default function WatchView({
       window.removeEventListener('pointerdown', onDown)
     }
   }, [sourcesOpen])
-  /** The source half of the pill: the popover on desktop, the sheet on a phone. */
-  const openSources = () => setSourcesOpen(o => !o)
-  // The phone's sheet stops under the pill, so the language stays switchable.
-  const [sheetTop, setSheetTop] = useState(0)
-  useLayoutEffect(() => {
-    if (!sourcesOpen) return
-    const place = () => setSheetTop((pillBox.current?.getBoundingClientRect().bottom ?? 0) + 8)
-    place()
-    addEventListener('resize', place)
-    addEventListener('scroll', place, { passive: true })
-    return () => { removeEventListener('resize', place); removeEventListener('scroll', place) }
-  }, [sourcesOpen])
-  // Languages the pill offers: the title's, never the "other" of a file with none.
-  const rank = (l: string) => (LANG_ORDER.includes(l) ? LANG_ORDER.indexOf(l) : LANG_ORDER.length)
-  const pillLangs = allLangs.filter(l => l !== UNKNOWN_LANG).sort((a, b) => rank(a) - rank(b))
   const togglePlayback = () => {
     if (!isDesktop()) { setPlaybackSheet(true); return }
     setPlaybackOpen(o => {
@@ -1131,94 +1112,78 @@ export default function WatchView({
   )
   const closePlaybackSheet = useCallback(() => setPlaybackSheet(false), [])
 
-  // The start of the line: the episode (or the title), then the version pill,
-  // which opens the sources (a popover on desktop, the Sources tab on a phone).
+  // Where the episode plays from: the copy on disk, or a stream. Disk comes
+  // first; Online switches to the best host that answered, and once on it,
+  // opens the sites and hosts in a card under the switch.
+  const diskElse = !epDiskFile ? episodeFiles.find(f => f.lang && f.lang !== UNKNOWN_LANG) : undefined
+  const diskBroken = playing && !!downloadedPath && status[DOWNLOADED_PROVIDER] === 'failed'
+  const onDisk = playing
+    ? downloadedActive || (!active && !lost && !!downloadedPath && !diskBroken)
+    : !!epDiskFile
+  const catLabel = (l: string) => catOf(l)?.label ?? l.toUpperCase()
+  const diskSide = epDiskFile
+    ? diskBroken
+      ? { title: 'On disk', sub: "Couldn't open it", k: 'broken', err: true }
+      : { title: 'On disk', sub: `${fmtSize(epDiskFile.size)} · ${epDiskFile.lang === UNKNOWN_LANG ? 'language unknown' : catLabel(epDiskFile.lang)}`, k: epDiskFile.path }
+    : diskElse
+      ? { title: 'On disk', sub: `${catLabel(diskElse.lang)} only · ${fmtSize(diskElse.size)}`, k: diskElse.path }
+      : { title: 'On disk', sub: 'Not downloaded', k: 'none' }
+  const epLangsOf = (l: SourceListing) => (currentNumber !== null && l.epLangs[currentNumber]) || l.langs
+  const streamSites = listings.filter(l => !l.loading && !l.failed && epLangsOf(l).includes(activeLang))
+  const streamHosts = streamSites.reduce((n, l) => n + (l.current
+    ? providers.filter(p => p !== DOWNLOADED_PROVIDER).length
+    : currentNumber !== null ? (l.hosts[currentNumber]?.length ?? 0) : 0), 0)
+  const stopped = stalled ? lostName : sourceFailed ? (active && active !== DOWNLOADED_PROVIDER ? active : null) : null
+  const onlineSub = stopped
+    ? { sub: `${stopped} didn't play`, err: true }
+    : sourceFailed
+      ? { sub: 'Nothing played', err: true }
+      : active && !downloadedActive
+        ? { sub: active === sourceId ? site : `${active} · ${site}` }
+        : { sub: `${streamSites.length} ${streamSites.length === 1 ? 'site' : 'sites'} · ${streamHosts} ${streamHosts === 1 ? 'host' : 'hosts'}` }
+  const onlineCat = catOf(activeLang)
+  const pickDisk = () => {
+    setSourcesOpen(false)
+    if (!playing) { onRequestPlayback(currentNumber ?? undefined); return }
+    playDownloaded(epDiskFile ? undefined : diskElse?.lang)
+  }
+  const pickOnline = () => {
+    if (playing && onDisk) {
+      const best = providers.find(p => p !== DOWNLOADED_PROVIDER && sources[p] && status[p] !== 'failed')
+      if (best) { select(best); return }
+    }
+    setSourcesOpen(o => !o)
+  }
+
+  // The start of the line: the episode (or the title), then the switch.
   const lineLead = (
-    <div className="order-first basis-full lg:basis-auto lg:flex-1 min-w-0 flex items-center gap-3">
-      <h3 className="flex-1 lg:flex-initial min-w-0 truncate font-semibold tracking-tight text-base lg:text-lg">
+    <div className="order-first basis-full lg:basis-auto lg:flex-1 min-w-0 flex flex-wrap lg:flex-nowrap items-center gap-x-3 gap-y-2.5">
+      <h3 className="basis-full lg:basis-auto min-w-0 truncate font-semibold tracking-tight text-base lg:text-lg">
         {episodeLabel}
       </h3>
-      <div className={`relative shrink-0 ${sourcesShown ? 'z-[61] lg:z-auto' : ''}`} ref={pillBox}>
-        {/* One pill, two halves: the language switch, then the source, which
-            opens the panel. A file with no language folder shows "?" instead. */}
-        <div className={`inline-flex items-center gap-0.5 h-[38px] p-[3px] rounded-full border bg-base-200 transition-colors ${
-          sourceFailed ? 'border-error/60' : sourcesShown ? 'border-base-content/35' : 'border-base-300'
-        }`}>
-          {unknownActive && (
-            <span title="Language unknown: not in a language folder" className="ml-px px-2.5 py-1 rounded-full border-[1.5px] border-dashed border-base-content/30 text-xs font-bold text-base-content/62">?</span>
-          )}
-          {pillLangs.length > 0 && (
-            <div role="group" aria-label="Language" className="flex gap-0.5 p-0.5 rounded-full bg-black/30">
-              {pillLangs.map(l => {
-                const on = l === activeLang
-                return (
-                  <button
-                    key={l}
-                    type="button"
-                    aria-pressed={on && !unknownActive}
-                    onClick={() => pickLang(l)}
-                    title={on && unknownActive ? `Streams in ${l.toUpperCase()} are listed; pick it to stream` : `Watch in ${l.toUpperCase()}`}
-                    className={`px-2.5 py-1 rounded-full text-xs font-semibold transition-colors duration-150 ${
-                      on && !unknownActive ? 'bg-primary text-primary-content'
-                        : on ? 'ring-[1.5px] ring-inset ring-primary/70 text-base-content'
-                        : 'text-base-content/62 hover:text-base-content'
-                    }`}
-                  >
-                    {l.toUpperCase()}
-                  </button>
-                )
-              })}
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={openSources}
-            aria-expanded={sourcesShown}
-            aria-controls="watch-sources"
-            aria-haspopup="dialog"
-            title="Change site or host"
-            className={`inline-flex items-center gap-1.5 h-full pl-2.5 pr-2 rounded-full text-sm transition-colors ${sourcesShown ? 'bg-white/8' : 'hover:bg-white/8'}`}
-          >
-            <span className="max-w-[40vw] lg:max-w-none truncate">{versionLabel.slice(1).join(' · ')}</span>
-            <svg
-              className={`w-3.5 h-3.5 text-base-content/55 transition-transform ${sourcesShown ? 'rotate-180' : ''}`}
-              fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" d="m6 9 6 6 6-6" />
-            </svg>
-          </button>
-        </div>
-        {sourcesShown && (
-          <div
-            id="watch-sources"
-            role="dialog"
-            aria-label="Sources"
-            className="hidden lg:block absolute left-0 top-full mt-2 z-40 w-[25rem] max-h-[min(36rem,72dvh)] overflow-y-auto glass rounded-2xl p-2 animate-[pop-in_160ms_var(--ease-smooth)] motion-reduce:animate-none"
-          >
-            {sourcesFor(() => setSourcesOpen(false))}
-          </div>
-        )}
-        {sourcesShown && createPortal(
-          <div className="lg:hidden">
-            <div aria-hidden="true" onClick={() => setSourcesOpen(false)} className="fixed inset-0 z-[60] bg-black/45 animate-[sheet-fade_160ms_ease-out] motion-reduce:animate-none" />
-            <div
-              ref={sheetBox}
-              role="dialog"
-              aria-label="Sources"
-              // Never shorter than half the screen, even with the pill low on the page.
-              style={{ maxHeight: `max(50dvh, calc(100dvh - ${sheetTop}px))` }}
-              className="glass fixed inset-x-0 bottom-0 z-[61] rounded-t-[22px] px-2 pt-1.5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] overflow-y-auto animate-[sheet-up_180ms_var(--ease-smooth)] motion-reduce:animate-none"
-            >
-              <span aria-hidden="true" className="block mx-auto mt-1 mb-2 w-9 h-1 rounded-full bg-base-content/25" />
-              {sourcesFor(() => setSourcesOpen(false))}
-            </div>
-          </div>,
-          document.body,
-        )}
+      <div className="relative flex-1 lg:flex-initial min-w-0" ref={pillBox}>
+        <WhereSwitch
+          onDisk={onDisk}
+          disk={diskSide}
+          diskDisabled={(!epDiskFile && !diskElse) || diskBroken}
+          online={{ title: onlineCat ? `Online · ${onlineCat.label}` : 'Online', k: onlineSub.sub, ...onlineSub }}
+          expanded={sourcesShown}
+          onPickDisk={pickDisk}
+          onPickOnline={pickOnline}
+        />
+        <DropCard
+          open={sourcesShown}
+          anchor={pillBox}
+          cardRef={sheetBox}
+          onClose={() => setSourcesOpen(false)}
+          id="watch-sources"
+          label="Sources"
+        >
+          {sourcesFor(() => setSourcesOpen(false))}
+        </DropCard>
       </div>
     </div>
   )
-
   // The phone's top card leaves once the page scrolls, so it never sits over
   // the pinned player. Listens only while this view is the visible one.
   const [scrolled, setScrolled] = useState(false)
