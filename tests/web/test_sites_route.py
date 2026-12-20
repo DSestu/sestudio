@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -70,8 +71,14 @@ def test_disabled_site_is_skipped_by_search(client, httpx_mock):
     assert resp.json()["cards"] == []
 
 
-def test_disabled_site_still_resolves_its_pages(client, httpx_mock):
+def test_disabled_site_still_resolves_its_pages(client, httpx_mock, monkeypatch):
     """Library entries from a disabled site must keep working."""
+
+    def offline() -> list[str]:
+        raise httpx.ConnectError("offline")
+
+    # A failed page makes fstream look its domain up; fstream.top is away here.
+    monkeypatch.setattr("sestudio.resolver.live_domain_candidates", offline)
     client.put("/api/settings", json={"disabled_sites": ["fstream"]})
     httpx_mock.add_response(
         url="https://fs03.lol/season1", text="<html><body>no config</body></html>"
