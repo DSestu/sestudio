@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.22.0](https://github.com/DSestu/sestudio/compare/v1.21.0...v1.22.0) (2026-12-20)
+
+
+### New features
+
+* **watch:** pick disk or online from a switch, sites as an accordion ([#704](https://github.com/DSestu/sestudio/issues/704)) ([7810cd7](https://github.com/DSestu/sestudio/commit/7810cd772c0b3b42cb6328a2e4474c453a585528))
+
+
+### Bug fixes
+
+* **home:** For you recommends from TMDB only, no site search burst ([#702](https://github.com/DSestu/sestudio/issues/702)) ([355346f](https://github.com/DSestu/sestudio/commit/355346f746da974ca14edd928ed578d434ce5334))
+
 ## [1.21.0](https://github.com/DSestu/sestudio/compare/v1.20.3...v1.21.0) (2026-12-20)
 
 
