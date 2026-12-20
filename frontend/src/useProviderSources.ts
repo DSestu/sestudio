@@ -90,13 +90,15 @@ export interface ProviderSources {
   select: (provider: string) => void
   /** The player gave up on *provider*'s source. A host's link is resolved
    *  again once, since links expire; after that, or for the copy on disk, the
-   *  source is dropped and the next one that works takes the screen. */
+   *  source is dropped and, if it was playing, reported as `lost`. */
   markFailed: (provider: string) => void
   /** Start over: every source probed again, as for a new episode. */
   retry: () => void
   probing: boolean
   /** Why the last source failed, as the server put it; null when none did. */
   failure: string | null
+  /** The source that stopped while it was playing; nothing replaces it by itself. */
+  lost: string | null
 }
 
 /** Status map for a fresh episode: nothing is playable until it is probed —
@@ -154,6 +156,9 @@ export function useProviderSources(
   const [probing, setProbing] = useState(true)
   // Why the last source failed, as the server put it: shown when none is left.
   const [failure, setFailure] = useState<string | null>(null)
+  // The host that stopped while it was playing. Nothing takes over by itself:
+  // the caller counts down to the next one, and the viewer can cancel.
+  const [lost, setLost] = useState<string | null>(null)
   const sourcesRef = useRef<Record<string, StreamSource>>({})
   const activeRef = useRef<string | null>(null)
 
@@ -169,6 +174,7 @@ export function useProviderSources(
   const reset = () => {
     setStatus(seedStatus(providers))
     setFailure(null)
+    setLost(null)
     setSources({})
     // Plain setter, not setActiveBoth: this can run during render, and the ref
     // is the effect's to assign (it does so before awaiting anything).
@@ -254,14 +260,15 @@ export function useProviderSources(
     return () => { cancelled = true; controller.abort() }
   }, [providers, remote, local, embedUrls, source, round])
 
-  const select = (p: string) => setActiveBoth(p)
+  const select = (p: string) => { setLost(null); setActiveBoth(p) }
 
   const drop = (p: string) => {
     setStatus(prev => ({ ...prev, [p]: 'failed' }))
     delete sourcesRef.current[p]
     setSources(prev => { const next = { ...prev }; delete next[p]; return next })
     if (activeRef.current === p) {
-      setActiveBoth(providers.find(q => sourcesRef.current[q]) ?? null)
+      setActiveBoth(null)
+      setLost(p)
     }
   }
 
@@ -294,5 +301,5 @@ export function useProviderSources(
     setRound(r => r + 1)
   }
 
-  return { providers, status, sources, active, select, markFailed, retry, probing, failure }
+  return { providers, status, sources, active, select, markFailed, retry, probing, failure, lost }
 }
