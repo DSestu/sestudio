@@ -156,7 +156,7 @@ export default function DownloadedLibrary({
   // folding a show's seasons into one card.
   const [merged, regrouping] = useMergedCards(
     cards,
-    settings.tmdb_configured && settings.tmdb_merge,
+    settings.tmdb_configured && settings.tmdb_group,
     undefined,
     settings.collapse_seasons !== false,
   )
@@ -421,8 +421,8 @@ export default function DownloadedLibrary({
             <ToolbarToggle
               label="Group by TMDB match"
               title="Identify a title by its TMDB match rather than its folder name, so seasons stored under differently-spelled names group together."
-              checked={settings.tmdb_merge}
-              onChange={v => void onUpdateSettings({ tmdb_merge: v })}
+              checked={settings.tmdb_group}
+              onChange={v => void onUpdateSettings({ tmdb_group: v })}
               // Regrouping waits on a lookup per title, so it is not instant.
               busy={regrouping}
             />

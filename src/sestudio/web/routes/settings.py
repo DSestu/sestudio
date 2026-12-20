@@ -35,7 +35,7 @@ class SettingsBody(BaseModel):
     lang: str | None = None
     download_destination: str | None = None
     tmdb_api_key: str | None = None
-    tmdb_merge: bool | None = None
+    tmdb_group: bool | None = None
     tmdb_posters: bool | None = None
     disabled_sites: list[str] | None = None
     preferred_site: str | None = None
@@ -146,8 +146,8 @@ def _apply_settings(cfg, body: SettingsBody, request: Request, pulls: list) -> N
         cfg.download_destination = body.download_destination
     if body.tmdb_api_key is not None:
         cfg.tmdb_api_key = body.tmdb_api_key.strip()
-    if body.tmdb_merge is not None:
-        cfg.tmdb_merge = body.tmdb_merge
+    if body.tmdb_group is not None:
+        cfg.tmdb_group = body.tmdb_group
     if body.tmdb_posters is not None:
         cfg.tmdb_posters = body.tmdb_posters
     if body.autoplay_on_open is not None:

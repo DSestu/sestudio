@@ -84,6 +84,15 @@ export default function Sources({ settings, onUpdate }: SettingsProps) {
           checked={settings.collapse_seasons !== false}
           onChange={on => onUpdate({ collapse_seasons: on })}
         />
+        <ToggleRow
+          label="Group by TMDB match"
+          help={settings.tmdb_configured
+            ? 'Listings of one title spelled differently become one result; costs a TMDB lookup per result'
+            : 'Needs a TMDB API key (below)'}
+          checked={settings.tmdb_group}
+          onChange={on => onUpdate({ tmdb_group: on })}
+          disabled={!settings.tmdb_configured}
+        />
       </SettingsGroup>
 
       <SettingsGroup

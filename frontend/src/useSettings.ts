@@ -5,7 +5,7 @@ import { publishTheory } from './musicTheory'
 
 const DEFAULTS: AppSettings = {
   output_root: '.', lang: 'vf', download_destination: 'server', tmdb_configured: false,
-  tmdb_merge: false, tmdb_posters: true,
+  tmdb_group: true, tmdb_posters: true,
 }
 
 /**

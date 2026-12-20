@@ -61,7 +61,7 @@ export interface AppSettings {
   tmdb_configured: boolean
   /** Use the resolved TMDB id as a title's identity when merging search
    *  results, instead of its name. Needs a key; off by default. */
-  tmdb_merge: boolean
+  tmdb_group: boolean
   /** Show TMDB posters, ratings and years on result cards. Needs a key; on by
    *  default. Off falls back to the source's own posters. */
   tmdb_posters: boolean

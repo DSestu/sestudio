@@ -41,13 +41,13 @@ def test_put_settings_persists(client):
     assert resp2.json()["lang"] == "vostfr"
 
 
-def test_tmdb_merge_defaults_off_and_persists(client):
-    assert client.get("/api/settings").json()["tmdb_merge"] is False
+def test_tmdb_group_defaults_on_and_persists(client):
+    assert client.get("/api/settings").json()["tmdb_group"] is True
 
-    resp = client.put("/api/settings", json={"tmdb_merge": True})
+    resp = client.put("/api/settings", json={"tmdb_group": False})
     assert resp.status_code == 200
-    assert resp.json()["tmdb_merge"] is True
-    assert client.get("/api/settings").json()["tmdb_merge"] is True
+    assert resp.json()["tmdb_group"] is False
+    assert client.get("/api/settings").json()["tmdb_group"] is False
 
 
 def test_tmdb_posters_defaults_on_and_persists(client):
@@ -60,9 +60,9 @@ def test_tmdb_posters_defaults_on_and_persists(client):
 
 
 def test_put_settings_leaves_tmdb_flags_alone_when_absent(client):
-    client.put("/api/settings", json={"tmdb_merge": True, "tmdb_posters": False})
+    client.put("/api/settings", json={"tmdb_group": False, "tmdb_posters": False})
     resp = client.put("/api/settings", json={"lang": "vo"})
-    assert resp.json()["tmdb_merge"] is True
+    assert resp.json()["tmdb_group"] is False
     assert resp.json()["tmdb_posters"] is False
 
 
