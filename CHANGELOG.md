@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.20.3](https://github.com/DSestu/sestudio/compare/v1.20.2...v1.20.3) (2026-12-20)
+
+
+### Bug fixes
+
+* **fstream:** follow the live domain and the new anti-bot cookie ([#698](https://github.com/DSestu/sestudio/issues/698)) ([4c7ee59](https://github.com/DSestu/sestudio/commit/4c7ee599e70df067d8ce9d974bab7ab08a84d73f))
+
 ## [1.20.2](https://github.com/DSestu/sestudio/compare/v1.20.1...v1.20.2) (2026-12-19)
 
 
