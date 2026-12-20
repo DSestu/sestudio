@@ -1628,7 +1628,7 @@ export async function getUpcoming(): Promise<UpcomingEpisode[]> {
   return res?.ok ? res.json().then(b => b.episodes ?? [], () => []) : []
 }
 
-/** A title like one recently watched that a site carries. */
+/** A title like one recently watched, from TMDB; opened as a search. */
 export interface ForYouItem {
   title: string
   year: number | null
@@ -1636,10 +1636,6 @@ export interface ForYouItem {
   kind: 'tv' | 'movie'
   poster_url: string | null
   rating: number | null
-  /** The versions the site offers, VF first. */
-  versions: string[]
-  /** The site's card, opened as a search result is. */
-  card: SeasonCard
 }
 
 export interface ForYouGroup {
