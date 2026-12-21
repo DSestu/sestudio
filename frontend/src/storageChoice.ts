@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { privateOpenNow } from './privateMode'
+import { onOpen, privateOpenNow } from './privateMode'
 import { getStorages, type DownloadedTitle, type NearbyRow, type StorageInfo } from './api'
 
 // Storages (SPEC-storage §8.1): the places files live, and which one the Media
@@ -32,6 +32,7 @@ export function refreshStorages(): Promise<void> {
 }
 
 const onFocus = () => { void refreshStorages() }
+onOpen(() => { void refreshStorages() })
 
 function subscribe(cb: () => void): () => void {
   listeners.add(cb)
