@@ -214,6 +214,15 @@ def short(storage_id: str) -> str:
     return "private:" + hashlib.sha256(storage_id.encode()).hexdigest()[:6]
 
 
+def cache_key(media_key: str) -> str:
+    """What a cache file name (still, subtitle, audio, HLS segment) hashes for
+    *media_key*: the key itself, or for a private storage an HMAC of it, so the
+    file names on disk say nothing about the path (SPEC-private-mode §5, trap 3)."""
+    if media_key.partition(":")[0] not in ids():
+        return media_key
+    return hmac.new(_data_key(), media_key.encode(), hashlib.sha256).hexdigest()
+
+
 # --- passphrase -------------------------------------------------------------
 
 
@@ -310,6 +319,15 @@ def session_ok(sid: str | None) -> bool:
             return False
         _sessions[sid] = (got[0], now)
         return True
+
+
+def live() -> bool:
+    """Whether any session is live now (without touching one)."""
+    with _lock:
+        now = time.monotonic()
+        return bool(_sessions) and any(
+            e >= sessions_epoch() and now - t <= IDLE for e, t in _sessions.values()
+        )
 
 
 def close_session(sid: str | None) -> None:

@@ -3,10 +3,10 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from sestudio import library
+from sestudio import library, private
 
 router = APIRouter()
 
@@ -43,9 +43,9 @@ class BatchBody(BaseModel):
 
 
 @router.get("/library")
-async def get_library() -> dict[str, Any]:
+async def get_library(request: Request) -> dict[str, Any]:
     """The full library snapshot, for hydrating the client stores on load."""
-    return await asyncio.to_thread(library.get_snapshot)
+    return await asyncio.to_thread(library.get_snapshot, private.session(request))
 
 
 @router.put("/library/watch/{key:path}")

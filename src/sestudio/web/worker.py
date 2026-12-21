@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
+from sestudio import private
 from sestudio.downloader import ProgressEvent, download
 from sestudio.models import StreamSource
 from sestudio.providers.base import ProviderError, StreamProvider
@@ -57,6 +58,22 @@ class DownloadJob:
     poster_url: str = ""
     # The server (FTP, SFTP, SMB storage id) the finished file then moves to.
     move_to: str = ""
+    # The private storage it was asked to save to (SPEC-private-mode P7): the
+    # queue hides it, and logs name its hash instead of the title.
+    storage_id: str | None = None
+
+    @property
+    def log_name(self) -> str:
+        return (
+            private.short(self.storage_id)
+            if self.storage_id in private.ids()
+            else self.episode_name
+        )
+
+    @property
+    def hidden(self) -> bool:
+        """Whether it belongs to a private storage, so only a session sees it."""
+        return self.storage_id in private.ids()
 
 
 class JobStore:
@@ -99,6 +116,7 @@ class JobStore:
         season: int = 0,
         poster_url: str = "",
         move_to: str = "",
+        storage_id: str | None = None,
     ) -> DownloadJob:
         job = DownloadJob(
             id=str(uuid.uuid4()),
@@ -114,6 +132,7 @@ class JobStore:
             season=season,
             poster_url=poster_url,
             move_to=move_to,
+            storage_id=storage_id,
         )
         cancel_event = threading.Event()
         with self._lock:
@@ -125,7 +144,7 @@ class JobStore:
             with self._lock:
                 self._lane_queue.append(job.id)
             self._pump_lane()
-        logger.debug("Queued job %s for %s (%s lane)", job.id, episode_name, lane)
+        logger.debug("Queued job %s for %s (%s lane)", job.id, job.log_name, lane)
         return job
 
     def _pump_lane(self) -> None:
@@ -174,7 +193,7 @@ class JobStore:
             event.set()
         if job:
             _cleanup(job.output_path)
-            logger.info("Cancelled job %s (%s)", job_id, job.episode_name)
+            logger.info("Cancelled job %s (%s)", job_id, job.log_name)
         return True
 
     def shutdown(self) -> None:
@@ -308,7 +327,7 @@ class JobStore:
             logger.warning(
                 "Provider %s failed for %s, falling back to %s",
                 job.source.provider,
-                job.episode_name,
+                job.log_name,
                 next_source.provider,
             )
             with self._lock:
@@ -331,10 +350,12 @@ class JobStore:
         try:
             root = Path(storage.get(storage.LOCAL)["path"]).resolve()
             key = path.resolve().relative_to(root).as_posix()
-            transfers.create([key], job.move_to, "move", label=job.episode_name)
-            note = f"Moving to {storage.get(job.move_to)['label']}"
+            transfers.create(
+                [key], job.move_to, "move", label=job.episode_name, private=True
+            )
+            note = f"Moving to {storage.get(job.move_to, True)['label']}"
         except Exception as exc:  # noqa: BLE001 - the file is kept where it is
-            logger.warning("Could not move %s: %s", job.episode_name, exc)
+            logger.warning("Could not move %s: %s", job.log_name, exc)
             note = f"Kept on this device: {exc}"
         with self._lock:
             job.detail = note
@@ -368,7 +389,7 @@ class JobStore:
                 logger.warning(
                     "Fallback provider %s failed for %s: %s",
                     cand.provider,
-                    job.episode_name,
+                    job.log_name,
                     exc,
                 )
                 job.tried_providers.append(cand.provider)

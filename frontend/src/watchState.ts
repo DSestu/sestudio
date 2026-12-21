@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { batchLibrary, deleteWatchEntry, putWatchEntry } from './api'
+import { batchLibrary, deletePrivateWatch, deleteWatchEntry, putPrivateWatch, putWatchEntry } from './api'
 import type { PlayableEpisode } from './providers'
 import { privateOpenNow } from './privateMode'
 
@@ -47,6 +47,8 @@ export interface WatchEntry {
    * undoing the action.
    */
   watchedCleared?: boolean
+  /** Played from a private storage: kept in memory and in the private store only. */
+  private?: boolean
 }
 
 export function watchKey(series: string, season: number, number: number): string {
@@ -73,8 +75,10 @@ const listeners = new Set<() => void>()
 
 function persist() {
   // Memory-only while private mode is open (SPEC-private-mode §3.6).
+  // Private entries never reach it, even if a snapshot lands before the lock state is known.
   if (!privateOpenNow()) try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(store))
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(
+      Object.fromEntries(Object.entries(store).filter(([, e]) => !e.private))))
   } catch {
     // quota/unavailable — keep the in-memory state working
   }
@@ -109,14 +113,14 @@ function identity(ep: PlayableEpisode, prev?: WatchEntry) {
     // A caller without the playlist to hand shouldn't erase what we already know.
     seasonEpisodes: ep.seasonEpisodes ?? prev?.seasonEpisodes,
     dismissedAt: prev?.dismissedAt,
+    private: ep.private || prev?.private || undefined,
   }
 }
 
 function commit(key: string, entry: WatchEntry): void {
   store = { ...store, [key]: entry }
   persist()
-  // PR 4: entries for private files go to PUT /api/private/watch/{key} once the entry carries a private flag.
-  void putWatchEntry(key, entry).catch(() => {})
+  void (entry.private ? putPrivateWatch : putWatchEntry)(key, entry).catch(() => {})
 }
 
 /**
@@ -181,7 +185,7 @@ export function removeEntry(entry: WatchEntry): void {
   delete next[key]
   store = next
   persist()
-  void deleteWatchEntry(key).catch(() => {})
+  void (entry.private ? deletePrivateWatch : deleteWatchEntry)(key).catch(() => {})
 }
 
 /** Replace the whole store from a server snapshot (startup hydration, #24). */
@@ -202,16 +206,19 @@ export async function dismissMany(series: { series: string; season: number }[]):
 
   const next = { ...store }
   const writes: { key: string; entry: WatchEntry }[] = []
+  const privateWrites: Promise<void>[] = []
   for (const [key, entry] of Object.entries(store)) {
     if (!wanted.has(`${entry.series}|S${entry.season}`)) continue
     const updated = { ...entry, dismissedAt: now }
     next[key] = updated
-    writes.push({ key, entry: updated })
+    if (entry.private) privateWrites.push(putPrivateWatch(key, updated))
+    else writes.push({ key, entry: updated })
   }
   store = next
   persist()
 
   try {
+    await Promise.all(privateWrites)
     await batchLibrary({ watch_put: writes })
   } catch (err) {
     store = previous
@@ -228,15 +235,18 @@ export async function forgetMany(series: { series: string; season: number }[]): 
 
   const next = { ...store }
   const keys: string[] = []
+  const privateWrites: Promise<void>[] = []
   for (const [key, entry] of Object.entries(store)) {
     if (!wanted.has(`${entry.series}|S${entry.season}`)) continue
     delete next[key]
-    keys.push(key)
+    if (entry.private) privateWrites.push(deletePrivateWatch(key))
+    else keys.push(key)
   }
   store = next
   persist()
 
   try {
+    await Promise.all(privateWrites)
     await batchLibrary({ watch_delete: keys })
   } catch (err) {
     store = previous

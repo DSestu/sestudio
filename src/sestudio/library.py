@@ -382,8 +382,9 @@ def reset_connection() -> None:
 # --- snapshot (hydration) --------------------------------------------------- #
 
 
-def get_snapshot() -> dict[str, Any]:
-    """The whole library in the shape the frontend stores expect."""
+def get_snapshot(with_private: bool = False) -> dict[str, Any]:
+    """The whole library in the shape the frontend stores expect. A client with a
+    live private session also gets the private watch entries (SPEC-private-mode §3.5)."""
     with _lock:
         conn = _connect()
         watch = {
@@ -399,6 +400,11 @@ def get_snapshot() -> dict[str, Any]:
             row["key"]: json.loads(row["value"])
             for row in conn.execute("SELECT key, value FROM preferences")
         }
+    if with_private:
+        try:
+            watch |= private.load()["watch"]
+        except (OSError, private.Unreadable):
+            pass
     return {
         "watch": watch,
         "collections": collections,

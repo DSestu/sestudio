@@ -13,7 +13,7 @@ import subprocess
 import threading
 from pathlib import Path
 
-from sestudio import downloaded
+from sestudio import downloaded, private
 from sestudio.config import config_dir, load_config
 from sestudio.downloaded import MediaTracks
 from sestudio.media import ffmpeg_binary
@@ -305,7 +305,7 @@ def hls_segment(
         return None
 
     key = hashlib.sha1(
-        f"{relative}|{int(stat.st_mtime)}|{stat.st_size}"
+        f"{private.cache_key(relative)}|{int(stat.st_mtime)}|{stat.st_size}"
         f"|s{index}|a{audio}|{HLS_SEGMENT_SECONDS}"
         # Only on a lighter rung or another frame rate, so the source's segments
         # cached before there were either keep their names.

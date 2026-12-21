@@ -34,6 +34,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+from sestudio import private
 from sestudio.remotefs import RemoteFile, media_input
 from sestudio.config import config_dir
 from sestudio.media import ffmpeg_binary
@@ -792,7 +793,7 @@ def _audio_path(file: Path, relative: str, index: int) -> Path | None:
     except OSError:
         return None
     key = hashlib.sha1(
-        f"{relative}|{int(stat.st_mtime)}|{stat.st_size}|a{index}|{codec}".encode()
+        f"{private.cache_key(relative)}|{int(stat.st_mtime)}|{stat.st_size}|a{index}|{codec}".encode()
     ).hexdigest()
     return _audio_dir() / f"{key}.mp4"
 
@@ -1032,7 +1033,7 @@ def extracted_subtitle(file: Path, relative: str, index: int) -> Path | None:
         return None
 
     key = hashlib.sha1(
-        f"{relative}|{int(stat.st_mtime)}|{stat.st_size}|{index}".encode()
+        f"{private.cache_key(relative)}|{int(stat.st_mtime)}|{stat.st_size}|{index}".encode()
     ).hexdigest()
     out = _subtitle_dir() / f"{key}.vtt"
     if out.is_file() and out.stat().st_size > 0:

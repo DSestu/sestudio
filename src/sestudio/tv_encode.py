@@ -8,7 +8,7 @@ import subprocess
 import threading
 from pathlib import Path
 
-from sestudio import downloaded, hls_encode
+from sestudio import downloaded, hls_encode, private
 from sestudio.config import config_dir
 from sestudio.downloaded import StreamProbe, Track
 from sestudio.media import ffmpeg_binary
@@ -287,7 +287,7 @@ def _thumb_path(file: Path, relative: str) -> Path | None:
     except OSError:
         return None
     key = hashlib.sha1(
-        f"{relative}|{int(stat.st_mtime)}|{stat.st_size}".encode()
+        f"{private.cache_key(relative)}|{int(stat.st_mtime)}|{stat.st_size}".encode()
     ).hexdigest()
     return _thumb_dir() / f"{key}.jpg"
 
