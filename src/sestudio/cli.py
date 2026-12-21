@@ -245,8 +245,36 @@ def _display_host(host: str) -> str:
     return lan.primary_ip() or "localhost"
 
 
+def _private(args: list[str]) -> int:
+    """``sestudio private reset|lock-all`` (SPEC-private-mode §3.8): no server needed."""
+    from getpass import getpass
+
+    from sestudio import private
+
+    private.ensure()
+    if args == ["reset"]:
+        first = getpass("New passphrase: ")
+        if getpass("Again: ") != first or not private.normalise(first):
+            print(
+                "The two passphrases differ or are empty. Nothing changed.",
+                file=sys.stderr,
+            )
+            return 1
+        private.set_passphrase(first)
+        print("Passphrase changed. Private storages and history are unchanged.")
+        return 0
+    if args == ["lock-all"]:
+        private.bump_epoch()
+        print("Every private session is locked.")
+        return 0
+    print("usage: sestudio private reset | lock-all", file=sys.stderr)
+    return 2
+
+
 def main() -> None:
     argv = sys.argv[1:]
+    if argv[:1] == ["private"]:
+        sys.exit(_private(argv[1:]))
     # `serve` is the default (and only) command. Accept a leading `serve` token
     # as an optional, backward-compatible alias so `sestudio serve ...` and the
     # bare `sestudio` behave identically; otherwise Fire would bind the literal
