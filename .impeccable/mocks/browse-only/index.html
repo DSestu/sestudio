@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Browse folders only, folder seasons, shuffle: mockups</title>
+<style>
+  :root {
+    --bg: #070b0f; --card: #0c161d; --card2: #102029; --line: #1b2b35; --line2: #24394a;
+    --ink: #e4ebf0; --m: #8d9ca8; --t: #5f6f7b; --blue: #19b9f2; --blue-ink: #031620;
+    --sel: #0d3346; --good: #2fd07a; --warn: #f0b429;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #020406; color: var(--ink); font: 14px/1.43 ui-sans-serif, system-ui, "DejaVu Sans", sans-serif; padding: 32px; }
+  h1 { font-size: 22px; font-weight: 600; letter-spacing: -.02em; margin-bottom: 6px; }
+  .lede { color: var(--m); margin-bottom: 30px; max-width: 90ch; }
+  .lede b { color: var(--ink); font-weight: 600; }
+  .scene { margin-bottom: 64px; }
+  .scene > h2 { font-size: 17px; font-weight: 600; letter-spacing: -.015em; margin-bottom: 4px; }
+  .scene > h2 .st { font-size: 12px; font-weight: 600; color: var(--blue); background: rgba(25,185,242,.14); padding: 2px 8px; border-radius: 999px; margin-left: 8px; vertical-align: 2px; }
+  .scene > p { color: var(--m); margin-bottom: 16px; max-width: 92ch; }
+  .frames { display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; }
+  .cap { font-size: 12px; color: var(--m); margin-bottom: 8px; } .cap b { color: var(--ink); }
+  .frame { background: var(--bg); border-radius: 12px; overflow: hidden; position: relative; outline: 1px solid var(--line); }
+  .desk { width: 1180px; height: 660px; display: flex; padding: 12px; gap: 16px; }
+  .phone { width: 390px; height: 844px; }
+  .notes { margin-top: 12px; max-width: 1180px; color: var(--m); font-size: 13px; }
+  .notes li { margin: 3px 0 3px 18px; } .notes b { color: var(--ink); }
+  .rec { margin-top: 12px; max-width: 1180px; padding: 12px 16px; border-radius: 10px; background: rgba(25,185,242,.08); outline: 1px solid rgba(25,185,242,.35); font-size: 13px; }
+  svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  /* desktop chrome, as in the app */
+  .rail { width: 84px; flex: none; background: var(--card); border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; align-items: center; padding: 14px 0; gap: 10px; font-size: 11px; color: var(--m); }
+  .rail .logo { font-weight: 800; font-size: 26px; color: var(--ink); line-height: 1; margin-bottom: 6px; }
+  .rail .srch { width: 52px; height: 52px; border-radius: 12px; background: var(--blue); color: var(--blue-ink); display: grid; place-items: center; margin-bottom: 8px; }
+  .rail .srch svg { width: 20px; height: 20px; stroke-width: 2.4; }
+  .rail .it { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 0; width: 64px; }
+  .rail .it i { width: 52px; height: 30px; border-radius: 8px; display: grid; place-items: center; }
+  .rail .it.on i { background: var(--sel); color: var(--blue); } .rail .it.on { color: var(--ink); }
+  .rail .foot { margin-top: auto; }
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; position: relative; }
+  .hcard { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px 18px; display: flex; flex-direction: column; gap: 10px; }
+  .hrow { display: flex; align-items: center; gap: 14px; height: 44px; }
+  .htitle { font-size: 21px; letter-spacing: -.015em; }
+  .hsub { font-size: 12px; color: var(--m); }
+  .back { width: 40px; height: 40px; border-radius: 10px; background: var(--card2); display: grid; place-items: center; color: var(--ink); flex: none; }
+  .search { flex: 1; max-width: 520px; height: 42px; border: 2px solid var(--blue); border-radius: 8px; display: flex; align-items: center; gap: 10px; padding: 0 12px; color: var(--t); background: #050a0e; box-shadow: 0 0 0 3px rgba(25,185,242,.12); }
+  .kbd { margin-left: auto; font: 12px ui-monospace, monospace; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line2); color: var(--ink); }
+  .bell { margin-left: auto; width: 40px; height: 40px; border-radius: 10px; background: var(--card2); display: grid; place-items: center; color: var(--ink); position: relative; }
+  .bell b { position: absolute; top: -8px; right: -6px; font-size: 10px; background: var(--blue); color: var(--blue-ink); border-radius: 999px; padding: 0 6px; }
+  .switch { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line2); font-size: 14px; }
+  .switch .p { font: 12px ui-monospace, monospace; color: var(--m); }
+  .seg { display: flex; width: 380px; background: var(--card2); border-radius: 10px; padding: 3px; font-size: 13px; color: var(--m); }
+  .seg span { flex: 1; text-align: center; padding: 7px; border-radius: 8px; } .seg span.on { background: var(--sel); color: var(--ink); }
+  .tools { display: flex; align-items: center; gap: 14px; font-size: 13px; color: var(--m); }
+  .tools .lay { margin-left: auto; display: flex; gap: 4px; }
+  .tools .lay span { padding: 5px 10px; border-radius: 6px; display: inline-flex; gap: 6px; align-items: center; color: var(--ink); }
+  .tools .lay span.on { background: var(--card2); }
+  .filter { width: 220px; height: 32px; border: 1px solid var(--line2); border-radius: 4px; padding: 0 10px; display: flex; align-items: center; color: var(--t); font-size: 13px; }
+
+  /* tree / browse list */
+  .tree { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px; flex: 1; overflow: hidden; }
+  .r { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 10px; border-radius: 8px; font-size: 14.5px; position: relative; }
+  .r .chev { color: var(--m); width: 14px; height: 14px; }
+  .r .ic { color: var(--m); width: 15px; height: 15px; }
+  .r .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .r .sz { font-size: 12.5px; color: var(--m); white-space: nowrap; }
+  .r .dots { color: var(--m); width: 26px; text-align: center; letter-spacing: 1px; }
+  .r.hover { background: var(--card2); }
+  .r.child { padding-left: 38px; }
+  .r.child2 { padding-left: 38px; }
+  .r .prog { position: absolute; left: 62px; right: 120px; bottom: 4px; height: 2px; border-radius: 2px; background: var(--line2); }
+  .r .prog i { display: block; height: 100%; width: 42%; background: var(--blue); border-radius: 2px; }
+  .r .seen { color: var(--good); }
+  .pill { height: 28px; padding: 0 10px; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .pill.p { background: var(--blue); color: var(--blue-ink); }
+  .pill.g { background: var(--card2); color: var(--ink); border: 1px solid var(--line2); }
+  .pill svg { width: 13px; height: 13px; stroke-width: 2.4; }
+  .iconb { width: 30px; height: 30px; border-radius: 6px; display: grid; place-items: center; color: var(--ink); background: var(--card2); border: 1px solid var(--line2); }
+  .iconb.p { background: var(--blue); color: var(--blue-ink); border-color: var(--blue); }
+  .iconb svg { width: 14px; height: 14px; stroke-width: 2.4; }
+  .crumbs { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--m); padding: 2px 2px; }
+  .crumbs b { color: var(--ink); font-weight: 500; } .crumbs svg { width: 12px; height: 12px; }
+  .crumbs .sp { margin-left: auto; }
+  .tag { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--card2); color: var(--m); border: 1px solid var(--line2); white-space: nowrap; }
+  .tag.b { color: var(--blue); border-color: rgba(25,185,242,.4); background: rgba(25,185,242,.08); }
+
+  /* menus */
+  .menu { position: absolute; z-index: 5; background: #0f1c24; border: 1px solid var(--line2); border-radius: 10px; padding: 6px; box-shadow: 0 20px 50px rgba(0,0,0,.7); font-size: 14px; min-width: 230px; }
+  .menu .mi { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 6px; }
+  .menu .mi.on { background: var(--card2); }
+  .menu .mi .k { margin-left: auto; font-size: 12px; color: var(--m); }
+  .menu .mi .ck { margin-left: auto; color: var(--blue); }
+  .menu .sep { height: 1px; background: var(--line); margin: 5px 4px; }
+  .menu .grp { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--t); padding: 6px 10px 2px; }
+  .menu .sub { font-size: 12px; color: var(--m); }
+
+  /* watch */
+  .player { flex: 1; background: #000; border-radius: 10px; border: 1px solid var(--line); position: relative; overflow: hidden; }
+  .player .pic { position: absolute; left: 18%; right: 18%; top: 0; bottom: 0; background: linear-gradient(180deg, #5d8fb8 0 38%, #8a7c6a 38% 55%, #6d6f72 55%); }
+  .player .ctl { position: absolute; left: 16px; right: 16px; bottom: 12px; display: flex; align-items: center; gap: 14px; font-size: 13px; }
+  .player .bar { position: absolute; left: 16px; right: 16px; bottom: 46px; height: 3px; border-radius: 2px; background: rgba(255,255,255,.3); }
+  .player .bar i { display: block; width: 8%; height: 100%; background: #fff; border-radius: 2px; }
+  .under { display: flex; align-items: center; gap: 14px; }
+  .under .t { font-size: 17px; }
+  .srcs { display: flex; border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 3px; }
+  .srcs div { padding: 4px 12px; border-radius: 8px; font-size: 13px; line-height: 1.25; }
+  .srcs div.on { border: 1.5px solid var(--blue); background: var(--sel); }
+  .srcs small { display: block; color: var(--m); font-size: 11.5px; }
+  .btn { height: 34px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--line2); display: inline-flex; align-items: center; gap: 8px; font-size: 13px; white-space: nowrap; }
+  .btn.w { border-color: var(--ink); }
+  .btn.on { border-color: var(--blue); color: var(--ink); }
+  .pb { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; align-items: center; gap: 18px; font-size: 13px; color: var(--m); flex-wrap: wrap; }
+  .sel { height: 30px; border: 1px solid var(--line2); border-radius: 4px; padding: 0 10px; display: inline-flex; align-items: center; color: var(--ink); gap: 16px; }
+  .tg { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); }
+  .tg i { width: 34px; height: 18px; border-radius: 999px; border: 1.5px solid var(--blue); position: relative; }
+  .tg i::after { content: ""; position: absolute; top: 2px; right: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--blue); }
+  .tg.off i { border-color: var(--line2); } .tg.off i::after { right: auto; left: 2px; background: var(--m); }
+  .hl { outline: 1.5px dashed rgba(25,185,242,.8); outline-offset: 4px; border-radius: 6px; }
+  .side { width: 84px; flex: none; background: var(--card); border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; align-items: center; padding: 12px 6px; gap: 8px; font-size: 11px; color: var(--m); }
+  .side .box { width: 70px; border-radius: 8px; padding: 6px 4px; text-align: center; line-height: 1.25; }
+  .side .box.on { background: var(--sel); } .side .box.on b { color: var(--blue); }
+  .side .box.nx { background: var(--card2); color: var(--ink); }
+  .side .box small { display: block; color: var(--m); font-size: 10.5px; }
+  .dots9 { display: grid; grid-template-columns: repeat(4, 12px); gap: 5px; }
+  .dots9 i { width: 12px; height: 12px; border-radius: 3px; background: var(--line2); }
+  .dots9 i.on { background: var(--blue); } .dots9 i.done { background: #1d5d48; } .dots9 i.nx { outline: 1.5px solid var(--blue); }
+  .epl { width: 330px; flex: none; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+  .epl .h { display: flex; align-items: center; gap: 8px; padding: 2px 4px 8px; }
+  .epl .h b { font-size: 15px; } .epl .h span { font-size: 12px; color: var(--m); }
+  .ep { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; font-size: 13.5px; }
+  .ep .n { font-size: 12px; color: var(--m); width: 28px; flex: none; }
+  .ep .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ep.on { background: var(--sel); color: var(--blue); }
+  .ep .q { font-size: 11px; color: var(--blue); flex: none; }
+  .ep.done .nm { color: var(--m); }
+
+  /* phone */
+  .ph { margin: 10px 10px 8px; padding: 12px 14px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+  .ph .top { display: flex; align-items: center; gap: 10px; }
+  .ph .t { font-size: 20px; letter-spacing: -.015em; flex: 1; line-height: 1.15; min-width: 0; }
+  .ph .t small { display: block; font-size: 12px; color: var(--m); letter-spacing: 0; }
+  .sq { width: 38px; height: 38px; border-radius: 10px; background: var(--card2); display: grid; place-items: center; flex: none; }
+  .tabbar { position: absolute; left: 10px; right: 10px; bottom: 12px; height: 64px; background: rgba(12,22,29,.95); border: 1px solid var(--line2); border-radius: 18px; display: flex; justify-content: space-around; align-items: center; font-size: 11px; color: var(--m); z-index: 3; }
+  .tabbar span { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .tabbar span.on { color: var(--ink); } .tabbar span.on svg { color: var(--blue); }
+  .tabbar .s { width: 52px; height: 52px; border-radius: 14px; background: var(--blue); color: var(--blue-ink); display: grid; place-items: center; }
+  .plist { margin: 0 10px; border: 1px solid var(--line); border-radius: 8px; padding: 4px; }
+  .phone .r { height: 44px; font-size: 14.5px; }
+  .sheet { position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; background: #0f1c24; border-radius: 20px 20px 0 0; padding: 10px 14px 26px; border-top: 1px solid var(--line2); }
+  .scrim { position: absolute; inset: 0; background: rgba(0,0,0,.55); z-index: 4; }
+  .grab { width: 36px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.25); margin: 0 auto 12px; }
+  .sheet .mi { display: flex; align-items: center; gap: 14px; padding: 13px 8px; font-size: 15px; border-radius: 8px; }
+  .sheet .mi small { display: block; font-size: 12px; color: var(--m); }
+  .sheet .hd { padding: 0 8px 8px; font-size: 13px; color: var(--m); }
+  .sheet .hd b { color: var(--ink); font-size: 15px; display: block; }
+
+  /* settings */
+  .scol { width: 230px; flex: none; font-size: 14px; color: var(--ink); padding-top: 4px; }
+  .scol .g { font-size: 12px; color: var(--m); padding: 10px 10px 6px; }
+  .scol .i { padding: 8px 10px; border-radius: 8px; display: flex; align-items: center; gap: 10px; }
+  .scol .i.on { background: var(--sel); color: var(--blue); }
+  .stc { width: 314px; border: 1.5px solid #2b7d58; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; position: relative; background: var(--bg); }
+  .stc.plain { border: 1px solid var(--line); background: var(--card); }
+  .stc .tt { display: flex; align-items: center; gap: 10px; font-size: 16px; }
+  .stc .tt .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); margin-left: auto; }
+  .stc .pth { font: 12px ui-monospace, monospace; color: var(--m); }
+  .stc .meter { height: 6px; border-radius: 3px; background: var(--line2); } .stc .meter i { display: block; width: 47%; height: 100%; background: var(--blue); border-radius: 3px; }
+  .stc .ln { font-size: 12.5px; color: var(--m); display: flex; justify-content: space-between; }
+  .cbx { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; }
+  .cbx i { width: 18px; height: 18px; border-radius: 4px; background: var(--blue); flex: none; margin-top: 2px; display: grid; place-items: center; color: var(--blue-ink); }
+  .cbx i svg { width: 12px; height: 12px; stroke-width: 3.2; }
+  .cbx small { display: block; color: var(--m); font-size: 12.5px; }
+  .empty { font-size: 13px; color: var(--m); }
+</style>
+</head>
+<body>
+
+<h1>Browse folders only, folder seasons, shuffle</h1>
+<p class="lede">Built on the live app's chrome (Media tree, watch page with Playback panel, Settings › Storage), with real folder and file names from <b>This PC</b>.
+Spec: <b>docs/SPEC-browse-only.md</b>. Four scenes, each shown on desktop and phone. Two scenes have a choice to make: <b>scene 3</b> (where Play and Shuffle sit on a folder row) and <b>scene 4</b> (where the shuffle toggle lives).</p>
+
+<!-- ============ SCENE 1: SETTINGS ============ -->
+<section class="scene">
+  <h2>1 · Turn it on <span class="st">B1 · B8</span></h2>
+  <p>A checkmark item in the storage card's ⋯ menu, beside the ones it already has. A ticked storage carries a <b>Folders only</b> tag, and its count reads "Not scanned" instead of "1,186 titles". The same choice is a checkbox in Add storage, already ticked when the storage is private.</p>
+  <div class="frames">
+    <div>
+      <div class="cap"><b>Desktop</b> · Settings › Storage, ⋯ open on a storage</div>
+      <div class="frame desk">
+        <div class="rail"><div class="logo">S</div><div class="srch"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></div>
+          <div class="it"><i><svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9H3z"/></svg></i>Home</div>
+          <div class="it"><i><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="13" rx="2"/><path d="m10 8 4 2.5-4 2.5z"/></svg></i>Media</div>
+          <div class="it"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15 9-2 5-4 1 2-5z"/></svg></i>Discover</div>
+          <div class="it"><i><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></i>Music</div>
+          <div class="it"><i><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg></i>Library</div>
+          <div class="it on foot"><i><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></i>Settings</div>
+        </div>
+        <div class="main">
+          <div class="hcard"><div class="hrow"><div class="back"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></div><div class="htitle">Settings</div>
+            <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>Search titles, or paste a YouTube or Twitch link<span class="kbd">Ctrl K</span></div><div class="bell"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/></svg><b>231</b></div></div></div>
+          <div style="display:flex; gap: 18px; flex: 1; min-height: 0;">
+            <div class="scol">
+              <div class="g">Watching</div><div class="i">Playback</div><div class="i">Subtitles</div>
+              <div class="g">Finding &amp; keeping</div><div class="i">Sources &amp; search</div><div class="i">Downloads</div><div class="i">Music</div>
+              <div class="g">This server</div><div class="i on">Storage</div><div class="i">Server</div>
+            </div>
+            <div style="flex:1; position: relative;">
+              <div style="font-size: 24px; margin-bottom: 14px;">Storage</div>
+              <div class="hsub" style="margin-bottom: 8px;">On this server</div>
+              <div style="display:flex; gap: 14px;">
+                <div class="stc"><div class="tt"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/></svg>This PC<span class="dot"></span><span style="color:var(--m)">···</span></div>
+                  <div class="pth">R:\Video\films-series</div><div class="meter"><i></i></div><div class="ln"><span>1,186 titles</span><span>12685.6 GB free</span></div>
+                  <div style="color: var(--good); font-size: 13.5px;">◉ New downloads go here</div></div>
+                <div class="stc plain"><div class="tt"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg>Archives NAS <span class="tag b">Folders only</span><span class="dot"></span><span style="color:var(--ink)" class="hl">···</span></div>
+                  <div class="pth">\\nas\archives</div><div class="meter"><i style="width:71%"></i></div><div class="ln"><span>Not scanned</span><span>812 GB free</span></div>
+                  <div class="empty">Opened folder by folder in Media</div></div>
+              </div>
+              <div class="menu" style="left: 488px; top: 110px; width: 280px;">
+                <div class="mi">Rename</div>
+                <div class="mi">Use for music too</div>
+                <div class="mi on"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><div>Browse folders only<div class="sub">No scan, no TMDB matching</div></div><span class="ck"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span></div>
+                <div class="mi">Make private</div>
+                <div class="sep"></div>
+                <div class="mi" style="color:#f07070">Remove</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="cap"><b>Phone</b> · Add storage, private</div>
+      <div class="frame phone">
+        <div class="ph"><div class="top"><div class="sq"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></div><div class="t">Add a private folder<small>Storage › Private mode</small></div></div></div>
+        <div style="padding: 8px 18px; display:flex; flex-direction: column; gap: 14px;">
+          <div><div class="hsub" style="margin-bottom: 6px;">Folder</div><div class="filter" style="width:100%; height: 44px; color: var(--ink); font: 13px ui-monospace, monospace;">D:\perso\videos</div></div>
+          <div><div class="hsub" style="margin-bottom: 6px;">Name</div><div class="filter" style="width:100%; height: 44px; color: var(--ink);">Perso</div></div>
+          <div class="cbx hl"><i><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></i><div>Browse folders only<small>Never scanned or matched on TMDB. Opened one folder at a time. Ticked for private storages; untick any time.</small></div></div>
+          <div style="display:flex; gap: 8px; justify-content: flex-end; margin-top: 8px;"><span class="btn">Cancel</span><span class="btn" style="background: var(--blue); color: var(--blue-ink); border-color: var(--blue); font-weight: 600;">Add</span></div>
+        </div>
+        <div class="tabbar"><span><svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9H3z"/></svg>Home</span><span><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="13" rx="2"/></svg>Media</span><span class="s"><svg viewBox="0 0 24 24" style="width:20px;height:20px;stroke-width:2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></span><span><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>Music</span><span><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>Library</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ SCENE 2: BROWSE-ONLY MEDIA ============ -->
+<section class="scene">
+  <h2>2 · Open a browse-only storage <span class="st">B2 · B3 · B4 · B7</span></h2>
+  <p>Once a browse-only storage is picked, Media drops the title tools: no sort, no "One card per show", no TMDB grouping, no layout picker. You see the folder you're in, with a breadcrumb. The list looks like today's Tree rows, but a folder opens <b>in place</b> instead of unfolding, so only one directory is ever loaded. A half-watched file has a thin progress line. Folders get Play and Shuffle as in scene 3.</p>
+  <div class="frames">
+    <div>
+      <div class="cap"><b>Desktop</b> · Media › Archives NAS › Séries › South Park</div>
+      <div class="frame desk">
+        <div class="rail"><div class="logo">S</div><div class="srch"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></div>
+          <div class="it"><i><svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9H3z"/></svg></i>Home</div>
+          <div class="it on"><i><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="13" rx="2"/><path d="m10 8 4 2.5-4 2.5z"/></svg></i>Media</div>
+          <div class="it"><i><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg></i>Discover</div>
+          <div class="it"><i><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/></svg></i>Music</div>
+          <div class="it"><i><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg></i>Library</div>
+          <div class="it foot"><i><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></i>Settings</div>
+        </div>
+        <div class="main">
+          <div class="hcard">
+            <div class="hrow"><div class="htitle">Media</div><span class="switch"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg>Archives NAS <span class="p">\\nas\archives</span><svg viewBox="0 0 24 24" style="width:12px"><path d="m6 9 6 6 6-6"/></svg></span>
+              <div class="search" style="max-width: 440px;"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>Search titles, or paste a link<span class="kbd">Ctrl K</span></div><div class="bell"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/></svg><b>231</b></div></div>
+            <div class="seg"><span class="on">Collection</span><span>Queue</span></div>
+          </div>
+          <div class="crumbs"><svg viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M3 7h6l2 2h10v10H3z"/></svg>Archives NAS<svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>Séries<svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg><b>South Park</b>
+            <span class="sp tag">Folders only · not scanned</span>
+            <span class="pill p" style="margin-left: 10px;"><svg viewBox="0 0 24 24"><path d="M7 5v14l12-7z" fill="currentColor"/></svg>Play 34</span><span class="pill g"><svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>Shuffle</span></div>
+          <div class="tree">
+            <div class="r"><svg class="ic" viewBox="0 0 24 24" style="color:var(--m)"><path d="m15 6-6 6 6 6"/></svg><span class="nm" style="color:var(--m)">Séries</span></div>
+            <div class="r hover"><svg class="ic" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span class="nm">Saison 01</span><span class="sz">13 · 1.2 GB</span><span class="iconb p"><svg viewBox="0 0 24 24"><path d="M7 5v14l12-7z" fill="currentColor"/></svg></span><span class="iconb"><svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></span><span class="dots">···</span></div>
+            <div class="r"><svg class="ic" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span class="nm">Saison 02</span><span class="sz">18 · 1.7 GB</span><span class="dots">···</span></div>
+            <div class="r"><svg class="ic" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span class="nm">Bonus</span><span class="sz">3 · 410 MB</span><span class="dots">···</span></div>
+            <div class="r"><svg class="ic seen" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg><span class="nm" style="color:var(--m)">South Park - 01x01 - Cartman A Une Sonde Anale.mp4</span><span class="sz">94 MB · 12 Mar</span><span class="dots">···</span></div>
+            <div class="r"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg><span class="nm">South Park - 01x02 - Muscle Plus 4000.mp4</span><span class="tag b">Resume 9:51</span><span class="sz">87 MB · 12 Mar</span><span class="dots">···</span><span class="prog" style="left: 34px;"><i></i></span></div>
+            <div class="r"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg><span class="nm">South Park - 01x03 - Volcano.mp4</span><span class="sz">84 MB · 12 Mar</span><span class="dots">···</span></div>
+            <div class="r"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg><span class="nm">South Park - 01x04 - La Promenade Complètement Folle avec Al Super Gay.mp4</span><span class="sz">98 MB · 12 Mar</span><span class="dots">···</span></div>
+            <div class="r"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg><span class="nm">South Park - 01x05 - Un Elephant fait l'Amour avec un Cochon.mp4</span><span class="sz">75 MB · 12 Mar</span><span class="dots">···</span></div>
+            <div class="r"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg><span class="nm">South Park - 01x06 - La Mort.mp4</span><span class="sz">81 MB · 12 Mar</span><span class="dots">···</span></div>
+            <div class="r" style="color:var(--m); font-size: 13px;">… 28 more</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="cap"><b>Phone</b> · same folder; back goes up one level</div>
+      <div class="frame phone">
+        <div class="ph"><div class="top"><div class="sq"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></div><div class="t">South Park<small>Archives NAS › Séries</small></div><div class="sq"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></div></div>
+          <div style="display:flex; gap: 8px;"><span class="pill p" style="flex:1; justify-content:center; height: 38px; font-size: 14px;"><svg viewBox="0 0 24 24"><path d="M7 5v14l12-7z" fill="currentColor"/></svg>Play 34</span><span class="pill g" style="flex:1; justify-content:center; height: 38px; font-size: 14px;"><svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>Shuffle</span></div>
+        </div>
+        <div class="plist">
+          <div class="r"><svg class="ic" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span class="nm">Saison 01</span><span class="sz">13</span><span class="dots">···</span></div>
+          <div class="r"><svg class="ic" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span class="nm">Saison 02</span><span class="sz">18</span><span class="dots">···</span></div>
+          <div class="r"><svg class="ic" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span class="nm">Bonus</span><span class="sz">3</span><span class="dots">···</span></div>
+          <div class="r"><svg class="ic seen" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg><span class="nm" style="color:var(--m)">01x01 - Cartman A Une Sonde…</span><span class="dots">···</span></div>
+          <div class="r"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg><span class="nm">01x02 - Muscle Plus 4000</span><span class="tag b">9:51</span><span class="dots">···</span><span class="prog" style="left: 34px; right: 40px;"><i></i></span></div>
+          <div class="r"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg><span class="nm">01x03 - Volcano</span><span class="dots">···</span></div>
+          <div class="r"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg><span class="nm">01x04 - La Promenade Complètem…</span><span class="dots">···</span></div>
+          <div class="r"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg><span class="nm">01x05 - Un Elephant fait l'Amour…</span><span class="dots">···</span></div>
+          <div class="r"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg><span class="nm">01x06 - La Mort</span><span class="dots">···</span></div>
+          <div class="r"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg><span class="nm">01x07 - Pinkeye</span><span class="dots">···</span></div>
+        </div>
+        <div class="tabbar"><span><svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9H3z"/></svg>Home</span><span class="on"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="13" rx="2"/></svg>Media</span><span class="s"><svg viewBox="0 0 24 24" style="width:20px;height:20px;stroke-width:2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></span><span><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/></svg>Music</span><span><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>Library</span></div>
+      </div>
+    </div>
+  </div>
+  <ul class="notes">
+    <li>The file names are shown in full, as they are on disk. The phone drops the common prefix ("South Park - ") when every file in the folder shares it, so the episode part stays visible.</li>
+    <li><b>Offline (B7):</b> the list area reads "Archives NAS is away since 10:02 PM. Nothing to show until it's back." There is no stale listing.</li>
+    <li><b>All storages:</b> the switcher's "All storages" view gets one row, "Archives NAS · folders only". It opens this view.</li>
+  </ul>
+</section>
+
+<!-- ============ SCENE 3: PLAY / SHUFFLE ON A FOLDER (TREE, ANY STORAGE) ============ -->
+<section class="scene">
+  <h2>3 · Play a folder as a season, on any storage <span class="st">F1 · F3</span></h2>
+  <p>This is today's Tree view on This PC (scanned as usual), where south-park-la-serie-vf has 597 files. Two ways to reach Play and Shuffle are shown below. Either way, they take only the folder's <b>own</b> videos. A folder with none of its own (like <i>Harry Potter</i> with only subfolders) has no Play.</p>
+  <div class="frames">
+    <div>
+      <div class="cap"><b>Desktop · P1 (recommended)</b>: Play and Shuffle icons show on the hovered row, before ⋯</div>
+      <div class="frame desk" style="height: 420px;">
+        <div class="rail"><div class="logo">S</div><div class="srch"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></div>
+          <div class="it on"><i><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="13" rx="2"/></svg></i>Media</div></div>
+        <div class="main">
+          <div class="tools"><div class="filter">Filter…</div>1122 titles on This PC<div class="lay"><span>Grid</span><span>Details</span><span>Browse</span><span class="on">Tree</span></div></div>
+          <div class="tree">
+            <div class="r"><svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg><svg class="ic" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span class="nm">Sakamoto Days</span><span class="sz">22 · 3.8 GB</span><span class="dots"></span></div>
+            <div class="r"><svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg><svg class="ic" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span class="nm">south_park</span><span class="sz">152 · 20.4 GB</span><span class="dots"></span></div>
+            <div class="r hover"><svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg><svg class="ic" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span class="nm">south-park-la-serie-vf</span><span class="sz">597 · 79.1 GB</span><span class="iconb p hl" title="Play as one season"><svg viewBox="0 0 24 24"><path d="M7 5v14l12-7z" fill="currentColor"/></svg></span><span class="iconb hl" title="Shuffle"><svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></span><span class="dots">···</span></div>
+            <div class="r child"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg><span class="nm">South Park - 01x01 - Cartman A Une Sonde Anale.ia.mp4</span><span class="sz">94 MB</span><span class="dots"></span></div>
+            <div class="r child"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg><span class="nm">South Park - 01x01 - Cartman A Une Sonde Anale.mp4</span><span class="sz">94 MB</span><span class="dots"></span></div>
+            <div class="r child"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg><span class="nm">South Park - 01x02 - Muscle Plus 4000.ia.mp4</span><span class="sz">87 MB</span><span class="dots"></span></div>
+            <div class="r child"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg><span class="nm">South Park - 01x02 - Muscle Plus 4000.mp4</span><span class="sz">87 MB</span><span class="dots"></span></div>
+            <div class="r"><svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg><svg class="ic" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span class="nm">Star Wars - Maul - Seigneur de l-'ombre</span><span class="sz">10 · 4.5 GB</span><span class="dots"></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="cap"><b>Phone · P1</b>: the row's ⋯ opens a sheet that leads with Play and Shuffle</div>
+      <div class="frame phone" style="height: 600px;">
+        <div class="plist" style="margin-top: 10px;">
+          <div class="r"><svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg><svg class="ic" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span class="nm">south_park</span><span class="sz">152 · 20.4 GB</span><span class="dots">···</span></div>
+          <div class="r hover"><svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg><svg class="ic" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span class="nm">south-park-la-serie-vf</span><span class="sz">597 · 79.1 GB</span><span class="dots" style="color:var(--ink)">···</span></div>
+          <div class="r"><svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg><svg class="ic" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span class="nm">Star Wars - Maul - Seign…</span><span class="sz">10 · 4.5 GB</span><span class="dots">···</span></div>
+        </div>
+        <div class="scrim"></div>
+        <div class="sheet">
+          <div class="grab"></div>
+          <div class="hd"><b>south-park-la-serie-vf</b>597 videos in this folder · 79.1 GB</div>
+          <div class="mi hl" style="color: var(--blue);"><svg viewBox="0 0 24 24" style="width:20px;height:20px"><path d="M7 5v14l12-7z" fill="currentColor"/></svg><div>Play as one season<small>597 videos, in name order</small></div></div>
+          <div class="mi hl"><svg viewBox="0 0 24 24" style="width:20px;height:20px"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg><div>Shuffle<small>Unwatched first</small></div></div>
+          <div class="mi"><svg viewBox="0 0 24 24" style="width:20px;height:20px"><path d="M8 4h11v11M4 8h11v11H4z"/></svg>Copy or move</div>
+          <div class="mi" style="color:#f07070"><svg viewBox="0 0 24 24" style="width:20px;height:20px"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Delete folder</div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="cap"><b>Desktop · P2</b>: menu only, no icons on the row</div>
+      <div class="frame desk" style="width: 560px; height: 300px;">
+        <div class="main">
+          <div class="tree" style="position: relative;">
+            <div class="r hover"><svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg><svg class="ic" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span class="nm">south-park-la-serie-vf</span><span class="sz">597 · 79.1 GB</span><span class="dots" style="color:var(--ink)">···</span></div>
+            <div class="r"><svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg><svg class="ic" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg><span class="nm">Star Wars - Maul</span><span class="sz">10 · 4.5 GB</span><span class="dots"></span></div>
+            <div class="menu" style="right: 10px; top: 42px;">
+              <div class="mi on"><svg viewBox="0 0 24 24"><path d="M7 5v14l12-7z" fill="currentColor"/></svg>Play as one season<span class="k">597</span></div>
+              <div class="mi"><svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>Shuffle</div>
+              <div class="sep"></div>
+              <div class="mi">Copy or move</div>
+              <div class="mi" style="color:#f07070">Delete folder</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="rec"><b>Pick P1 or P2.</b> I recommend <b>P1</b>: playing is the main thing you do with a folder, so it deserves a one-click button. The icons show only on hover, so the tree stays as quiet as it is today. The phone is the same in both: the ⋯ sheet leads with Play and Shuffle.</div>
+</section>
+
+<!-- ============ SCENE 4: WATCH PAGE, FOLDER SEASON + SHUFFLE ============ -->
+<section class="scene">
+  <h2>4 · Watching a folder season, shuffled <span class="st">F2 · F4 · S1 · S2 · S3</span></h2>
+  <p>The watch page opens as it does for any downloaded season. The title is the folder name, the subtitle reads "Folder · 34 videos", and the episodes are the files in name order. With shuffle on, <b>Next</b> shows the random pick. The episode dots outline that pick, and played episodes turn green. Two places for the toggle are shown below.</p>
+  <div class="frames">
+    <div>
+      <div class="cap"><b>Desktop · S-a (recommended)</b>: Shuffle sits beside "Autoplay next" in the Playback panel, where Autoplay already is</div>
+      <div class="frame desk">
+        <div class="rail"><div class="logo">S</div><div class="srch"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></div>
+          <div class="it on"><i><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="13" rx="2"/></svg></i>Media</div></div>
+        <div class="main">
+          <div class="hcard"><div class="hrow"><div class="back"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></div><div><div class="htitle" style="font-size:19px">South Park</div><div class="hsub">Folder · 34 videos · Archives NAS</div></div>
+            <div class="search" style="max-width: 420px;"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>Search titles…<span class="kbd">Ctrl K</span></div><div class="bell"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/></svg><b>231</b></div></div></div>
+          <div class="player"><div class="pic"></div><div class="bar"><i></i></div><div class="ctl"><svg viewBox="0 0 24 24"><path d="M7 5v14l12-7z" fill="#fff"/></svg>1:12 / 22:40 · 01x07 - Pinkeye</div></div>
+          <div class="under"><div class="t">01x07 · Pinkeye</div><div class="srcs"><div class="on">On disk<small>88 MB · Archives NAS</small></div></div><span class="btn w" style="margin-left:auto">Send to TV</span><span class="btn on">Playback</span></div>
+          <div class="pb"><span>Quality on this device</span><span class="sel">Source (480p) ▾</span><span>Frame rate</span><span class="sel">25 fps ▾</span><span class="tg">Autoplay next<i></i></span><span class="tg hl">Shuffle<i></i></span><span style="margin-left:auto; font-size: 12px;">8 of 34 played</span></div>
+        </div>
+        <div class="side">
+          <svg viewBox="0 0 24 24" style="width:20px;height:20px;color:var(--ink)"><path d="M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1"/></svg>Episodes
+          <div class="box on">Playing<b style="display:block">E07</b></div>
+          <div class="box nx hl"><svg viewBox="0 0 24 24" style="width:12px;height:12px;vertical-align:-1px"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg> Next<small>E23</small></div>
+          <div class="dots9"><i class="done"></i><i class="done"></i><i></i><i class="done"></i><i></i><i class="done"></i><i class="on"></i><i></i><i></i><i class="done"></i><i></i><i></i><i class="done"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="nx"></i><i class="done"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="cap"><b>Phone · S-a</b>: the Playback sheet (⚙ button) holds both toggles; the episode list shows what's next</div>
+      <div class="frame phone">
+        <div class="ph"><div class="top"><div class="sq"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></div><div class="t">South Park<small>Folder · 34 videos</small></div></div></div>
+        <div style="margin: 0 10px; height: 200px; border-radius: 10px; background: #000; position: relative; overflow: hidden;"><div style="position:absolute; left: 14%; right: 14%; top:0; bottom:0; background: linear-gradient(180deg, #5d8fb8 0 38%, #8a7c6a 38% 55%, #6d6f72 55%);"></div></div>
+        <div style="padding: 10px 12px; font-size: 16px;">01x07 · Pinkeye</div>
+        <div style="margin: 0 10px; border: 1px solid var(--line); border-radius: 12px; padding: 8px;">
+          <div style="display:flex; align-items:center; gap: 8px; padding: 4px 6px 8px;"><b style="font-size: 15px">Episodes</b><span style="font-size:12px;color:var(--m)">34 · shuffled</span></div>
+          <div class="ep on"><span class="n">▶07</span><span class="nm">Pinkeye</span></div>
+          <div class="ep"><span class="n">23</span><span class="nm">Le Rhume de Chef</span><span class="q">Up next</span></div>
+          <div class="ep"><span class="n">08</span><span class="nm">Starvin' Marvin</span></div>
+          <div class="ep done"><span class="n">09</span><span class="nm">Mr. Hankey</span></div>
+        </div>
+        <div class="scrim"></div>
+        <div class="sheet">
+          <div class="grab"></div>
+          <div class="hd"><b>Playback</b></div>
+          <div class="mi" style="justify-content: space-between;"><span>Quality on this device</span><span class="sel">Source (480p) ▾</span></div>
+          <div class="mi" style="justify-content: space-between;"><span>Autoplay next</span><span class="tg"><i></i></span></div>
+          <div class="mi hl" style="justify-content: space-between;"><span>Shuffle<small>Unwatched first · 26 left</small></span><span class="tg"><i></i></span></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="cap"><b>Desktop · S-b</b>: a shuffle button on the episodes rail itself, under Next</div>
+      <div class="frame desk" style="width: 300px; height: 420px; justify-content: center;">
+        <div class="side" style="height: 100%;">
+          <svg viewBox="0 0 24 24" style="width:20px;height:20px;color:var(--ink)"><path d="M8 6h13M8 12h13M8 18h13M3 6h1M3 12h1M3 18h1"/></svg>Episodes
+          <div class="box on">Playing<b style="display:block">E07</b></div>
+          <div class="box nx">▶ Next<small>E23</small></div>
+          <div class="box hl" style="background: var(--sel); color: var(--blue);"><svg viewBox="0 0 24 24" style="width:16px;height:16px"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg><small style="color:var(--blue)">Shuffle on</small></div>
+          <div class="dots9"><i class="done"></i><i class="done"></i><i></i><i class="done"></i><i></i><i class="done"></i><i class="on"></i><i></i></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="rec"><b>Pick S-a or S-b.</b> I recommend <b>S-a</b>: shuffle is a playback setting like Autoplay, kept per device. It sits next to Autoplay on the desktop panel and in the phone sheet, so there's one place to look. S-b makes it visible without opening anything, but the rail is already full on long seasons.</div>
+  <ul class="notes">
+    <li><b>Cast (S2):</b> nothing new appears. "Send to TV" hands the TV the shuffled order, and Next on the rail stays in step with what the TV will play.</li>
+    <li><b>Resume (F4):</b> reopening South Park from Media lands on 01x07 at 1:12, like any season. Browse-only folders stay off Home (B6). A folder season from a scanned storage shows in Home → Watching as "South Park · folder".</li>
+    <li><b>Turning shuffle off (S3)</b> moves Next to E08, the next one in order after the current one.</li>
+  </ul>
+</section>
+
+</body>
+</html>
