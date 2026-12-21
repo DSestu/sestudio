@@ -1,0 +1,240 @@
+"""The private store (SPEC-private-mode §3.1, §3.2): one encrypted file, always there.
+
+``private.bin`` in the config directory holds everything private: AES-256-GCM under a
+random data key, plaintext padded to 256 KiB buckets so a fresh install and one with a
+few private storages look the same. The key is held by the OS (DPAPI on Windows, an
+owner-only file outside the config directory elsewhere). The passphrase encrypts
+nothing: it is checked against a scrypt verifier kept inside the store.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import sys
+import threading
+import unicodedata
+from pathlib import Path
+from typing import Any
+
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+from sestudio import errors
+from sestudio.config import config_dir
+
+_BUCKET = 256 * 1024
+_NONCE = 12
+_SCRYPT = {"n": 2**15, "r": 8, "p": 1, "maxmem": 2**27}
+_DUMMY = {"salt": "00" * 16, "hash": "00" * 32}
+_lock = threading.RLock()
+_cache: tuple[tuple[int, int], dict[str, Any]] | None = None
+_key: tuple[Path, bytes] | None = None
+
+
+class Invalid(errors.Invalid):
+    pass
+
+
+class Unreadable(RuntimeError):
+    """The store cannot be decrypted: wrong key or a changed file. Nothing is returned."""
+
+
+def _empty() -> dict[str, Any]:
+    return {
+        "v": 1,
+        "verifier": None,
+        "search_tag": None,
+        "sessions_epoch": 0,
+        "storages": [],
+        "secrets": {},
+        "listings": {},
+        "downloaded": {},
+        "watch": {},
+    }
+
+
+def _owner_only(path: Path, data: bytes) -> None:
+    """Atomic write, created owner-only so the content is never readable by others."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+    tmp.replace(path)
+
+
+# --- the data key -----------------------------------------------------------
+
+
+def _dpapi(unprotect: bool, data: bytes) -> bytes:
+    """Windows only: seal (or open) *data* for the current user with DPAPI."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Blob(ctypes.Structure):
+        _fields_ = [
+            ("cbData", wintypes.DWORD),
+            ("pbData", ctypes.POINTER(ctypes.c_char)),
+        ]
+
+    src = Blob(
+        len(data), ctypes.cast(ctypes.c_char_p(data), ctypes.POINTER(ctypes.c_char))
+    )
+    out = Blob()
+    crypt32 = ctypes.windll.crypt32  # type: ignore[attr-defined]
+    fn = crypt32.CryptUnprotectData if unprotect else crypt32.CryptProtectData
+    ok = fn(ctypes.byref(src), None, None, None, None, 0, ctypes.byref(out))
+    if not ok:
+        raise Unreadable("The private key cannot be opened by this Windows account")
+    try:
+        return ctypes.string_at(out.pbData, out.cbData)
+    finally:
+        ctypes.windll.kernel32.LocalFree(out.pbData)  # type: ignore[attr-defined]
+
+
+def _key_path() -> Path:
+    if sys.platform == "win32":
+        return config_dir() / "private.key"
+    base = os.environ.get("SESTUDIO_KEY_DIR") or "~/.local/share/sestudio"
+    return Path(base).expanduser() / "private.key"
+
+
+def _data_key() -> bytes:
+    """The 32-byte data key, read once per process; created only with the store."""
+    global _key
+    if _key is not None and _key[0] == _key_path():
+        return _key[1]
+    path = _key_path()
+    win = sys.platform == "win32"
+    try:
+        raw = path.read_bytes()
+        key = _dpapi(True, raw) if win else raw
+    except FileNotFoundError:
+        if _path().exists():
+            # A new key would make the store unreadable for good: refuse instead.
+            raise Unreadable(f"The private key is missing ({path})") from None
+        key = secrets.token_bytes(32)
+        _owner_only(path, _dpapi(False, key) if win else key)
+    _key = (path, key)
+    return key
+
+
+# --- the file ---------------------------------------------------------------
+
+
+def _path() -> Path:
+    return config_dir() / "private.bin"
+
+
+def _seal(store: dict[str, Any]) -> bytes:
+    body = json.dumps(store, separators=(",", ":")).encode()
+    plain = len(body).to_bytes(4, "big") + body
+    plain += b"\0" * (-len(plain) % _BUCKET)
+    nonce = secrets.token_bytes(_NONCE)
+    return nonce + AESGCM(_data_key()).encrypt(nonce, plain, None)
+
+
+def _open(blob: bytes) -> dict[str, Any]:
+    try:
+        plain = AESGCM(_data_key()).decrypt(blob[:_NONCE], blob[_NONCE:], None)
+        size = int.from_bytes(plain[:4], "big")
+        return json.loads(plain[4 : 4 + size])
+    except (InvalidTag, ValueError) as exc:
+        raise Unreadable("The private store cannot be read") from exc
+
+
+def forget() -> None:
+    """Drop the decrypted copy (tests, and after the key changes)."""
+    global _cache, _key
+    with _lock:
+        _cache = _key = None
+
+
+def load() -> dict[str, Any]:
+    """The decrypted store, re-read only when the file changes (§3.2)."""
+    global _cache
+    with _lock:
+        st = _path().stat()
+        sig = (st.st_mtime_ns, st.st_size)
+        if _cache is None or _cache[0] != sig:
+            _cache = (sig, _open(_path().read_bytes()))
+        return _cache[1]
+
+
+def save(store: dict[str, Any]) -> None:
+    global _cache
+    with _lock:
+        _owner_only(_path(), _seal(store))
+        st = _path().stat()
+        _cache = ((st.st_mtime_ns, st.st_size), store)
+
+
+def ensure() -> None:
+    """Write the key and an empty store if missing, so every install has the file (§3.2)."""
+    with _lock:
+        if not _path().exists():
+            save(_empty())
+
+
+# --- passphrase -------------------------------------------------------------
+
+
+def normalise(passphrase: str) -> str:
+    return unicodedata.normalize("NFC", passphrase.strip())
+
+
+def _hash(passphrase: str, salt: bytes) -> bytes:
+    return hashlib.scrypt(normalise(passphrase).encode(), salt=salt, **_SCRYPT)
+
+
+def search_tag(q: str) -> str:
+    return hmac.new(_data_key(), normalise(q).encode(), hashlib.sha256).hexdigest()
+
+
+def set_passphrase(passphrase: str) -> None:
+    """Store a new verifier and search tag; everything else in the store is kept (§3.8)."""
+    if not normalise(passphrase):
+        raise Invalid("The passphrase cannot be empty")
+    salt = secrets.token_bytes(16)
+    with _lock:
+        store = dict(load())
+        store["verifier"] = {"salt": salt.hex(), "hash": _hash(passphrase, salt).hex()}
+        store["search_tag"] = search_tag(passphrase)
+        save(store)
+
+
+def has_passphrase() -> bool:
+    return bool(load().get("verifier"))
+
+
+def verify(passphrase: str) -> bool:
+    """Whether *passphrase* is right; runs scrypt either way so timing tells nothing (§3.3)."""
+    stored = load().get("verifier")
+    v = stored or _DUMMY
+    got = _hash(passphrase, bytes.fromhex(v["salt"]))
+    return hmac.compare_digest(got, bytes.fromhex(v["hash"])) and bool(stored)
+
+
+def matches_search(q: str) -> bool:
+    tag = load().get("search_tag")
+    return bool(tag) and hmac.compare_digest(search_tag(q), tag)
+
+
+# --- sessions ---------------------------------------------------------------
+
+
+def sessions_epoch() -> int:
+    return int(load().get("sessions_epoch", 0))
+
+
+def bump_epoch() -> int:
+    """Make every live session older than the store, so the server drops them (§3.8)."""
+    with _lock:
+        store = dict(load())
+        store["sessions_epoch"] = sessions_epoch() + 1
+        save(store)
+        return store["sessions_epoch"]

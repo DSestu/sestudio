@@ -165,6 +165,16 @@ from an expired session, `pagehide`), the app drops those entries and reloads th
 route. A private title saved to the device as a file is the owner's business. Its entry in the
 device-copies list is memory-only, like the rest.
 
+### 3.7a Picks from the mockups (2026-12-21: F1 + L1 + M2)
+
+- **F1:** after an unlock, the lock glyph appearing is the only feedback. No toast.
+- **L1:** the lock glyph sits beside the search field on desktop (every page), and at the
+  trailing end of every page's header card on phone.
+- **M2:** private storages are listed after a divider, under a small "Unlocked" group label
+  with the open-lock glyph. This applies in the Media switcher, the download target picker
+  and Settings › Storage (inside the Private mode block).
+- Mockups: `.impeccable/mocks/private-mode/index.html`.
+
 ### 3.7 The lock control and the Settings row
 
 - **Lock control:** a small lock glyph that exists only in private mode. Desktop: in the header
@@ -313,3 +323,245 @@ def unlock(passphrase: str) -> str | None:
 - **Q2. Idle time.** 30 min, from the interview. Not a setting in V1.
 - **Q3. Session cookie on the TV station page (`/?tv`).** It never unlocks; the station only
   plays what it is cast.
+
+## 14. Build plan (2026-12-21)
+
+**Primary goal:** you type your passphrase in Search on any device and your private storages
+appear there and nowhere else. A locked device, another device, or a copy of the server's
+files shows no sign they exist.
+
+### 14.0 What discovery found (changes to §3 and §5)
+
+Read from the code on 2026-12-21; file:line references are in the PR notes below.
+
+- **The TV and Chromecast fetch `/api/downloaded/*` with no cookie** (`cast.py:173-185`, HLS URLs
+  for Chromecast, Android DownloadManager over 127.0.0.1). A cookie gate alone breaks casting a
+  private file. **Decision:** for private storages these routes accept the session cookie *or* a
+  signed `pt=` token, minted by `cast plan` for that one media key. It is signed HMAC-SHA256 with
+  `app.state.proxy_secret` (same scheme as `web/proxy.py:38,58`) and expires after 12 h.
+- **An unknown id answers differently per route:** 400 from `storage.get` (via `app.py:267`),
+  404 from `downloaded._resolved`. **Decision:** a private id without a session answers exactly
+  what an unknown id answers *on that route*. The test asserts parity per route, not one status.
+- **No download target picker exists;** downloads go to the one storage marked `download`, and
+  jobs don't record a target id (`worker.py:26-59`). **Decision:** a private storage can never
+  be the global download target. In private mode, the download confirm modal (`ConfirmDownloadModal`)
+  gets a *Save to* choice (M2 grouping). `DownloadItem` gains `storage`, and `DownloadJob` gains
+  `storage_id` so private rows can be hidden.
+- **More leak paths:**
+  - `/api/server/log` returns the access log to any client.
+  - `config.reconcile` mirrors music-role storages into `music_libraries`.
+  - `/api/share/video` lists storages to peers.
+  - `/api/cast/dlna/status` shows title and media.
+  - `/api/transfers` lists job labels.
+  - `/api/health` lists storage paths.
+  - `tmdb_cache.json` keeps looked-up titles.
+  - Logs carry paths (`download_service.py:255`, `worker.py:128`, `transfers.py:516`).
+  - **Decision:** private storages are **video-only** in V1 (no music mirror), every listed route
+    filters them, TMDB lookups for private titles stay in memory, and those log lines name only
+    the storage id's hash.
+- **Watch progress is written by the client** (`watchState.commit` → `putWatchEntry`), and
+  `hydrateLibrary` imports the local snapshot to the server when the server is empty.
+  **Decision:** a watch entry for a private file goes to `PUT /api/private/watch/{key}`, never
+  to `/api/library/watch`. It is held in memory on the client and never reaches localStorage.
+  `hydrateLibrary` skips entries marked private.
+- **The phone Search page field writes `?q=` into the URL as you type** (`SearchView.tsx:315`,
+  `replaceState`), with no Enter handler. **Decision:** give it an Enter handler (unlock first),
+  and write `q` to the URL only once results come back non-empty.
+- **`/private lock-all` has no admin API to talk to.** **Decision:** the store holds a `sessions_epoch`.
+  `lock-all` bumps it in `private.bin`. The server re-reads the store when the file's mtime
+  changes and drops sessions from an older epoch. The same reload picks up `reset`.
+- **CLI is `Fire(serve)`** with tests pinning that (`tests/test_cli_default_command.py`).
+  **Decision:** `main()` branches on a leading `private` before the `Fire(serve)` call.
+
+### 14.1 PRs
+
+Each PR leaves `main` shippable: features hide behind "no passphrase set" until PR 6. Every PR
+runs `./tests.sh`, `./precommit.sh` and, if it touches `frontend/`, the Windows build.
+
+**PR 1 · The store** (`private.py`, CLI)
+- *How this serves the goal:* nothing private can be hidden until there is somewhere encrypted to
+  keep it, and a way back in if the passphrase is lost.
+- *What to build:*
+  - **Data key:** Windows DPAPI via `ctypes` (`crypt32.CryptProtectData`/`CryptUnprotectData`).
+    Elsewhere a 0600 key file in `$SESTUDIO_KEY_DIR`, using the `vault._write` pattern (`vault.py:36-44`).
+  - **Encryption:** AES-256-GCM (`cryptography.hazmat.primitives.ciphers.aead.AESGCM`, used for
+    decryption in `sites/bflix.py:105`). Pad the plaintext to 256 KiB buckets and write with an
+    atomic replace.
+  - **Store helpers:** `load()` (cached on mtime) and `save()`.
+  - **Passphrase:** `set_passphrase()` (scrypt via `hashlib.scrypt`, stdlib), `verify()` with a
+    dummy run when unset, and `search_tag()` HMAC.
+  - **Sessions:** `sessions_epoch`, plus `ensure()` called from `app._lifespan` (`app.py:133`) to
+    write the dummy store at first start.
+  - **CLI:** `cli.main()` branch for `sestudio private reset` (`getpass` ×2) and `private lock-all`.
+- *Verify:* `tests/test_private_store.py` covers:
+  - round trip and wrong key failing closed;
+  - fresh vs used store being the same size;
+  - reset keeping records;
+  - lock-all bumping the epoch.
+
+  `test_cli_default_command.py` stays green.
+- *Don't:* add a dependency (no `keyring`, no `pywin32`), put the verifier outside the
+  ciphertext, or store the key in `config_dir()`.
+
+**PR 2 · Unlock API, search short-circuit, log hygiene**
+- *How this serves the goal:* the passphrase becomes usable from Search without ever reaching a
+  site, a log line or a response that tells it apart from a normal search.
+- *What to build:*
+  - **Router** `web/routes/private.py`, registered in `create_app` (`app.py:313-338`):
+    - `GET /state`;
+    - `POST /unlock` sets the cookie `sst_p` (HttpOnly, SameSite=Strict, Secure on https, no
+      Max-Age), rate-limited to 5/min per IP with the same 401;
+    - `POST /lock`;
+    - `POST /passphrase` (change, session only).
+  - **Session check:** `private.session(request)` validates the session, enforces 30 min idle,
+    and touches it.
+  - **Search short-circuit:** `/api/search` (`search.py:44`), `/api/videos/search`,
+    `/api/channels/search`, `/api/tmdb/people` and `/api/tmdb/suggest` compare
+    `search_tag(q)` first and return their normal empty shape on a match.
+  - **Log scrubbing:**
+    - `LogBuffer.emit` (`logging_config.py:47`) and a `uvicorn.access` filter drop `?…` from
+      search paths and drop `/api/private/*` lines.
+    - `cli.serve` adds the filter to the `uvicorn.access` logger.
+- *Verify:* `tests/web/test_private_mode.py`:
+  - with `httpx_mock`, the passphrase as `q` makes zero site requests and returns the same body
+    as an empty search;
+  - unlock/lock/state;
+  - the 401 is identical when unset vs wrong;
+  - the log buffer holds no passphrase (pattern: `tests/web/test_server_log.py:49`).
+- *Don't:* return a different status or shape for a matching `q`, or log request bodies.
+
+**PR 3 · Private storages on the server**
+- *How this serves the goal:* this is where a storage actually becomes invisible without a
+  session, and visible with one, on every route.
+- *What to build:*
+  - **Registry:**
+    - `storage.all_storages(private: bool = False)` merges `private.storages()` only when asked.
+    - A helper `storage.visible(request)` passes `private=private.session(request)`.
+    - Thread it through every caller listed in discovery item 1. The callers that answer
+      clients are in `routes/downloaded.py`, `routes/storages.py` and `routes/health.py`;
+      `share/video` never shows private storages.
+    - Server jobs (`download_service`, `worker`, `transfers`) use `private=True`.
+  - **Private-storage plumbing:**
+    - The listing cache (`_keep`/`_kept`) and secrets (`vault`) for private ids go to the store.
+    - `downloaded_files` rows for private keys go to the store.
+  - **Routes:**
+    - `POST /api/private/storages` adds a private storage.
+    - `POST /api/storages/{id}/private` and `/public` make a storage private or public: they
+      move the record, secrets, listing, rows and `.upnp.json`, then `VACUUM`, and keep it
+      video-only.
+    - The `pt=` token covers `/downloaded/file|tv|hls|segment|tracks|subtitle|thumb`.
+  - **Leak filters** in the routes from 14.0: transfers, cast status, TMDB in-memory for private
+    titles, log redaction at the 3 lines named.
+- *Verify:*
+  - **Leak suite:** make a storage private, then grep `config.json`, `secrets.json`,
+    `library.db`, `storage/`, `tmdb_cache.json` and the log buffer for its label, path, a file
+    name and its id: none.
+  - **Per-route parity:** private id without a session == unknown id.
+  - **Cast:** a `pt=` URL plays with no cookie and fails for another key.
+- *Don't:* add a `private` column to existing tables (§10 "ask first"), or let `reconcile` see
+  private storages.
+
+**PR 4 · Watching, Home and downloading privately**
+- *How this serves the goal:* what you watch and download from a private storage stays as
+  private as the storage itself.
+- *What to build:*
+  - **Watch progress:** `PUT/DELETE /api/private/watch/{key}` (session only). `get_snapshot`
+    callers (`library.py` route :45, `home.py:32,197`) merge the private watch entries when the
+    session is live.
+  - **Downloads:**
+    - `DownloadItem.storage` (`api.ts:396` + the server model) and `DownloadJob.storage_id`.
+    - `queue_download` targets that storage when it is private and the request has a session.
+    - `GET /downloads` hides private jobs without a session.
+- *Verify:*
+  - Home with vs without a session.
+  - The queue row is hidden from a second client.
+  - A download in flight keeps going after lock, and its record lands in the store.
+- *Don't:* write private progress to `watch_state`, even transiently.
+
+**PR 5 · Front: unlock, lock, no trace** (`frontend/src/privateMode.ts`, `components/private/`)
+- *How this serves the goal:* this is the user's whole interaction: Enter in Search, `/private`,
+  the lock glyph, and a device that forgets everything on lock.
+- *What to build:*
+  - **Mode store:** `privateMode.ts`, a module store like `pageHeader.ts` `setBell`/`useBell`,
+    with:
+    - `usePrivateOpen()`, `tryUnlock(term)`, `lock()`;
+    - a focus check on `/api/private/state` (there is no fetch wrapper to catch 401s);
+    - a 30 min idle timer;
+    - `pagehide` → lock.
+  - **Enter interception, before the existing branches:**
+    - `DesktopSearch.tsx:75` (before :77);
+    - `DiscoverMenu` submit (`SourcePicker.tsx:216-223`);
+    - a new Enter handler in `SearchBar.tsx`;
+    - `/private` opens `PrivateSheet` (`ResponsiveModal` + `useModalBack`, `ConfirmDownloadModal.tsx:68`
+      as the pattern) in Set, Enter or Change mode.
+  - **`SearchView.tsx:315`:** write `q` only once the results are non-empty.
+  - **`LockButton`** (L1, `GLASS_BUTTON`) goes in:
+    - `AppShell.tsx:237-243` beside the search;
+    - `PageHeader.tsx:172-173` trailing, shown on back pages too;
+    - the default phone card at `AppShell.tsx:209`.
+  - **F1:** no toast.
+  - **Memory-only while unlocked:** `watchState.persist`, `storageChoice.setStorageChoice`,
+    `deviceDownloads.recordDeviceCopy`, `useTmdb.persist` and `hydrateLibrary` skip private
+    entries. On lock, drop them and `location.reload()`.
+- *Verify:* vitest `src/privateMode.test.ts`:
+  - Enter with the passphrase never calls `rememberSearch`, `navigate` or `patchParams`;
+  - after lock, localStorage holds no private id or name;
+  - `/private` opens the sheet.
+
+  Then the Windows build, and the preview at 390×844 and 1440×900.
+- *Don't:* add a toast, a banner or a coloured chrome state. Don't widen vitest to `.tsx`
+  without fixing `ActivityBell.test.tsx` in the same PR.
+
+**PR 6 · Front: private storages everywhere** (M2)
+- *How this serves the goal:* once unlocked, you see and manage your private storages in the
+  places storages already live.
+- *What to build:*
+  - **Switcher:** `StorageSwitcher.tsx` adds the "Unlocked" group between :76 and :77, reusing
+    the divider at :77.
+  - **Settings › Storage (`Storage.tsx`):**
+    - a Private mode block before :517 (row look identical locked or unset; expanded: cards,
+      *Add private storage* via `AddStorage`, *Change passphrase*, *Lock now*);
+    - *Make private* and *Make public* in the `DiskCard` ⋯ menu (:191-210), with the confirm
+      sheet from the mockup.
+  - **Downloads:** a *Save to* choice in `ConfirmDownloadModal.tsx:146-159`, private mode only
+    (radiogroup pattern `TransferPicker.tsx:131`).
+- *Verify:* the preview on phone and desktop matches `.impeccable/mocks/private-mode/`, and the
+  impeccable detector shows no new findings.
+- *Don't:* mark private titles in Home, history or search (§3.7a, M2 is for storage lists only).
+
+**PR 7 · Android: closing the app locks**
+- *How this serves the goal:* on the phone, "closes the app" must really end the session.
+- *What to build:* `MainActivity.kt`: `CookieManager.getInstance().removeSessionCookies(null)` in
+  `onDestroy` (:449) and in a new `onStop` when `isFinishing`.
+- *Verify:* sestudio-dev build (`test-android-as-sestudio-dev` memory): unlock, swipe the app
+  away, reopen, and the lock glyph is gone.
+- *Don't:* clear all cookies, or touch the release package.
+
+**Casting is a must-have** (user, 2026-12-21: "I want also the capacity to cast"). A private
+file casts like any other file, to all four targets the app supports:
+- **LG / DLNA:** `/cast/dlna/play` → `/downloaded/tv` with `pt=`.
+- **Chromecast:** `/cast/plan` → `/downloaded/hls` and `/segment` with `pt=` on every URL the
+  playlist lists.
+- **AirPlay:** same as Chromecast.
+- **The TV station page:** `/?tv`, which only plays what it is cast.
+
+While casting, the remote shows title, progress and tracks only on devices with a live session.
+Others see "Something is playing" with transport controls and no title. The cast keeps playing
+after the device that started it locks. Its token lives 12 h or until the cast session ends. The
+cast-progress watch entry goes to the private store. PR 3 adds `/cast/tracks`, `/cast/live`,
+`/media/options` and `/media/playhead` to its parity and token tests.
+
+**PR 8 · Verify**
+- *How this serves the goal:* proves the success criteria of §11 on a real setup, not only in
+  unit tests.
+- *What to build / check:*
+  - Run the leak suite against a copy of a real config dir with two private storages.
+  - Time Enter-to-glyph (< 500 ms).
+  - Playwright headless on desktop and phone for the unlock, lock and idle flows.
+  - `rg` for `logger.*(path|label|name)` near private code.
+  - Confirm that a fresh install has `private.bin` and the key.
+  - **Real cast:** on the cast test instance (memory `cast-testing-setup`: `D:\sestudio-cast-test`,
+    LG OLED over DLNA, Freebox Player POP as Chromecast), unlock on the phone and cast a private
+    file to each. Then lock the phone: playback continues, and a second device's remote shows no
+    title.
+- *Ask first:* anything run against the live server's config directory.
