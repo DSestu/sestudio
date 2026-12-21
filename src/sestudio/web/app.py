@@ -47,6 +47,7 @@ from sestudio.web.routes import (
     home,
     music,
     music_libraries,
+    private as private_routes,
     search,
     seasons,
     servers,
@@ -337,6 +338,7 @@ def create_app(live_domain: str | None = None) -> FastAPI:
     app.include_router(health.router, prefix="/api")
     app.include_router(servers.router, prefix="/api")
     app.include_router(storages.router, prefix="/api")
+    app.include_router(private_routes.router, prefix="/api")
     servers.restore(app)
     # Switched to another server: /api goes there (web/forward.py).
     app.middleware("http")(forward.middleware)

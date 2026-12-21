@@ -7,7 +7,7 @@ from typing import Any
 import httpx
 from fastapi import APIRouter, HTTPException
 
-from sestudio import tmdb
+from sestudio import private, tmdb
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +43,8 @@ async def genre_list(kind: str = "movie") -> list[dict[str, Any]]:
 @router.get("/tmdb/people")
 async def people(q: str) -> list[dict[str, Any]]:
     """People matching a name, for the search view's People section."""
+    if private.is_passphrase_search(q):
+        return []
     try:
         return await asyncio.to_thread(tmdb.search_people, q)
     except tmdb.TmdbDisabled as exc:
@@ -63,6 +65,8 @@ async def person(person_id: int) -> dict[str, Any] | None:
 @router.get("/tmdb/suggest")
 async def suggest(q: str) -> dict[str, Any] | None:
     """The title a mistyped search most likely meant ("dnue" → Dune), or null."""
+    if private.is_passphrase_search(q):
+        return None
     try:
         return await asyncio.to_thread(tmdb.suggest, q)
     except tmdb.TmdbDisabled as exc:
