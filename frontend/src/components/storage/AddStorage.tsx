@@ -37,11 +37,13 @@ const RCLONE_MOUNT = 'https://rclone.org/commands/rclone_mount/'
  * one of the music-only sources, another sestudio or a YouTube Music account.
  * What a folder holds is asked, with no default (Q2).
  */
-export default function AddStorage({ onClose, onAdded, initial }: {
+export default function AddStorage({ onClose, onAdded, initial, priv }: {
   onClose: () => void
   onAdded: () => void
   /** Where it opens: a phone card's Look around opens Nearby from that phone. */
   initial?: { kind?: Kind; from?: string; holds?: 'video' | 'music' }
+  /** Kept in the private store (video only, never the download target): folders and servers. */
+  priv?: boolean
 }) {
   const [kind, setKind] = useState<Kind>(initial?.kind ?? 'folder')
   const [from, setFrom] = useState(initial?.from ?? '')
@@ -161,7 +163,7 @@ export default function AddStorage({ onClose, onAdded, initial }: {
           : kind === 'remote_sestudio'
             ? { kind, url, token, label, roles: bridge ? ['video'] : ['music'], bridge }
             : { kind: 'ytmusic_account', roles: ['music'] }
-      await storagesApi.add(body)
+      await (priv ? storagesApi.addPrivate({ ...body, roles: ['video'], download: false } as NewStorage) : storagesApi.add(body))
       onAdded()
       onClose()
     } catch (e) {
@@ -173,9 +175,9 @@ export default function AddStorage({ onClose, onAdded, initial }: {
   const field = 'input input-bordered w-full'
   return (
     <ResponsiveModal onClose={onClose} boxClassName="sm:max-w-xl">
-      <h3 className="font-semibold text-lg">Add a storage</h3>
+      <h3 className="font-semibold text-lg">{priv ? 'Add a private storage' : 'Add a storage'}</h3>
       <div role="tablist" className="tabs tabs-box my-3 flex-nowrap overflow-x-auto">
-        {KINDS.map(k => (
+        {KINDS.filter(k => !priv || k.id === 'folder' || k.id === 'server').map(k => (
           <button
             key={k.id}
             role="tab"
@@ -242,10 +244,10 @@ export default function AddStorage({ onClose, onAdded, initial }: {
                 ))}
               </div>
             </fieldset>
-            <label className="flex items-center gap-2 text-sm">
+            {!priv && <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" className="checkbox checkbox-sm" checked={download} onChange={e => setDownload(e.target.checked)} />
               Send new downloads here
-            </label>
+            </label>}
             <p className="text-xs text-base-content/50">
               A server can also be added directly, under Server; or mounted as a folder
               with <a href={RCLONE_MOUNT} target="_blank" rel="noreferrer" className="link">rclone mount</a> and added here.
