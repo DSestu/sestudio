@@ -34,6 +34,9 @@ export interface TopMatchInput {
   /** TMDB vote count and year per card key (`newsid`), when known. */
   votes: Map<string, number>
   years: Map<string, number>
+  /** TMDB id per card key, when known: exact matches sharing one id are the
+   *  same title listed several times (per site, or seasons left unmerged). */
+  ids?: Map<string, number>
   /** Match keys of titles that are on disk, and of titles being watched. */
   onDisk: Set<string>
   watching: Set<string>
@@ -42,7 +45,7 @@ export interface TopMatchInput {
 /** How many times the runner-up's votes the leader needs to be a clear winner. */
 export const VOTE_LEAD = 3
 
-export function pickTopMatch({ cards, query, votes, years, onDisk, watching }: TopMatchInput): SeasonCard | null {
+export function pickTopMatch({ cards, query, votes, years, ids, onDisk, watching }: TopMatchInput): SeasonCard | null {
   const { title, year } = splitYear(query)
   const want = matchKey(title)
   if (!want) return null
@@ -55,10 +58,39 @@ export function pickTopMatch({ cards, query, votes, years, onDisk, watching }: T
   const v = (c: SeasonCard) => votes.get(c.newsid) ?? 0
   const byVotes = (list: SeasonCard[]) => [...list].sort((a, b) => v(b) - v(a))
 
+  // One TMDB id across every exact match: one title, so no tie to break. The
+  // card with the most seasons folded in opens it, as the fullest listing.
+  const idSet = new Set(exact.map(c => ids?.get(c.newsid)))
+  if (idSet.size === 1 && !idSet.has(undefined)) {
+    return [...exact].sort((a, b) => (b.seasons?.length ?? 0) - (a.seasons?.length ?? 0))[0]
+  }
+
   const [first, second] = byVotes(exact)
   // A title you are watching or already have is the one you meant; on disk and
   // in watch state it is known by name only, so it can't tell remakes apart,
   // and the most-voted version stands in without needing a clear lead.
   if (watching.has(want) || onDisk.has(want)) return first
   return v(first) > 0 && v(first) >= VOTE_LEAD * v(second) ? first : null
+}
+
+/** How well a title answers the query: 0 the exact title, 1 starts with it,
+ *  2 contains it as whole words, 3 anything else the sites returned. */
+export function matchTier(seriesName: string, query: string): number {
+  const want = matchKey(splitYear(query).title)
+  const have = matchKey(seriesName)
+  if (!want) return 3
+  if (have === want) return 0
+  if (have.startsWith(`${want} `)) return 1
+  return ` ${have} `.includes(` ${want} `) ? 2 : 3
+}
+
+/** "Best match": results by tier, keeping the sites' own order inside each
+ *  tier. A year in the query lifts that year's listing to the top of its tier. */
+export function rankByMatch<T extends { series_name: string; year?: number }>(cards: T[], query: string): T[] {
+  const { year } = splitYear(query)
+  const score = (c: T) => matchTier(c.series_name, query) * 2 + (year && c.year === year ? 0 : 1)
+  return cards
+    .map((card, i) => ({ card, i, s: score(card) }))
+    .sort((a, b) => a.s - b.s || a.i - b.i)
+    .map(r => r.card)
 }

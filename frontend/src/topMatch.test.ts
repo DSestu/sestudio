@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SeasonCard } from './api'
-import { matchKey, pickTopMatch, splitYear } from './topMatch'
+import { matchKey, matchTier, pickTopMatch, rankByMatch, splitYear } from './topMatch'
 
 const card = (newsid: string, series_name: string, year = 0, extra: Partial<SeasonCard> = {}): SeasonCard => ({
   newsid,
@@ -78,5 +78,39 @@ describe('pickTopMatch', () => {
 
   it('returns null for an empty query', () => {
     expect(pick(cards, '  ')).toBeNull()
+  })
+})
+
+describe('one title listed several times', () => {
+  it('picks it when every exact match shares one TMDB id', () => {
+    const a = card('a', 'Dexter', 2006, { is_film: false })
+    const b = card('b', 'Dexter', 2006, { is_film: false, seasons: [card('b2', 'Dexter', 2007)] })
+    const ids = new Map([['a', 1405], ['b', 1405]])
+    const tie = new Map([['a', 4000], ['b', 4000]])
+    expect(pickTopMatch({ cards: [a, b], query: 'dexter', votes: tie, years: new Map(), ids, onDisk: none, watching: none })).toBe(b)
+  })
+
+  it('still needs a clear lead when the ids differ', () => {
+    const ids = new Map([['1', 438631], ['2', 841]])
+    const close = new Map([['1', 5000], ['2', 3000]])
+    expect(pickTopMatch({ cards: [dune2021, dune1984], query: 'dune', votes: close, years: new Map(), ids, onDisk: none, watching: none })).toBeNull()
+  })
+})
+
+describe('best match', () => {
+  it('tiers exact, prefix, whole word, then the rest', () => {
+    expect(matchTier('Dexter', 'dexter')).toBe(0)
+    expect(matchTier('Dexter: New Blood', 'dexter')).toBe(1)
+    expect(matchTier('Le Laboratoire de Dexter', 'dexter')).toBe(2)
+    expect(matchTier('Dexterity', 'dexter')).toBe(3)
+  })
+
+  it('ranks by tier and keeps the sites order inside one', () => {
+    const list = [card('1', 'Dexter Dickie'), card('2', 'Dexterity'), card('3', 'Dexter: Resurrection'), card('4', 'Dexter')]
+    expect(rankByMatch(list, 'dexter').map(c => c.newsid)).toEqual(['4', '1', '3', '2'])
+  })
+
+  it('lifts the year a query names', () => {
+    expect(rankByMatch([dune2021, dune1984], 'dune 1984')[0]).toBe(dune1984)
   })
 })

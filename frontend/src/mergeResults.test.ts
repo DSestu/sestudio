@@ -266,6 +266,20 @@ describe('mergeCards', () => {
       expect(merged).toHaveLength(3)
     })
 
+    it('folds seasons sites date differently once TMDB names the show', () => {
+      const ids = new Map([['s1', 1405], ['s2', 1405], ['x2', 1405]])
+      const merged = mergeCards(
+        [s(1, { year: 2006 }), s(2, { year: 2007 }), s(2, { newsid: 'x2', page_url: 'x2.html', year: 2008, source: 'bflix' })],
+        ids,
+        undefined,
+        true,
+      )
+      expect(merged).toHaveLength(1)
+      // The second season once, with the other site's page as an alternate.
+      expect(merged[0].seasons?.map(c => c.season_number)).toEqual([2])
+      expect(merged[0].seasons?.[0].alt_page_urls).toContain('x2.html')
+    })
+
     it('never folds a remake into the original', () => {
       const merged = mergeCards(
         [s(1, { year: 2002 }), s(2, { year: 2002 }), s(1, { newsid: 'r1', year: 2017 })],

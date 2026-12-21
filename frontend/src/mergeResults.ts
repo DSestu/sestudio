@@ -140,11 +140,12 @@ function collapseSeasons(
   const order: string[] = []
   for (const card of cards) {
     const id = tmdbIds?.get(card.newsid)
-    // Year included so a remake never absorbs the original's seasons; it is
-    // already what splitByYear used to keep them apart.
+    // Year included so a remake never absorbs the original's seasons, but only
+    // without a TMDB id: a remake has its own id, and sites date a season by
+    // its own air year, which would split one show into a card per year.
     const key = card.is_film
       ? `film|${card.newsid}`
-      : `${id ? `tmdb:${id}` : titleKey(card)}|${card.year || 0}`
+      : id ? `tmdb:${id}` : `${titleKey(card)}|${card.year || 0}`
     const group = groups.get(key)
     if (group) group.push(card)
     else {
@@ -154,12 +155,33 @@ function collapseSeasons(
   }
 
   return order.map(key => {
-    const group = groups.get(key)!
+    const group = sameSeasonAsAlts(groups.get(key)!)
     if (group.length === 1) return group[0]
     const byNumber = [...group].sort((a, b) => a.season_number - b.season_number)
     const [first, ...rest] = byNumber
     return { ...first, seasons: rest }
   })
+}
+
+/** One card per season number: a season the year split left twice (two sites
+ *  dating it differently) is the same season, so the later copy becomes one
+ *  of the first's alternate pages instead of a phantom extra season. */
+function sameSeasonAsAlts(group: SeasonCard[]): SeasonCard[] {
+  const bySeason = new Map<number, SeasonCard>()
+  for (const card of group) {
+    const kept = bySeason.get(card.season_number)
+    if (!kept) {
+      bySeason.set(card.season_number, card)
+      continue
+    }
+    const extra = [card, ...(card.alts ?? [])]
+    bySeason.set(card.season_number, {
+      ...kept,
+      alts: [...(kept.alts ?? []), ...extra],
+      alt_page_urls: [...(kept.alt_page_urls ?? []), ...extra.map(c => c.page_url)],
+    })
+  }
+  return [...bySeason.values()]
 }
 
 export function mergeCards(

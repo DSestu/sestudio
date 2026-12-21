@@ -30,6 +30,7 @@ import { useTitlesMeta, type TitleRef } from '../useTitlesMeta'
 import type { SortKey } from '../sortItems'
 import { SORTS_FOR, defaultSortFor, sortItems } from '../sortItems'
 import SearchBar from '../components/SearchBar'
+import SortSelect from '../components/SortSelect'
 import { AWAY, useBarsHidden } from '../barsHidden'
 import { downloadToDevice } from '../deviceDownloads'
 import { fmtSize, useDownloadedLibrary } from '../downloadedLibrary'
@@ -42,7 +43,7 @@ import { KindSegments, OptionsButton } from '../components/search/SearchParts'
 import { OPTIONS_ID, setSearchOptionsSummary, setSourcesPanel, useSearchOptions } from '../searchOptions'
 import { useScrolledDown } from '../useScrolledDown'
 import { useTopMatch } from '../useTopMatch'
-import { matchKey, splitYear } from '../topMatch'
+import { matchKey, rankByMatch, splitYear } from '../topMatch'
 import { useWatchState } from '../watchState'
 import TopMatchHero, { TopMatchSkeleton } from '../components/search/TopMatchHero'
 import PersonHero from '../components/search/PersonHero'
@@ -156,8 +157,13 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
     const parts: string[] = []
     if (sort !== defaultSortFor('search')) parts.push(SORTS_FOR.search.find(o => o.value === sort)?.label ?? '')
     if (!isAnyDates(releaseWindow)) parts.push(rangeLabel(releaseWindow))
+    // The phone keeps the source chips in here, so a narrowing or a site that
+    // didn't answer must still show on the closed button.
+    if (picked.size) parts.push(`${picked.size} source${picked.size !== 1 ? 's' : ''}`)
+    const down = sources.filter(r => r.status === 'failed' || r.status === 'timeout').length
+    if (down) parts.push(`${down} didn't answer`)
     setSearchOptionsSummary(parts.join(' · '))
-  }, [sort, releaseWindow])
+  }, [sort, releaseWindow, picked, sources])
   useEffect(() => () => setSearchOptionsSummary(''), [])
   const inWindowResults = useMemo(
     () => isAnyDates(releaseWindow)
@@ -182,7 +188,7 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
   const sortedResults = useMemo(
     () =>
       sortItems(
-        results.map(card => ({
+        (sort === 'match' ? rankByMatch(results, lastQuery) : results).map(card => ({
           card,
           title: card.series_name,
           year: card.year,
@@ -190,7 +196,7 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
         })),
         sort,
       ).map(row => row.card),
-    [results, sort, ratings],
+    [results, sort, ratings, lastQuery],
   )
 
   // The one result that is clearly what was searched for, shown big above the
@@ -454,10 +460,17 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
             <OptionsButton square />
           </div>
         )}
-        {lastQuery !== '' && isTitleKind(kind) && chips('flex mt-3')}
       </div>
-      {/* Desktop: the panel lists every source, so the row steps aside for it. */}
-      {lastQuery !== '' && isTitleKind(kind) && !sourcesOpen && chips('hidden md:flex')}
+      {/* Desktop: the sources and the sort on one line above the results. The
+          panel lists every source, so the chips step aside for it. */}
+      {lastQuery !== '' && isTitleKind(kind) && (
+        <div className="hidden md:flex items-end gap-3">
+          {!sourcesOpen && chips('flex min-w-0 flex-1')}
+          <div className="ml-auto shrink-0">
+            <SortSelect id="search-sort" options={SORTS_FOR.search} value={sort} onChange={setSort} />
+          </div>
+        </div>
+      )}
 
       {/* Every control the results have, folded behind the one Options button
           (in the pinned bar on desktop, beside the kinds on phones). Inline, so
@@ -473,6 +486,13 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
         >
           <div className="min-h-0 overflow-hidden">
             <div className="flex flex-col gap-4 rounded-box border border-base-300 bg-base-200/60 p-4">
+              {/* Phone: the sources fold in here, so the first result sits higher. */}
+              {isTitleKind(kind) && (
+                <section aria-label="Sources" className="md:hidden flex flex-col gap-2">
+                  <h3 className={optionsHeading}>Sources</h3>
+                  {chips('flex')}
+                </section>
+              )}
               <div className="grid gap-5 md:grid-cols-3">
                 <section aria-label="Sort" className="flex flex-col gap-2">
                   <h3 className={optionsHeading}>Sort</h3>
@@ -616,14 +636,6 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
           </TopMatchHero>
         ))}
 
-      {/* Everything also finds channels and videos, asked once the titles have
-          answered so they never slow them (docs/SPEC-youtube-browsing.md §3.4). */}
-      {kind === 'all' && lastQuery.trim().length >= 2 && resolvedQuery === lastQuery && (
-        <div className="flex flex-col gap-6">
-          <ChannelMatches query={lastQuery} headingLevel="h2" />
-          <VideoRow query={lastQuery} onOpen={onOpenDetail} onSeeAll={() => { onSearch(lastQuery, 'videos'); window.scrollTo({ top: 0 }) }} />
-        </div>
-      )}
 
       {lastQuery === '' ? (
         // No query: browse a catalogue instead of a blank page, so discovery
@@ -681,6 +693,7 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
           // A mixed result reads by kind: one row each, "See all" for the rest.
           <KindRows
             cards={gridCards}
+            lead={topMatch.hero}
             checkedIds={checkedIds}
             onToggle={toggleCard}
             onOpenDetail={onOpenDetail}
@@ -772,6 +785,16 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
           onRetry={retryPeople}
           onOpen={onOpenPerson}
         />
+      )}
+
+      {/* Everything also finds videos and channels, asked once the titles have
+          answered so they never slow them (docs/SPEC-youtube-browsing.md §3.4).
+          Last: they are off the catalogue, so they never push a title down. */}
+      {kind === 'all' && lastQuery.trim().length >= 2 && resolvedQuery === lastQuery && (
+        <div className="flex flex-col gap-6">
+          <VideoRow query={lastQuery} onOpen={onOpenDetail} onSeeAll={() => { onSearch(lastQuery, 'videos'); window.scrollTo({ top: 0 }) }} />
+          <ChannelMatches query={lastQuery} headingLevel="h2" />
+        </div>
       )}
 
       {/* Bulk download bar — clears the phone dock */}
