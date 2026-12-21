@@ -58,6 +58,8 @@ export default function AddStorage({ onClose, onAdded, initial, priv }: {
   const [label, setLabel] = useState('')
   const [holds, setHolds] = useState<(typeof HOLDS)[number]['id'] | ''>(initial?.holds ?? '')
   const [download, setDownload] = useState(false)
+  // Private storages start folder by folder: nothing of them is listed or matched (docs/SPEC-browse-only.md).
+  const [browseOnly, setBrowseOnly] = useState(!!priv)
   const [url, setUrl] = useState('')
   const [bridge, setBridge] = useState(false)
   const [token, setToken] = useState('')
@@ -116,6 +118,8 @@ export default function AddStorage({ onClose, onAdded, initial, priv }: {
     if (row.password !== undefined) setPassword(row.password)
   }
 
+  // Only a folder or a server read here can be opened folder by folder.
+  const browsable = !media && !through && (kind === 'folder' || kind === 'server')
   const roles = HOLDS.find(h => h.id === holds)?.roles
   const server: NewStorage = {
     kind: protocol, roles: [...(roles ?? ['video'])], label, host: host.trim(),
@@ -163,7 +167,8 @@ export default function AddStorage({ onClose, onAdded, initial, priv }: {
           : kind === 'remote_sestudio'
             ? { kind, url, token, label, roles: bridge ? ['video'] : ['music'], bridge }
             : { kind: 'ytmusic_account', roles: ['music'] }
-      await (priv ? storagesApi.addPrivate({ ...body, roles: ['video'], download: false } as NewStorage) : storagesApi.add(body))
+      const sent: NewStorage = browsable ? { ...body, browse_only: browseOnly } : body
+      await (priv ? storagesApi.addPrivate({ ...sent, roles: ['video'], download: false } as NewStorage) : storagesApi.add(sent))
       onAdded()
       onClose()
     } catch (e) {
@@ -444,6 +449,15 @@ export default function AddStorage({ onClose, onAdded, initial, priv }: {
             <input value={cookies} onChange={e => setCookies(e.target.value)} className={`${field} font-mono`} placeholder="C:\path\to\cookies.txt" />
             <span className="text-xs text-base-content/50">Lists your liked songs. Without the file, it waits for a sign-in; it can be set later in Settings › Music.</span>
           </label>
+        )}
+        {browsable && (
+          <div>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" className="checkbox checkbox-sm" checked={browseOnly} onChange={e => setBrowseOnly(e.target.checked)} />
+              Browse folders only
+            </label>
+            <p className="text-xs text-base-content/50 mt-1 ml-7">Never scanned or matched on TMDB. Opened one folder at a time.</p>
+          </div>
         )}
         {error && <p role="alert" className="text-sm text-error">{error}</p>}
         <div className="flex justify-end gap-2 pt-1">

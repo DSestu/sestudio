@@ -168,6 +168,9 @@ export type Side = 'video' | 'music'
 export const holdsFiles = (s: StorageInfo) =>
   s.kind === 'folder' || NETWORK_KINDS.includes(s.kind) || s.kind === 'remote_sestudio' || s.kind === 'upnp'
 
+/** Folders and FTP, SFTP and SMB servers can be opened folder by folder, never scanned (docs/SPEC-browse-only.md). */
+export const canBrowseOnly = (s: Pick<StorageInfo, 'kind'>) => s.kind === 'folder' || NETWORK_KINDS.includes(s.kind)
+
 /** Whether a storage can be given this role: a media server holds video only, an account music only. */
 export function canHold(s: StorageInfo, side: Side): boolean {
   return side === 'video' ? holdsFiles(s) : s.kind !== 'upnp'
