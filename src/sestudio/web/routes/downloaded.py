@@ -24,9 +24,11 @@ from sestudio import private as pstore
 from sestudio import hls_encode
 from sestudio import tv_encode
 from sestudio import remotefs
+from sestudio import transfers
 from sestudio import storage as storages
 from sestudio.web import ptoken
 from sestudio.web.ranged import ranged
+from sestudio.web.routes.storages import _transfer
 from sestudio.web.routes.music_libraries import require_token
 from sestudio.music import runner
 from sestudio.config import load_config
@@ -233,6 +235,40 @@ async def downloaded_season(
         "source": "downloaded",
         "provider_order": [],
         "episodes": [episodes[n] for n in sorted(episodes)],
+    }
+
+
+@router.get("/downloaded/folder-season")
+async def folder_season(
+    request: Request, storage: str = Query(...), path: str = ""
+) -> dict[str, Any]:
+    """One folder's own videos as a season, in the shape ``/downloaded/season``
+    returns (SPEC-browse-only, folder seasons): numbered 1..N in natural order, no
+    subfolders, every file an episode. Works on any browsable storage."""
+    found = await asyncio.to_thread(
+        _transfer, transfers.browse, storage, path, private=pstore.session(request)
+    )
+    if not found["files"]:
+        raise HTTPException(status_code=404, detail="No videos in that folder")
+    return {
+        "season": 1,
+        "is_film": False,
+        "available_langs": [],
+        "source": "downloaded",
+        "provider_order": [],
+        "episodes": [
+            {
+                "number": n,
+                "title": f["name"].rsplit(".", 1)[0],
+                "filename": f["name"],
+                "providers": [],
+                "embed_urls": {},
+                "langs": [],
+                "path": f["path"],
+                "storage": storage,
+            }
+            for n, f in enumerate(found["files"], 1)
+        ],
     }
 
 
