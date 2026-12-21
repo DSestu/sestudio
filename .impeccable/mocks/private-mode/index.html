@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Private mode: mockups</title>
+<style>
+  :root {
+    --house: oklch(16% 0.015 240); --aisle: oklch(20% 0.02 240); --row: oklch(26% 0.025 240);
+    --slate: oklch(30% 0.02 240); --white: oklch(92% 0.01 240); --blue: oklch(72% 0.16 230);
+    --blue-ink: oklch(18% 0.05 230); --good: oklch(76% 0.17 155); --err: oklch(70% 0.17 25);
+    --m: oklch(92% 0.01 240 / .62); --t: oklch(92% 0.01 240 / .45);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #05080b; color: var(--white); font: 14px/1.43 ui-sans-serif, system-ui, sans-serif; padding: 32px; }
+  h1 { font-size: 22px; font-weight: 600; letter-spacing: -.025em; margin-bottom: 6px; }
+  .lede { color: var(--m); margin-bottom: 28px; max-width: 78ch; }
+  .lede b { color: var(--white); font-weight: 600; }
+  .scene { margin-bottom: 64px; }
+  .scene > h2 { font-size: 17px; font-weight: 600; letter-spacing: -.02em; margin-bottom: 4px; }
+  .scene > h2 .st { font-size: 12px; font-weight: 600; color: var(--blue); background: oklch(72% 0.16 230 / .14); padding: 2px 8px; border-radius: 999px; margin-left: 8px; vertical-align: 2px; }
+  .scene > p { color: var(--m); margin-bottom: 16px; max-width: 86ch; }
+  .frames { display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; }
+  .cap { font-size: 12px; color: var(--m); margin-bottom: 8px; } .cap b { color: var(--white); font-weight: 600; }
+  .frame { background: var(--house); border-radius: 12px; overflow: hidden; position: relative; outline: 1px solid var(--row); }
+  .phone { width: 390px; height: 844px; }
+  .desk { width: 1180px; height: 600px; display: flex; }
+  .pick { margin-top: 10px; font-size: 13px; color: var(--m); max-width: 1180px; }
+  .pick b { color: var(--white); }
+
+  /* chrome */
+  .side { width: 216px; flex: none; background: oklch(20% 0.02 240 / .4); border-right: 1px solid var(--row); padding: 16px 12px; display: flex; flex-direction: column; gap: 4px; }
+  .side .logo { font-weight: 700; padding: 6px 12px 16px; font-size: 18px; letter-spacing: -.02em; }
+  .side .it { padding: 10px 12px; border-radius: 8px; color: oklch(92% 0.01 240 / .7); }
+  .side .it.on { background: var(--row); color: var(--blue); }
+  .side .foot { margin-top: auto; }
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .topbar { height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 28px; flex: none; }
+  .field { flex: 1; max-width: 640px; height: 44px; border-radius: 8px; background: var(--aisle); border: 2px solid var(--row); display: flex; align-items: center; gap: 10px; padding: 0 12px; color: var(--t); font-size: 14px; position: relative; }
+  .field.open { border-color: oklch(72% 0.16 230 / .8); border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  .field .typed { color: var(--white); }
+  .field .caret { display: inline-block; width: 1.5px; height: 18px; background: var(--blue); vertical-align: -4px; margin-left: 1px; }
+  .kbd { margin-left: auto; font-size: 11px; padding: 2px 6px; border-radius: 4px; background: var(--row); color: var(--m); border-bottom: 2px solid var(--slate); }
+  .drop { position: absolute; left: -2px; right: -2px; top: 100%; background: var(--aisle); border: 2px solid oklch(72% 0.16 230 / .8); border-top: 0; border-radius: 0 0 8px 8px; padding: 8px; box-shadow: 0 18px 40px oklch(0% 0 0 / .55); z-index: 3; }
+  .drow { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 6px; font-size: 14px; color: var(--white); }
+  .drow.on { background: var(--row); }
+  .drow .k { margin-left: auto; font-size: 12px; color: var(--t); }
+  .dim { position: absolute; inset: 64px 0 0 0; background: oklch(0% 0 0 / .45); z-index: 2; }
+  .content { flex: 1; padding: 8px 28px 24px; overflow: hidden; position: relative; }
+  .ttl { font-size: 24px; font-weight: 600; letter-spacing: -.025em; margin: 4px 0 14px; }
+  .rowh { font-size: 15px; font-weight: 600; letter-spacing: -.01em; margin: 18px 0 10px; }
+  .posters { display: flex; gap: 14px; }
+  .poster { width: 112px; aspect-ratio: 2/3; border-radius: 8px; flex: none; box-shadow: inset 0 0 0 1px oklch(100% 0 0 / .08); position: relative; }
+  .poster .bar { position: absolute; left: 6px; right: 6px; bottom: 6px; height: 3px; border-radius: 2px; background: oklch(100% 0 0 / .2); }
+  .poster .bar i { display: block; height: 100%; width: 40%; border-radius: 2px; background: var(--blue); }
+  .g1 { background: linear-gradient(160deg, #3b6e8f, #142433); } .g2 { background: linear-gradient(160deg, #8f3b4c, #2a1219); }
+  .g3 { background: linear-gradient(160deg, #6a8f3b, #1b2612); } .g4 { background: linear-gradient(160deg, #8f763b, #2a2112); }
+  .g5 { background: linear-gradient(160deg, #5a3b8f, #1a1229); } .g6 { background: linear-gradient(160deg, #3b8f86, #12292a); }
+  .g7 { background: linear-gradient(160deg, #8f5a3b, #291912); } .g8 { background: linear-gradient(160deg, #46505a, #15191d); }
+
+  /* lock glyph: the only sign of private mode */
+  .lockb { width: 40px; height: 40px; border-radius: 8px; display: grid; place-items: center; color: oklch(92% 0.01 240 / .7); flex: none; position: relative; }
+  .lockb svg { width: 18px; height: 18px; }
+  .lockb.hint::after { content: ""; position: absolute; inset: -4px; border-radius: 10px; outline: 1.5px dashed oklch(72% 0.16 230 / .7); }
+  .tip { position: absolute; font-size: 11px; color: var(--blue); white-space: nowrap; }
+
+  /* phone */
+  .hdr { margin: 12px; padding: 14px 14px 14px 16px; border-radius: 16px; background: var(--aisle); display: flex; align-items: center; gap: 8px; }
+  .hdr .t { font-size: 22px; font-weight: 600; letter-spacing: -.025em; line-height: 1.1; flex: 1; }
+  .pfield { margin: 0 12px 12px; height: 48px; border-radius: 8px; background: var(--aisle); border: 2px solid oklch(72% 0.16 230 / .8); display: flex; align-items: center; gap: 10px; padding: 0 12px; color: var(--t); }
+  .pfield .typed { color: var(--white); }
+  .psec { padding: 6px 16px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--m); }
+  .prow { display: flex; align-items: center; gap: 12px; padding: 12px 16px; font-size: 15px; }
+  .prow .s { font-size: 12px; color: var(--m); }
+  .tabbar { position: absolute; left: 0; right: 0; bottom: 0; height: 64px; background: oklch(20% 0.02 240 / .96); display: flex; justify-content: space-around; align-items: center; font-size: 11px; color: oklch(92% 0.01 240 / .7); border-top: 1px solid var(--row); }
+  .tabbar span.on { color: var(--blue); }
+  .kb { position: absolute; left: 0; right: 0; bottom: 0; height: 290px; background: oklch(24% 0.01 240); display: grid; grid-template-rows: repeat(4, 1fr); padding: 8px 4px; gap: 8px; }
+  .kb div { display: flex; gap: 6px; justify-content: center; }
+  .kb span { width: 32px; border-radius: 5px; background: oklch(38% 0.01 240); }
+  .kb .wide { width: 180px; } .kb .go { width: 72px; background: var(--blue); }
+
+  /* sheet + modal */
+  .scrim { position: absolute; inset: 0; background: oklch(0% 0 0 / .55); backdrop-filter: blur(2px); z-index: 4; }
+  .modal { position: absolute; z-index: 5; width: 400px; left: 50%; top: 150px; transform: translateX(-50%); background: oklch(22% 0.02 240 / .92); backdrop-filter: blur(18px); border: 1px solid oklch(100% 0 0 / .08); border-radius: 16px; padding: 22px; box-shadow: 0 24px 60px oklch(0% 0 0 / .6); }
+  .sheet { position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; background: oklch(22% 0.02 240 / .94); backdrop-filter: blur(18px); border-radius: 20px 20px 0 0; padding: 10px 20px 28px; border-top: 1px solid oklch(100% 0 0 / .08); }
+  .grab { width: 36px; height: 4px; border-radius: 2px; background: oklch(100% 0 0 / .25); margin: 0 auto 16px; }
+  .mt { font-size: 18px; font-weight: 600; letter-spacing: -.02em; }
+  .ms { font-size: 13px; color: var(--m); margin: 4px 0 16px; }
+  .lab { font-size: 12px; font-weight: 500; color: var(--m); margin: 10px 0 6px; }
+  .in { height: 44px; border-radius: 4px; background: var(--house); border: 1.5px solid var(--slate); display: flex; align-items: center; padding: 0 12px; letter-spacing: .25em; color: var(--white); font-size: 15px; }
+  .in.f { border-color: var(--blue); }
+  .in.bad { border-color: var(--err); }
+  .err { font-size: 12px; color: var(--err); margin-top: 6px; }
+  .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+  .btn { height: 40px; padding: 0 16px; border-radius: 4px; border: 0; font: 500 14px ui-sans-serif, system-ui; color: var(--white); background: transparent; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .btn.p { background: var(--blue); color: var(--blue-ink); }
+  .btn.g { background: var(--row); }
+  .btn.full { width: 100%; justify-content: center; height: 48px; }
+  .toast { position: absolute; left: 50%; transform: translateX(-50%); bottom: 24px; height: 40px; padding: 0 14px; border-radius: 8px; background: var(--slate); display: flex; align-items: center; gap: 8px; font-size: 13px; box-shadow: 0 8px 24px oklch(0% 0 0 / .5); z-index: 6; }
+
+  /* storage switcher */
+  .switch { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 8px; background: var(--aisle); font-size: 14px; font-weight: 500; }
+  .menu { position: absolute; z-index: 5; width: 320px; background: oklch(22% 0.02 240 / .95); backdrop-filter: blur(18px); border: 1px solid oklch(100% 0 0 / .08); border-radius: 12px; padding: 6px; box-shadow: 0 20px 50px oklch(0% 0 0 / .6); }
+  .mi { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 8px; }
+  .mi.on { background: var(--row); }
+  .mi .gl { width: 32px; height: 32px; border-radius: 8px; background: var(--row); display: grid; place-items: center; color: var(--m); flex: none; }
+  .mi .gl svg { width: 16px; height: 16px; }
+  .mi .n { flex: 1; min-width: 0; } .mi .n div:first-child { font-weight: 500; } .mi .n div:last-child { font-size: 12px; color: var(--m); }
+  .mi .ck { color: var(--blue); }
+  .sep { height: 1px; background: oklch(100% 0 0 / .08); margin: 6px 4px; }
+  .grp { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--t); padding: 8px 10px 4px; display: flex; align-items: center; gap: 6px; }
+  .grp svg { width: 12px; height: 12px; }
+
+  /* settings */
+  .card { background: var(--aisle); border-radius: 8px; padding: 14px 16px; display: flex; align-items: center; gap: 14px; }
+  .card + .card { margin-top: 8px; }
+  .card .gl { width: 40px; height: 40px; border-radius: 8px; background: var(--row); display: grid; place-items: center; color: var(--m); flex: none; }
+  .card .gl svg { width: 18px; height: 18px; }
+  .card .n { flex: 1; min-width: 0; } .card .n div:first-child { font-weight: 600; } .card .n div:last-child { font-size: 12px; color: var(--m); }
+  .meter { height: 4px; border-radius: 2px; background: var(--row); margin-top: 6px; width: 180px; } .meter i { display: block; height: 100%; border-radius: 2px; background: oklch(92% 0.01 240 / .5); }
+  .chev { color: var(--t); }
+  .sh { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--m); margin: 22px 0 8px; }
+  .pm { background: var(--aisle); border-radius: 8px; }
+  .pm .head { display: flex; align-items: center; gap: 14px; padding: 14px 16px; }
+  .pm .acts2 { display: flex; gap: 8px; padding: 0 16px 14px; flex-wrap: wrap; }
+  .pm .inner { padding: 0 8px 8px; }
+  .pm .inner .card { background: var(--row); }
+  .tag { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--row); color: var(--m); }
+  .tag.dl { background: oklch(72% 0.16 230 / .18); color: var(--blue); }
+  .more { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 6px; color: var(--m); }
+  .ctx { position: absolute; z-index: 5; width: 220px; background: oklch(22% 0.02 240 / .95); border: 1px solid oklch(100% 0 0 / .08); border-radius: 10px; padding: 6px; box-shadow: 0 20px 50px oklch(0% 0 0 / .6); font-size: 14px; }
+  .ctx div { padding: 9px 10px; border-radius: 6px; } .ctx div.on { background: var(--row); }
+
+  /* terminal */
+  .term { width: 760px; background: #0b0f12; border-radius: 10px; outline: 1px solid var(--row); font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 16px 18px; color: #c9d3da; }
+  .term .p { color: var(--good); } .term .c { color: var(--t); }
+
+  .notes { margin-top: 12px; max-width: 1180px; color: var(--m); font-size: 13px; }
+  .notes li { margin: 3px 0 3px 18px; }
+  .rec { margin-top: 12px; max-width: 1180px; padding: 14px 16px; border-radius: 10px; background: oklch(72% 0.16 230 / .1); outline: 1px solid oklch(72% 0.16 230 / .35); font-size: 13px; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="unlock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.6-1.7"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="disk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h.01M11 15h6"/></symbol>
+  <symbol id="share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+  <symbol id="dots" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></symbol>
+</svg>
+
+<h1>Private mode: mockups</h1>
+<p class="lede">Built from <b>docs/SPEC-private-mode.md</b>; each scene names the stories it serves (P1–P10). The rule for every screen: <b>nothing reads "private" unless you're in it</b>. One small open-lock glyph is the only sign a device is in private mode. Picks wanted: <b>F</b> (feedback after unlock), <b>L</b> (where the lock sits), <b>M</b> (how private storages look in lists).</p>
+
+<!-- ============ SCENE 1 ============ -->
+<section class="scene">
+  <h2>1 · Unlock from Search <span class="st">P1</span></h2>
+  <p>You type the passphrase like a search and press Enter. While you type, the panel looks like any search. After Enter: no results page, no recent search, the field clears, and the glyph appears.</p>
+  <div class="frames">
+    <div>
+      <div class="cap"><b>Desktop</b> · typing, before Enter</div>
+      <div class="frame desk">
+        <div class="side"><div class="logo">sestudio</div><div class="it on">Home</div><div class="it">Search</div><div class="it">Library</div><div class="it">Media</div><div class="it">Activity</div><div class="it">Music</div></div>
+        <div class="main">
+          <div class="topbar">
+            <div class="field open"><svg width="18" height="18"><use href="#search"/></svg><span class="typed">velvet rope at night</span><span class="caret"></span><span class="kbd">Esc</span>
+              <div class="drop">
+                <div class="drow on"><svg width="16" height="16"><use href="#search"/></svg>Search “velvet rope at night”<span class="k">Enter</span></div>
+                <div class="drow" style="color:var(--t);font-size:13px">No titles match yet</div>
+              </div>
+            </div>
+          </div>
+          <div class="dim"></div>
+          <div class="content">
+            <div class="ttl">Home</div>
+            <div class="rowh">Continue watching</div>
+            <div class="posters"><div class="poster g1"><div class="bar"><i></i></div></div><div class="poster g3"><div class="bar"><i style="width:70%"></i></div></div><div class="poster g4"><div class="bar"><i style="width:15%"></i></div></div><div class="poster g6"></div><div class="poster g8"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="frames" style="margin-top:28px">
+    <div>
+      <div class="cap"><b>Desktop · F1</b> · after Enter: glyph only</div>
+      <div class="frame desk">
+        <div class="side"><div class="logo">sestudio</div><div class="it on">Home</div><div class="it">Search</div><div class="it">Library</div><div class="it">Media</div><div class="it">Activity</div><div class="it">Music</div></div>
+        <div class="main">
+          <div class="topbar">
+            <div class="field"><svg width="18" height="18"><use href="#search"/></svg>Search titles, people, links<span class="kbd">Ctrl K</span></div>
+            <div class="lockb hint" title="Lock"><svg><use href="#unlock"/></svg></div>
+          </div>
+          <div class="content">
+            <div class="ttl">Home</div>
+            <div class="rowh">Continue watching</div>
+            <div class="posters"><div class="poster g5"><div class="bar"><i style="width:55%"></i></div></div><div class="poster g1"><div class="bar"><i></i></div></div><div class="poster g3"><div class="bar"><i style="width:70%"></i></div></div><div class="poster g4"><div class="bar"><i style="width:15%"></i></div></div><div class="poster g6"></div></div>
+            <div class="rowh">Recently added</div>
+            <div class="posters"><div class="poster g7"></div><div class="poster g2"></div><div class="poster g8"></div><div class="poster g6"></div><div class="poster g3"></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="pick">The first poster in Continue watching comes from a private storage; nothing marks it. The dashed ring only marks the new glyph for this page.</div>
+    </div>
+  </div>
+  <div class="frames" style="margin-top:28px">
+    <div>
+      <div class="cap"><b>Phone</b> · Search tab, typing</div>
+      <div class="frame phone">
+        <div class="hdr"><div class="t">Search</div></div>
+        <div class="pfield"><svg width="18" height="18"><use href="#search"/></svg><span class="typed">velvet rope at night</span><span class="caret" style="display:inline-block;width:1.5px;height:18px;background:var(--blue)"></span></div>
+        <div class="prow" style="color:var(--t);font-size:14px">No titles match yet</div>
+        <div class="kb"><div><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><div><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><div><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><div><span></span><span class="wide"></span><span class="go"></span></div></div>
+      </div>
+    </div>
+    <div>
+      <div class="cap"><b>Phone · F1</b> · after Enter (Search)</div>
+      <div class="frame phone">
+        <div class="hdr"><div class="t">Search</div><div class="lockb hint"><svg><use href="#unlock"/></svg></div></div>
+        <div class="pfield" style="border-color:var(--row)"><svg width="18" height="18"><use href="#search"/></svg>Search titles, people, links</div>
+        <div class="psec">Recent</div>
+        <div class="prow"><svg width="16" height="16" style="color:var(--t)"><use href="#search"/></svg>dune part two</div>
+        <div class="prow"><svg width="16" height="16" style="color:var(--t)"><use href="#search"/></svg>frieren</div>
+        <div class="prow"><svg width="16" height="16" style="color:var(--t)"><use href="#search"/></svg>the bear</div>
+        <div class="tabbar"><span>Home</span><span>Media</span><span class="on">Search</span><span>Music</span><span>Library</span></div>
+      </div>
+      <div class="pick">Recent searches don't change.</div>
+    </div>
+    <div>
+      <div class="cap"><b>Phone · F2</b> · after Enter, with a 1.5 s word</div>
+      <div class="frame phone">
+        <div class="hdr"><div class="t">Search</div><div class="lockb"><svg><use href="#unlock"/></svg></div></div>
+        <div class="pfield" style="border-color:var(--row)"><svg width="18" height="18"><use href="#search"/></svg>Search titles, people, links</div>
+        <div class="psec">Recent</div>
+        <div class="prow"><svg width="16" height="16" style="color:var(--t)"><use href="#search"/></svg>dune part two</div>
+        <div class="prow"><svg width="16" height="16" style="color:var(--t)"><use href="#search"/></svg>frieren</div>
+        <div class="prow"><svg width="16" height="16" style="color:var(--t)"><use href="#search"/></svg>the bear</div>
+        <div class="toast" style="bottom:80px"><svg width="16" height="16"><use href="#unlock"/></svg>Unlocked</div>
+        <div class="tabbar"><span>Home</span><span>Media</span><span class="on">Search</span><span>Music</span><span>Library</span></div>
+      </div>
+      <div class="pick">"Unlocked" says nothing about what. Gone after 1.5 s.</div>
+    </div>
+  </div>
+  <ul class="notes">
+    <li><b>F1</b>: the glyph appearing is the only feedback. Quietest, but on a phone you may not notice it worked.</li>
+    <li><b>F2</b>: a short neutral "Unlocked" toast as well. Someone beside you sees the word for 1.5 s.</li>
+  </ul>
+</section>
+
+<!-- ============ SCENE 2 ============ -->
+<section class="scene">
+  <h2>2 · <code>/private</code> and Settings open the same sheet <span class="st">P2</span><span class="st">P3</span><span class="st">P9</span></h2>
+  <p>Before a passphrase exists, <i>Set</i>; after, <i>Enter</i> with one field and no way to change it from here. <i>Change</i> exists only inside private mode, in Settings. Glass, because it floats.</p>
+  <div class="frames">
+    <div>
+      <div class="cap"><b>Desktop</b> · Enter (passphrase set)</div>
+      <div class="frame desk">
+        <div class="side"><div class="logo">sestudio</div><div class="it">Home</div><div class="it on">Search</div><div class="it">Library</div><div class="it">Media</div><div class="it">Activity</div><div class="it">Music</div></div>
+        <div class="main">
+          <div class="topbar"><div class="field"><svg width="18" height="18"><use href="#search"/></svg>Search titles, people, links<span class="kbd">Ctrl K</span></div></div>
+          <div class="content"><div class="ttl">Home</div><div class="posters"><div class="poster g1"></div><div class="poster g3"></div><div class="poster g4"></div><div class="poster g6"></div><div class="poster g8"></div></div></div>
+        </div>
+        <div class="scrim"></div>
+        <div class="modal">
+          <div class="mt">Passphrase</div>
+          <div style="height:14px"></div>
+          <div class="in f">••••••••••••••<span class="caret" style="display:inline-block;width:1.5px;height:18px;background:var(--blue);margin-left:2px"></span></div>
+          <div class="acts"><button class="btn">Cancel</button><button class="btn p">Unlock</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="frames" style="margin-top:28px">
+    <div>
+      <div class="cap"><b>Phone</b> · Enter, wrong passphrase</div>
+      <div class="frame phone">
+        <div class="hdr"><div class="t">Search</div></div>
+        <div class="pfield" style="border-color:var(--row)"><svg width="18" height="18"><use href="#search"/></svg>Search titles, people, links</div>
+        <div class="scrim"></div>
+        <div class="sheet">
+          <div class="grab"></div>
+          <div class="mt">Passphrase</div>
+          <div style="height:14px"></div>
+          <div class="in bad">•••••••••</div>
+          <div class="err">That's not it.</div>
+          <div style="margin-top:20px"><button class="btn p full">Unlock</button></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="cap"><b>Phone</b> · Set (first time)</div>
+      <div class="frame phone">
+        <div class="hdr"><div class="t">Search</div></div>
+        <div class="pfield" style="border-color:var(--row)"><svg width="18" height="18"><use href="#search"/></svg>Search titles, people, links</div>
+        <div class="scrim"></div>
+        <div class="sheet">
+          <div class="grab"></div>
+          <div class="mt">Set a passphrase</div>
+          <div class="ms">Type it in Search and press Enter to unlock. If you forget it, only <code>sestudio private reset</code> on the server sets a new one.</div>
+          <div class="lab">New passphrase</div>
+          <div class="in f">•••••••••••••••</div>
+          <div class="lab">Again</div>
+          <div class="in">•••••••••••••••</div>
+          <div style="margin-top:20px"><button class="btn p full">Save and unlock</button></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="cap"><b>Phone</b> · Change (only in private mode)</div>
+      <div class="frame phone">
+        <div class="hdr"><div class="t">Storage</div><div class="lockb"><svg><use href="#unlock"/></svg></div></div>
+        <div class="scrim"></div>
+        <div class="sheet">
+          <div class="grab"></div>
+          <div class="mt">Change passphrase</div>
+          <div class="ms">Other devices in private mode stay in until they lock.</div>
+          <div class="lab">New passphrase</div>
+          <div class="in f">••••••••••••</div>
+          <div class="lab">Again</div>
+          <div class="in">••••••••••••</div>
+          <div style="margin-top:20px"><button class="btn p full">Change</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <ul class="notes">
+    <li>The title is the same plain word, "Passphrase", for <i>Enter</i>; it doesn't say "private mode" on screen.</li>
+    <li>A wrong passphrase in the sheet does get an error: you asked to unlock there. In the Search box, a wrong one is just a search.</li>
+  </ul>
+</section>
+
+<!-- ============ SCENE 3 ============ -->
+<section class="scene">
+  <h2>3 · Private storages in Media <span class="st">P4</span><span class="st">P7</span></h2>
+  <p>The Media storage switcher (spec SPEC-storage, picked C) gains the private storages while you're in. Locked, the list is exactly today's.</p>
+  <div class="frames">
+    <div>
+      <div class="cap"><b>Desktop · M1</b> · mixed in, no marker</div>
+      <div class="frame desk" style="width:760px">
+        <div class="side"><div class="logo">sestudio</div><div class="it">Home</div><div class="it">Search</div><div class="it">Library</div><div class="it on">Media</div><div class="it">Activity</div><div class="it">Music</div></div>
+        <div class="main">
+          <div class="topbar"><div class="field"><svg width="18" height="18"><use href="#search"/></svg>Search…<span class="kbd">Ctrl K</span></div><div class="lockb"><svg><use href="#unlock"/></svg></div></div>
+          <div class="content">
+            <div style="display:flex;align-items:center;gap:12px;margin:4px 0 14px"><div class="ttl" style="margin:0">Media</div><div class="switch"><svg width="16" height="16"><use href="#disk"/></svg>This PC <span style="color:var(--t)">▾</span></div></div>
+            <div class="menu" style="left:128px;top:60px">
+              <div class="mi on"><div class="gl"><svg><use href="#disk"/></svg></div><div class="n"><div>This PC</div><div>R:\sestudio · 412 titles</div></div><span class="ck">✓</span></div>
+              <div class="mi"><div class="gl"><svg><use href="#share"/></svg></div><div class="n"><div>NAS films</div><div>\\nas\films · 1,204 titles</div></div></div>
+              <div class="mi"><div class="gl"><svg><use href="#disk"/></svg></div><div class="n"><div>Archive</div><div>E:\archive · 88 titles</div></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="pick">"Archive" is private. Someone looking over your shoulder sees just another storage.</div>
+    </div>
+    <div>
+      <div class="cap"><b>Desktop · M2</b> · own group, after a divider</div>
+      <div class="frame desk" style="width:760px">
+        <div class="side"><div class="logo">sestudio</div><div class="it">Home</div><div class="it">Search</div><div class="it">Library</div><div class="it on">Media</div><div class="it">Activity</div><div class="it">Music</div></div>
+        <div class="main">
+          <div class="topbar"><div class="field"><svg width="18" height="18"><use href="#search"/></svg>Search…<span class="kbd">Ctrl K</span></div><div class="lockb"><svg><use href="#unlock"/></svg></div></div>
+          <div class="content">
+            <div style="display:flex;align-items:center;gap:12px;margin:4px 0 14px"><div class="ttl" style="margin:0">Media</div><div class="switch"><svg width="16" height="16"><use href="#disk"/></svg>This PC <span style="color:var(--t)">▾</span></div></div>
+            <div class="menu" style="left:128px;top:60px">
+              <div class="mi on"><div class="gl"><svg><use href="#disk"/></svg></div><div class="n"><div>This PC</div><div>R:\sestudio · 412 titles</div></div><span class="ck">✓</span></div>
+              <div class="mi"><div class="gl"><svg><use href="#share"/></svg></div><div class="n"><div>NAS films</div><div>\\nas\films · 1,204 titles</div></div></div>
+              <div class="sep"></div>
+              <div class="grp"><svg><use href="#unlock"/></svg>Unlocked</div>
+              <div class="mi"><div class="gl"><svg><use href="#disk"/></svg></div><div class="n"><div>Archive</div><div>E:\archive · 88 titles</div></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="pick">You always know what disappears when you lock, and what you're about to cast from.</div>
+    </div>
+  </div>
+  <div class="frames" style="margin-top:28px">
+    <div>
+      <div class="cap"><b>Phone · M2</b> · switcher sheet</div>
+      <div class="frame phone">
+        <div class="hdr"><div class="t">Media</div><div class="lockb"><svg><use href="#unlock"/></svg></div></div>
+        <div class="scrim"></div>
+        <div class="sheet" style="padding:10px 8px 24px">
+          <div class="grab"></div>
+          <div class="psec" style="padding:0 12px 8px">Storage</div>
+          <div class="mi on"><div class="gl"><svg><use href="#disk"/></svg></div><div class="n"><div>This PC</div><div>R:\sestudio · 412 titles</div></div><span class="ck">✓</span></div>
+          <div class="mi"><div class="gl"><svg><use href="#share"/></svg></div><div class="n"><div>NAS films</div><div>\\nas\films · 1,204 titles</div></div></div>
+          <div class="sep"></div>
+          <div class="grp"><svg><use href="#unlock"/></svg>Unlocked</div>
+          <div class="mi"><div class="gl"><svg><use href="#disk"/></svg></div><div class="n"><div>Archive</div><div>E:\archive · 88 titles</div></div></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="cap"><b>Phone</b> · the same, locked</div>
+      <div class="frame phone">
+        <div class="hdr"><div class="t">Media</div></div>
+        <div class="scrim"></div>
+        <div class="sheet" style="padding:10px 8px 24px">
+          <div class="grab"></div>
+          <div class="psec" style="padding:0 12px 8px">Storage</div>
+          <div class="mi on"><div class="gl"><svg><use href="#disk"/></svg></div><div class="n"><div>This PC</div><div>R:\sestudio · 412 titles</div></div><span class="ck">✓</span></div>
+          <div class="mi"><div class="gl"><svg><use href="#share"/></svg></div><div class="n"><div>NAS films</div><div>\\nas\films · 1,204 titles</div></div></div>
+        </div>
+      </div>
+      <div class="pick">Today's list, unchanged.</div>
+    </div>
+  </div>
+  <ul class="notes">
+    <li>The same choice applies to the download target picker and Settings › Storage (scene 5 shows M2).</li>
+    <li>Home rows, history and search results never mark private titles in either option: a guest looking at Home sees only posters.</li>
+  </ul>
+</section>
+
+<!-- ============ SCENE 4 ============ -->
+<section class="scene">
+  <h2>4 · Where the lock sits <span class="st">P8</span></h2>
+  <p>One tap locks. It also locks after 30 min idle or when the tab or app closes. Locked, the glyph is gone, not greyed out.</p>
+  <div class="frames">
+    <div>
+      <div class="cap"><b>Desktop · L1</b> · beside the search field</div>
+      <div class="frame desk" style="width:760px;height:300px">
+        <div class="side"><div class="logo">sestudio</div><div class="it on">Home</div><div class="it">Search</div><div class="it">Library</div></div>
+        <div class="main"><div class="topbar"><div class="field"><svg width="18" height="18"><use href="#search"/></svg>Search…<span class="kbd">Ctrl K</span></div><div class="lockb hint"><svg><use href="#unlock"/></svg></div></div>
+          <div class="content"><div class="ttl">Home</div><div class="posters"><div class="poster g5" style="width:80px"></div><div class="poster g1" style="width:80px"></div><div class="poster g3" style="width:80px"></div></div></div></div>
+      </div>
+      <div class="pick">Next to where you unlocked. Visible on every page.</div>
+    </div>
+    <div>
+      <div class="cap"><b>Desktop · L2</b> · foot of the rail</div>
+      <div class="frame desk" style="width:760px;height:300px">
+        <div class="side"><div class="logo">sestudio</div><div class="it on">Home</div><div class="it">Search</div><div class="it">Library</div><div class="foot"><div class="lockb hint" style="margin-left:4px"><svg><use href="#unlock"/></svg></div></div></div>
+        <div class="main"><div class="topbar"><div class="field"><svg width="18" height="18"><use href="#search"/></svg>Search…<span class="kbd">Ctrl K</span></div></div>
+          <div class="content"><div class="ttl">Home</div><div class="posters"><div class="poster g5" style="width:80px"></div><div class="poster g1" style="width:80px"></div><div class="poster g3" style="width:80px"></div></div></div></div>
+      </div>
+      <div class="pick">Out of the line of sight. Easy to forget you're still in.</div>
+    </div>
+  </div>
+  <div class="frames" style="margin-top:28px">
+    <div>
+      <div class="cap"><b>Phone · L1</b> · in every page's header card</div>
+      <div class="frame phone" style="height:360px">
+        <div class="hdr"><div class="t">Home</div><div class="lockb hint"><svg><use href="#unlock"/></svg></div></div>
+        <div style="padding:4px 16px"><div class="rowh" style="margin-top:4px">Continue watching</div><div class="posters" style="gap:10px"><div class="poster g5" style="width:96px"></div><div class="poster g1" style="width:96px"></div><div class="poster g3" style="width:96px"></div></div></div>
+        <div class="tabbar"><span class="on">Home</span><span>Media</span><span>Search</span><span>Music</span><span>Library</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="cap"><b>Phone · L2</b> · Search tab only</div>
+      <div class="frame phone" style="height:360px">
+        <div class="hdr"><div class="t">Home</div></div>
+        <div style="padding:4px 16px"><div class="rowh" style="margin-top:4px">Continue watching</div><div class="posters" style="gap:10px"><div class="poster g5" style="width:96px"></div><div class="poster g1" style="width:96px"></div><div class="poster g3" style="width:96px"></div></div></div>
+        <div class="tabbar"><span class="on">Home</span><span>Media</span><span style="position:relative">Search<i style="position:absolute;right:-8px;top:-2px;width:6px;height:6px;border-radius:50%;background:var(--t)"></i></span><span>Music</span><span>Library</span></div>
+      </div>
+      <div class="pick">A dim dot on the Search tab; the lock waits in the Search header.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ SCENE 5 ============ -->
+<section class="scene">
+  <h2>5 · Settings › Storage <span class="st">P3</span><span class="st">P5</span><span class="st">P9</span></h2>
+  <p>The <i>Private mode</i> row looks the same whether or not you ever set a passphrase. Inside private mode it opens up: your private storages, <i>Add private storage</i>, <i>Change passphrase</i>, <i>Lock now</i>. Each ordinary storage's ⋯ menu gets <i>Make private</i>.</p>
+  <div class="frames">
+    <div>
+      <div class="cap"><b>Desktop</b> · locked (same with or without a passphrase)</div>
+      <div class="frame desk" style="width:760px;height:560px">
+        <div class="side"><div class="logo">sestudio</div><div class="it">Home</div><div class="it">Media</div><div class="it on">Settings</div></div>
+        <div class="main"><div class="topbar"><div class="field"><svg width="18" height="18"><use href="#search"/></svg>Search…<span class="kbd">Ctrl K</span></div></div>
+          <div class="content">
+            <div class="ttl">Storage</div>
+            <div class="card"><div class="gl"><svg><use href="#disk"/></svg></div><div class="n"><div>This PC</div><div>R:\sestudio · 412 titles</div><div class="meter"><i style="width:62%"></i></div></div><span class="tag dl">Downloads here</span><div class="more"><svg width="18" height="18"><use href="#dots"/></svg></div></div>
+            <div class="card"><div class="gl"><svg><use href="#share"/></svg></div><div class="n"><div>NAS films</div><div>\\nas\films · 1,204 titles</div><div class="meter"><i style="width:81%"></i></div></div><div class="more"><svg width="18" height="18"><use href="#dots"/></svg></div></div>
+            <div class="sh">More</div>
+            <div class="card"><div class="gl"><svg><use href="#lock"/></svg></div><div class="n"><div>Private mode</div><div>Passphrase</div></div><span class="chev">›</span></div>
+          </div></div>
+      </div>
+    </div>
+    <div>
+      <div class="cap"><b>Desktop</b> · in private mode</div>
+      <div class="frame desk" style="width:760px;height:560px">
+        <div class="side"><div class="logo">sestudio</div><div class="it">Home</div><div class="it">Media</div><div class="it on">Settings</div></div>
+        <div class="main"><div class="topbar"><div class="field"><svg width="18" height="18"><use href="#search"/></svg>Search…<span class="kbd">Ctrl K</span></div><div class="lockb"><svg><use href="#unlock"/></svg></div></div>
+          <div class="content">
+            <div class="ttl">Storage</div>
+            <div class="card"><div class="gl"><svg><use href="#disk"/></svg></div><div class="n"><div>This PC</div><div>R:\sestudio · 412 titles</div><div class="meter"><i style="width:62%"></i></div></div><span class="tag dl">Downloads here</span><div class="more"><svg width="18" height="18"><use href="#dots"/></svg></div></div>
+            <div class="card"><div class="gl"><svg><use href="#share"/></svg></div><div class="n"><div>NAS films</div><div>\\nas\films · 1,204 titles</div><div class="meter"><i style="width:81%"></i></div></div><div class="more" style="background:var(--row)"><svg width="18" height="18"><use href="#dots"/></svg></div></div>
+            <div class="ctx" style="right:84px;top:118px"><div>Rename</div><div>Holds video, music</div><div class="on">Make private</div><div style="color:var(--err)">Remove</div></div>
+            <div class="sh">More</div>
+            <div class="pm">
+              <div class="head"><div class="gl" style="width:40px;height:40px;border-radius:8px;background:var(--row);display:grid;place-items:center;color:var(--blue)"><svg width="18" height="18"><use href="#unlock"/></svg></div><div class="n" style="flex:1"><div style="font-weight:600">Private mode</div><div style="font-size:12px;color:var(--m)">This device · locks after 30 min idle</div></div><button class="btn g">Lock now</button></div>
+              <div class="inner">
+                <div class="card"><div class="gl"><svg><use href="#disk"/></svg></div><div class="n"><div>Archive</div><div>E:\archive · 88 titles</div></div><div class="more"><svg width="18" height="18"><use href="#dots"/></svg></div></div>
+              </div>
+              <div class="acts2"><button class="btn g">+ Add private storage</button><button class="btn">Change passphrase</button></div>
+            </div>
+          </div></div>
+      </div>
+    </div>
+  </div>
+  <div class="frames" style="margin-top:28px">
+    <div>
+      <div class="cap"><b>Phone</b> · in private mode</div>
+      <div class="frame phone">
+        <div class="hdr"><div class="t">Storage</div><div class="lockb"><svg><use href="#unlock"/></svg></div></div>
+        <div style="padding:0 12px">
+          <div class="card"><div class="gl"><svg><use href="#disk"/></svg></div><div class="n"><div>This PC</div><div>R:\sestudio · 412 titles</div></div><div class="more"><svg width="18" height="18"><use href="#dots"/></svg></div></div>
+          <div class="card"><div class="gl"><svg><use href="#share"/></svg></div><div class="n"><div>NAS films</div><div>\\nas\films · 1,204 titles</div></div><div class="more"><svg width="18" height="18"><use href="#dots"/></svg></div></div>
+          <div class="sh">More</div>
+          <div class="pm">
+            <div class="head"><div class="gl" style="width:40px;height:40px;border-radius:8px;background:var(--row);display:grid;place-items:center;color:var(--blue)"><svg width="18" height="18"><use href="#unlock"/></svg></div><div style="flex:1"><div style="font-weight:600">Private mode</div><div style="font-size:12px;color:var(--m)">This device · 30 min idle</div></div><button class="btn g">Lock</button></div>
+            <div class="inner"><div class="card"><div class="gl"><svg><use href="#disk"/></svg></div><div class="n"><div>Archive</div><div>E:\archive · 88 titles</div></div><div class="more"><svg width="18" height="18"><use href="#dots"/></svg></div></div></div>
+            <div class="acts2"><button class="btn g">+ Add private storage</button><button class="btn">Change passphrase</button></div>
+          </div>
+        </div>
+        <div class="tabbar"><span>Home</span><span>Media</span><span>Search</span><span>Music</span><span class="on">Library</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="cap"><b>Phone</b> · Make private, confirm</div>
+      <div class="frame phone">
+        <div class="hdr"><div class="t">Storage</div><div class="lockb"><svg><use href="#unlock"/></svg></div></div>
+        <div class="scrim"></div>
+        <div class="sheet">
+          <div class="grab"></div>
+          <div class="mt">Make “NAS films” private?</div>
+          <div class="ms">It disappears from every device that isn't unlocked. Its listing, password and download records move into the encrypted store. The files stay where they are. Backups of the config made before today still name it.</div>
+          <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px"><button class="btn p full">Make private</button><button class="btn full">Cancel</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ SCENE 6 ============ -->
+<section class="scene">
+  <h2>6 · Forgot it: the terminal <span class="st">P10</span></h2>
+  <p>Only on the server. Everything private is kept.</p>
+  <div class="term">
+<span class="p">PS D:\&gt;</span> sestudio private reset<br>
+New passphrase: <span class="c">(hidden)</span><br>
+Again: <span class="c">(hidden)</span><br>
+Passphrase changed. Private storages and history are unchanged.<br>
+<span class="c">Devices already unlocked stay unlocked until they lock; run `sestudio private lock-all` to end them now.</span><br>
+<span class="p">PS D:\&gt;</span> <span style="display:inline-block;width:8px;height:15px;background:#c9d3da;vertical-align:-2px"></span>
+  </div>
+</section>
+
+<div class="rec"><b>Recommendation: F1 + L1 + M2.</b> F1 because the glyph appearing right where you typed is enough feedback on both layouts, and a toast is the one thing a guest beside you would read. L1 because the way out should sit where the way in was, on every page, so you never forget you're unlocked before handing the phone over. M2 because knowing which storages vanish when you lock matters more than blending in: you're the only one who sees the list while unlocked.</div>
+
+</body>
+</html>
