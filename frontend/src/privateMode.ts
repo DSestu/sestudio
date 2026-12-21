@@ -14,6 +14,7 @@ let state: PrivateState = { set: false, open: false }
 let sheet: SheetMode | null = null
 const listeners = new Set<() => void>()
 const forgetHooks = new Set<() => void>()
+const openHooks = new Set<() => void>()
 let idleTimer: ReturnType<typeof setTimeout> | undefined
 
 const emit = () => listeners.forEach(l => l())
@@ -32,6 +33,9 @@ export function onForget(cb: () => void): () => void {
   return () => { forgetHooks.delete(cb) }
 }
 
+/** Register a refetch to run when private mode opens in this page, so what the session now shows appears without a reload. */
+export function onOpen(cb: () => void): void { openHooks.add(cb) }
+
 export const isPrivateCommand = (term: string) => term.trim().toLowerCase() === '/private'
 
 export function openPrivateSheet(mode: SheetMode) { sheet = mode; emit() }
@@ -43,6 +47,7 @@ function set(next: PrivateState) {
   if (next.open) armIdle()
   else clearTimeout(idleTimer)
   emit()
+  if (!wasOpen && next.open) openHooks.forEach(h => h())
   if (wasOpen && !next.open) {
     forgetHooks.forEach(h => h())
     if (typeof location !== 'undefined') location.reload()

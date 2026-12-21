@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { onOpen } from './privateMode'
 import { getDownloadedLibrary, type DownloadedFile, type DownloadedTitle } from './api'
 
 // What has been downloaded, held once for the whole app: the watch view reads it
@@ -12,6 +13,7 @@ let inflight: Promise<void> | null = null
 const listeners = new Set<() => void>()
 
 const onFocus = () => { void refreshDownloadedLibrary() }
+onOpen(() => { void refreshDownloadedLibrary() })
 
 /** Refetch the listing. Concurrent callers share the one request in flight. */
 export function refreshDownloadedLibrary(): Promise<void> {
