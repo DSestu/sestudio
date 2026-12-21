@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { TmdbMeta } from './api'
 import { enrichTitle } from './api'
+import { privateOpenNow } from './privateMode'
 
 // Metadata lookups are shared process-wide: the same title appears in search
 // results, the season header and the library rows, and the server caches them
@@ -52,7 +53,7 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null
 
 /** Write the cache out, coalescing the burst of sets a listing produces. */
 function persist(): void {
-  if (!persisting || saveTimer) return
+  if (!persisting || saveTimer || privateOpenNow()) return
   saveTimer = setTimeout(() => {
     saveTimer = null
     try {

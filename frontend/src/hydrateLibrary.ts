@@ -1,3 +1,4 @@
+import { privateOpenNow } from './privateMode'
 import { batchLibrary, getLibrary, importLibrary, type LibrarySnapshot } from './api'
 import type { CollectionEntry, ListName } from './collections'
 import { foldToTitles, hydrateCollections } from './collections'
@@ -108,6 +109,8 @@ export async function hydrateLibrary(): Promise<void> {
     const server = await getLibrary()
     if (snapshotIsEmpty(server)) {
       const local = localSnapshot()
+      // Never copy this device's snapshot to the server while private mode is open.
+      if (privateOpenNow()) return
       if (!snapshotIsEmpty(local) || local.playlist_collapsed) {
         await importLibrary(local) // idempotent server-side (no-op once populated)
         apply(local) // local is now authoritative for this session

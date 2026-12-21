@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { DownloadItem } from './api'
+import { privateOpenNow } from './privateMode'
 import { deviceDownloadUrl, postDownloads, resolveStream } from './api'
 
 // Progress tracking for "download to this device". The browser owns the actual
@@ -80,7 +81,7 @@ export function useDeviceCopies(): DeviceCopy[] {
 /** Note a file handed to this device; the same name again replaces the old entry. */
 export function recordDeviceCopy(copy: DeviceCopy): void {
   copies = [copy, ...copies.filter(c => c.name !== copy.name)]
-  try {
+  if (!privateOpenNow()) try {
     localStorage.setItem(COPIES_KEY, JSON.stringify(copies))
   } catch {
     // ignore

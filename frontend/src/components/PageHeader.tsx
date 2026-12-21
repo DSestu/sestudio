@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { createPortal } from 'react-dom'
 import { GLASS_BUTTON, pageHeaderMounted, useBell, useDeskSlots } from '../pageHeader'
 import { AWAY, useBarsHidden } from '../barsHidden'
+import LockButton from './private/LockButton'
 import { useDiscoverTall } from '../discoverMenu'
 import { useActiveServer } from '../servers'
 
@@ -171,6 +172,7 @@ export default function PageHeader<T extends string>({ title, status, onBack, me
           {menu && <Menu>{menu}</Menu>}
           {!onBack && <ActivityBell dot={bellDot} />}
           {!onBack && <SettingsButton />}
+          <LockButton />
         </div>
         {actions && <div className="mt-2.5 -ml-2.5 flex gap-1.5">{actions('phone')}</div>}
         {scope && <div className="mt-2 -ml-2.5">{scope}</div>}

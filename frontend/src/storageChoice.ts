@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { privateOpenNow } from './privateMode'
 import { getStorages, type DownloadedTitle, type NearbyRow, type StorageInfo } from './api'
 
 // Storages (SPEC-storage §8.1): the places files live, and which one the Media
@@ -90,7 +91,7 @@ export function useStorageChoice(): string {
 
 export function setStorageChoice(id: string): void {
   choice = id
-  try { localStorage.setItem(CHOICE_KEY, id) } catch { /* per-device nicety only */ }
+  if (!privateOpenNow()) try { localStorage.setItem(CHOICE_KEY, id) } catch { /* per-device nicety only */ }
   notify()
 }
 

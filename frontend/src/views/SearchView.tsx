@@ -314,8 +314,11 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
   // (and reload) land on this exact search instead of an empty one.
   useEffect(() => {
     // Patched, not replaced: the discover panel keeps its filters in the same URL.
-    patchParams({ q: lastQuery || undefined, from: releaseWindow.from || undefined, to: releaseWindow.to || undefined, src: formatSources(picked) })
-  }, [lastQuery, releaseWindow, picked])
+    // q only lands in the URL once its results are non-empty, so a passphrase
+    // typed in the phone's field never does (SPEC-private-mode §3.4).
+    const writeQ = lastQuery === '' || (resolvedQuery === lastQuery && results.length > 0)
+    patchParams({ ...(writeQ ? { q: lastQuery || undefined } : {}), from: releaseWindow.from || undefined, to: releaseWindow.to || undefined, src: formatSources(picked) })
+  }, [lastQuery, resolvedQuery, results, releaseWindow, picked])
 
   function toggleSource(id: string) {
     setPicked(prev => {

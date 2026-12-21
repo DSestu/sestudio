@@ -10,6 +10,8 @@ import SourceIcon from './SourceIcon'
 import CreatorLinks from './CreatorLinks'
 import { ActivityBell, SettingsButton, TopCard, ViaChip } from './PageHeader'
 import ServerDown from './ServerDown'
+import LockButton from './private/LockButton'
+import PrivateSheet from './private/PrivateSheet'
 import { deskSlotRef, setBell, usePageHeaderMounted } from '../pageHeader'
 import { usePhoneStripShown } from '../phoneStrip'
 import { AWAY, setBarsHidden, useBarsHidden } from '../barsHidden'
@@ -208,6 +210,7 @@ export default function AppShell({ view, onNavigate, downloadBadge = 0, unreadBa
             </div>
             <ActivityBell dot={view === 'music'} />
             <SettingsButton />
+            <LockButton />
           </div>
         </TopCard>
       )}
@@ -237,6 +240,7 @@ export default function AppShell({ view, onNavigate, downloadBadge = 0, unreadBa
               <div className="flex items-center gap-6">
                 <div ref={TITLE_SLOT} className="contents" />
                 <div className="flex-1 min-w-0">{searchBar}</div>
+                <LockButton />
                 <div ref={MENU_SLOT} className="contents" />
                 <ViaChip />
                 <ActivityBell dot={view === 'music'} />
@@ -247,6 +251,7 @@ export default function AppShell({ view, onNavigate, downloadBadge = 0, unreadBa
         )}
         {/* Every view uses the full width; the gutter grows with the window. */}
         <ServerDown />
+        <PrivateSheet />
         <div className="w-full">{children}</div>
       </main>
 
