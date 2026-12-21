@@ -1176,6 +1176,8 @@ export interface StorageInfo {
   wifi?: string | null
   /** Kept in the encrypted store; only listed while private mode is open. */
   private?: boolean
+  /** Never scanned or matched on TMDB; opened one folder at a time (docs/SPEC-browse-only.md). */
+  browse_only?: boolean
 }
 
 export interface BridgeNetwork {
@@ -1268,6 +1270,8 @@ export interface NewStorage {
   domain?: string
   tls?: boolean
   password?: string
+  /** Opened folder by folder, never scanned. A private storage defaults to true when left out. */
+  browse_only?: boolean
 }
 
 /** What the add form says about a folder before it is added. */
@@ -1285,7 +1289,7 @@ export const storagesApi = {
   }),
   makePrivate: (id: string) => storageCall<StorageInfo>(`/${encodeURIComponent(id)}/private`, { method: 'POST' }),
   makePublic: (id: string) => storageCall<StorageInfo>(`/${encodeURIComponent(id)}/public`, { method: 'POST' }),
-  edit: (id: string, patch: { label?: string; roles?: StorageInfo['roles']; download?: true; bridge?: boolean; connected?: boolean; auto?: boolean }) =>
+  edit: (id: string, patch: { label?: string; roles?: StorageInfo['roles']; download?: true; bridge?: boolean; connected?: boolean; auto?: boolean; browse_only?: boolean }) =>
     storageCall<StorageInfo>(`/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   remove: (id: string) => storageCall<{ ok: boolean }>(`/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   check: (path: string) => storageCall<FolderCheck>(`/check?path=${encodeURIComponent(path)}`),
@@ -1304,6 +1308,22 @@ export const storagesApi = {
     storageCall<NearbyAccess>(from ? `/${encodeURIComponent(from)}/nearby/probe` : '/../nearby/probe', { method: 'POST', body: JSON.stringify(body) }),
   /** Connect to a server and list its folder, without adding it. */
   test: (body: NewStorage) => storageCall<{ folders: number }>('/test', { method: 'POST', body: JSON.stringify(body) }),
+}
+
+/** The storage answered 409: it is away, and a browse-only one has no kept listing to fall back on. */
+export class BrowseOfflineError extends Error {
+  constructor() { super('offline') }
+}
+
+/** One folder of a browse-only storage: its folders and its video files, in natural order. */
+export async function browseFolder(
+  id: string,
+  path: string,
+): Promise<{ folders: string[]; files: { name: string; size: number; mtime: number; path: string }[] }> {
+  const res = await fetch(`${BASE}/storages/${encodeURIComponent(id)}/browse?path=${encodeURIComponent(path)}`)
+  if (res.status === 409) throw new BrowseOfflineError()
+  if (!res.ok) throw new Error(`Could not open the folder (${res.status})`)
+  return res.json()
 }
 
 /** Everything on disk, grouped by title. Newest first. */

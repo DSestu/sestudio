@@ -9,6 +9,7 @@ import GenreChips from '../GenreChips'
 import ResponsiveModal from '../ResponsiveModal'
 import DownloadedBrowser from './DownloadedBrowser'
 import DownloadedTree from './DownloadedTree'
+import FolderBrowse from './FolderBrowse'
 import { setLibraryLayout, useLibraryLayout } from '../../libraryLayout'
 import { useMergedCards } from '../../useMergedCards'
 import type { SortKey } from '../../sortItems'
@@ -24,6 +25,7 @@ import DownloadedFilesModal from './DownloadedFilesModal'
 import TransferPicker from '../storage/TransferPicker'
 import { canSendFrom, type TransferRequest } from '../../transfers'
 import { currentParams, patchParams } from '../../nav'
+import { StorageGlyph } from './StorageSwitcher'
 import {
   ALL_STORAGES, offlineIds, onStorage, setStorageChoice, sinceLabel, useStorageChoice, useStorages, videoStorages,
 } from '../../storageChoice'
@@ -87,6 +89,8 @@ interface Props {
   settings: AppSettings
   /** Save a grouping setting — the toolbar owns the same two search offers. */
   onUpdateSettings: (patch: Partial<AppSettings>) => void | Promise<void>
+  /** A file of a browse-only storage was tapped. Unset until folder seasons route it (SPEC-browse-only PR 4). */
+  onPlayFile?: (file: DownloadedFile) => void
 }
 
 /**
@@ -103,7 +107,7 @@ interface Props {
  * DownloadedFilesModal: a card here can be a whole show.
  */
 export default function DownloadedLibrary({
-  onOpenTitle, settings, onUpdateSettings,
+  onOpenTitle, settings, onUpdateSettings, onPlayFile,
 }: Props) {
   const everything = useDownloadedLibrary()
   // The storage the page is on (SPEC-storage §8.1), or every one at once.
@@ -142,7 +146,9 @@ export default function DownloadedLibrary({
     setQueryState(next)
     patchParams({ q: next || undefined })
   }
-  const [confirming, setConfirming] = useState<{ title: DownloadedTitle; file: DownloadedFile } | null>(null)
+  const [confirming, setConfirming] = useState<{ title?: DownloadedTitle; file: DownloadedFile } | null>(null)
+  // Bumped when a file is deleted or sent from a browse-only folder, so it lists again.
+  const [browseTick, setBrowseTick] = useState(0)
   // Copy or move to another storage (SPEC-storage §9, X2): what the picker is open for.
   const [sending, setSending] = useState<TransferRequest | null>(null)
   const canSend = (file: DownloadedFile) => canSendFrom(storageList, file.storage ?? 'local')
@@ -255,10 +261,45 @@ export default function DownloadedLibrary({
     try {
       await deleteDownloadedFile(file.path)
       await refreshDownloadedLibrary()
+      setBrowseTick(n => n + 1)
     } finally {
       setConfirming(null)
     }
   }
+
+  const dialogs = (
+    <>
+    {/* The tree deletes in place rather than through the files modal, so it
+        carries its own confirmation — deleting a file is the one thing here
+        that cannot be undone. */}
+    {confirming && (
+      <ResponsiveModal onClose={() => setConfirming(null)} boxClassName="max-w-md">
+        <h3 className="font-semibold text-lg">Delete this file?</h3>
+        <p className="text-sm text-base-content/60 mt-2 break-all font-mono">
+          {confirming.file.rel ?? confirming.file.path}
+        </p>
+        {several && (
+          <p className="text-sm text-base-content/60 mt-1">
+            On {labelOf(confirming.file.storage ?? 'local')}
+          </p>
+        )}
+        <p className="text-sm text-base-content/60 mt-2">
+          {fmtSize(confirming.file.size)} — removed from disk for good.
+        </p>
+        <div className="modal-action">
+          <button onClick={() => setConfirming(null)} className="btn btn-sm">Cancel</button>
+          <button
+            onClick={() => void removeFile(confirming.file)}
+            className="btn btn-sm btn-error"
+          >
+            Delete
+          </button>
+        </div>
+      </ResponsiveModal>
+    )}
+    {sending && <TransferPicker request={sending} onClose={() => { setSending(null); setBrowseTick(n => n + 1) }} />}
+    </>
+  )
 
   // A share opened through a bridge, away (SPEC-storage §10.5, M): what brings it back.
   const awayBanner = here?.kind === 'bridged' && here.state === 'offline' ? (
@@ -278,6 +319,43 @@ export default function DownloadedLibrary({
     </div>
   ) : null
 
+  // A storage opened folder by folder has no titles and no TMDB lookup: only its folders.
+  if (here?.browse_only) {
+    return (
+      <div className="flex flex-col gap-4">
+        <FolderBrowse
+          key={here.id}
+          storage={here}
+          onPlay={onPlayFile}
+          onDelete={settings.allow_file_deletion ? file => setConfirming({ file }) : undefined}
+          onTransfer={setSending}
+          canSend={canSendFrom(storageList, here.id)}
+          reloadKey={browseTick}
+        />
+        {dialogs}
+      </div>
+    )
+  }
+
+  // With every storage shown, each browse-only one is a row that opens it.
+  const foldersOnly = everywhere ? video.filter(s => s.browse_only) : []
+  const foldersOnlyRows = foldersOnly.length > 0 && (
+    <ul className="flex flex-col gap-1">
+      {foldersOnly.map(s => (
+        <li key={s.id}>
+          <button type="button" onClick={() => setStorageChoice(s.id)} className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-box bg-base-200 hover:bg-base-300/70 text-left">
+            <StorageGlyph storage={s} className="w-4.5 h-4.5 text-base-content/60" />
+            <span className="text-sm font-medium">{s.label}</span>
+            <span className="text-xs text-base-content/50">· {s.state === 'offline' ? 'offline' : 'folders only'}</span>
+            <svg className="w-3.5 h-3.5 ml-auto shrink-0 text-base-content/40" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+
   if (titles.length === 0 && everything.length > 0) {
     return (
       <EmptyState
@@ -293,12 +371,13 @@ export default function DownloadedLibrary({
   }
 
   if (titles.length === 0) {
-    return (
+    const empty = (
       <EmptyState
         title="Nothing downloaded yet"
         message="Episodes you download are kept here, ready to play without the source site."
       />
     )
+    return foldersOnlyRows ? <div className="flex flex-col gap-4">{foldersOnlyRows}</div> : empty
   }
 
   const managed = groups.find(g => g.key === managing)
@@ -536,34 +615,9 @@ export default function DownloadedLibrary({
         </div>
       )}
 
-      {/* The tree deletes in place rather than through the files modal, so it
-          carries its own confirmation — deleting a file is the one thing here
-          that cannot be undone. */}
-      {confirming && (
-        <ResponsiveModal onClose={() => setConfirming(null)} boxClassName="max-w-md">
-          <h3 className="font-semibold text-lg">Delete this file?</h3>
-          <p className="text-sm text-base-content/60 mt-2 break-all font-mono">
-            {confirming.file.rel ?? confirming.file.path}
-          </p>
-          {several && (
-            <p className="text-sm text-base-content/60 mt-1">
-              On {labelOf(confirming.file.storage ?? 'local')}
-            </p>
-          )}
-          <p className="text-sm text-base-content/60 mt-2">
-            {fmtSize(confirming.file.size)} — removed from disk for good.
-          </p>
-          <div className="modal-action">
-            <button onClick={() => setConfirming(null)} className="btn btn-sm">Cancel</button>
-            <button
-              onClick={() => void removeFile(confirming.file)}
-              className="btn btn-sm btn-error"
-            >
-              Delete
-            </button>
-          </div>
-        </ResponsiveModal>
-      )}
+      {foldersOnlyRows}
+
+      {dialogs}
 
       {managed && (
         <DownloadedFilesModal
@@ -582,7 +636,6 @@ export default function DownloadedLibrary({
         />
       )}
 
-      {sending && <TransferPicker request={sending} onClose={() => setSending(null)} />}
     </div>
   )
 }

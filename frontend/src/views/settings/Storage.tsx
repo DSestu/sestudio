@@ -8,7 +8,7 @@ import { librariesApi, reloadLibraries, useLibraries, type LibraryStatus } from 
 import { currentParams, patchParams } from '../../nav'
 import { lock, openPrivateSheet, usePrivateOpen, usePrivateSet } from '../../privateMode'
 import { splitPrivate } from '../../privateLists'
-import { NETWORK_KINDS, canHold, holdsFiles, placeOf, refreshStorages, sinceLabel, titleCounts, useStorages, whereOf, type Place, type Side } from '../../storageChoice'
+import { NETWORK_KINDS, canBrowseOnly, canHold, holdsFiles, placeOf, refreshStorages, sinceLabel, titleCounts, useStorages, whereOf, type Place, type Side } from '../../storageChoice'
 
 const KIND_LINE: Record<string, string> = {
   ytmusic_account: 'YouTube Music · likes',
@@ -168,11 +168,11 @@ function DiskCard({ s, side, titles, tracks, lib, onLookAround, onSide, opened =
 
   const used = s.usage ? s.usage.total - s.usage.free : 0
   const count = video
-    ? (holdsFiles(s) ? plural(titles, 'title') : '')
+    ? (s.browse_only ? 'Not scanned' : holdsFiles(s) ? plural(titles, 'title') : '')
     : (tracks !== undefined ? plural(tracks, 'track') : '')
   const otherCount = video
     ? (tracks !== undefined ? plural(tracks, 'track') : '')
-    : (holdsFiles(s) ? plural(titles, 'title') : '')
+    : (s.browse_only ? 'Not scanned' : holdsFiles(s) ? plural(titles, 'title') : '')
 
   return (
     <div data-flip={s.id} className={`rounded-[14px] bg-base-200 p-4 flex flex-col gap-2.5 border-[1.5px] transition-[border-color] duration-160 ease-smooth ${video && s.download ? 'border-success/60' : 'border-transparent'} ${away ? 'opacity-80' : ''} ${arrive ? 'st-in' : ''} ${leaving ? 'st-out' : ''}`}>
@@ -188,6 +188,7 @@ function DiskCard({ s, side, titles, tracks, lib, onLookAround, onSide, opened =
             {s.label}
             {s.bridge && <span className="ml-2 align-middle text-[11px] font-medium rounded-full px-2 py-0.5 bg-base-300 text-base-content/80">Bridge</span>}
             {s.kind === 'upnp' && <span className="ml-2 align-middle text-[11px] font-medium rounded-full px-2 py-0.5 bg-base-300 text-base-content/80">Read only</span>}
+            {s.browse_only && <span className="ml-2 align-middle text-[11px] font-medium rounded-full px-2 py-0.5 bg-base-300 text-base-content/80">Folders only</span>}
           </span>
         )}
         {away
@@ -200,6 +201,11 @@ function DiskCard({ s, side, titles, tracks, lib, onLookAround, onSide, opened =
             {s.kind === 'remote_sestudio' && (
               <li><button type="button" onClick={() => { close(); void act(storagesApi.edit(s.id, { bridge: !s.bridge })) }}>
                 {s.bridge ? 'Stop using as a bridge' : 'Use as a bridge'}
+              </button></li>
+            )}
+            {canBrowseOnly(s) && (
+              <li><button type="button" onClick={() => { close(); void act(storagesApi.edit(s.id, { browse_only: !s.browse_only })) }}>
+                <span className="w-4 shrink-0" aria-hidden="true">{s.browse_only ? '✓' : ''}</span> Browse folders only
               </button></li>
             )}
             {/* A storage holds video, music, or both: a role is dropped only while the other stays. */}

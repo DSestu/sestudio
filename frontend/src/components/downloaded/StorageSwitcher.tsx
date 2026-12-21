@@ -53,7 +53,7 @@ export default function StorageSwitcher() {
             {s.label}{' '}
             {s.state === 'offline'
               ? <span className="text-error text-xs">· offline{s.since ? ` since ${sinceLabel(s.since)}` : ''}</span>
-              : <span className="text-base-content/50 text-xs">· {counts.get(s.id) ?? 0} titles</span>}
+              : <span className="text-base-content/50 text-xs">· {s.browse_only ? 'folders only' : `${counts.get(s.id) ?? 0} titles`}</span>}
           </span>
           <span className="block font-mono text-xs text-base-content/50 truncate">{whereOf(s)}</span>
         </span>
