@@ -16,6 +16,11 @@ interface Props {
   onPlay: (ep: EpisodeDetail) => void
   onPlayOther: (season: ShowSeason, ep: EpisodeDetail) => void
   onNext: () => void
+  /** Shuffle is on (the same setting as the Playback panel's toggle). */
+  shuffle?: boolean
+  /** The pick Next plays, outlined in the grid while shuffle is on. */
+  nextNumber?: number
+  onShuffle?: (on: boolean) => void
   /** Open the list (the Episodes item, or a tap on touch). */
   onOpen: () => void
   /** Hidden while the sheet is open over it, or pinned. */
@@ -26,13 +31,19 @@ interface Props {
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
+const ShuffleIcon = () => (
+  <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" />
+  </svg>
+)
+
 /**
  * The collapsed playlist (docs/SPEC-watch-page.md, C): a glass rail, the twin of
  * the nav rail. What is playing, what is next, and a square per episode.
  */
 export default function PlaylistRail({
   season, episodes, seasons, seasonLists, currentNumber, nextLabel, watchOf, onPlay, onPlayOther,
-  onNext, onOpen, hidden, leaving,
+  onNext, shuffle, nextNumber, onShuffle, onOpen, hidden, leaving,
 }: Props) {
   const groups = (seasons.length > 1 ? seasons : [{ season_number: season, page_url: '', source: '', current: true }]).map(s => ({
     s,
@@ -58,7 +69,7 @@ export default function PlaylistRail({
         onClick={() => (here ? onPlay(ep) : onPlayOther(s, ep))}
         style={style}
         className={`w-3.25 h-3.25 rounded-[4px] transition-transform hover:scale-125 ${
-          playing ? 'bg-primary ring-2 ring-primary/35' : w.watched ? 'bg-success/65' : started ? '' : 'bg-white/7'
+          playing ? 'bg-primary ring-2 ring-primary/35' : shuffle && here && ep.number === nextNumber ? 'ring-2 ring-primary/70 ' + (w.watched ? 'bg-success/65' : 'bg-white/7') : w.watched ? 'bg-success/65' : started ? '' : 'bg-white/7'
         }`}
       />
     )
@@ -98,8 +109,26 @@ export default function PlaylistRail({
           onClick={onNext}
           className="w-full flex flex-col items-center gap-0.5 rounded-[10px] bg-white/6 py-1.5 text-xs font-semibold transition-transform active:scale-92"
         >
-          ▶ Next
+          <span className="inline-flex items-center gap-1">
+            {shuffle && <ShuffleIcon />}
+            ▶ Next
+          </span>
           <span className="text-[10px] font-normal opacity-60">{nextLabel}</span>
+        </button>
+      )}
+      {onShuffle && (
+        <button
+          type="button"
+          aria-pressed={!!shuffle}
+          aria-label="Shuffle"
+          title="Shuffle: unwatched episodes first"
+          onClick={() => onShuffle(!shuffle)}
+          className={`w-full flex items-center justify-center gap-1 rounded-[10px] py-1 text-[11px] font-medium transition-colors ${
+            shuffle ? 'bg-primary/22 text-primary' : 'bg-white/6 text-base-content/65 hover:text-base-content'
+          }`}
+        >
+          <ShuffleIcon />
+          Shuffle
         </button>
       )}
       <div className="flex-1 min-h-0 w-full overflow-y-auto [scrollbar-width:none] flex flex-col gap-2 pt-1">

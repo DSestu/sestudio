@@ -60,6 +60,8 @@ import {
 import { useStorages } from '../storageChoice'
 import { useBrowserPlayerControls } from '../browserPlayerControls'
 import { useTmdb } from '../useTmdb'
+import { shuffleOrder, nextInOrder } from '../shuffleOrder'
+import { useShuffle } from '../useShuffle'
 import { setWatched, useWatchState, watchKey } from '../watchState'
 
 /** Stable reference — useProviderSources resets on embedUrls identity change. */
@@ -512,7 +514,32 @@ export default function WatchView({
   )
   const index = Math.max(0, playlist.findIndex(e => e.number === currentNumber))
   const current: PlayableEpisode | undefined = playlist[index]
-  const nextEp = playlist[index + 1]
+  // Shuffle: an order drawn when the season opens or shuffle turns on, kept in
+  // memory (docs/SPEC-browse-only.md). Unwatched first; Next follows it.
+  const [shuffle, setShuffle] = useShuffle()
+  const shuffleOn = shuffle && playlist.length > 1
+  const watchRef = useRef(watch)
+  watchRef.current = watch
+  const indexRef = useRef(index)
+  indexRef.current = index
+  // Keyed on the episode numbers: playlist's identity changes when the library
+  // refreshes (window focus), which must not reshuffle mid-session.
+  const playlistSig = `${seriesName}|${season}|${playlist.map(e => e.number).join(',')}`
+  const order = useMemo(
+    () => (shuffleOn
+      ? shuffleOrder(playlist.length, i => !!watchRef.current[watchKey(seriesName, season, playlist[i].number)]?.watched, indexRef.current)
+      : null),
+    // Drawn on a new season or a toggle, not on every episode change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [shuffleOn, playlistSig],
+  )
+  const nextAt = order ? nextInOrder(order, index) : index + 1 < playlist.length ? index + 1 : null
+  const nextEp = nextAt === null ? undefined : playlist[nextAt]
+  const shuffleLeft = order
+    ? order.slice(order.indexOf(index) + 1).filter(i => !watch[watchKey(seriesName, season, playlist[i].number)]?.watched).length
+    : 0
+  // What the TV plays: the rest of the order, the current episode first.
+  const castFrom = order && order.includes(index) ? order.slice(order.indexOf(index)).map(i => playlist[i]) : null
   // Stable: VideoPane's countdown timer restarts whenever this identity changes.
   const nextNumber = nextEp?.number
   const advance = useCallback(
@@ -1070,6 +1097,20 @@ export default function WatchView({
       Autoplay next
     </label>
   )
+  const shuffleToggle = (
+    <label className="flex items-center gap-2 cursor-pointer text-sm text-base-content/70">
+      <input
+        type="checkbox"
+        className="toggle toggle-primary toggle-sm"
+        checked={shuffle}
+        onChange={e => setShuffle(e.target.checked)}
+      />
+      <span>
+        Shuffle
+        {shuffleOn && <small className="block text-xs text-base-content/50">Unwatched first · {shuffleLeft} left</small>}
+      </span>
+    </label>
+  )
 
   // Audio tracks, for the copy on disk. Only shown when the file actually has a
   // choice to make, and only while it is the thing playing — a streamed host
@@ -1118,6 +1159,7 @@ export default function WatchView({
       {frameRate}
       {audioPicker}
       {!isSingle && autoplayToggle}
+      {!isSingle && playlist.length > 1 && shuffleToggle}
     </>
   )
   const closePlaybackSheet = useCallback(() => setPlaybackSheet(false), [])
@@ -1420,8 +1462,8 @@ export default function WatchView({
             <div className="flex flex-col gap-2.5">
               {playing && current ? (
                 <OutputSwitcher
-                  episodes={playlist}
-                  index={index}
+                  episodes={castFrom ?? playlist}
+                  index={castFrom ? 0 : index}
                   source={source}
                   autoplay={autoplay}
                   handoffAt={position}
@@ -1593,6 +1635,9 @@ export default function WatchView({
                 seasonLists={seasonLists}
                 currentNumber={currentNumber}
                 nextLabel={nextEp ? `S${season} · E${String(nextEp.number).padStart(2, '0')}` : null}
+                shuffle={shuffleOn}
+                nextNumber={nextEp?.number}
+                onShuffle={setShuffle}
                 watchOf={watchOf}
                 onPlay={selectEpisode}
                 onPlayOther={switchSeason}
