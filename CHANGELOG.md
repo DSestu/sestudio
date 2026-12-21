@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.23.0](https://github.com/DSestu/sestudio/compare/v1.22.0...v1.23.0) (2026-12-21)
+
+
+### New features
+
+* **activity:** a feed of what watchers found, with watcher problems on the watcher ([#707](https://github.com/DSestu/sestudio/issues/707)) ([f01458f](https://github.com/DSestu/sestudio/commit/f01458f910c608f356764626065894c00b9f7079))
+* **search:** titles first, ranked by best match ([#705](https://github.com/DSestu/sestudio/issues/705)) ([0762953](https://github.com/DSestu/sestudio/commit/0762953bdf2e0e7ced54adb4fd6ccc538acc6844))
+
 ## [1.22.0](https://github.com/DSestu/sestudio/compare/v1.21.0...v1.22.0) (2026-12-20)
 
 
