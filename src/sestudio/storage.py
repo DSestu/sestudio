@@ -40,6 +40,9 @@ LOCAL, FOLDER = LOCAL_STORAGE, FOLDER_STORAGE
 REMOTE, YTMUSIC = "remote_sestudio", "ytmusic_account"
 #: Servers read in the app over their protocol (SPEC-storage §9, X1).
 NETWORK = ("ftp", "sftp", "smb")
+#: Kinds that can list one directory on demand, so can be browse-only.
+BROWSABLE = ("folder", *NETWORK)
+_BROWSE_KINDS = "Browse only works for a folder or an FTP, SFTP or SMB server"
 #: A share another sestudio (a bridge) opened on its own network for this one
 #: (SPEC-storage §10); read through that bridge.
 BRIDGED = "bridged"
@@ -120,6 +123,7 @@ def add(
     via: str = "",
     auto: bool = True,
     private: bool = False,
+    browse_only: bool | None = None,
 ) -> dict[str, Any]:
     """Add a storage. *bridge* marks another sestudio that opens shares on its
     own network for this one (SPEC-storage §10). *network* carries an FTP, SFTP or SMB server's fields
@@ -188,6 +192,12 @@ def add(
         "roles": _roles(kind, roles),
         "download": False,
     }
+    if browse_only is None:
+        browse_only = private and kind in BROWSABLE  # SPEC-browse-only: private default
+    if browse_only:
+        if kind not in BROWSABLE:
+            raise Invalid(_BROWSE_KINDS)
+        s["browse_only"] = True
     if kind == BRIDGED:
         _bridge_open(s, password)  # refused there: nothing is saved here
     if private:
@@ -295,6 +305,28 @@ def set_roles(
             raise Invalid("A private storage holds video only")
 
     return _edit(storage_id, change, private)
+
+
+def set_browse_only(storage_id: str, on: bool, private: bool = False) -> dict[str, Any]:
+    """Never scan this storage: it is listed one folder at a time (SPEC-browse-only).
+    Turning it on drops the listing kept for it."""
+
+    def change(_cfg, s):
+        if on and s["kind"] not in BROWSABLE:
+            raise Invalid(_BROWSE_KINDS)
+        if on:
+            s["browse_only"] = True
+        else:
+            s.pop("browse_only", None)
+
+    out = _edit(storage_id, change, private)
+    if on:
+        _forget(storage_id)
+        if storage_id in pstore.ids():
+            pstore.update(lambda st: st["listings"].pop(storage_id, None))
+    else:
+        _forget_memory(storage_id)  # scanned afresh on the next visit
+    return out
 
 
 def set_bridge(storage_id: str, on: bool) -> dict[str, Any]:
@@ -882,6 +914,8 @@ def _peer_files(s: dict[str, Any]) -> list[Any]:
 
 def files_of(s: dict[str, Any]) -> list[Any]:
     """Every file of a folder storage: scanned when reachable, else its last listing."""
+    if s.get("browse_only"):
+        return []  # never walked, never kept (SPEC-browse-only)
     entry = _entry(s)
     if not online(s):
         if s["id"] == LOCAL and not entry["files"]:

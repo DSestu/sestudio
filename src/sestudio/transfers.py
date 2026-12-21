@@ -37,6 +37,10 @@ class Invalid(errors.Invalid):
     pass
 
 
+class Offline(Invalid):
+    """The storage is away (browse answers 409)."""
+
+
 @dataclass
 class Item:
     source: str  # the listing's key
@@ -280,6 +284,51 @@ def folders(storage_id: str, rel: str = "", private: bool = False) -> list[str]:
     except OSError as exc:
         raise Invalid(f"That folder cannot be read: {exc}") from None
     return sorted((n for n in names if not n.startswith(".")), key=str.lower)
+
+
+def _natural(name: str) -> list[Any]:
+    """Case-insensitive, digit runs numeric: 2 before 10."""
+    return [int(p) if p.isdigit() else p for p in re.split(r"(\d+)", name.lower())]
+
+
+def browse(storage_id: str, rel: str = "", private: bool = False) -> dict[str, Any]:
+    """One level of *rel* on a storage: its folders and video files, in natural order
+    (SPEC-browse-only). Any storage, scanned or not."""
+    s = storage.get(storage_id, private)
+    if not storage.online(s):
+        raise Offline(f"{s['label']} is offline")
+    parts = [p for p in rel.split("/") if p not in ("", ".")]
+    if ".." in parts:
+        raise Invalid("Path outside the storage")
+    if s["kind"] == storage.FOLDER:
+        here = downloaded.resolve(s["path"], "/".join(parts))
+    elif s["kind"] in storage.NETWORK:
+        here = remotefs.top(s).joinpath(*parts)
+    else:
+        raise Invalid(f"{s['label']} cannot be browsed")
+    folders: list[str] = []
+    files: list[dict[str, Any]] = []
+    try:
+        for c in here.iterdir():
+            if c.name.startswith("."):
+                continue
+            if c.is_dir():
+                folders.append(c.name)
+            elif PurePosixPath(c.name).suffix.lower() in downloaded._VIDEO_SUFFIXES:
+                st = c.stat()
+                files.append(
+                    {
+                        "name": c.name,
+                        "size": st.st_size,
+                        "mtime": st.st_mtime,
+                        "path": "/".join([*parts, c.name]),
+                    }
+                )
+    except OSError as exc:
+        raise Invalid(f"That folder cannot be read: {exc}") from None
+    folders.sort(key=_natural)
+    files.sort(key=lambda f: _natural(f["name"]))
+    return {"folders": folders, "files": files}
 
 
 def _touches_private(job: Transfer) -> bool:

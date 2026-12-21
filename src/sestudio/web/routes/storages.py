@@ -50,6 +50,8 @@ class NewStorage(BaseModel):
     domain: str = ""
     tls: bool = False
     password: str = ""
+    #: Listed one folder at a time, never scanned; omitted, a private storage is.
+    browse_only: bool | None = None
 
     def network(self) -> dict[str, Any]:
         return self.model_dump(
@@ -75,6 +77,7 @@ class StorageEdit(BaseModel):
     #: A share opened through a bridge: open it again, or disconnect it (B14).
     connected: bool | None = None
     auto: bool | None = None
+    browse_only: bool | None = None
 
 
 def public(s: dict[str, Any]) -> dict[str, Any]:
@@ -94,7 +97,7 @@ def _usage(s: dict[str, Any], state: dict[str, Any]) -> dict[str, int] | None:
 
 def _row(s: dict[str, Any], state: dict[str, Any] | None = None) -> dict[str, Any]:
     state = state or storage.state(s)
-    row = public(s) | state | {"usage": _usage(s, state)}
+    row = {"browse_only": False} | public(s) | state | {"usage": _usage(s, state)}
     if s["kind"] == storage.BRIDGED:
         try:
             row["via_label"] = storage.get(s["via"])["label"]
@@ -180,6 +183,7 @@ def add_storage_row(body: NewStorage, private: bool) -> dict[str, Any]:
         body.via,
         body.auto,
         private,
+        body.browse_only,
     )
     if body.download and not private:
         s = storage.set_download(s["id"])
@@ -225,6 +229,8 @@ def edit_storage(
         s = storage.set_connected(storage_id, body.connected)
     if body.auto is not None:
         s = storage.set_auto(storage_id, body.auto)
+    if body.browse_only is not None:
+        s = storage.set_browse_only(storage_id, body.browse_only, seen)
     return _row(s)
 
 
@@ -328,6 +334,8 @@ class NewTransfer(BaseModel):
 def _transfer(fn, *args, **kw):
     try:
         return fn(*args, **kw)
+    except transfers.Offline:
+        raise HTTPException(409, "offline") from None
     except (transfers.Invalid, storage.Invalid, ValueError) as exc:
         raise HTTPException(400, str(exc)) from None
 
@@ -362,6 +370,16 @@ async def list_folders(
             private=pstore.session(request),
         )
     }
+
+
+@router.get("/storages/{storage_id}/browse")
+async def browse_folder(
+    storage_id: str, request: Request, path: str = ""
+) -> dict[str, Any]:
+    """One level of a storage: its folders and video files, fetched when opened."""
+    return await asyncio.to_thread(
+        _transfer, transfers.browse, storage_id, path, private=pstore.session(request)
+    )
 
 
 @router.get("/transfers")
