@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Renderer, StreamSource, StreamSubtitle } from '../../api'
 import {
-  castLive, dlnaPlay, listRenderers, downloadedFileUrl, downloadedHlsUrl,
-  resolveStream,
+  castLive, castToken, dlnaPlay, listRenderers, downloadedFileUrl, downloadedHlsUrl,
+  resolveStream, withPt,
 } from '../../api'
 import { fileFor, downloadedSnapshot } from '../../downloadedLibrary'
 import { castSeek, castToChromecast, describeCastError, loadCast, useCastState } from '../../cast'
@@ -12,6 +12,7 @@ import { takeCastRequest } from '../../creatorsFeed'
 import { sameEpisode, startCastSession } from '../../playbackSession'
 import { useTvNow } from '../../tvNow'
 import { castMediaBase } from '../../serverLan'
+import { useStorages } from '../../storageChoice'
 import { loadPlayerPrefs, savePlayerPrefs, type PlayerPrefs } from '../../playerPrefs'
 import type { PlayableEpisode } from '../../providers'
 import CastFrameRate from '../cast/CastFrameRate'
@@ -126,6 +127,8 @@ export default function OutputSwitcher({
   // Each scan's id, so an older scan finishing late can't overwrite a newer one.
   const scanId = useRef(0)
 
+  const storages = useStorages()
+  const privateIds = new Set(storages.filter(s => s.private).map(s => s.id))
   const cast = useCastState()
   const dlna = useDlnaState()
   const casting = cast.connected || dlna.connected
@@ -208,7 +211,9 @@ export default function OutputSwitcher({
       // rewrite has nothing to point at: keep the media on this origin, whose
       // cert the receiver can verify.
       const base = await castMediaBase()
-      const onLan = (path: string) => `${base}${path}`
+      // A private file has no cookie on the receiver: its token rides on every URL.
+      const pt = await castToken(proxyUrl, privateIds)
+      const onLan = (path: string) => `${base}${withPt(path, pt)}`
       // The master playlist, under an id of its own: the server holds its
       // quality and frame rate by it, so either changes later without a
       // reload (see `castLive`). Best leaves the quality to the Chromecast.

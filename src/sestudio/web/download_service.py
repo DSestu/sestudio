@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
-from sestudio import downloaded, library, storage
+from sestudio import downloaded, library, private, storage
 from sestudio.config import AppConfig, load_config
 from sestudio.config import reconcile
 from sestudio.downloader import audio_file
@@ -45,6 +45,9 @@ class DownloadSpec:
     source: str = "fstream"
     # Only the sound, kept as a music track (a page yt-dlp downloads: YouTube).
     audio_only: bool = False
+    # A private storage to save to instead of the download storage; the route
+    # checks the session before it gets here (SPEC-private-mode P7).
+    storage: str | None = None
 
 
 @dataclass
@@ -97,13 +100,17 @@ def staging(cfg: AppConfig, target: dict) -> dict:
     return next(s for s in config_storages(cfg) if s["id"] == storage.LOCAL)
 
 
-def download_root(cfg: AppConfig) -> dict:
+def download_root(cfg: AppConfig, storage_id: str | None = None) -> dict:
     """The storage new downloads go to, checked: answers, and has room.
 
     Checked before anything is resolved or written, so a download fails with
     the reason at once rather than halfway through (SPEC-storage S8).
     """
-    target = next(s for s in config_storages(cfg) if s["download"])
+    target = (
+        storage.get(storage_id, True)
+        if storage_id
+        else next(s for s in config_storages(cfg) if s["download"])
+    )
     if not storage.online(target):
         raise StorageUnavailable(f"{target['label']} is offline")
     stage = staging(cfg, target)
@@ -194,9 +201,11 @@ async def queue_download(
     """
     cfg = cfg or load_config()
     site = site_for(sites, spec.source)
+    # What logs say: a private download names no title, path or storage id.
+    name = private.short(spec.storage) if spec.storage else spec.episode_name
     if not spec.to_device:
         try:
-            target = await asyncio.to_thread(download_root, cfg)
+            target = await asyncio.to_thread(download_root, cfg, spec.storage)
         except StorageUnavailable as exc:
             return QueueResult(spec.episode_name, "error", error=str(exc))
 
@@ -209,7 +218,7 @@ async def queue_download(
                 site.resolve_candidate, cand, store._providers
             )
             tried.append(cand.provider)
-            logger.debug("Resolved %s via %s", spec.episode_name, cand.provider)
+            logger.debug("Resolved %s via %s", name, cand.provider)
             break
         except (ProviderError, SiteError) as exc:
             last_error = str(exc)
@@ -217,12 +226,12 @@ async def queue_download(
             logger.warning(
                 "Provider %s failed for %s: %s — trying next",
                 cand.provider,
-                spec.episode_name,
+                name,
                 exc,
             )
 
     if source is None:
-        logger.warning("Could not resolve %s: %s", spec.episode_name, last_error)
+        logger.warning("Could not resolve %s: %s", name, last_error)
         return QueueResult(spec.episode_name, "error", error=last_error)
 
     audio = spec.audio_only and not spec.to_device and bool(source.extract_url)
@@ -252,12 +261,20 @@ async def queue_download(
 
         if audio_file(out_path) or (out_path.exists() and out_path.stat().st_size > 0):
             logger.info(
-                "Skipping %s: already exists at %s", spec.episode_name, out_path
+                "Skipping %s: already exists%s",
+                name,
+                "" if spec.storage else f" at {out_path}",
             )
             return QueueResult(spec.episode_name, "skipped")
         rel = out_path.relative_to(target["path"]).as_posix()
-        if move_to and await asyncio.to_thread(_on_target, storage.get(move_to), rel):
-            logger.info("Skipping %s: already on %s", spec.episode_name, move_to)
+        if move_to and await asyncio.to_thread(
+            _on_target, storage.get(move_to, True), rel
+        ):
+            logger.info(
+                "Skipping %s: already on %s",
+                name,
+                private.short(move_to) if spec.storage else move_to,
+            )
             return QueueResult(spec.episode_name, "skipped")
 
         # Two watchers can cover the same title, and the user can queue a title a
@@ -268,7 +285,7 @@ async def queue_download(
             and job.status not in ("done", "failed", "cancelled")
             for job in store.all_jobs()
         ):
-            logger.info("Skipping %s: already downloading", spec.episode_name)
+            logger.info("Skipping %s: already downloading", name)
             return QueueResult(spec.episode_name, "skipped")
 
         # Remove any 0-byte remnant from a previous failed attempt
@@ -289,5 +306,6 @@ async def queue_download(
         season=spec.season,
         poster_url=spec.poster_url,
         move_to=move_to,
+        storage_id=spec.storage,
     )
     return QueueResult(spec.episode_name, "queued", job=job)

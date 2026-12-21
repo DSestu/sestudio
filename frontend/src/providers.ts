@@ -16,6 +16,8 @@ export interface PlayableEpisode {
   /** Highest episode number in the season, when the playlist is known. Recorded
    *  onto watch state so the library can tell a finished season from an ongoing one. */
   seasonEpisodes?: number
+  /** Played from a private storage: its progress goes to the private store. */
+  private?: boolean
 }
 
 // Fallback preference order, mirroring the backend's default. The season

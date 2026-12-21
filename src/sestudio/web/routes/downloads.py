@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
-from sestudio import storage
+from sestudio import private, storage
 from sestudio.config import load_config
 from sestudio.http_client import BROWSER_UA, new_client
 from sestudio.models import sanitize_path_component
@@ -43,6 +43,8 @@ class DownloadRequest(BaseModel):
     # Id of the ContentSite that produced the embeds; it owns their resolution.
     source: str = "fstream"
     audio_only: bool = False
+    # A private storage to save to (needs a live private session).
+    storage: str | None = None
 
     def to_spec(self) -> DownloadSpec:
         return DownloadSpec(**self.model_dump())
@@ -93,7 +95,7 @@ def download_job_file(job_id: str, request: Request) -> FileResponse:
     """
     store = request.app.state.job_store
     job = store.get(job_id)
-    if job is None:
+    if job is None or (job.hidden and not private.session(request)):
         raise HTTPException(status_code=404, detail="Job not found")
     if job.status != "done":
         raise HTTPException(
@@ -204,6 +206,11 @@ async def post_downloads(
     store = request.app.state.job_store
     cfg = load_config()
     sites = request.app.state.sites
+    live = private.session(request)
+    for item in items:
+        # A private id without a session is as unknown as any other id.
+        if item.storage and not (live and item.storage in storage.private_ids()):
+            raise storage.Invalid(f"unknown storage: {item.storage}")
     root = (await asyncio.to_thread(storage.download_target))["path"]
 
     # One item per target file: a repeat in the same request would resolve a
@@ -262,7 +269,8 @@ async def post_downloads(
 @router.get("/downloads")
 async def get_downloads(request: Request) -> list[dict[str, Any]]:
     store = request.app.state.job_store
-    return [_job_to_dict(j) for j in store.all_jobs()]
+    live = private.session(request)
+    return [_job_to_dict(j) for j in store.all_jobs() if live or not j.hidden]
 
 
 @router.delete("/downloads")
@@ -275,7 +283,10 @@ async def clear_history(request: Request) -> dict[str, Any]:
 @router.delete("/downloads/{job_id}")
 async def cancel_download(job_id: str, request: Request) -> dict[str, Any]:
     store = request.app.state.job_store
-    found = store.cancel(job_id)
+    job = store.get(job_id)
+    found = not (job and job.hidden and not private.session(request)) and store.cancel(
+        job_id
+    )
     if not found:
         from fastapi import HTTPException
 

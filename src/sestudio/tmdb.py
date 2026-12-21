@@ -6,12 +6,14 @@ import logging
 import re
 import threading
 import unicodedata
+from collections import ChainMap
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 import httpx
 
+from sestudio import private
 from sestudio.config import _config_path, tmdb_key
 from sestudio.util import write_json_atomic
 
@@ -70,7 +72,18 @@ _lock = threading.Lock()
 _memory: dict[str, Any] | None = None
 
 
+# Lookups made while a private session is live stay here and never reach the file
+# (SPEC-private-mode §3.2). shortcut: any live session counts, even for a public
+# title, and nothing here is bounded; it dies with the process.
+_scratch: dict[str, Any] = {}
+
+
 def _load_cache() -> dict[str, Any]:
+    cache = _load_disk_cache()
+    return ChainMap(_scratch, cache) if private.live() else cache  # type: ignore[return-value]
+
+
+def _load_disk_cache() -> dict[str, Any]:
     global _memory
     cached = _memory
     if cached is not None:
@@ -97,6 +110,8 @@ def _save_cache(cache: dict[str, Any]) -> None:
     lookup made a page of search results rewrite it dozens of times.
     """
     global _dirty, _timer
+    if cache is not _memory:  # a private session's lookups are not kept
+        return
     _dirty = True
     if _timer is None:
         _timer = threading.Timer(_FLUSH_EVERY, flush_cache)
@@ -126,6 +141,7 @@ def clear_cache() -> None:
     global _memory, _dirty, _timer
     with _lock:
         _memory = None
+        _scratch.clear()
         _dirty = False
         if _timer is not None:
             _timer.cancel()

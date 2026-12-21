@@ -57,6 +57,7 @@ import { useProviderSources } from '../useProviderSources'
 import {
   fileFor, fmtSize, langsFor, sanitizeName, titleFor, UNKNOWN_LANG, useDownloadedLibrary,
 } from '../downloadedLibrary'
+import { useStorages } from '../storageChoice'
 import { useBrowserPlayerControls } from '../browserPlayerControls'
 import { useTmdb } from '../useTmdb'
 import { setWatched, useWatchState, watchKey } from '../watchState'
@@ -232,6 +233,7 @@ export default function WatchView({
   // all, so the file *is* the only source it has.
   const downloadedTitles = useDownloadedLibrary()
   const downloadedTitle = titleFor(downloadedTitles, seriesName, season)
+  const storages = useStorages()
 
   /** Playable in the language on screen: a host to resolve, or a file on disk. */
   const playableIn = (number: number, embeds: Record<string, string>, lang: string) =>
@@ -478,6 +480,10 @@ export default function WatchView({
    *  fresh object on every render would wipe that state whenever anything
    *  re-renders this view. */
   const toPlayable = useCallback((e: EpisodeDetail, d: SeasonDetail): PlayableEpisode => {
+    // A copy on a private storage keeps its progress in the private store.
+    const copy = downloadedTitle
+      && fileFor([downloadedTitle], seriesName, d.is_film ? 0 : d.season, e.number, activeLang)
+    const isPrivate = !!copy && storages.some(s => s.private && s.id === (copy.storage ?? 'local'))
     return {
       number: e.number,
       title: e.title,
@@ -493,8 +499,9 @@ export default function WatchView({
       seasonEpisodes: d.episodes.length
         ? Math.max(...d.episodes.map(x => x.number))
         : undefined,
+      ...(isPrivate && { private: true }),
     }
-  }, [seriesName, posterUrl, sourceUrl, activeLang, sourceId])
+  }, [seriesName, posterUrl, sourceUrl, activeLang, sourceId, downloadedTitle, storages])
 
   const playlist: PlayableEpisode[] = useMemo(
     () => (detail

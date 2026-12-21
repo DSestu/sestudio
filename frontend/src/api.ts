@@ -482,6 +482,34 @@ export interface StreamSource {
   ready?: boolean
 }
 
+/** *url* with the cast token a private file's URLs carry (a Chromecast has no cookie); unchanged without one. */
+export function withPt(url: string, pt: string): string {
+  return pt ? `${url}${url.includes('?') ? '&' : '?'}pt=${encodeURIComponent(pt)}` : url
+}
+
+/**
+ * The cast token for a downloaded file's URL when it lies on one of *privateIds*,
+ * else ''. The server mints it in its cast plan for the file (SPEC-private-mode §14.0).
+ */
+export async function castToken(mediaUrl: string, privateIds: ReadonlySet<string>): Promise<string> {
+  const q = new URL(mediaUrl, 'http://x').searchParams
+  const path = q.get('path') ?? ''
+  const on = q.get('storage') ?? (path.includes(':') ? path.split(':')[0] : '')
+  if (!privateIds.has(on)) return ''
+  const res = await fetch(`${BASE}/cast/plan`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      renderer_udn: '',
+      kind: 'mp4',
+      proxy_url: `${BASE}/downloaded/file?path=${encodeURIComponent(path)}`
+        + (q.has('storage') ? `&storage=${encodeURIComponent(on)}` : ''),
+    }),
+  })
+  if (!res.ok) throw new Error('Could not prepare the private cast')
+  return ((await res.json()) as { pt?: string }).pt ?? ''
+}
+
 /**
  * Resolve an episode's providers to a playable proxy URL, falling back across
  * providers server-side. `preferKind` keeps looking for a provider of that kind
@@ -978,6 +1006,19 @@ export async function putWatchEntry(key: string, entry: WatchEntry): Promise<voi
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(entry),
   })
+}
+
+/** Progress for a file on a private storage: the private store, never the shared history. */
+export async function putPrivateWatch(key: string, entry: WatchEntry): Promise<void> {
+  await fetch(`${BASE}/private/watch/${encodeURIComponent(key)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(entry),
+  })
+}
+
+export async function deletePrivateWatch(key: string): Promise<void> {
+  await fetch(`${BASE}/private/watch/${encodeURIComponent(key)}`, { method: 'DELETE' })
 }
 
 export async function deleteWatchEntry(key: string): Promise<void> {

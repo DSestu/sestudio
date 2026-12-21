@@ -85,6 +85,33 @@ def add_private_storage(body: NewStorage, request: Request) -> dict[str, Any]:
     return add_storage_row(body, True)
 
 
+@router.put("/watch/{key:path}")
+def put_watch(key: str, entry: dict[str, Any], request: Request) -> dict[str, str]:
+    """Upsert one private watch entry; last write wins by ``updatedAt`` like the
+    shared history (library.upsert_watch)."""
+    if not private.session(request):
+        raise _no()
+
+    def change(st: dict[str, Any]) -> None:
+        watch = st.setdefault("watch", {})
+        old = watch.get(key)
+        if old is None or int(entry.get("updatedAt", 0)) >= int(
+            old.get("updatedAt", 0)
+        ):
+            watch[key] = entry
+
+    private.update(change)
+    return {"status": "ok"}
+
+
+@router.delete("/watch/{key:path}")
+def delete_watch(key: str, request: Request) -> dict[str, str]:
+    if not private.session(request):
+        raise _no()
+    private.update(lambda st: st.setdefault("watch", {}).pop(key, None))
+    return {"status": "ok"}
+
+
 @router.post("/passphrase")
 def passphrase(
     body: NewPassphrase, request: Request, response: Response
