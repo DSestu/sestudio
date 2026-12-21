@@ -5,7 +5,7 @@ import type {
 } from '../api'
 import type { DownloadedTrack, StreamSubtitle } from '../api'
 import {
-  checkDownloads, DOWNLOADED_SOURCE, downloadedFileUrl, downloadedHlsUrl,
+  checkDownloads, DOWNLOADED_SOURCE, FOLDER_SOURCE, downloadedFileUrl, downloadedHlsUrl,
   downloadedTracks, postDownloads,
 } from '../api'
 import ConfirmDownloadModal from '../components/ConfirmDownloadModal'
@@ -58,11 +58,12 @@ import {
   fileFor, fmtSize, langsFor, sanitizeName, titleFor, UNKNOWN_LANG, useDownloadedLibrary,
 } from '../downloadedLibrary'
 import { useStorages } from '../storageChoice'
+import { browseFile, mediaKey } from '../browsePath'
 import { useBrowserPlayerControls } from '../browserPlayerControls'
 import { useTmdb } from '../useTmdb'
 import { shuffleOrder, nextInOrder } from '../shuffleOrder'
 import { useShuffle } from '../useShuffle'
-import { setWatched, useWatchState, watchKey } from '../watchState'
+import { episodeKey, fileKey, setWatched, useWatchState, watchKey } from '../watchState'
 
 /** Stable reference — useProviderSources resets on embedUrls identity change. */
 const NO_EMBEDS: Record<string, string> = {}
@@ -105,6 +106,9 @@ interface Props {
   lang: string
   /** Episode to open on load (from a library deep-link). */
   episode?: number
+  /** A folder season: the file (its path in the storage) to open at, resolved to
+   *  an episode number once the folder is listed. */
+  file?: string
   settings: AppSettings
   /** Persist a settings change made from here (the download preference). */
   onUpdateSettings: (patch: Partial<AppSettings>) => Promise<unknown> | void
@@ -131,7 +135,7 @@ interface Props {
  * old stack of season → player → cast modals.
  */
 export default function WatchView({
-  pageUrl, source: sourceProp, altPageUrls, altSources, seriesName, posterUrl, lang, episode,
+  pageUrl, source: sourceProp, altPageUrls, altSources, seriesName, posterUrl, lang, episode, file,
   settings, onUpdateSettings, navigate, onJobsCreated, visible, playerNode,
   onRequestPlayback, onSwitchSeason,
 }: Props) {
@@ -148,6 +152,8 @@ export default function WatchView({
     sourceUrl, sourceId, epLangs, epTitles,
   } = useSeasonDetail(pageUrl, lang, altPageUrls, sourceProp ?? 'fstream', altSources)
   const isVideo = VIDEO_SOURCES.has(sourceId)
+  // A folder of videos played as one season: no site, no TMDB, no watcher.
+  const isFolder = sourceId === FOLDER_SOURCE
   // The video's channel, for a way to the rest of it (the server has it cached).
   const videoLink = useLink(isVideo ? sourceUrl : null).info
   const [checked, setChecked] = useState<Set<number>>(new Set())
@@ -228,6 +234,7 @@ export default function WatchView({
   }, [altKey, altSrcKey, seriesName])
 
   const watch = useWatchState()
+  const [shuffle, setShuffle] = useShuffle()
   const season = detail?.is_film ? 0 : (detail?.season ?? 0)
 
   // What is on disk for this title. Read before anything decides what is
@@ -239,7 +246,7 @@ export default function WatchView({
 
   /** Playable in the language on screen: a host to resolve, or a file on disk. */
   const playableIn = (number: number, embeds: Record<string, string>, lang: string) =>
-    Object.keys(embeds).length > 0 || langsFor(downloadedTitle, number, lang).includes(lang)
+    isFolder || Object.keys(embeds).length > 0 || langsFor(downloadedTitle, number, lang).includes(lang)
   const playableHere = (e: EpisodeDetail) => playableIn(e.number, e.embed_urls, activeLang)
 
   // On a (re)fetched season: select everything for download and pick the
@@ -252,16 +259,22 @@ export default function WatchView({
     setChecked(new Set(
       detail.episodes.filter(e => Object.keys(e.embed_urls).length > 0).map(e => e.number),
     ))
-    const wanted = pendingNumber ?? episode
+    // A folder opened at a file: that file's number, found now the folder is listed.
+    const atFile = file ? detail.episodes.find(e => e.path === file)?.number : undefined
+    const wanted = pendingNumber ?? atFile ?? episode
+    // A folder shuffled from its row has no episode to start at: any unwatched one.
+    const fresh = isFolder && shuffle && wanted === undefined
+      ? playableEps.filter(e => !watch[folderKey(e)]?.watched)
+      : []
     const target = (wanted !== undefined && wanted !== null
       ? playableEps.find(e => e.number >= wanted)
-      : undefined) ?? playableEps[0]
+      : undefined) ?? (fresh.length ? fresh[Math.floor(Math.random() * fresh.length)] : playableEps[0])
     setCurrentNumber(target?.number ?? null)
     if (pendingNumber !== null) setPendingNumber(null)
   }
 
   // A channel name is no film title: TMDB would only find a namesake.
-  const meta = useTmdb(seriesName, 0, !!detail?.is_film, !!settings.tmdb_configured && !isVideo)
+  const meta = useTmdb(seriesName, 0, !!detail?.is_film, !!settings.tmdb_configured && !isVideo && !isFolder)
 
   // A film or a video is one item: no playlist, and a right column only when
   // there is something real for it (docs/SPEC-watch-page.md, A).
@@ -306,7 +319,7 @@ export default function WatchView({
   // every season past the first showing its own site alone.
   // A YouTube or Twitch video is on no other site: no lookup to spend.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!isVideo) loadSiteSources() }, [seriesName, sourceId, sourceUrl, season, detail, isVideo])
+  useEffect(() => { if (!isVideo && !isFolder) loadSiteSources() }, [seriesName, sourceId, sourceUrl, season, detail, isVideo, isFolder])
   // The copy on disk is not a site, and it already has its own row in the
   // sources panel. It reaches this list because a title opened from the
   // downloaded library *is* the open source, and the open source is always
@@ -367,7 +380,7 @@ export default function WatchView({
   // A video has no seasons: never look its title up on the streaming sites,
   // even before (or without) its page loading.
   const showSeasons = useShowSeasons(
-    seriesName, sourceId, sourceUrl, !!detail?.is_film || isVideo, season,
+    seriesName, sourceId, sourceUrl, !!detail?.is_film || isVideo || isFolder, season,
   )
 
   /** Move to another site's listing from the sources panel, optionally in a
@@ -483,8 +496,10 @@ export default function WatchView({
    *  re-renders this view. */
   const toPlayable = useCallback((e: EpisodeDetail, d: SeasonDetail): PlayableEpisode => {
     // A copy on a private storage keeps its progress in the private store.
-    const copy = downloadedTitle
-      && fileFor([downloadedTitle], seriesName, d.is_film ? 0 : d.season, e.number, activeLang)
+    const copy = isFolder
+      ? (e.path ? { storage: e.storage ?? 'local' } : undefined)
+      : downloadedTitle
+        && fileFor([downloadedTitle], seriesName, d.is_film ? 0 : d.season, e.number, activeLang)
     const isPrivate = !!copy && storages.some(s => s.private && s.id === (copy.storage ?? 'local'))
     return {
       number: e.number,
@@ -502,8 +517,18 @@ export default function WatchView({
         ? Math.max(...d.episodes.map(x => x.number))
         : undefined,
       ...(isPrivate && { private: true }),
+      ...(isFolder && e.path && {
+        file_key: fileKey(e.storage ?? 'local', e.path),
+        disk_path: mediaKey(e.storage ?? 'local', e.path),
+      }),
     }
-  }, [seriesName, posterUrl, sourceUrl, activeLang, sourceId, downloadedTitle, storages])
+  }, [seriesName, posterUrl, sourceUrl, activeLang, sourceId, downloadedTitle, storages, isFolder])
+
+  /** A folder season's file, as the rest of the view knows a file on disk. */
+  const folderFile = (ep: PlayableEpisode) => {
+    const e = detail?.episodes.find(x => x.number === ep.number)
+    return browseFile(e?.storage ?? 'local', { name: ep.title, size: 0, mtime: 0, path: e?.path ?? '' })
+  }
 
   const playlist: PlayableEpisode[] = useMemo(
     () => (detail
@@ -516,7 +541,6 @@ export default function WatchView({
   const current: PlayableEpisode | undefined = playlist[index]
   // Shuffle: an order drawn when the season opens or shuffle turns on, kept in
   // memory (docs/SPEC-browse-only.md). Unwatched first; Next follows it.
-  const [shuffle, setShuffle] = useShuffle()
   const shuffleOn = shuffle && playlist.length > 1
   const watchRef = useRef(watch)
   watchRef.current = watch
@@ -527,7 +551,7 @@ export default function WatchView({
   const playlistSig = `${seriesName}|${season}|${playlist.map(e => e.number).join(',')}`
   const order = useMemo(
     () => (shuffleOn
-      ? shuffleOrder(playlist.length, i => !!watchRef.current[watchKey(seriesName, season, playlist[i].number)]?.watched, indexRef.current)
+      ? shuffleOrder(playlist.length, i => !!watchRef.current[episodeKey(playlist[i])]?.watched, indexRef.current)
       : null),
     // Drawn on a new season or a toggle, not on every episode change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -536,7 +560,7 @@ export default function WatchView({
   const nextAt = order ? nextInOrder(order, index) : index + 1 < playlist.length ? index + 1 : null
   const nextEp = nextAt === null ? undefined : playlist[nextAt]
   const shuffleLeft = order
-    ? order.slice(order.indexOf(index) + 1).filter(i => !watch[watchKey(seriesName, season, playlist[i].number)]?.watched).length
+    ? order.slice(order.indexOf(index) + 1).filter(i => !watch[episodeKey(playlist[i])]?.watched).length
     : 0
   // What the TV plays: the rest of the order, the current episode first.
   const castFrom = order && order.includes(index) ? order.slice(order.indexOf(index)).map(i => playlist[i]) : null
@@ -563,7 +587,9 @@ export default function WatchView({
   // Disk first: a file in this language, else one whose language is not known,
   // plays before any stream (a host is one tap away in the switch).
   const epDiskFile = current
-    ? fileFor(downloadedTitles, seriesName, season, current.number, activeLang)
+    ? current.disk_path
+      ? folderFile(current)
+      : fileFor(downloadedTitles, seriesName, season, current.number, activeLang)
     : undefined
   const downloadedFile = playing ? epDiskFile : undefined
   const downloadedPath = downloadedFile?.path
@@ -798,31 +824,40 @@ export default function WatchView({
     }
   }
 
+  /** The watch key of a listed episode: its file's in a folder, else series/season/number. */
+  function folderKey(e: EpisodeDetail): string {
+    return isFolder && e.path ? fileKey(e.storage ?? 'local', e.path) : watchKey(seriesName, season, e.number)
+  }
+  const watchKeyOf = (s: number, n: number) => {
+    const e = isFolder ? detail?.episodes.find(x => x.number === n) : undefined
+    return e ? folderKey(e) : watchKey(seriesName, s, n)
+  }
   const watchedNumbers = new Set(
     (detail?.episodes ?? [])
-      .filter(e => watch[watchKey(seriesName, season, e.number)]?.watched)
+      .filter(e => watch[folderKey(e)]?.watched)
       .map(e => e.number),
   )
   const progress: Record<number, number> = {}
   for (const e of detail?.episodes ?? []) {
-    const w = watch[watchKey(seriesName, season, e.number)]
+    const w = watch[folderKey(e)]
     if (w && w.duration > 0) progress[e.number] = w.position / w.duration
   }
 
   /** Watched flag and part-watched progress of any season's episode. */
   const watchOf = (s: number, n: number) => {
-    const w = watch[watchKey(seriesName, s, n)]
+    const w = watch[watchKeyOf(s, n)]
     return { watched: !!w?.watched, progress: w && w.duration > 0 ? w.position / w.duration : undefined }
   }
 
   const downloadedLangs = useMemo(() => {
     const out: Record<number, string[]> = {}
     for (const e of detail?.episodes ?? []) {
-      const langs = langsFor(downloadedTitle, e.number, activeLang)
+      // A folder's files are all on disk, whatever language the viewer asks for.
+      const langs = isFolder ? [activeLang] : langsFor(downloadedTitle, e.number, activeLang)
       if (langs.length) out[e.number] = langs
     }
     return out
-  }, [downloadedTitle, detail, activeLang])
+  }, [downloadedTitle, detail, activeLang, isFolder])
 
   // The copy on disk, described for the sources panel. Languages are the ones
   // *this episode* is stored in, so a season you only partly downloaded shows
@@ -898,7 +933,7 @@ export default function WatchView({
       episode={detail?.is_film ? null : `S${season} · E${String(currentNumber).padStart(2, '0')}`}
       activeLang={activeLang}
       where={missingWhere}
-      watch={isVideo ? null : { pageUrl: sourceUrl, source: sourceId, seriesName, posterUrl, isFilm: !!detail?.is_film }}
+      watch={isVideo || isFolder ? null : { pageUrl: sourceUrl, source: sourceId, seriesName, posterUrl, isFilm: !!detail?.is_film }}
       onKeep={lang => setKeptLangs(k => [...k, `${currentNumber}:${lang}`])}
     />
     </>
@@ -965,7 +1000,8 @@ export default function WatchView({
     />
   )
 
-  const downloadBar = (
+  // A folder holds nothing to fetch.
+  const downloadBar = isFolder ? null : (
     <div className="flex items-center justify-between gap-3 px-3 py-3 border-t border-base-300">
       <span className="text-base-content/60 text-sm shrink-0">{checked.size} selected</span>
       <button
@@ -1176,7 +1212,9 @@ export default function WatchView({
   const diskSide = epDiskFile
     ? diskBroken
       ? { title: 'On disk', sub: "Couldn't open it", k: 'broken', err: true }
-      : { title: 'On disk', sub: `${fmtSize(epDiskFile.size)} · ${epDiskFile.lang === UNKNOWN_LANG ? 'language unknown' : catLabel(epDiskFile.lang)}`, k: epDiskFile.path }
+      : isFolder
+        ? { title: 'On disk', sub: storages.find(s => s.id === (epDiskFile.storage ?? 'local'))?.label ?? 'This storage', k: epDiskFile.path }
+        : { title: 'On disk', sub: `${fmtSize(epDiskFile.size)} · ${epDiskFile.lang === UNKNOWN_LANG ? 'language unknown' : catLabel(epDiskFile.lang)}`, k: epDiskFile.path }
     : diskElse
       ? { title: 'On disk', sub: `${catLabel(diskElse.lang)} only · ${fmtSize(diskElse.size)}`, k: diskElse.path }
       : { title: 'On disk', sub: 'Not downloaded', k: 'none' }
@@ -1251,7 +1289,9 @@ export default function WatchView({
   const statusLine = (
     <>
       {[
-        detail && (detail.is_film
+        detail && (isFolder
+          ? `Folder · ${detail.episodes.length} ${detail.episodes.length === 1 ? 'video' : 'videos'}`
+          : detail.is_film
           ? (isVideo ? 'Video' : 'Film')
           : showSeasons.length > 1 ? <em key="n">{showSeasons.length} seasons</em> : `Season ${detail.season}`),
         meta?.year,
@@ -1306,7 +1346,7 @@ export default function WatchView({
           status={statusLine}
           actions={detail ? (layout => (
             <>
-              {!isVideo && <WatchToggle
+              {!isVideo && !isFolder && <WatchToggle
                 pageUrl={sourceUrl}
                 source={sourceId}
                 seriesName={seriesName}
@@ -1315,7 +1355,7 @@ export default function WatchView({
                 variant="button"
                 className={layout === 'phone' ? 'flex-1 px-1! text-xs! gap-1.5!' : ''}
               />}
-              <SaveToggles
+              {!isFolder && <SaveToggles
                 variant={layout === 'phone' ? 'chip' : 'glass'}
                 entry={{
                   series: seriesName,
@@ -1326,7 +1366,7 @@ export default function WatchView({
                   lang: activeLang,
                   source: sourceId,
                 }}
-              />
+              />}
             </>
           )) : undefined}
         />

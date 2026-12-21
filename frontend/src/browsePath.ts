@@ -9,6 +9,9 @@ export const segments = (path: string): string[] => path.split('/').filter(Boole
 
 export const joinPath = (parent: string, name: string): string => [parent, name].filter(Boolean).join('/')
 
+/** The folder a file sits in: "Séries/SP/s01e01.mkv" -> "Séries/SP". */
+export const folderOf = (path: string): string => parentPath(path)
+
 export const parentPath = (path: string): string => segments(path).slice(0, -1).join('/')
 
 /** The breadcrumb after the storage's own label: each folder, with the path that opens it. */
@@ -20,10 +23,13 @@ export function crumbsOf(path: string): { name: string; path: string }[] {
 /** What `GET /storages/{id}/browse` lists for a file. */
 export interface BrowseFile { name: string; size: number; mtime: number; path: string }
 
-/** The file as the rest of the app knows it: `local` keeps its bare path, any other storage prefixes its id. */
+/** The key a file plays, casts and deletes by: `local` keeps its bare path, any other storage prefixes its id. */
+export const mediaKey = (storage: string, path: string): string => (storage === 'local' ? path : `${storage}:${path}`)
+
+/** The file as the rest of the app knows it. */
 export function browseFile(storage: string, f: BrowseFile): DownloadedFile {
   return {
-    path: storage === 'local' ? f.path : `${storage}:${f.path}`,
+    path: mediaKey(storage, f.path),
     rel: f.path,
     storage,
     number: 0,

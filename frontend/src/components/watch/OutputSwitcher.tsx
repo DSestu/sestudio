@@ -268,9 +268,10 @@ export default function OutputSwitcher({
         cast: async (next) => {
           // Prefer the downloaded copy here too, or autoplay-next would quietly
           // drop back to scraping partway through a locally-played season.
-          const local = fileFor(
-            downloadedSnapshot(), next.series_name, next.season, next.number, next.lang,
-          )
+          // A folder season's episode carries the key of its own file.
+          const local = next.disk_path
+            ? { path: next.disk_path }
+            : fileFor(downloadedSnapshot(), next.series_name, next.season, next.number, next.lang)
           if (local) {
             // HLS for a Chromecast, as the first episode went, so the quality
             // picked applies; a DLNA TV cannot follow HLS and gets the file.

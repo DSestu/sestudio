@@ -10,7 +10,7 @@ import { useMediaOptions } from '../../useMediaOptions'
 import { setBrowserAiShown, useBrowserAiShown, useBrowserFps, useBrowserQuality } from '../../browserFps'
 import { framesUrlOf, ladderUrlOf, withFps } from '../../frameRates'
 import type { PlayableEpisode } from '../../providers'
-import { getProgress, saveProgress, setWatched, watchKey } from '../../watchState'
+import { episodeKey, getProgress, saveProgress, setWatched } from '../../watchState'
 import { endBrowserPlayback, sameEpisode, startBrowserPlayback, updateBrowserPlayback, useCastSession } from '../../playbackSession'
 import { setBrowserPlayerControls } from '../../browserPlayerControls'
 import { loadPlayerPrefs, savePlayerPrefs } from '../../playerPrefs'
@@ -314,7 +314,7 @@ export default function VideoPane({
   // Keyed on episode identity, not object identity: a re-render of the parent
   // can hand us an equal-but-new object, and disarming on that would cancel a
   // running auto-next countdown.
-  const epKey = watchKey(ep.series_name, ep.season, ep.number)
+  const epKey = episodeKey(ep)
   const [armedEp, setArmedEp] = useState(epKey)
   if (armedEp !== epKey) {
     setArmedEp(epKey)

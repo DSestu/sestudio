@@ -83,7 +83,7 @@ export default function FolderBrowse({ storage, onPlay, onDelete, onTransfer, ca
   const here = crumbs[crumbs.length - 1]?.name ?? storage.label
 
   const header = (
-    <div className="flex items-center gap-2 min-h-9">
+    <div className="flex flex-wrap items-center gap-2 min-h-9">
       {path && (
         <button type="button" onClick={() => open(parentPath(path))} className="btn btn-ghost btn-square btn-sm shrink-0" aria-label={`Back to ${parentPath(path).split('/').pop() || storage.label}`}>
           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -107,7 +107,8 @@ export default function FolderBrowse({ storage, onPlay, onDelete, onTransfer, ca
           </span>
         ))}
       </nav>
-      <div className="ml-auto flex items-center gap-2 shrink-0">{actions?.({ path, files })}</div>
+      {/* Phone: the actions get their own row, full width. */}
+      <div className="ml-auto flex items-center gap-2 shrink-0 max-md:ml-0 max-md:basis-full empty:hidden">{actions?.({ path, files })}</div>
     </div>
   )
 

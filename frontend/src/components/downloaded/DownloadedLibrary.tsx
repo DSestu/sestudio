@@ -25,6 +25,7 @@ import DownloadedFilesModal from './DownloadedFilesModal'
 import TransferPicker from '../storage/TransferPicker'
 import { canSendFrom, type TransferRequest } from '../../transfers'
 import { currentParams, patchParams } from '../../nav'
+import { fileProgress, useWatchState } from '../../watchState'
 import { StorageGlyph } from './StorageSwitcher'
 import {
   ALL_STORAGES, offlineIds, onStorage, setStorageChoice, sinceLabel, useStorageChoice, useStorages, videoStorages,
@@ -89,8 +90,10 @@ interface Props {
   settings: AppSettings
   /** Save a grouping setting — the toolbar owns the same two search offers. */
   onUpdateSettings: (patch: Partial<AppSettings>) => void | Promise<void>
-  /** A file of a browse-only storage was tapped. Unset until folder seasons route it (SPEC-browse-only PR 4). */
+  /** A file of a browse-only storage was tapped: its folder plays as one season from it. */
   onPlayFile?: (file: DownloadedFile) => void
+  /** Play or shuffle a folder's own videos as one season. */
+  onPlayFolder?: (storage: string, path: string, shuffle: boolean) => void
 }
 
 /**
@@ -107,9 +110,11 @@ interface Props {
  * DownloadedFilesModal: a card here can be a whole show.
  */
 export default function DownloadedLibrary({
-  onOpenTitle, settings, onUpdateSettings, onPlayFile,
+  onOpenTitle, settings, onUpdateSettings, onPlayFile, onPlayFolder,
 }: Props) {
   const everything = useDownloadedLibrary()
+  // Re-renders the browse rows when a file's progress is saved.
+  useWatchState()
   // The storage the page is on (SPEC-storage §8.1), or every one at once.
   const storageList = useStorages()
   const choice = useStorageChoice()
@@ -331,6 +336,22 @@ export default function DownloadedLibrary({
           onTransfer={setSending}
           canSend={canSendFrom(storageList, here.id)}
           reloadKey={browseTick}
+          progressOf={file => {
+            const w = fileProgress(here.id, file.rel ?? file.path)
+            return w && !w.watched && w.duration > 0 ? { at: w.position, of: w.duration } : undefined
+          }}
+          actions={({ path, files }) => files.length > 0 && onPlayFolder ? (
+            <div className="flex gap-2 max-md:w-full max-md:[&>button]:flex-1">
+              <button type="button" onClick={() => onPlayFolder(here.id, path, false)} className="btn btn-primary btn-sm gap-1.5">
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5v14l12-7z" /></svg>
+                Play {files.length}
+              </button>
+              <button type="button" onClick={() => onPlayFolder(here.id, path, true)} className="btn btn-sm gap-1.5">
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" /></svg>
+                Shuffle
+              </button>
+            </div>
+          ) : null}
         />
         {dialogs}
       </div>
@@ -558,6 +579,7 @@ export default function DownloadedLibrary({
           storages={everywhere ? video : undefined}
           onTransfer={setSending}
           canSend={canSend}
+          onPlayFolder={onPlayFolder}
         />
       ) : sorted.length === 0 && unmatchedTitles.length === 0 ? (
         <EmptyState

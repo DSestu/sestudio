@@ -38,6 +38,9 @@ export interface EpisodeDetail {
    *  Absent or empty when the site cannot say. No embeds but a non-empty list
    *  means the episode exists only in another language. */
   langs?: string[]
+  /** A folder season's file: its path inside `storage` ("/" separated). */
+  path?: string
+  storage?: string
 }
 
 export interface SeasonDetail {
@@ -909,7 +912,31 @@ export function downloadedPageUrl(series: string, season: number): string {
   return `downloaded:${series}|${season}`
 }
 
+/** Site id for a folder played as one season (docs/SPEC-browse-only.md). */
+export const FOLDER_SOURCE = 'folder'
+
+/** URL that stands in for a folder of videos: `folder:<storage>|<path>`. */
+export function folderPageUrl(storage: string, path: string): string {
+  return `folder:${storage}|${path}`
+}
+
+/** Back to the storage id and folder path; the path may itself hold a `|`. */
+export function parseFolderUrl(url: string): { storage: string; path: string } {
+  const rest = url.replace(/^folder:/, '')
+  const at = rest.indexOf('|')
+  return at < 0 ? { storage: rest, path: '' } : { storage: rest.slice(0, at), path: rest.slice(at + 1) }
+}
+
 export async function getSeason(url: string, lang: string, source?: string): Promise<SeasonDetail> {
+  // A folder is listed when it is played, never cached: files come and go.
+  if (source === FOLDER_SOURCE) {
+    const { storage, path } = parseFolderUrl(url)
+    const res = await fetch(`${BASE}/downloaded/folder-season?${new URLSearchParams({ storage, path })}`)
+    if (res.status === 404) throw new Error('There is no video in this folder.')
+    if (res.status === 409) throw new Error('That storage is offline.')
+    if (!res.ok) throw new Error('Could not open this folder.')
+    return res.json()
+  }
   // A title that exists only on disk has no page to fetch, so its season is
   // built from the files instead. Same payload shape, so every caller — the
   // watch view, the playlist, the language switcher — is unaware of it.

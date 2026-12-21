@@ -49,14 +49,29 @@ export interface WatchEntry {
   watchedCleared?: boolean
   /** Played from a private storage: kept in memory and in the private store only. */
   private?: boolean
+  /** Set on a folder season's entry: its key, so removing it finds it again. */
+  file_key?: string
 }
 
 export function watchKey(series: string, season: number, number: number): string {
   return `${series}|S${season}|E${number}`
 }
 
-function keyOf(ep: PlayableEpisode): string {
-  return watchKey(ep.series_name, ep.season, ep.number)
+/** Per-file key of a browse row or a folder season episode (docs/SPEC-browse-only.md). */
+export function fileKey(storage: string, path: string): string {
+  return `file|${storage}|${path}`
+}
+
+/** The key an episode's progress lives under: its file's, else series/season/number. */
+export function episodeKey(ep: PlayableEpisode): string {
+  return ep.file_key ?? watchKey(ep.series_name, ep.season, ep.number)
+}
+
+const keyOf = episodeKey
+
+/** Where a file stopped, or undefined if it never played. */
+export function fileProgress(storage: string, path: string): WatchEntry | undefined {
+  return store[fileKey(storage, path)]
 }
 
 type Store = Record<string, WatchEntry>
@@ -114,6 +129,7 @@ function identity(ep: PlayableEpisode, prev?: WatchEntry) {
     seasonEpisodes: ep.seasonEpisodes ?? prev?.seasonEpisodes,
     dismissedAt: prev?.dismissedAt,
     private: ep.private || prev?.private || undefined,
+    file_key: ep.file_key,
   }
 }
 
@@ -180,7 +196,7 @@ export function dismissSeries(series: string, season: number): void {
 }
 
 export function removeEntry(entry: WatchEntry): void {
-  const key = watchKey(entry.series, entry.season, entry.number)
+  const key = entry.file_key ?? watchKey(entry.series, entry.season, entry.number)
   const next = { ...store }
   delete next[key]
   store = next

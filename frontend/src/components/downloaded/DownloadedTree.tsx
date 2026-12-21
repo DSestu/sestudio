@@ -5,7 +5,7 @@ import { whereOf } from '../../storageChoice'
 import { useState } from 'react'
 import { folderEntries, leaves, parentOf, pickedEntries, relOf, tickState, type OnTransfer } from '../../transfers'
 import Check from '../storage/Check'
-import TransferMenu from '../storage/TransferMenu'
+import TransferMenu, { FolderPlayButtons, type FolderPlay } from '../storage/TransferMenu'
 import TransferBar, { SelectStrip } from '../storage/TransferBar'
 
 interface Props {
@@ -26,6 +26,8 @@ interface Props {
   /** Copy or move to another storage (SPEC-storage §9, X2); `canSend` says which files can go. */
   onTransfer?: OnTransfer
   canSend?: (file: DownloadedFile) => boolean
+  /** Play (or shuffle) a folder's own videos as one season: its storage and its path inside it. */
+  onPlayFolder?: (storage: string, path: string, shuffle: boolean) => void
 }
 
 /** Copy and move inside the tree: the ⋯ on each row, and the ticks of select mode. */
@@ -43,7 +45,7 @@ interface Send {
  * the top level it is meant to reveal. The count and size on each row are there
  * so a folder can be judged without opening it.
  */
-function Folder({ node, expanded, onPlay, onDelete, storages, send }: {
+function Folder({ node, expanded, onPlay, onDelete, storages, send, onPlayFolder }: {
   node: FolderNode
   send?: Send
   /** Filtering opens what is left, so the matches are on screen. */
@@ -51,6 +53,7 @@ function Folder({ node, expanded, onPlay, onDelete, storages, send }: {
   onPlay: Props['onPlay']
   onDelete: Props['onDelete']
   storages?: StorageInfo[]
+  onPlayFolder?: Props['onPlayFolder']
 }) {
   // Shared with the card browser, so the two never disagree about order.
   const { folders, files } = sortedChildren(node)
@@ -59,6 +62,22 @@ function Folder({ node, expanded, onPlay, onDelete, storages, send }: {
     <ul className="flex flex-col gap-0.5">
       {folders.map(child => {
         const mine = send ? leaves(child).filter(send.ok) : []
+        // The folder's own videos only, played where they sit: the storage and the
+        // folder are read off its first file (a tree folder is only ever built
+        // from file paths), the same way the server resolves it.
+        const first = child.files[0]?.file
+        const play: FolderPlay | undefined = onPlayFolder && first
+          ? (() => {
+              const storage = first.storage ?? 'local'
+              const path = parentOf(relOf(first))
+              return {
+                count: child.files.length,
+                onPlay: () => onPlayFolder(storage, path, false),
+                onShuffle: () => onPlayFolder(storage, path, true),
+              }
+            })()
+          : undefined
+        const sending = send && !send.picked && mine.length > 0
         return (
         <li key={child.path}>
           <details
@@ -91,16 +110,20 @@ function Folder({ node, expanded, onPlay, onDelete, storages, send }: {
               <span className="ml-auto text-xs text-base-content/40 tabular-nums shrink-0">
                 {child.count} · {fmtSize(child.size)}
               </span>
-              {send && !send.picked && mine.length > 0 && (
+              {play && !send?.picked && (
+                <FolderPlayButtons name={child.name} play={play} className="[@media(hover:hover)]:opacity-0 group-hover/row:opacity-100 focus-within:opacity-100" />
+              )}
+              {(sending || (play && !send?.picked)) && (
                 <TransferMenu
                   name={child.name}
-                  onPick={mode => send.folder(mode, child)}
+                  play={play}
+                  onPick={sending ? mode => send.folder(mode, child) : undefined}
                   className="[@media(hover:hover)]:opacity-0 group-hover/row:opacity-100 focus-within:opacity-100 [&[open]]:opacity-100"
                 />
               )}
             </summary>
             <div className="pl-4 border-l border-base-300 ml-3">
-              <Folder node={child} expanded={expanded} onPlay={onPlay} onDelete={onDelete} storages={storages} send={send} />
+              <Folder node={child} expanded={expanded} onPlay={onPlay} onDelete={onDelete} storages={storages} send={send} onPlayFolder={onPlayFolder} />
             </div>
           </details>
         </li>
@@ -155,7 +178,7 @@ function Folder({ node, expanded, onPlay, onDelete, storages, send }: {
 
 /** The download folder as a tree — every file, where it really lives. */
 export default function DownloadedTree({
-  titles, filter = '', expandMatches = true, onPlay, onDelete, storages, onTransfer, canSend = () => true,
+  titles, filter = '', expandMatches = true, onPlay, onDelete, storages, onTransfer, canSend = () => true, onPlayFolder,
 }: Props) {
   const [picked, setPicked] = useState<Set<string> | null>(null)
   const needle = filter.trim().toLowerCase()
@@ -205,6 +228,7 @@ export default function DownloadedTree({
           onDelete={onDelete}
           storages={storages}
           send={send}
+          onPlayFolder={onPlayFolder}
         />
       )}
     </div>

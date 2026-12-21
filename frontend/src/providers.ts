@@ -18,6 +18,11 @@ export interface PlayableEpisode {
   seasonEpisodes?: number
   /** Played from a private storage: its progress goes to the private store. */
   private?: boolean
+  /** A folder season's episode: the watch key of its file (`file|<storage>|<path>`),
+   *  which `keyOf` prefers so progress follows the file, not its number. */
+  file_key?: string
+  /** A folder season's episode: the media key its file plays and casts by. */
+  disk_path?: string
 }
 
 // Fallback preference order, mirroring the backend's default. The season
