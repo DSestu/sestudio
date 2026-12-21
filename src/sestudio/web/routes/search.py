@@ -8,6 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
+from sestudio import private
 from sestudio.config import load_config
 from sestudio.sites import ContentSite
 
@@ -45,6 +46,8 @@ async def _search_site(site: ContentSite, q: str) -> tuple[list[Any], str, int]:
 async def search(q: str, request: Request, sites: str = "") -> dict[str, Any]:
     """Search every enabled site, or only `sites` (comma-separated ids, to retry
     one), and report how each fared; one site being down never kills the page."""
+    if private.is_passphrase_search(q):
+        return {"cards": [], "sources": []}
     registered: dict[str, ContentSite] = request.app.state.sites
     cfg = load_config()
     disabled = set(cfg.disabled_sites)

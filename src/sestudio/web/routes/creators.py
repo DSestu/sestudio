@@ -10,6 +10,7 @@ import re
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
+from sestudio import private
 from sestudio.watchers import store as watcher_store
 from sestudio.catalogs import TtlCache, parallel
 from sestudio.sites.base import SiteError
@@ -49,7 +50,7 @@ async def get_link(url: str, request: Request) -> dict[str, Any]:
 async def search_videos(q: str, request: Request) -> list[dict[str, Any]]:
     """YouTube videos matching a query, for search's Videos kind."""
     query = q.strip()
-    if not query:
+    if not query or private.is_passphrase_search(q):
         return []
     try:
         return await asyncio.to_thread(
@@ -65,7 +66,11 @@ async def search_channels(
 ) -> list[dict[str, Any]]:
     """Channels matching a query on one site (``twitch`` or ``youtube``)."""
     query = q.strip()
-    if not query or source not in ("twitch", "youtube"):
+    if (
+        not query
+        or source not in ("twitch", "youtube")
+        or private.is_passphrase_search(q)
+    ):
         return []
     try:
         return await asyncio.to_thread(

@@ -16,6 +16,32 @@ def _not_a_closed_player(record: logging.LogRecord) -> bool:
     return not isinstance(exc, ConnectionResetError)
 
 
+_SEARCHES = (
+    "/api/search",
+    "/api/videos/search",
+    "/api/channels/search",
+    "/api/tmdb/people",
+    "/api/tmdb/suggest",
+    "/api/music/search",
+)
+
+
+def scrub(record: logging.LogRecord) -> bool:
+    """Keep a passphrase out of the logs (SPEC-private-mode §3.4): drop the query
+    string of search paths and skip the private API's lines entirely."""
+    args = record.args
+    if isinstance(args, tuple):
+        if any(isinstance(a, str) and a.startswith("/api/private/") for a in args):
+            return False
+        record.args = tuple(
+            a.split("?", 1)[0]
+            if isinstance(a, str) and a.startswith(_SEARCHES) and "?" in a
+            else a
+            for a in args
+        )
+    return True
+
+
 def setup_logging(verbose: bool = False) -> None:
     level = logging.DEBUG if verbose else logging.WARNING
     logging.basicConfig(
@@ -48,7 +74,7 @@ class LogBuffer(logging.Handler):
 
     def emit(self, record: logging.LogRecord) -> None:
         # The panel's own polling, every 2 s, would bury everything else.
-        if "/api/server/log" in str(record.args):
+        if "/api/server/log" in str(record.args) or not scrub(record):
             return
         try:
             text = self.format(record)
@@ -77,3 +103,7 @@ def capture_logs() -> None:
         logger = logging.getLogger(name)
         if LOG_BUFFER not in logger.handlers:
             logger.addHandler(LOG_BUFFER)
+    # On the logger, so the console line is scrubbed as well as the buffer's.
+    access = logging.getLogger("uvicorn.access")
+    if scrub not in access.filters:
+        access.addFilter(scrub)

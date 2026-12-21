@@ -16,6 +16,7 @@ import os
 import secrets
 import sys
 import threading
+import time
 import unicodedata
 from pathlib import Path
 from typing import Any
@@ -224,6 +225,14 @@ def matches_search(q: str) -> bool:
     return bool(tag) and hmac.compare_digest(search_tag(q), tag)
 
 
+def is_passphrase_search(q: str) -> bool:
+    """matches_search for the search routes: a store that cannot be read is no match."""
+    try:
+        return matches_search(q)
+    except (Unreadable, OSError):
+        return False
+
+
 # --- sessions ---------------------------------------------------------------
 
 
@@ -238,3 +247,42 @@ def bump_epoch() -> int:
         store["sessions_epoch"] = sessions_epoch() + 1
         save(store)
         return store["sessions_epoch"]
+
+
+# --- live sessions (§3.3): in memory, this process only ----------------------
+
+COOKIE = "sst_p"
+IDLE = 30 * 60
+_sessions: dict[str, tuple[int, float]] = {}  # id -> (epoch, last_seen)
+
+
+def open_session() -> str:
+    sid = secrets.token_urlsafe(32)
+    with _lock:
+        _sessions[sid] = (sessions_epoch(), time.monotonic())
+    return sid
+
+
+def session_ok(sid: str | None) -> bool:
+    """Whether *sid* is live; touches it. Unknown, idle or pre-bump ids are dropped."""
+    if not sid:
+        return False
+    with _lock:
+        got = _sessions.get(sid)
+        now = time.monotonic()
+        if got is None:
+            return False
+        if got[0] < sessions_epoch() or now - got[1] > IDLE:
+            del _sessions[sid]
+            return False
+        _sessions[sid] = (got[0], now)
+        return True
+
+
+def close_session(sid: str | None) -> None:
+    with _lock:
+        _sessions.pop(sid or "", None)
+
+
+def session(request: Any) -> bool:
+    return session_ok(request.cookies.get(COOKIE))
