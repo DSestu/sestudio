@@ -935,7 +935,9 @@ export async function getSeason(url: string, lang: string, source?: string): Pro
     if (res.status === 404) throw new Error('There is no video in this folder.')
     if (res.status === 409) throw new Error('That storage is offline.')
     if (!res.ok) throw new Error('Could not open this folder.')
-    return res.json()
+    // The payload says "downloaded" (same shape as a disk season); the watch view
+    // must still know it is a folder, or it looks for a scanned title.
+    return { ...(await res.json()), source: FOLDER_SOURCE }
   }
   // A title that exists only on disk has no page to fetch, so its season is
   // built from the files instead. Same payload shape, so every caller — the
