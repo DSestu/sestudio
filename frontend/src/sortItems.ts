@@ -22,6 +22,7 @@ export interface Sortable {
 
 export type SortKey =
   | 'natural'
+  | 'match'
   | 'title.asc'
   | 'title.desc'
   | 'year.desc'
@@ -37,6 +38,7 @@ export interface SortOption {
 
 const OPTIONS: Record<SortKey, string> = {
   'natural': 'Default order',
+  'match': 'Best match',
   'title.asc': 'Title A–Z',
   'title.desc': 'Title Z–A',
   'year.desc': 'Newest',
@@ -52,8 +54,9 @@ function options(...keys: SortKey[]): SortOption[] {
 
 /** Which sorts each surface offers, and therefore what its default is. */
 export const SORTS_FOR = {
-  /** Relevance is meaningful here, so it stays the default. */
-  search: options('natural', 'title.asc', 'title.desc', 'year.desc', 'year.asc', 'rating.desc'),
+  /** Relevance is meaningful here, so it stays the default. The ranking needs
+   *  the query, so SearchView applies it (rankByMatch) before sortItems. */
+  search: options('match', 'title.asc', 'title.desc', 'year.desc', 'year.asc', 'rating.desc'),
   /** Saved lists have no inherent order; most recently saved is the useful one. */
   saved: options('added.desc', 'title.asc', 'title.desc', 'year.desc', 'year.asc', 'rating.desc'),
   /** Continue-watching is already ordered by recency; keep that as default. */
@@ -91,7 +94,7 @@ function byNumberDesc(a: number | undefined, b: number | undefined): number {
  * dependent on how the list happened to arrive.
  */
 export function sortItems<T extends Sortable>(items: T[], key: SortKey): T[] {
-  if (key === 'natural') return items
+  if (key === 'natural' || key === 'match') return items
   const byTitle = (a: T, b: T) => collator.compare(a.title, b.title)
   const sorted = [...items]
   sorted.sort((a, b) => {

@@ -54,10 +54,10 @@ describe('sortItems', () => {
 
 describe('surfaces', () => {
   it('defaults each surface to its first option', () => {
-    expect(defaultSortFor('search')).toBe('natural')
+    expect(defaultSortFor('search')).toBe('match')
     expect(defaultSortFor('saved')).toBe('added.desc')
     expect(defaultSortFor('watching')).toBe('watched.desc')
-    expect(defaultSortFor('credits')).toBe('natural')
+    expect(defaultSortFor('credits')).toBe('year.desc')
   })
 
   it('only offers keys the surface has data for', () => {

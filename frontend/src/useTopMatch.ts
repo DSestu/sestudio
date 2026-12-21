@@ -54,6 +54,7 @@ export function useTopMatch(
         query,
         votes: new Map([...metas].map(([k, m]) => [k, m.vote_count])),
         years: new Map([...metas].map(([k, m]) => [k, m.year])),
+        ids: new Map([...metas].map(([k, m]) => [k, m.tmdb_id])),
         onDisk,
         watching,
       })
