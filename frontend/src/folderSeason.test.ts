@@ -20,11 +20,11 @@ describe('folder seasons', () => {
     expect(parseFolderUrl(folderPageUrl('local', ''))).toEqual({ storage: 'local', path: '' })
   })
 
-  it('getSeason lists the folder through the folder-season route', async () => {
-    const body = { season: 1, is_film: false, episodes: [{ number: 1, path: 'a/e1.mkv', storage: 'nas' }] }
+  it('getSeason lists the folder through the folder-season route, keeping it a folder', async () => {
+    const body = { season: 1, is_film: false, source: 'downloaded', episodes: [{ number: 1, path: 'a/e1.mkv', storage: 'nas' }] }
     const f = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status: 200 }))
     vi.stubGlobal('fetch', f)
-    expect(await getSeason(folderPageUrl('nas', 'a b'), 'vf', FOLDER_SOURCE)).toEqual(body)
+    expect(await getSeason(folderPageUrl('nas', 'a b'), 'vf', FOLDER_SOURCE)).toEqual({ ...body, source: FOLDER_SOURCE })
     expect(f.mock.calls[0][0]).toBe('/api/downloaded/folder-season?storage=nas&path=a+b')
   })
 
