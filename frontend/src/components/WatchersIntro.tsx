@@ -1,42 +1,31 @@
 import { useState } from 'react'
 import type { Navigate } from '../nav'
 
-const STORE_KEY = 'watchers-intro-dismissed-v1'
-
-function stored(): boolean {
-  try {
-    return localStorage.getItem(STORE_KEY) === '1'
-  } catch {
-    // Private mode or a full quota: treat as not dismissed rather than throwing.
-    return false
-  }
-}
-
 interface Props {
   navigate: Navigate
-  /** Whether any watcher exists — the intro stays put until the first one does. */
+  /** Whether any watcher exists: until the first one does, the explanation stays open. */
   hasWatchers: boolean
 }
 
 /**
  * How watchers work, on the page where their findings land.
  *
- * Dismissable, but not dismissable into nothing: it sticks around until at least
- * one watcher exists, because "no watchers and no explanation" is the state where
- * this page looks broken rather than empty. Once dismissed it stays gone.
+ * Open while there are no watchers, because "no watchers and no explanation" is
+ * the state where this page looks broken rather than empty. Once one exists the
+ * findings matter more than the manual, so it folds into a link.
  */
 export default function WatchersIntro({ navigate, hasWatchers }: Props) {
-  const [dismissed, setDismissed] = useState(stored)
+  const [opened, setOpened] = useState(false)
 
-  if (dismissed) return null
-
-  function dismiss() {
-    try {
-      localStorage.setItem(STORE_KEY, '1')
-    } catch {
-      // Not persisting is survivable; hiding it for this session is the point.
-    }
-    setDismissed(true)
+  if (hasWatchers && !opened) {
+    return (
+      <button
+        onClick={() => setOpened(true)}
+        className="self-start btn btn-ghost btn-sm min-h-11 h-11 -ml-3 text-base-content/70 font-medium"
+      >
+        How watchers work
+      </button>
+    )
   }
 
   return (
@@ -47,11 +36,7 @@ export default function WatchersIntro({ navigate, hasWatchers }: Props) {
         </h3>
         {/* Only offered once there is a watcher to show for it. */}
         {hasWatchers && (
-          <button
-            onClick={dismiss}
-            className="btn btn-ghost btn-xs"
-            aria-label="Dismiss this explanation"
-          >
+          <button onClick={() => setOpened(false)} className="btn btn-ghost btn-sm min-h-11 h-11 -mt-2 -mr-2">
             Got it
           </button>
         )}
@@ -77,7 +62,7 @@ export default function WatchersIntro({ navigate, hasWatchers }: Props) {
           .
         </Step>
         <Step n={3} title="Watch by genre and rating">
-          Open <span className="font-medium text-base-content">Watchers</span> below and use{' '}
+          Open <span className="font-medium text-base-content">Watchers</span> and use{' '}
           <span className="font-medium text-base-content">Watch for new releases…</span> — any
           thriller rated 7+, say. Reported once a source actually carries it, so nothing here is
           something you cannot watch.

@@ -360,14 +360,24 @@ def watcher_reset_lost_downloads(live_job_ids: set[str]) -> int:
 
 
 def watcher_event_list(
-    *, limit: int = 50, offset: int = 0, unread_only: bool = False
+    *,
+    limit: int = 50,
+    offset: int = 0,
+    unread_only: bool = False,
+    content_only: bool = False,
 ) -> list[dict[str, Any]]:
     """One page of the timeline, newest first.
+
+    *content_only* keeps what was found and leaves out watcher problems, which
+    belong on the watcher rather than in the feed.
 
     The id tiebreaker is load-bearing: several items found in one poll share a
     created_at second, and without it paging could repeat or skip rows.
     """
-    clause = "WHERE read_at IS NULL " if unread_only else ""
+    conds = (["read_at IS NULL"] if unread_only else []) + (
+        ["event_type = 'new_item'"] if content_only else []
+    )
+    clause = f"WHERE {' AND '.join(conds)} " if conds else ""
     with library.read() as conn:
         return [
             _event_dict(row)
@@ -379,31 +389,49 @@ def watcher_event_list(
         ]
 
 
-def watcher_unread_count() -> int:
+def watcher_unread_count(*, content_only: bool = False) -> int:
+    content = " AND event_type = 'new_item'" if content_only else ""
     with library.read() as conn:
         row = conn.execute(
-            "SELECT COUNT(*) AS n FROM watcher_events WHERE read_at IS NULL"
+            f"SELECT COUNT(*) AS n FROM watcher_events WHERE read_at IS NULL{content}"
         ).fetchone()
     return int(row["n"])
 
 
-def watcher_mark_read(event_ids: list[int] | None = None) -> int:
-    """Mark the given events read, or every unread event when *event_ids* is None."""
+def watcher_mark_read(event_ids: list[int] | None = None) -> list[int]:
+    """Mark the given events read, or every unread event when *event_ids* is None.
+
+    Returns the ids that changed, so the caller can offer an exact undo.
+    """
     now = int(time.time())
     with library.tx() as conn:
         if event_ids is None:
-            cur = conn.execute(
-                "UPDATE watcher_events SET read_at = ? WHERE read_at IS NULL", (now,)
-            )
+            rows = conn.execute(
+                "UPDATE watcher_events SET read_at = ? WHERE read_at IS NULL RETURNING id",
+                (now,),
+            ).fetchall()
         else:
             if not event_ids:
-                return 0
+                return []
             placeholders = ",".join("?" for _ in event_ids)
-            cur = conn.execute(
+            rows = conn.execute(
                 f"UPDATE watcher_events SET read_at = ? "
-                f"WHERE read_at IS NULL AND id IN ({placeholders})",
+                f"WHERE read_at IS NULL AND id IN ({placeholders}) RETURNING id",
                 (now, *event_ids),
-            )
+            ).fetchall()
+    return [int(r["id"]) for r in rows]
+
+
+def watcher_mark_unread(event_ids: list[int]) -> int:
+    """Undo a mark-read: the given events become unread again."""
+    if not event_ids:
+        return 0
+    placeholders = ",".join("?" for _ in event_ids)
+    with library.tx() as conn:
+        cur = conn.execute(
+            f"UPDATE watcher_events SET read_at = NULL WHERE id IN ({placeholders})",
+            tuple(event_ids),
+        )
     return cur.rowcount
 
 

@@ -1492,13 +1492,24 @@ export async function getNotifications(
 
 export async function markNotificationsRead(
   target: { ids: number[] } | { all: true },
-): Promise<{ marked: number; unread: number }> {
+): Promise<{ marked: number; ids: number[]; unread: number }> {
   const res = await fetch(`${BASE}/notifications/read`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(target),
   })
   if (!res.ok) throw new Error(`Could not mark read: ${res.status}`)
+  return res.json()
+}
+
+/** Undo a mark-read: these events become unread again. */
+export async function markNotificationsUnread(ids: number[]): Promise<{ unread: number }> {
+  const res = await fetch(`${BASE}/notifications/unread`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids }),
+  })
+  if (!res.ok) throw new Error(`Could not mark unread: ${res.status}`)
   return res.json()
 }
 

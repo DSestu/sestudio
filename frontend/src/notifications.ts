@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import {
   getNotifications,
   markNotificationsRead,
+  markNotificationsUnread,
   type NotificationPage,
   type WatcherEvent,
 } from './api'
@@ -71,22 +72,41 @@ export async function loadMoreNotifications(): Promise<void> {
 
 /**
  * Mark rows read. Applied locally first so the badge responds immediately, then
- * reconciled with the count the server reports.
+ * reconciled with the count the server reports. Resolves to the ids the server
+ * actually changed, which is what an Undo has to restore.
  */
-export async function markRead(target: { ids: number[] } | { all: true }): Promise<void> {
+export async function markRead(target: { ids: number[] } | { all: true }): Promise<number[]> {
   const ids = 'all' in target ? null : new Set(target.ids)
   const stamp = Math.floor(Date.now() / 1000)
+  const flipped = state.events.filter(e => e.read_at === null && (ids === null || ids.has(e.id))).length
   set({
     events: state.events.map(e =>
       e.read_at === null && (ids === null || ids.has(e.id)) ? { ...e, read_at: stamp } : e,
     ),
-    unread: ids === null ? 0 : Math.max(0, state.unread - ids.size),
+    unread: ids === null ? 0 : Math.max(0, state.unread - flipped),
   })
   try {
     const result = await markNotificationsRead(target)
     set({ unread: result.unread })
+    return result.ids
   } catch {
     // The optimistic state was wrong; the next refresh corrects it.
+    void refreshNotifications()
+    return []
+  }
+}
+
+/** Undo a markRead with the ids it resolved to. */
+export async function markUnread(ids: number[]): Promise<void> {
+  if (ids.length === 0) return
+  const back = new Set(ids)
+  set({
+    events: state.events.map(e => (back.has(e.id) ? { ...e, read_at: null } : e)),
+    unread: state.unread + state.events.filter(e => back.has(e.id) && e.read_at !== null).length,
+  })
+  try {
+    set({ unread: (await markNotificationsUnread(ids)).unread })
+  } catch {
     void refreshNotifications()
   }
 }
