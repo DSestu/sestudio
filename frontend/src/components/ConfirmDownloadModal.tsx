@@ -1,5 +1,9 @@
 import { useState } from 'react'
-import { useStorages, whereOf } from '../storageChoice'
+import { useStorages, videoStorages, whereOf } from '../storageChoice'
+import { usePrivateOpen } from '../privateMode'
+import { splitPrivate } from '../privateLists'
+import { StorageGlyph } from './downloaded/StorageSwitcher'
+import { UnlockedLabel } from './private/LockButton'
 import type { DownloadDestination, DownloadItem } from '../api'
 import { useModalBack } from '../useModalBack'
 import ResponsiveModal from './ResponsiveModal'
@@ -30,7 +34,7 @@ interface Props {
   destination: DownloadDestination
   /** Offer "Audio only" when every item is a YouTube video. */
   audioOption?: boolean
-  onConfirm: (destination: DownloadDestination, audioOnly?: boolean) => Promise<void>
+  onConfirm: (destination: DownloadDestination, audioOnly?: boolean, storage?: string) => Promise<void>
   onCancel: () => void
 }
 
@@ -67,7 +71,11 @@ export default function ConfirmDownloadModal({
 }: Props) {
   useModalBack(true, onCancel)
   // Where server downloads land: a storage (SPEC-storage §8.2).
-  const target = useStorages().find(s => s.download)
+  const storages = useStorages()
+  const target = storages.find(s => s.download)
+  // Private mode only: a private storage can take this download instead of the target (M2).
+  const priv = usePrivateOpen() ? splitPrivate(videoStorages(storages)).priv : []
+  const [saveTo, setSaveTo] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [dest, setDest] = useState<DownloadDestination>(destination)
   const [audioOnly, setAudioOnly] = useState(false)
@@ -164,6 +172,29 @@ export default function ConfirmDownloadModal({
             </span>
           )}
         </div>
+
+        {dest === 'server' && priv.length > 0 && (
+          <div role="radiogroup" aria-label="Save to" className="px-6 py-3 border-b border-base-300 flex flex-col gap-1.5">
+            <span className="text-[10px] uppercase tracking-wide text-base-content/40">Save to</span>
+            {[...(target ? [target] : []), ...priv].map((s, i) => (
+              <div key={s.id} className="contents">
+                {i === (target ? 1 : 0) && <UnlockedLabel />}
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={(s.private ? s.id : '') === saveTo}
+                  onClick={() => setSaveTo(s.private ? s.id : '')}
+                  className={`flex items-center gap-2.5 text-left rounded-box border px-3 py-2 transition-colors ${
+                    (s.private ? s.id : '') === saveTo ? 'border-primary bg-primary/10' : 'border-base-300 hover:border-primary/50'
+                  }`}
+                >
+                  <StorageGlyph storage={s} className="w-4 h-4" />
+                  <span className="min-w-0 flex-1 text-sm truncate">{s.label}<span className="font-mono text-xs text-base-content/50"> · {whereOf(s)}</span></span>
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
 
         {canAudio && (
           <div className="px-6 py-3 border-b border-base-300 flex items-center gap-2">
@@ -281,7 +312,7 @@ export default function ConfirmDownloadModal({
             Cancel
           </button>
           <button
-            onClick={async () => { setConfirming(true); try { await onConfirm(dest, canAudio && audioOnly) } finally { setConfirming(false) } }}
+            onClick={async () => { setConfirming(true); try { await onConfirm(dest, canAudio && audioOnly, saveTo || undefined) } finally { setConfirming(false) } }}
             disabled={newCount === 0 || confirming}
             className="btn btn-primary btn-sm"
           >

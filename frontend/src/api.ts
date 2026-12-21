@@ -411,6 +411,8 @@ export interface DownloadItem {
   page_url?: string
   /** Keep only the sound, as a music track (YouTube). */
   audio_only?: boolean
+  /** A private storage to save into; only sent while private mode is open. */
+  storage?: string
 }
 
 export interface DownloadJob {
@@ -1131,6 +1133,8 @@ export interface StorageInfo {
   /** Opens by itself when its bridge is back on `wifi` (B8). */
   auto?: boolean
   wifi?: string | null
+  /** Kept in the encrypted store; only listed while private mode is open. */
+  private?: boolean
 }
 
 export interface BridgeNetwork {
@@ -1230,6 +1234,16 @@ export interface FolderCheck { path: string; name: string; folders: number; tota
 
 export const storagesApi = {
   add: (body: NewStorage) => storageCall<StorageInfo>('', { method: 'POST', body: JSON.stringify(body) }),
+  /** A video storage kept in the private store (docs/SPEC-private-mode.md). */
+  addPrivate: (body: NewStorage) => fetch(`${BASE}/private/storages`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  }).then(async r => {
+    const out = await r.json().catch(() => ({}))
+    if (!r.ok) throw new Error(out.detail ?? `Storage request failed (${r.status})`)
+    return out as StorageInfo
+  }),
+  makePrivate: (id: string) => storageCall<StorageInfo>(`/${encodeURIComponent(id)}/private`, { method: 'POST' }),
+  makePublic: (id: string) => storageCall<StorageInfo>(`/${encodeURIComponent(id)}/public`, { method: 'POST' }),
   edit: (id: string, patch: { label?: string; roles?: StorageInfo['roles']; download?: true; bridge?: boolean; connected?: boolean; auto?: boolean }) =>
     storageCall<StorageInfo>(`/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   remove: (id: string) => storageCall<{ ok: boolean }>(`/${encodeURIComponent(id)}`, { method: 'DELETE' }),

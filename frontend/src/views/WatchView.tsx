@@ -13,6 +13,8 @@ import { pickHost } from '../downloadPrefs'
 import { VIDEO_SOURCES } from '../sourceLook'
 import { channelHref, useLink } from '../videoLinks'
 import { videoSeasonCard, type VideoInfo } from '../api'
+import { privateOpenNow } from '../privateMode'
+import { withStorage } from '../privateLists'
 import EmptyState from '../components/EmptyState'
 import SaveToggles from '../components/SaveToggles'
 import WatchToggle from '../components/WatchToggle'
@@ -740,7 +742,7 @@ export default function WatchView({
     }
   }
 
-  async function confirmDownload(destination: DownloadDestination, audioOnly = false) {
+  async function confirmDownload(destination: DownloadDestination, audioOnly = false, storage?: string) {
     if (!pendingItems) return
     setSubmitting(true)
     try {
@@ -751,9 +753,10 @@ export default function WatchView({
         return
       }
       // yt-dlp picks the audio container, so the name loses its .mp4.
+      const items = withStorage(pendingItems, storage, privateOpenNow())
       await postDownloads(audioOnly
-        ? pendingItems.map(i => ({ ...i, audio_only: true, episode_name: i.episode_name.replace(/\.mp4$/, '') }))
-        : pendingItems)
+        ? items.map(i => ({ ...i, audio_only: true, episode_name: i.episode_name.replace(/\.mp4$/, '') }))
+        : items)
       onJobsCreated()
       setPendingItems(null)
     } finally {

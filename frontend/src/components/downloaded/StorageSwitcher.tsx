@@ -1,6 +1,8 @@
 import { useRef } from 'react'
 import type { StorageInfo } from '../../api'
 import { useDownloadedLibrary } from '../../downloadedLibrary'
+import { splitPrivate } from '../../privateLists'
+import { UnlockedLabel } from '../private/LockButton'
 import {
   ALL_STORAGES, setStorageChoice, sinceLabel, storageIcon, titleCounts, useStorageChoice, useStorages, videoStorages, whereOf,
 } from '../../storageChoice'
@@ -29,6 +31,7 @@ export function StorageGlyph({ storage, className = 'w-4 h-4' }: { storage?: Pic
  */
 export default function StorageSwitcher() {
   const list = videoStorages(useStorages())
+  const { pub, priv } = splitPrivate(list)
   const choice = useStorageChoice()
   const titles = useDownloadedLibrary()
   const menu = useRef<HTMLDetailsElement>(null)
@@ -40,6 +43,23 @@ export default function StorageSwitcher() {
     setStorageChoice(id)
     if (menu.current) menu.current.open = false
   }
+
+  const row = (s: StorageInfo) => (
+    <li key={s.id}>
+      <button type="button" onClick={() => pick(s.id)} aria-pressed={s.id === choice} className={`items-start gap-2.5 ${s.id === choice ? 'menu-active' : ''}`}>
+        <StorageGlyph storage={s} className="w-4.5 h-4.5 mt-0.5" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm">
+            {s.label}{' '}
+            {s.state === 'offline'
+              ? <span className="text-error text-xs">· offline{s.since ? ` since ${sinceLabel(s.since)}` : ''}</span>
+              : <span className="text-base-content/50 text-xs">· {counts.get(s.id) ?? 0} titles</span>}
+          </span>
+          <span className="block font-mono text-xs text-base-content/50 truncate">{whereOf(s)}</span>
+        </span>
+      </button>
+    </li>
+  )
 
   return (
     <details ref={menu} className="dropdown w-full md:w-auto">
@@ -58,22 +78,14 @@ export default function StorageSwitcher() {
         </svg>
       </summary>
       <ul className={`menu dropdown-content z-30 mt-1 p-1.5 bg-base-200 rounded-box shadow-xl border border-base-300 w-full md:w-88 max-w-[90vw]`}>
-        {list.map(s => (
-          <li key={s.id}>
-            <button type="button" onClick={() => pick(s.id)} aria-pressed={s.id === choice} className={`items-start gap-2.5 ${s.id === choice ? 'menu-active' : ''}`}>
-              <StorageGlyph storage={s} className="w-4.5 h-4.5 mt-0.5" />
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm">
-                  {s.label}{' '}
-                  {s.state === 'offline'
-                    ? <span className="text-error text-xs">· offline{s.since ? ` since ${sinceLabel(s.since)}` : ''}</span>
-                    : <span className="text-base-content/50 text-xs">· {counts.get(s.id) ?? 0} titles</span>}
-                </span>
-                <span className="block font-mono text-xs text-base-content/50 truncate">{whereOf(s)}</span>
-              </span>
-            </button>
-          </li>
-        ))}
+        {pub.map(row)}
+        {priv.length > 0 && (
+          <>
+            <li className="my-1 h-px bg-base-300 p-0 pointer-events-none" aria-hidden="true" />
+            <li className="p-0 pointer-events-none"><UnlockedLabel /></li>
+            {priv.map(row)}
+          </>
+        )}
         <li className="my-1 h-px bg-base-300 p-0 pointer-events-none" aria-hidden="true" />
         <li>
           <button type="button" onClick={() => pick(ALL_STORAGES)} aria-pressed={choice === ALL_STORAGES} className={`items-start gap-2.5 ${choice === ALL_STORAGES ? 'menu-active' : ''}`}>

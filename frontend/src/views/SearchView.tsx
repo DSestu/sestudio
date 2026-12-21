@@ -4,6 +4,8 @@ import type {
   DownloadedFile, DownloadedTitle, PersonHit, SeasonCard, SourceReport, TrendingCard,
 } from '../api'
 import { cachedSearchSources, checkDownloads, getSeason, postDownloads, retrySearchSources, searchPeople, searchSeasonsCached, suggestTitle } from '../api'
+import { privateOpenNow } from '../privateMode'
+import { withStorage } from '../privateLists'
 import SourceChips from '../components/search/SourceChips'
 import SourcesPanel from '../components/search/SourcesPanel'
 import ResponsiveModal from '../components/ResponsiveModal'
@@ -405,7 +407,7 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
     }
   }
 
-  async function confirmDownload(destination: DownloadDestination) {
+  async function confirmDownload(destination: DownloadDestination, _audioOnly?: boolean, storage?: string) {
     if (!pendingItems) return
     if (destination === 'device') {
       // Progress shows in Downloads — directly for relayed MP4s, or as a
@@ -417,7 +419,7 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
       return
     }
     const newSkipped: DownloadJob[] = []
-    for (const chunk of chunkBy(pendingItems, i => `${i.series_name}__${i.season}`)) {
+    for (const chunk of chunkBy(withStorage(pendingItems, storage, privateOpenNow()), i => `${i.series_name}__${i.season}`)) {
       const jobs = await postDownloads(chunk)
       newSkipped.push(...jobs.filter(r => r.status === 'skipped'))
     }

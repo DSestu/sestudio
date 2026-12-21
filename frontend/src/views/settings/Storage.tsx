@@ -1,10 +1,13 @@
 import { Component, createRef, useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
 import { storagesApi, type StorageInfo } from '../../api'
+import { OpenLock } from '../../components/private/LockButton'
 import AddStorage, { type Kind } from '../../components/storage/AddStorage'
 import { StorageGlyph } from '../../components/downloaded/StorageSwitcher'
 import { fmtSize, refreshDownloadedLibrary, useDownloadedLibrary } from '../../downloadedLibrary'
 import { librariesApi, reloadLibraries, useLibraries, type LibraryStatus } from '../../musicLibraries'
 import { currentParams, patchParams } from '../../nav'
+import { lock, openPrivateSheet, usePrivateOpen, usePrivateSet } from '../../privateMode'
+import { splitPrivate } from '../../privateLists'
 import { NETWORK_KINDS, canHold, holdsFiles, placeOf, refreshStorages, sinceLabel, titleCounts, useStorages, whereOf, type Place, type Side } from '../../storageChoice'
 
 const KIND_LINE: Record<string, string> = {
@@ -131,6 +134,8 @@ function DiskCard({ s, side, titles, tracks, lib, onLookAround, onSide, opened =
   const [renaming, setRenaming] = useState(false)
   const [name, setName] = useState(s.label)
   const [removing, setRemoving] = useState(false)
+  const [making, setMaking] = useState(false)
+  const unlocked = usePrivateOpen()
   const [leaving, setLeaving] = useState(false)
   const [error, setError] = useState('')
   const [arrive] = useState(() => pageShown)
@@ -202,6 +207,13 @@ function DiskCard({ s, side, titles, tracks, lib, onLookAround, onSide, opened =
               <li><button type="button" onClick={() => { close(); void act(storagesApi.edit(s.id, { roles: [other] })) }}>
                 {video ? 'Stop holding video' : 'Stop holding music'}
               </button></li>
+            )}
+            {/* Private storages live in the encrypted store (SPEC-private-mode); only while unlocked. */}
+            {unlocked && !s.private && s.id !== 'local' && !s.download && (
+              <li><button type="button" onClick={() => { close(); setMaking(true) }}>Make private</button></li>
+            )}
+            {s.private && (
+              <li><button type="button" onClick={() => { close(); void act(storagesApi.makePublic(s.id)) }}>Make public</button></li>
             )}
             {s.id !== 'local' && (
               <li><button type="button" className="text-error" onClick={() => { close(); setRemoving(true) }}>Remove</button></li>
@@ -304,8 +316,61 @@ function DiskCard({ s, side, titles, tracks, lib, onLookAround, onSide, opened =
           </div>
         </div>
       </div>
+      <div className="st-fold -mt-2.5" data-open={making || undefined} inert={!making}>
+        <div>
+          <div className="mt-2.5 rounded-lg bg-base-300 p-3 flex flex-col gap-2">
+            <p className="text-sm font-semibold">Make “{s.label}” private?</p>
+            <p className="text-sm text-base-content/70">It disappears from every device that isn't unlocked. Its listing, password and download records move into the encrypted store. The files stay where they are. Backups of the config made before today still name it.</p>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setMaking(false)} className="btn btn-sm btn-ghost">Cancel</button>
+              <button type="button" onClick={() => { setMaking(false); void act(storagesApi.makePrivate(s.id)) }} className="btn btn-sm btn-primary">Make private</button>
+            </div>
+          </div>
+        </div>
+      </div>
       {error && <p role="alert" className="text-xs text-error">{error}</p>}
     </div>
+  )
+}
+
+/** Settings › Storage › Private mode (SPEC-private-mode §3.7): the same row locked or unset;
+ *  unlocked, the private storages and what manages them. */
+function PrivateMode({ cards, onAdd }: { cards: ReactNode; onAdd: () => void }) {
+  const open = usePrivateOpen()
+  const isSet = usePrivateSet()
+  if (!open) {
+    return (
+      <section aria-label="Private mode" className="flex flex-col">
+        <h3 className="text-xs font-semibold text-base-content/50 px-1.5 pb-1.5">More</h3>
+        <button type="button" onClick={() => openPrivateSheet(isSet ? 'enter' : 'set')} className="rounded-[14px] bg-base-200 p-4 flex items-center gap-2.5 text-left min-h-12 hover:bg-base-300 transition-colors duration-160">
+          <svg className="w-5 h-5 text-base-content/70 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" />
+          </svg>
+          <span className="flex-1 min-w-0">
+            <span className="block font-semibold">Private mode</span>
+            <span className="block text-xs text-base-content/55">Passphrase</span>
+          </span>
+          <svg className="w-4 h-4 text-base-content/50 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+        </button>
+      </section>
+    )
+  }
+  return (
+    <Arrive as="div" aria-label="Private mode" role="region" className="rounded-[14px] bg-base-200 p-4 flex flex-col gap-3">
+      <div className="flex items-center gap-2.5">
+        <span className="size-10 rounded-lg bg-base-300 grid place-items-center text-primary shrink-0"><OpenLock /></span>
+        <span className="flex-1 min-w-0">
+          <span className="block font-semibold">Private mode</span>
+          <span className="block text-xs text-base-content/55">This device · locks after 30 min idle</span>
+        </span>
+        <button type="button" onClick={() => { void lock() }} className="btn btn-sm btn-ghost">Lock now</button>
+      </div>
+      {cards}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={onAdd} className="btn btn-sm btn-ghost text-primary">+ Add private storage</button>
+        <button type="button" onClick={() => openPrivateSheet('change')} className="btn btn-sm btn-ghost">Change passphrase</button>
+      </div>
+    </Arrive>
   )
 }
 
@@ -416,7 +481,7 @@ export default function Storage() {
   const list = useStorages()
   const counts = titleCounts(useDownloadedLibrary())
   const libs = new Map(useLibraries().map(l => [l.id, l]))
-  const [adding, setAdding] = useState<{ kind?: Kind; from?: string; holds?: Side } | null>(null)
+  const [adding, setAdding] = useState<{ kind?: Kind; from?: string; holds?: Side; priv?: boolean } | null>(null)
   const [side, setSideState] = useState<Side>(initialSide)
   // After the first paint with data, what mounts arrives; that paint itself doesn't animate.
   const loaded = list.length > 0
@@ -430,7 +495,8 @@ export default function Storage() {
   }
 
   // A share opened through a bridge sits inside the bridge's card (K1).
-  const top = list.filter(s => s.kind !== 'bridged')
+  const { pub, priv } = splitPrivate(list)
+  const top = pub.filter(s => s.kind !== 'bridged')
   const on = (x: Side) => top.filter(s => s.roles.includes(x))
   const shown = on(side)
   const could = top.filter(s => !s.roles.includes(side) && canHold(s, side))
@@ -514,6 +580,17 @@ export default function Storage() {
         </section>
       )}
 
+      <PrivateMode
+        onAdd={() => setAdding({ kind: 'folder', holds: 'video', priv: true })}
+        cards={priv.length > 0 && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            {priv.map(s => (
+              <DiskCard key={`${s.id}:${s.label}`} s={s} side="video" titles={counts.get(s.id) ?? 0} onLookAround={() => {}} onSide={setSide} />
+            ))}
+          </div>
+        )}
+      />
+
       <button
         onClick={() => setAdding({ holds: side })}
         className="self-start flex items-center gap-2 min-h-12 px-1.5 text-[15px] font-medium text-primary"
@@ -521,7 +598,7 @@ export default function Storage() {
         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true"><path strokeLinecap="round" d="M12 5v14M5 12h14" /></svg>
         Add {side} storage
       </button>
-      {adding && <AddStorage initial={adding} onClose={() => setAdding(null)} onAdded={() => void refreshAll()} />}
+      {adding && <AddStorage initial={adding} priv={adding.priv} onClose={() => setAdding(null)} onAdded={() => void refreshAll()} />}
     </Flip>
   )
 }
