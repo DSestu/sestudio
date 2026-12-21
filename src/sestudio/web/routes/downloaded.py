@@ -75,6 +75,7 @@ def video_storages(private: bool = False) -> list[dict[str, Any]]:
         )
         and "video" in s["roles"]
         and s.get("connected", True)  # a disconnected share is not listed (B14)
+        and not s.get("browse_only")  # listed folder by folder, never scanned
     ]
 
 
