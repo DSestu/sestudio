@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { pollWatcher, type Watcher } from '../api'
 import { refreshNotifications, timeAgo } from '../notifications'
 import { refreshWatchers, removeWatcher, updateWatcher, useWatchers } from '../watchers'
@@ -52,10 +52,22 @@ export default function WatchersAccordion({ tmdbConfigured = false }: Props) {
   }
 
   const paused = watchers.filter(w => !w.enabled).length
+  // A watcher that keeps failing, or was switched off for it: the one thing
+  // here worth interrupting the feed for, so it is said on the closed summary.
+  const failing = (w: Watcher) => w.consecutive_failures > 0 || (!w.enabled && !!w.last_error)
+  const attention = watchers.filter(failing).length
+  const ordered = [...watchers].sort((a, b) => Number(failing(b)) - Number(failing(a)))
+
+  // Open beside the feed on a wide screen, where there is room for it; a line
+  // above the feed on a phone, where the feed comes first.
+  const ref = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    if (ref.current && window.matchMedia('(min-width: 1024px)').matches) ref.current.open = true
+  }, [])
 
   return (
-    <details className="group rounded-box border border-base-300">
-      <summary className="flex items-center gap-2 px-3 py-2 cursor-pointer list-none hover:bg-base-200 rounded-box">
+    <details ref={ref} className="group rounded-box bg-base-200/60">
+      <summary className="flex items-center gap-2 px-3 min-h-11 cursor-pointer list-none hover:bg-base-200 rounded-box">
         <svg
           className="w-3.5 h-3.5 shrink-0 text-base-content/40 transition-transform group-open:rotate-90"
           fill="none"
@@ -66,14 +78,20 @@ export default function WatchersAccordion({ tmdbConfigured = false }: Props) {
         >
           <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
         </svg>
-        <span className="text-xs font-semibold uppercase tracking-wide text-base-content/50">
-          Watchers
-        </span>
-        <span className="text-xs text-base-content/40">
+        <span className="text-sm font-semibold">Watchers</span>
+        <span className="text-sm text-base-content/65 truncate">
           {watchers.length === 0
             ? 'none yet'
-            : `${watchers.length} watching${paused ? ` · ${paused} paused` : ''}`}
+            : attention > 0
+              ? watchers.length
+              : `${watchers.length} watching${paused ? ` · ${paused} paused` : ''}`}
         </span>
+        {attention > 0 && (
+          <span className="ml-auto flex items-center gap-1.5 text-sm text-warning shrink-0">
+            <span className="w-2 h-2 rounded-full bg-warning" aria-hidden="true" />
+            {attention} need{attention === 1 ? 's' : ''} attention
+          </span>
+        )}
       </summary>
 
       <div className="px-3 pb-3 flex flex-col gap-3">
@@ -84,14 +102,14 @@ export default function WatchersAccordion({ tmdbConfigured = false }: Props) {
           </p>
         ) : (
           <ul className="flex flex-col gap-3">
-            {watchers.map(watcher => (
+            {ordered.map(watcher => (
               <li
                 key={watcher.id}
                 // Coloured left edge as well as the badge: it is what lets you see
                 // the groups while scrolling, without reading a single label.
-                className={`flex flex-col gap-2 rounded-box bg-base-200/40 ring-1 ring-base-300 p-3 border-l-4 ${
-                  kindMeta(watcher.kind).edge
-                }`}
+                className={`flex flex-col gap-2 rounded-box p-3 ring-1 border-l-4 ${
+                  failing(watcher) ? 'bg-warning/8 ring-warning/40' : 'bg-base-200/40 ring-base-300'
+                } ${kindMeta(watcher.kind).edge}`}
               >
                 <div className="flex items-start gap-2">
                   <div className="min-w-0 flex-1">
@@ -119,10 +137,20 @@ export default function WatchersAccordion({ tmdbConfigured = false }: Props) {
                   )}
                 </div>
 
-                {watcher.last_error && watcher.consecutive_failures > 0 && (
-                  <p className="text-xs text-base-content/50 break-words">
-                    {watcher.last_error}
-                  </p>
+                {failing(watcher) && (
+                  <div className="text-sm">
+                    <p className="text-warning">
+                      {watcher.enabled
+                        ? 'Checks are failing; the site may have changed. Check now to retry.'
+                        : 'Switched off after repeated failed checks. Turn it back on to retry.'}
+                    </p>
+                    {watcher.last_error && (
+                      <details className="text-xs text-base-content/60 mt-0.5">
+                        <summary className="cursor-pointer w-fit">Details</summary>
+                        <p className="break-words mt-0.5">{watcher.last_error}</p>
+                      </details>
+                    )}
+                  </div>
                 )}
 
                 <div className="flex flex-wrap items-center gap-3">

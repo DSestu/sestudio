@@ -139,23 +139,41 @@ async def poll_watcher(watcher_id: int, request: Request) -> dict[str, Any]:
 async def list_notifications(
     limit: int = 50, offset: int = 0, unread_only: bool = False
 ) -> dict[str, Any]:
+    """The Activity feed: what watchers found. Their problems show on the watcher."""
     events = await asyncio.to_thread(
         watcher_store.watcher_event_list,
         limit=min(max(limit, 1), 200),
         offset=max(offset, 0),
         unread_only=unread_only,
+        content_only=True,
     )
-    unread = await asyncio.to_thread(watcher_store.watcher_unread_count)
+    unread = await asyncio.to_thread(
+        watcher_store.watcher_unread_count, content_only=True
+    )
     return {"events": events, "unread": unread}
 
 
 @router.post("/notifications/read")
-async def mark_notifications_read(body: MarkReadBody) -> dict[str, int]:
+async def mark_notifications_read(body: MarkReadBody) -> dict[str, Any]:
     """Mark specific events read, or every unread one with ``all``."""
     if not body.all and body.ids is None:
         raise HTTPException(status_code=422, detail="Provide ids or all=true")
-    marked = await asyncio.to_thread(
+    ids = await asyncio.to_thread(
         watcher_store.watcher_mark_read, None if body.all else (body.ids or [])
     )
-    unread = await asyncio.to_thread(watcher_store.watcher_unread_count)
-    return {"marked": marked, "unread": unread}
+    unread = await asyncio.to_thread(
+        watcher_store.watcher_unread_count, content_only=True
+    )
+    return {"marked": len(ids), "ids": ids, "unread": unread}
+
+
+@router.post("/notifications/unread")
+async def mark_notifications_unread(body: MarkReadBody) -> dict[str, int]:
+    """Undo a mark-read for the given ids."""
+    if not body.ids:
+        raise HTTPException(status_code=422, detail="Provide ids")
+    await asyncio.to_thread(watcher_store.watcher_mark_unread, body.ids)
+    unread = await asyncio.to_thread(
+        watcher_store.watcher_unread_count, content_only=True
+    )
+    return {"unread": unread}
