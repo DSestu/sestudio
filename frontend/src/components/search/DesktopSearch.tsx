@@ -6,6 +6,7 @@ import { KINDS, PREVIEW_ROWS, SEARCH_FIELD, TITLE_KINDS, clearRecentSearches, is
 import { KindChips, OptionsButton, RecentSearchList, SearchIcon, TitleResults } from './SearchParts'
 import LinkCard from './LinkCard'
 import { linkSource, useLink } from '../../videoLinks'
+import { submitSearch } from '../../privateMode'
 
 interface Props {
   catalogs: CatalogInfo[]
@@ -74,11 +75,16 @@ export default function DesktopSearch({ catalogs, merge, query, kind: pageKind, 
     }
     else if (e.key === 'Enter') {
       e.preventDefault()
-      if (!q) { if (recent[active]) pickRecent(recent[active]); return }
-      if (linkSite) { if (link.info) playLink(link.info); return }
-      const card = active > 0 ? search.cards[active - 1] : undefined
-      if (card && !e.ctrlKey && !e.metaKey) openCard(card)
-      else seeAll()
+      const ctrl = e.ctrlKey || e.metaKey
+      const normal = () => {
+        if (!q) { if (recent[active]) pickRecent(recent[active]); return }
+        if (linkSite) { if (link.info) playLink(link.info); return }
+        const card = active > 0 ? search.cards[active - 1] : undefined
+        if (card && !ctrl) openCard(card)
+        else seeAll()
+      }
+      if (!q || linkSite) normal()
+      else void submitSearch(text, normal, () => { setText(''); close() })
     }
   }
 

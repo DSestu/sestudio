@@ -4,6 +4,7 @@ import { cachedSearch, searchSeasonsCached, videoSeasonCard } from '../api'
 import LinkCard from './search/LinkCard'
 import { linkSource, useLink } from '../videoLinks'
 import ResponsiveModal from './ResponsiveModal'
+import { submitSearch } from '../privateMode'
 
 interface Props {
   /** Called with the results and the query they belong to ('' when cleared). */
@@ -86,6 +87,7 @@ export default function SearchBar({ onResults, term, onOpenLink }: Props) {
           aria-label="Search series or films"
           value={query}
           onChange={e => { setQuery(e.target.value); setError(null) }}
+          onKeyDown={e => { if (e.key === 'Enter' && query.trim() && !linkSite) void submitSearch(query, () => {}, () => setQuery('')) }}
           className="input w-full h-12 sm:h-14 pl-12 pr-12 text-base sm:text-lg rounded-box border-2 border-primary/80 ring-4 ring-primary/15 focus-within:border-primary"
         />
         {loading && (

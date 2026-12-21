@@ -3,6 +3,7 @@ import type { CatalogInfo, SeasonCard } from '../../api'
 import { usePhoneStripShown } from '../../phoneStrip'
 import { closeDiscoverMenu, closeDiscoverMenuThen, openDiscoverMenu, setDiscoverTall, useDiscoverMenuOpen } from '../../discoverMenu'
 import { useModalBack } from '../../useModalBack'
+import { submitSearch } from '../../privateMode'
 import { useSourcePosters } from './sourcePosters'
 import SourceIcon from '../SourceIcon'
 import CreatorLinks from '../CreatorLinks'
@@ -217,7 +218,7 @@ export function DiscoverMenu({
             role="search"
             onSubmit={e => {
               e.preventDefault()
-              if (q) closeDiscoverMenuThen(() => onSearchTerm(q, kind))
+              if (q) void submitSearch(query, () => closeDiscoverMenuThen(() => onSearchTerm(q, kind)), () => { setQuery(''); closeDiscoverMenu() })
             }}
             className="px-4 pt-4 pb-3 shrink-0"
           >

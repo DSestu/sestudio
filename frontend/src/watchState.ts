@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { batchLibrary, deleteWatchEntry, putWatchEntry } from './api'
 import type { PlayableEpisode } from './providers'
+import { privateOpenNow } from './privateMode'
 
 // Watch-state store: continue-watching positions and watched flags, persisted
 // in localStorage. Kept behind this small module so it can later be swapped
@@ -71,7 +72,8 @@ let store: Store = load()
 const listeners = new Set<() => void>()
 
 function persist() {
-  try {
+  // Memory-only while private mode is open (SPEC-private-mode §3.6).
+  if (!privateOpenNow()) try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(store))
   } catch {
     // quota/unavailable — keep the in-memory state working
@@ -113,6 +115,7 @@ function identity(ep: PlayableEpisode, prev?: WatchEntry) {
 function commit(key: string, entry: WatchEntry): void {
   store = { ...store, [key]: entry }
   persist()
+  // PR 4: entries for private files go to PUT /api/private/watch/{key} once the entry carries a private flag.
   void putWatchEntry(key, entry).catch(() => {})
 }
 
