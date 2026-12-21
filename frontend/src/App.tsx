@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { DownloadJob, DownloadedFile, DownloadedTitle, SeasonCard, WatcherEvent } from './api'
-import { DOWNLOADED_SOURCE, downloadedPageUrl, downloadedThumbUrl } from './api'
+import { DOWNLOADED_SOURCE, FOLDER_SOURCE, downloadedPageUrl, downloadedThumbUrl, folderPageUrl } from './api'
+import { folderOf, segments } from './browsePath'
+import { setShuffle } from './useShuffle'
+import { useStorages } from './storageChoice'
 import { loadCast } from './cast'
 import { refreshDlna } from './dlnaControl'
 import AppShell from './components/AppShell'
@@ -59,6 +62,7 @@ function sameWatch(a: WatchFields | null, b: WatchFields): boolean {
 
 export default function App() {
   const [routed, rawNavigate] = useRoute()
+  const storages = useStorages()
   const [settings, updateSettings] = useSettings()
   const route = gateRoute(routed, !!settings.lab)
   const catalogs = useCatalogs(settings)
@@ -140,6 +144,7 @@ export default function App() {
       p: route.params.get('p') ?? '',
       lang: route.params.get('lang') || settings.lang,
       ep: route.params.has('ep') ? Number(route.params.get('ep')) : undefined,
+      f: route.params.get('f') ?? undefined,
       alt: route.params.get('alt') ?? undefined,
       src: route.params.get('src') ?? undefined,
       altsrc: route.params.get('altsrc') ?? undefined,
@@ -250,6 +255,21 @@ export default function App() {
       lang: file?.lang || title.langs[0] || settings.lang,
       ep: file?.number || undefined,
       src: remote ? title.source || undefined : DOWNLOADED_SOURCE,
+    })
+  }
+
+  /** Play a folder as one season (docs/SPEC-browse-only.md). With `file`, it opens
+   *  at that file (its path in the storage): the season is only listed once the
+   *  watch page loads, so the file travels as `f` and becomes an episode number there. */
+  function openFolderSeason(storage: string, path: string, opts: { shuffle?: boolean; file?: string } = {}) {
+    if (opts.shuffle !== undefined) setShuffle(opts.shuffle)
+    navigate('watch', {
+      u: folderPageUrl(storage, path),
+      t: segments(path).pop() ?? storages.find(s => s.id === storage)?.label ?? storage,
+      p: '',
+      lang: settings.lang,
+      src: FOLDER_SOURCE,
+      f: opts.file,
     })
   }
 
@@ -372,6 +392,8 @@ export default function App() {
             downloadedLibrary={
               <DownloadedLibrary
                 onOpenTitle={openDownloadedTitle}
+                onPlayFile={file => openFolderSeason(file.storage ?? 'local', folderOf(file.rel ?? file.path), { file: file.rel ?? file.path })}
+                onPlayFolder={(storage, path, shuffle) => openFolderSeason(storage, path, { shuffle })}
                 settings={settings}
                 onUpdateSettings={updateSettings}
               />
@@ -395,6 +417,7 @@ export default function App() {
               posterUrl={String(rec.p ?? '')}
               lang={String(rec.lang || settings.lang)}
               episode={rec.ep !== undefined ? Number(rec.ep) : undefined}
+              file={rec.f ? String(rec.f) : undefined}
               visible={visible}
               playerNode={owner ? playerNode : null}
               onRequestPlayback={ep => setPlayingWatch(ep === undefined ? rec : { ...rec, ep })}

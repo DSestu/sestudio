@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SeasonDetail } from './api'
 
-vi.mock('./api', () => ({ getSeason: vi.fn(), DOWNLOADED_SOURCE: 'downloaded' }))
+vi.mock('./api', () => ({ getSeason: vi.fn(), DOWNLOADED_SOURCE: 'downloaded', FOLDER_SOURCE: 'folder' }))
 vi.mock('./downloadedLibrary', () => ({
   downloadedSnapshot: vi.fn(() => []),
   refreshDownloadedLibrary: vi.fn(() => Promise.resolve()),

@@ -1,5 +1,5 @@
 import type { DownloadedTitle, EpisodeDetail, SeasonDetail } from './api'
-import { DOWNLOADED_SOURCE, getSeason } from './api'
+import { DOWNLOADED_SOURCE, FOLDER_SOURCE, getSeason } from './api'
 import { downloadedSnapshot, refreshDownloadedLibrary } from './downloadedLibrary'
 
 // A season page is fetched from a content site and is slow. The playlist loads
@@ -12,6 +12,7 @@ const cache = new Map<string, { at: number; promise: Promise<SeasonDetail> }>()
 
 export function getSeasonCached(url: string, lang: string, source?: string): Promise<SeasonDetail> {
   if (source === DOWNLOADED_SOURCE) return downloadedSeason(url, lang)
+  if (source === FOLDER_SOURCE) return getSeason(url, lang, source)
   const key = `${source ?? ''}|${url}|${lang}`
   const hit = cache.get(key)
   if (hit && Date.now() - hit.at < TTL_MS) return hit.promise
