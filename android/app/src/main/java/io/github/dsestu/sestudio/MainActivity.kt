@@ -27,6 +27,7 @@ import android.provider.Settings
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.SslErrorHandler
 import android.webkit.WebResourceError
@@ -65,6 +66,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A fresh start (not a rotation or restore) is a reopened app: no private session survives it.
+        if (savedInstanceState == null) CookieManager.getInstance().removeSessionCookies(null)
         boot(Runtime(this))
         Updater.checkDaily(this)
         askLocationIfWanted(intent)
@@ -446,7 +449,15 @@ class MainActivity : Activity() {
         playback?.pictureInPicture(active)
     }
 
+    // Closing the app ends private mode (SPEC-private-mode §5 trap 6): the WebView keeps
+    // session cookies across restarts, so drop them when the activity really finishes.
+    override fun onStop() {
+        if (isFinishing) CookieManager.getInstance().removeSessionCookies(null)
+        super.onStop()
+    }
+
     override fun onDestroy() {
+        CookieManager.getInstance().removeSessionCookies(null)
         networkCallback?.let { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) }
         playback?.release()
         cast?.release()
