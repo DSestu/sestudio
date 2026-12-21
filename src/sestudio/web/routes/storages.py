@@ -15,6 +15,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from sestudio import bridge, nearby, remotefs, storage, transfers
+from sestudio import private as pstore
 from sestudio.config import load_config, update_config
 from sestudio.music import libraries, runner
 from sestudio.web.ranged import ranged
@@ -103,10 +104,12 @@ def _row(s: dict[str, Any], state: dict[str, Any] | None = None) -> dict[str, An
 
 
 @router.get("/storages")
-async def list_storages() -> list[dict[str, Any]]:
+async def list_storages(request: Request) -> list[dict[str, Any]]:
+    seen = storage.visible(request)
+
     # A share opened here as a bridge belongs to the sestudio that asked for it.
     def rows() -> list[dict[str, Any]]:
-        mine = [s for s in storage.all_storages() if not s.get("temporary")]
+        mine = [s for s in seen if not s.get("temporary")]
         return [_row(s, st) for s, st in zip(mine, storage.state_many(mine))]
 
     return await asyncio.to_thread(rows)
@@ -161,6 +164,10 @@ async def test_server(body: NewStorage) -> dict[str, Any]:
 
 @router.post("/storages")
 def add_storage(body: NewStorage) -> dict[str, Any]:
+    return add_storage_row(body, False)
+
+
+def add_storage_row(body: NewStorage, private: bool) -> dict[str, Any]:
     s = storage.add(
         body.kind,
         body.roles,
@@ -172,21 +179,42 @@ def add_storage(body: NewStorage) -> dict[str, Any]:
         body.bridge,
         body.via,
         body.auto,
+        private,
     )
-    if body.download:
+    if body.download and not private:
         s = storage.set_download(s["id"])
     if "music" in s["roles"]:
         runner.kick(load_config().output_root)
     return _row(s)
 
 
+def _session_only(request: Request) -> None:
+    if not pstore.session(request):
+        raise HTTPException(status_code=401, detail="no")
+
+
+@router.post("/storages/{storage_id}/private")
+def make_private(storage_id: str, request: Request) -> dict[str, Any]:
+    _session_only(request)
+    return _row(storage.make_private(storage_id))
+
+
+@router.post("/storages/{storage_id}/public")
+def make_public(storage_id: str, request: Request) -> dict[str, Any]:
+    _session_only(request)
+    return _row(storage.make_public(storage_id))
+
+
 @router.patch("/storages/{storage_id}")
-def edit_storage(storage_id: str, body: StorageEdit) -> dict[str, Any]:
-    s = storage.get(storage_id)
+def edit_storage(
+    storage_id: str, body: StorageEdit, request: Request
+) -> dict[str, Any]:
+    seen = pstore.session(request)
+    s = storage.get(storage_id, seen)
     if body.label is not None:
-        s = storage.rename(storage_id, body.label)
+        s = storage.rename(storage_id, body.label, seen)
     if body.roles is not None:
-        s = storage.set_roles(storage_id, body.roles)
+        s = storage.set_roles(storage_id, body.roles, seen)
         if "music" in s["roles"]:
             runner.kick(load_config().output_root)
     if body.download:
@@ -201,10 +229,10 @@ def edit_storage(storage_id: str, body: StorageEdit) -> dict[str, Any]:
 
 
 @router.delete("/storages/{storage_id}")
-def remove_storage(storage_id: str) -> dict[str, bool]:
+def remove_storage(storage_id: str, request: Request) -> dict[str, bool]:
     """Forget a storage; its files are never touched."""
-    gone = storage.remove(storage_id)
-    if gone["kind"] == storage.FOLDER:
+    gone = storage.remove(storage_id, pstore.session(request))
+    if gone["kind"] == storage.FOLDER and not gone.get("private"):
         # The Android app's standard folders are not added back by themselves.
 
         def dismiss(cfg) -> None:
@@ -223,7 +251,7 @@ async def relay(storage_id: str, path: str, request: Request) -> Response:
     from sestudio import downloaded
     from sestudio.web.routes.downloaded import _resolved_remote
 
-    s = storage.get(storage_id)
+    s = storage.get(storage_id, pstore.session(request))
     if s["kind"] in (storage.REMOTE, storage.BRIDGED) and "video" in s["roles"]:
         return await peer_stream(s, path, request)
     if s["kind"] not in storage.NETWORK:
@@ -297,15 +325,15 @@ class NewTransfer(BaseModel):
     label: str = ""
 
 
-def _transfer(fn, *args):
+def _transfer(fn, *args, **kw):
     try:
-        return fn(*args)
+        return fn(*args, **kw)
     except (transfers.Invalid, storage.Invalid, ValueError) as exc:
         raise HTTPException(400, str(exc)) from None
 
 
 @router.post("/transfers")
-def start_transfer(body: NewTransfer) -> dict[str, Any]:
+def start_transfer(body: NewTransfer, request: Request) -> dict[str, Any]:
     job = _transfer(
         transfers.create,
         body.files,
@@ -315,30 +343,37 @@ def start_transfer(body: NewTransfer) -> dict[str, Any]:
         body.folder,
         body.label,
         body.dests,
+        private=pstore.session(request),
     )
     return job.public()
 
 
 @router.get("/storages/{storage_id}/folders")
-async def list_folders(storage_id: str, path: str = "") -> dict[str, Any]:
+async def list_folders(
+    storage_id: str, request: Request, path: str = ""
+) -> dict[str, Any]:
     """The folders inside *path* on a storage: the copy picker's folder chooser."""
     return {
         "folders": await asyncio.to_thread(
-            _transfer, transfers.folders, storage_id, path
+            _transfer,
+            transfers.folders,
+            storage_id,
+            path,
+            private=pstore.session(request),
         )
     }
 
 
 @router.get("/transfers")
-def list_transfers() -> list[dict[str, Any]]:
-    return transfers.all_jobs()
+def list_transfers(request: Request) -> list[dict[str, Any]]:
+    return transfers.all_jobs(pstore.session(request))
 
 
 @router.post("/transfers/{job_id}/{action}")
-def control_transfer(job_id: str, action: str) -> dict[str, Any]:
+def control_transfer(job_id: str, action: str, request: Request) -> dict[str, Any]:
     if action not in ("pause", "resume", "cancel", "clear"):
         raise HTTPException(404, "Pause, resume, cancel or clear")
-    return _transfer(transfers.control, job_id, action)
+    return _transfer(transfers.control, job_id, action, private=pstore.session(request))
 
 
 # --- this server as a bridge to the network it is on (SPEC-storage §10) ---------
@@ -406,9 +441,9 @@ async def look_around() -> dict[str, Any]:
 
 
 @router.get("/storages/{storage_id}/nearby")
-async def look_around_bridge(storage_id: str) -> dict[str, Any]:
+async def look_around_bridge(storage_id: str, request: Request) -> dict[str, Any]:
     """What a bridge finds on the network it is on."""
-    s = storage.get(storage_id)
+    s = storage.get(storage_id, pstore.session(request))
     if not s.get("bridge"):
         raise HTTPException(400, "Only a bridge looks around its network")
     try:
@@ -527,9 +562,11 @@ async def probe_here(body: Probe) -> dict[str, Any]:
 
 
 @router.post("/storages/{storage_id}/nearby/probe")
-async def probe_through(storage_id: str, body: Probe) -> dict[str, Any]:
+async def probe_through(
+    storage_id: str, body: Probe, request: Request
+) -> dict[str, Any]:
     """The same, asked of a bridge on its own network."""
-    s = storage.get(storage_id)
+    s = storage.get(storage_id, pstore.session(request))
     if not s.get("bridge"):
         raise HTTPException(400, "Only a bridge looks around its network")
     try:

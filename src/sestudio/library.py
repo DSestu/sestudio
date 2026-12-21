@@ -11,6 +11,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from sestudio import private
+
 logger = logging.getLogger(__name__)
 
 # Server-side "library": watch progress, watchlist/favourites, and preferences —
@@ -537,8 +539,16 @@ def set_pref(key: str, value: Any) -> None:
 # filesystem, not this table, decides what actually exists.
 
 
+def _private_key(path: str) -> bool:
+    """Whether *path* is the key of a file on a private storage (kept in the store)."""
+    return path.partition(":")[0] in private.ids()
+
+
 def set_downloaded_file(path: str, data: dict[str, Any]) -> None:
     """Record the metadata for the file a download will write to *path*."""
+    if _private_key(path):
+        private.update(lambda st: st["downloaded"].__setitem__(path, data))
+        return
     with _lock:
         conn = _connect()
         conn.execute(
@@ -549,22 +559,52 @@ def set_downloaded_file(path: str, data: dict[str, Any]) -> None:
         conn.commit()
 
 
-def downloaded_files() -> dict[str, dict[str, Any]]:
-    """Every recorded file, by path relative to the download root."""
+def downloaded_files(with_private: bool = False) -> dict[str, dict[str, Any]]:
+    """Every recorded file, by path relative to the download root. The private
+    storages' rows are added only when asked."""
     with _lock:
         conn = _connect()
-        return {
+        rows = {
             row["path"]: json.loads(row["data"])
             for row in conn.execute("SELECT path, data FROM downloaded_files")
         }
+    return rows | private.downloaded() if with_private else rows
 
 
 def delete_downloaded_file(path: str) -> None:
     """Forget one file. Safe to call for a path that was never recorded."""
+    if _private_key(path):
+        private.update(lambda st: st["downloaded"].pop(path, None))
+        return
     with _lock:
         conn = _connect()
         conn.execute("DELETE FROM downloaded_files WHERE path = ?", (path,))
         conn.commit()
+
+
+def take_downloaded_files(storage_id: str) -> dict[str, dict[str, Any]]:
+    """Remove and return the rows of one storage's files (to move them into the store)."""
+    with _lock:
+        conn = _connect()
+        mine = {
+            row["path"]: json.loads(row["data"])
+            for row in conn.execute("SELECT path, data FROM downloaded_files")
+            if row["path"].partition(":")[0] == storage_id
+        }
+        conn.executemany(
+            "DELETE FROM downloaded_files WHERE path = ?", [(k,) for k in mine]
+        )
+        conn.commit()
+        return mine
+
+
+def vacuum() -> None:
+    """Rewrite the database file so deleted rows leave no trace in free pages."""
+    with _lock:
+        conn = _connect()
+        conn.commit()
+        conn.execute("VACUUM")
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
 
 # --- migration -------------------------------------------------------------- #

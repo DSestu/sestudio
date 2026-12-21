@@ -20,10 +20,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 
 from sestudio import downloaded, library
+from sestudio import private as pstore
 from sestudio import hls_encode
 from sestudio import tv_encode
 from sestudio import remotefs
 from sestudio import storage as storages
+from sestudio.web import ptoken
 from sestudio.web.ranged import ranged
 from sestudio.web.routes.music_libraries import require_token
 from sestudio.music import runner
@@ -57,11 +59,12 @@ _THUMB_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="thumb")
 _THUMBS_PENDING: dict[str, Future[Path | None]] = {}
 
 
-def video_storages() -> list[dict[str, Any]]:
-    """The folders and servers that hold video, ``local`` first (SPEC-storage)."""
+def video_storages(private: bool = False) -> list[dict[str, Any]]:
+    """The folders and servers that hold video, ``local`` first (SPEC-storage).
+    Private ones only for *private* (SPEC-private-mode §3.5)."""
     return [
         s
-        for s in storages.all_storages()
+        for s in storages.all_storages(private)
         if s["kind"]
         in (
             storages.FOLDER,
@@ -76,7 +79,7 @@ def video_storages() -> list[dict[str, Any]]:
 
 
 def _scanned(
-    only: set[str] | None = None,
+    only: set[str] | None = None, private: bool = False
 ) -> list[tuple[str, downloaded.DownloadedFile]]:
     """Every file of every video storage (or of those in *only*), with the storage it is on.
 
@@ -85,7 +88,7 @@ def _scanned(
     """
     return [
         (s["id"], f)
-        for s in video_storages()
+        for s in video_storages(private)
         # A share opened here as a bridge is listed only for the one that asked.
         if (s["id"] in only if only is not None else not s.get("temporary"))
         for f in storages.files_of(s)
@@ -93,7 +96,9 @@ def _scanned(
     ]
 
 
-def _listing(only: set[str] | None = None) -> list[dict[str, Any]]:
+def _listing(
+    only: set[str] | None = None, private: bool = False
+) -> list[dict[str, Any]]:
     """Downloaded files of every video storage, grouped into titles.
 
     Grouping is by the folder-derived (series, season): that is what the
@@ -101,10 +106,10 @@ def _listing(only: set[str] | None = None) -> list[dict[str, Any]]:
     title whose ``storages`` say where its files are. The manifest then supplies
     the display name and artwork for whichever files it knows about.
     """
-    manifest = library.downloaded_files()
+    manifest = library.downloaded_files(private)
 
     groups: dict[tuple[str, int, str], dict[str, Any]] = {}
-    for storage_id, file in _scanned(only):
+    for storage_id, file in _scanned(only, private):
         path = _key(storage_id, file.path)
         meta = manifest.get(path, {})
         key = (file.series, file.season, file.kind)
@@ -175,13 +180,15 @@ def _listing(only: set[str] | None = None) -> list[dict[str, Any]]:
 
 
 @router.get("/downloaded")
-async def list_downloaded() -> list[dict[str, Any]]:
+async def list_downloaded(request: Request) -> list[dict[str, Any]]:
     runner.kick(load_config().output_root)
-    return await asyncio.to_thread(_listing)
+    return await asyncio.to_thread(_listing, None, pstore.session(request))
 
 
 @router.get("/downloaded/season")
-async def downloaded_season(series: str = "", season: int = 0) -> dict[str, Any]:
+async def downloaded_season(
+    request: Request, series: str = "", season: int = 0
+) -> dict[str, Any]:
     """One downloaded title in the shape ``/season`` returns.
 
     So the watch view can open a title that exists only on disk — anything
@@ -192,7 +199,7 @@ async def downloaded_season(series: str = "", season: int = 0) -> dict[str, Any]
     ``embed_urls`` is empty by design: there is no host to resolve. The client
     pairs each episode with its file and plays that.
     """
-    titles = await asyncio.to_thread(_listing)
+    titles = await asyncio.to_thread(_listing, None, pstore.session(request))
 
     match = next(
         (t for t in titles if t["series"] == series and t["season"] == season), None
@@ -228,7 +235,7 @@ async def downloaded_season(series: str = "", season: int = 0) -> dict[str, Any]
     }
 
 
-def _split(path: str, storage_id: str) -> tuple[str, str]:
+def _split(path: str, storage_id: str, private: bool = False) -> tuple[str, str]:
     """(storage, path inside it) of a path that may be a key (see ``media_key``).
 
     The listing hands out keys, so a file on any storage is played, cast and
@@ -237,7 +244,7 @@ def _split(path: str, storage_id: str) -> tuple[str, str]:
     """
     head, colon, rest = path.partition(":")
     if storage_id == storages.LOCAL and colon and head != storages.LOCAL:
-        if any(s["id"] == head for s in storages.all_storages()):
+        if any(s["id"] == head for s in storages.all_storages(private)):
             return head, rest
     return storage_id, path
 
@@ -261,16 +268,40 @@ def _on(storage_id: str) -> str:
     return "" if storage_id == storages.LOCAL else f"&storage={quote(storage_id)}"
 
 
-def _resolved(path: str, storage_id: str = storages.LOCAL) -> Any:
+def private_key(path: str, storage_id: str = storages.LOCAL) -> bool:
+    """Whether *path* names a file on a private storage."""
+    return _split(path, storage_id, True)[0] in storages.private_ids()
+
+
+def media_gate(
+    request: Request,
+    path: str = Query(...),
+    storage_id: str = Query(storages.LOCAL, alias="storage"),
+    pt: str = Query(""),
+) -> bool:
+    """Whether this request may reach private storages for this file: a live
+    session, or the ``pt=`` token a cast carries for that one key (SPEC §14.0)."""
+    if pstore.session(request):
+        return True
+    return ptoken.ok(request.app.state.proxy_secret, media_key(storage_id, path), pt)
+
+
+def session_gate(request: Request) -> bool:
+    return pstore.session(request)
+
+
+def _resolved(
+    path: str, storage_id: str = storages.LOCAL, private: bool = False
+) -> Any:
     """The absolute path for a client-supplied one on a storage, or 4xx.
 
     This is the only endpoint that turns a caller-controlled string into a real
     filesystem path, so the confinement check is not optional. The storage is
     looked up in the registry, never used as a path itself.
     """
-    storage_id, path = _split(path, storage_id)
+    storage_id, path = _split(path, storage_id, private)
     try:
-        root = storages.get(storage_id)
+        root = storages.get(storage_id, private)
     except storages.Invalid:
         raise HTTPException(status_code=404, detail="No such storage") from None
     if root["kind"] in (*storages.NETWORK, storages.UPNP):
@@ -335,6 +366,7 @@ async def get_downloaded_file(
     path: str = Query(...),
     audio: int | None = None,
     storage_id: str = Query(storages.LOCAL, alias="storage"),
+    private: bool = Depends(media_gate),
 ) -> Response:
     """Stream a downloaded file.
 
@@ -358,7 +390,7 @@ async def get_downloaded_file(
     exactly as the original does — none of which would be true of a second,
     parallel endpoint.
     """
-    target = await asyncio.to_thread(_resolved, path, storage_id)
+    target = await asyncio.to_thread(_resolved, path, storage_id, private)
     if audio is not None:
         # Built here if it is not yet — which waits for ffmpeg, minutes for a
         # re-encode. Only a TV asks for one now (a browser gets the track
@@ -444,6 +476,7 @@ async def get_downloaded_tv(
     rung: int = Query(0, ge=0),
     fps: int = 0,
     live: str | None = None,
+    private: bool = Depends(media_gate),
 ) -> Response:
     """A stored file re-encoded for a TV as it is watched, from where it is asked.
 
@@ -459,7 +492,7 @@ async def get_downloaded_tv(
     cast's settings as they are changed, without the TV reconnecting (see
     ``_live_piped``).
     """
-    target = await asyncio.to_thread(_resolved, path, storage_id)
+    target = await asyncio.to_thread(_resolved, path, storage_id, private)
     check_fps(fps)
     duration = await asyncio.to_thread(downloaded.duration_of, target)
     start, headers = tv_seek(request, duration)
@@ -497,6 +530,8 @@ async def get_downloaded_hls(
     rung: int | None = None,
     fps: int = 0,
     live: str | None = None,
+    pt: str = "",
+    private: bool = Depends(media_gate),
 ) -> Response:
     """A playlist for a downloaded file, transcoded as it is played.
 
@@ -516,7 +551,7 @@ async def get_downloaded_hls(
     whole timeline before a frame has been encoded, so a jump to any point
     fetches that one segment rather than waiting for everything before it.
     """
-    target = await asyncio.to_thread(_resolved, path, storage_id)
+    target = await asyncio.to_thread(_resolved, path, storage_id, private)
     check_fps(fps)
     durations = await asyncio.to_thread(hls_encode.hls_segment_durations, target)
     if durations is None:
@@ -526,6 +561,8 @@ async def get_downloaded_hls(
     rate = f"&fps={fps}" if fps else ""
     # A cast's id, carried down to its segments (see ``segment_settings``).
     rate += f"&live={quote(live)}" if live else ""
+    # A cast has no cookie: its token rides on every URL of the playlist.
+    rate += f"&pt={quote(pt)}" if pt else ""
     variants = await asyncio.to_thread(hls_encode.hls_variants, target)
     if rung is None:
         tracks = await asyncio.to_thread(downloaded.tracks_of, target)
@@ -669,6 +706,7 @@ async def get_downloaded_segment(
     rung: int = 0,
     fps: int = 0,
     live: str | None = None,
+    private: bool = Depends(media_gate),
 ) -> Response:
     """One segment of the playlist above, transcoded now if it is not cached.
 
@@ -676,7 +714,7 @@ async def get_downloaded_segment(
     what it is playing. Coalesced per segment, so read-ahead and a retry do not
     start the same encode twice.
     """
-    target = await asyncio.to_thread(_resolved, path, storage_id)
+    target = await asyncio.to_thread(_resolved, path, storage_id, private)
     check_fps(fps)
     rung, fps = await segment_settings(
         request, live, rung, fps, lambda: hls_encode.hls_variants(target)
@@ -713,6 +751,7 @@ async def get_downloaded_segment(
 async def get_downloaded_tracks(
     path: str = Query(...),
     storage_id: str = Query(storages.LOCAL, alias="storage"),
+    private: bool = Depends(media_gate),
 ) -> dict[str, Any]:
     """What is inside one stored file: its audio and subtitle tracks.
 
@@ -726,7 +765,7 @@ async def get_downloaded_tracks(
     scan deliberately ignores. Whether a subtitle was muxed in or downloaded
     separately is not something the player should have to care about.
     """
-    target = await asyncio.to_thread(_resolved, path, storage_id)
+    target = await asyncio.to_thread(_resolved, path, storage_id, private)
     tracks = await asyncio.to_thread(downloaded.tracks_of, target)
     sidecars = await asyncio.to_thread(downloaded.sidecar_subtitles, target)
 
@@ -772,12 +811,13 @@ async def get_downloaded_subtitle(
     index: int | None = None,
     sidecar: str | None = None,
     storage_id: str = Query(storages.LOCAL, alias="storage"),
+    private: bool = Depends(media_gate),
 ) -> FileResponse:
     """One subtitle track as WebVTT, ready for a `<track>` element.
 
     A sidecar is served as it lies; an embedded track is extracted and cached.
     """
-    target = await asyncio.to_thread(_resolved, path, storage_id)
+    target = await asyncio.to_thread(_resolved, path, storage_id, private)
 
     if sidecar is not None:
         match = next(
@@ -827,6 +867,7 @@ async def get_downloaded_subtitle(
 def get_downloaded_thumb(
     path: str = Query(...),
     storage_id: str = Query(storages.LOCAL, alias="storage"),
+    private: bool = Depends(media_gate),
 ) -> FileResponse:
     """A still from a stored file, for a title TMDB has no poster for.
 
@@ -834,7 +875,7 @@ def get_downloaded_thumb(
     on, so a shelf of unmatched titles costs one ffmpeg run each, once. Until it
     is made the answer is 404 with ``Retry-After``; see ``_THUMB_POOL``.
     """
-    target = _resolved(path, storage_id)
+    target = _resolved(path, storage_id, private)
     key = media_key(storage_id, path)
     thumb = tv_encode.cached_thumbnail(target, key)
     if thumb is None:
@@ -860,6 +901,7 @@ def get_downloaded_thumb(
 async def delete_downloaded_file(
     path: str = Query(...),
     storage_id: str = Query(storages.LOCAL, alias="storage"),
+    private: bool = Depends(session_gate),
 ) -> dict[str, str]:
     """Delete one downloaded file, and forget what was recorded about it."""
     # Checked here and not only by hiding the button: anything that can reach
@@ -868,7 +910,7 @@ async def delete_downloaded_file(
         raise HTTPException(
             status_code=403, detail="Deleting files is turned off in Settings"
         )
-    target = await asyncio.to_thread(_resolved, path, storage_id)
+    target = await asyncio.to_thread(_resolved, path, storage_id, private)
     if isinstance(target, remotefs.ServerFile):
         raise HTTPException(
             status_code=403, detail="Files on another sestudio are read only here"

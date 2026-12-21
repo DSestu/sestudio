@@ -19,11 +19,20 @@ from async_upnp_client.profiles.dlna import TransportState
 from sestudio import dlna, downloaded, interpolate, metrics
 from sestudio import hls_encode
 from sestudio import tv_encode
+from sestudio import private as pstore
 from sestudio import storage as storages
 from sestudio.web import forward
 from sestudio.web import hls as hls_builds
+from sestudio.web import ptoken
 from sestudio.web import tv as tv_pipe
-from sestudio.web.routes.downloaded import _on, _resolved, check_fps, offered_rung
+from sestudio.web.routes.downloaded import (
+    _on,
+    _resolved,
+    check_fps,
+    media_key,
+    offered_rung,
+    private_key,
+)
 from sestudio.web.proxy import master_variants
 from sestudio.web.routes.stream import short_token, source_qualities, transcode_source
 
@@ -120,14 +129,41 @@ class CastPlan(BaseModel):
     proxy_url: str
     mime_type: str
     duration: float | None = None
+    #: The token a private file's URLs (a Chromecast's HLS too) carry, else "".
+    pt: str = ""
 
 
-async def plan_cast(body: DlnaPlayRequest, request: Request) -> CastPlan:
+def _private_ok(request: Request, url: str) -> bool:
+    """Whether *url*, one of this server's media URLs, may reach a private storage
+    for this caller: a live session, or the ``pt=`` token the URL carries."""
+    if pstore.session(request):
+        return True
+    parsed = urllib.parse.urlparse(url)
+    if not parsed.path.startswith("/api/downloaded/"):
+        return False
+    q = urllib.parse.parse_qs(parsed.query)
+    key = media_key(q.get("storage", [storages.LOCAL])[0], q.get("path", [""])[0])
+    return ptoken.ok(request.app.state.proxy_secret, key, q.get("pt", [""])[0])
+
+
+def _is_private(url: str) -> bool:
+    parsed = urllib.parse.urlparse(url)
+    if not parsed.path.startswith("/api/downloaded/"):
+        return False
+    q = urllib.parse.parse_qs(parsed.query)
+    return private_key(q.get("path", [""])[0], q.get("storage", [storages.LOCAL])[0])
+
+
+async def plan_cast(
+    body: DlnaPlayRequest, request: Request, private: bool | None = None
+) -> CastPlan:
     """The path, type and length a TV is sent for ``body``: the file as it is,
     or re-encoded (a caption to burn, a lighter quality, another frame rate,
     another voice, a format a TV cannot read). Runs where the files are: on
     the server in use, through ``/api/cast/plan``, when another is in use."""
     check_fps(body.fps)
+    if private is None:  # a cast already running replays its own URL with True
+        private = pstore.session(request)
     mime_type = _MIME_BY_KIND.get(body.kind, "video/mp4")
     proxy_url = body.proxy_url
     duration: float | None = None
@@ -136,7 +172,7 @@ async def plan_cast(body: DlnaPlayRequest, request: Request) -> CastPlan:
         query = urllib.parse.parse_qs(parsed.query)
         stored = query.get("path", [""])[0]
         on = query.get("storage", [storages.LOCAL])[0]
-        target = await asyncio.to_thread(_resolved, stored, on)
+        target = await asyncio.to_thread(_resolved, stored, on, private)
         audio = int(query.get("audio", ["0"])[0])
         lang = body.subtitle_lang or ""
         burn = (
@@ -188,6 +224,10 @@ async def plan_cast(body: DlnaPlayRequest, request: Request) -> CastPlan:
             # Sent as it is — mkv, avi… — and a TV told "video/mp4" for one
             # answers "file cannot be recognized", so declare what it really is.
             mime_type = downloaded.media_type_for(stored)
+        if private_key(stored, on):
+            # The TV has no cookie: it gets a token for this one file (§14.0).
+            token = ptoken.mint(request.app.state.proxy_secret, media_key(on, stored))
+            proxy_url += f"&pt={token}"
     elif parsed.path == "/api/stream/proxy":
         token = urllib.parse.parse_qs(parsed.query).get("token", [""])[0]
         # A quality of a master that holds its own is read alone, not encoded
@@ -219,7 +259,12 @@ async def plan_cast(body: DlnaPlayRequest, request: Request) -> CastPlan:
             mime_type = tv_encode.TV_MEDIA_TYPE
             duration = probe.duration if probe else None
         proxy_url = proxy_url.replace(token, short_token(token))
-    return CastPlan(proxy_url=proxy_url, mime_type=mime_type, duration=duration)
+    token = urllib.parse.parse_qs(urllib.parse.urlparse(proxy_url).query).get(
+        "pt", [""]
+    )[0]
+    return CastPlan(
+        proxy_url=proxy_url, mime_type=mime_type, duration=duration, pt=token
+    )
 
 
 @router.post("/cast/plan")
@@ -228,7 +273,9 @@ async def cast_plan(body: DlnaPlayRequest, request: Request) -> CastPlan:
 
 
 @router.post("/cast/dlna/play")
-async def dlna_play(body: DlnaPlayRequest, request: Request) -> dict[str, Any]:
+async def dlna_play(
+    body: DlnaPlayRequest, request: Request, private: bool | None = None
+) -> dict[str, Any]:
     """Push a (proxied) stream URL to a previously discovered renderer."""
     renderers: dict[str, str] = getattr(request.app.state, "dlna_renderers", {})
     location = renderers.get(body.renderer_udn)
@@ -256,7 +303,7 @@ async def dlna_play(body: DlnaPlayRequest, request: Request) -> dict[str, Any]:
             raise HTTPException(r.status_code, detail)
         planned = CastPlan(**r.json())
     else:
-        planned = await plan_cast(body, request)
+        planned = await plan_cast(body, request, private)
     proxy_url, mime_type, duration = (
         planned.proxy_url,
         planned.mime_type,
@@ -293,7 +340,15 @@ async def dlna_play(body: DlnaPlayRequest, request: Request) -> dict[str, Any]:
     # A new video starts from what it was asked for, not the last one's changes.
     request.app.state.live.pop("dlna", None)
     request.app.state.dlna_live = "&live=dlna" in proxy_url
-    return {"status": "playing", "renderer": body.renderer_udn, "media_url": media_url}
+    secret = _is_private(body.proxy_url)
+    request.app.state.dlna_private = secret
+    # The token in media_url is for the TV, not for a device with no session.
+    shown = not secret or pstore.session(request)
+    return {
+        "status": "playing",
+        "renderer": body.renderer_udn,
+        "media_url": media_url if shown else "",
+    }
 
 
 @router.get("/media/options")
@@ -315,8 +370,10 @@ async def media_options(request: Request, url: str | None = None) -> dict[str, A
         last: DlnaPlayRequest | None = getattr(request.app.state, "dlna_play", None)
         if last is None:
             return none
-        url = last.proxy_url
-    found = await _variants_for(request, url)
+        url, mine = last.proxy_url, True
+    else:
+        mine = _private_ok(request, url)
+    found = await _variants_for(request, url, mine)
     if found is None:
         return none
     variants, fps = found
@@ -378,7 +435,7 @@ async def media_options(request: Request, url: str | None = None) -> dict[str, A
 
 
 async def _variants_for(
-    request: Request, url: str
+    request: Request, url: str, private: bool = False
 ) -> tuple[list[tuple[int, int, int, int]], float] | None:
     """The renditions of the media at *url*, and its own frame rate; None when
     it is not a stored file or a provider's stream, or cannot be read."""
@@ -389,6 +446,7 @@ async def _variants_for(
             _resolved,
             query.get("path", [""])[0],
             query.get("storage", [storages.LOCAL])[0],
+            private,
         )
         variants = await asyncio.to_thread(hls_encode.hls_variants, target)
         fps = (await asyncio.to_thread(downloaded.tracks_of, target)).video_fps
@@ -534,8 +592,8 @@ async def cast_live(body: CastLiveRequest, request: Request) -> dict[str, Any]:
     if not getattr(request.app.state, "dlna_live", False) or (
         token and source_qualities(request, token)
     ):
-        return {**await dlna_play(wanted, request), "restarted": True}
-    found = await _variants_for(request, last.proxy_url)
+        return {**await dlna_play(wanted, request, True), "restarted": True}
+    found = await _variants_for(request, last.proxy_url, True)
     rung = offered_rung(found[0], body.quality) if found and body.quality else 0
     request.app.state.live.setdefault("dlna", {}).update(rung=rung, fps=fps)
     request.app.state.dlna_play = wanted
@@ -557,7 +615,10 @@ def _cast_file(request: Request, url: str | None) -> tuple[str, str, int, str | 
     if parsed.path.startswith("/api/stream/"):
         return query.get("live", [""])[0], "", 0, None
     live = query.get("live", [live])[0]
-    return live, query.get("path", [""])[0], int(query.get("audio", ["0"])[0]), lang
+    path = media_key(
+        query.get("storage", [storages.LOCAL])[0], query.get("path", [""])[0]
+    )
+    return live, path, int(query.get("audio", ["0"])[0]), lang
 
 
 @router.get("/cast/tracks")
@@ -566,11 +627,14 @@ async def cast_tracks(request: Request, url: str | None = None) -> dict[str, Any
     a Chromecast's playlist, or without it the DLNA TV's — and those playing.
     Empty for a provider's stream, which comes with one of each."""
     live, path, audio, lang = _cast_file(request, url)
-    if not path:
+    shown = _private_ok(request, url) if url else pstore.session(request)
+    # The TV's own file, asked without a session, says nothing; a URL is judged
+    # like any other media URL (an unknown id's own answer).
+    if not path or (url is None and not shown and private_key(path)):
         return {"audio": [], "subtitles": [], "audio_now": 0, "lang_now": None}
     from sestudio.web.routes.downloaded import get_downloaded_tracks
 
-    found = await get_downloaded_tracks(path)
+    found = await get_downloaded_tracks(path, storages.LOCAL, shown)
     changed = request.app.state.live.get(live) or {}
     return {
         **found,
@@ -618,7 +682,7 @@ async def cast_set_tracks(body: CastTracksRequest, request: Request) -> dict[str
             "subtitle_lang": changes.get("lang", last.subtitle_lang),
         }
     )
-    return {**await dlna_play(wanted, request), "restarted": True}
+    return {**await dlna_play(wanted, request, True), "restarted": True}
 
 
 def _active_dmr(request: Request):
@@ -700,9 +764,14 @@ async def dlna_status(request: Request) -> dict[str, Any]:
         clock = _server_clock(request.app.state, dmr)
         if clock is not None:
             position, duration = clock
+        hidden = getattr(request.app.state, "dlna_private", False) and not (
+            pstore.session(request)
+        )
         return {
             "connected": True,
-            "title": getattr(request.app.state, "dlna_title", "")
+            "title": "Something is playing"
+            if hidden
+            else getattr(request.app.state, "dlna_title", "")
             or (dmr.media_title or ""),
             "state": getattr(state, "value", str(state)) if state is not None else "",
             "position": position,
@@ -711,7 +780,9 @@ async def dlna_status(request: Request) -> dict[str, Any]:
             "muted": bool(dmr.is_volume_muted),
             "can_pause": bool(dmr.can_pause),
             # What it was sent: the player tells the station's stream from a video.
-            "media": getattr(
+            "media": ""
+            if hidden
+            else getattr(
                 getattr(request.app.state, "dlna_play", None), "proxy_url", ""
             ),
         }

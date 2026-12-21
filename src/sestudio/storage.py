@@ -19,11 +19,13 @@ import httpx
 import secrets
 import threading
 import time
+import types
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 from sestudio import errors, remotefs, vault
+from sestudio import private as pstore
 from sestudio.config import (
     FOLDER_STORAGE,
     LOCAL_STORAGE,
@@ -67,21 +69,32 @@ class Invalid(errors.Invalid):
     pass
 
 
-def all_storages() -> list[dict[str, Any]]:
+def all_storages(private: bool = False) -> list[dict[str, Any]]:
     """``local`` first, then the others in the order they were added, then the
-    shares opened here as a bridge."""
-    return [*load_config().storages, *_temporary.values()]
+    shares opened here as a bridge. The private storages (SPEC-private-mode §3.5)
+    come last, and only when asked: a server job, or a client with a session."""
+    base = [*load_config().storages, *_temporary.values()]
+    return [*base, *pstore.storages()] if private else base
 
 
-def get(storage_id: str) -> dict[str, Any]:
-    for s in all_storages():
+def visible(request: Any) -> list[dict[str, Any]]:
+    """The storages this client may see."""
+    return all_storages(private=pstore.session(request))
+
+
+def get(storage_id: str, private: bool = False) -> dict[str, Any]:
+    for s in all_storages(private):
         if s["id"] == storage_id:
             return s
     raise Invalid(f"unknown storage: {storage_id}")
 
 
+def private_ids() -> set[str]:
+    return pstore.ids()
+
+
 def download_target() -> dict[str, Any]:
-    return next(s for s in all_storages() if s["download"])
+    return next(s for s in all_storages() if s["download"])  # never a private one
 
 
 def _roles(kind: str, roles: list[str]) -> list[str]:
@@ -106,6 +119,7 @@ def add(
     bridge: bool = False,
     via: str = "",
     auto: bool = True,
+    private: bool = False,
 ) -> dict[str, Any]:
     """Add a storage. *bridge* marks another sestudio that opens shares on its
     own network for this one (SPEC-storage §10). *network* carries an FTP, SFTP or SMB server's fields
@@ -114,6 +128,11 @@ def add(
     label = label.strip()
     s: dict[str, Any] = {"kind": kind}
     password = ""
+    if private:
+        # shortcut: video only and no bridge; a private storage never feeds music or a bridge
+        roles = ["video"]
+        if kind == BRIDGED or bridge:
+            raise Invalid("A share opened through a bridge cannot be private yet")
     if kind == FOLDER:
         folder = Path(path.strip()).expanduser()
         if not path.strip() or not folder.is_dir():
@@ -171,6 +190,15 @@ def add(
     }
     if kind == BRIDGED:
         _bridge_open(s, password)  # refused there: nothing is saved here
+    if private:
+        s["private"] = True
+        pstore.update(
+            lambda st: (
+                st["storages"].append(s),
+                password and st["secrets"].__setitem__(s["id"], {"password": password}),
+            )
+        )
+        return s
     if password:
         vault.put(s["id"], {"password": password})
     update_config(lambda cfg: cfg.storages.append(s))
@@ -232,7 +260,7 @@ def _network_fields(kind: str, path: str, net: dict[str, Any]) -> dict[str, Any]
     return out
 
 
-def _edit(storage_id: str, change) -> dict[str, Any]:
+def _edit(storage_id: str, change, private: bool = False) -> dict[str, Any]:
     edited: list[dict[str, Any]] = []
 
     def apply(cfg) -> None:
@@ -243,22 +271,30 @@ def _edit(storage_id: str, change) -> dict[str, Any]:
                 return
         raise Invalid(f"unknown storage: {storage_id}")
 
+    if private and storage_id in pstore.ids():
+        # the store holds the same dicts as the config, so the same `change` applies
+        pstore.update(lambda st: apply(types.SimpleNamespace(storages=st["storages"])))
+        return edited[0] | {"private": True}
     update_config(apply)
     return edited[0]
 
 
-def rename(storage_id: str, label: str) -> dict[str, Any]:
+def rename(storage_id: str, label: str, private: bool = False) -> dict[str, Any]:
     def change(_cfg, s):
         s["label"] = label.strip() or s["label"]
 
-    return _edit(storage_id, change)
+    return _edit(storage_id, change, private)
 
 
-def set_roles(storage_id: str, roles: list[str]) -> dict[str, Any]:
+def set_roles(
+    storage_id: str, roles: list[str], private: bool = False
+) -> dict[str, Any]:
     def change(_cfg, s):
         s["roles"] = _roles(s["kind"], roles)
+        if storage_id in pstore.ids() and s["roles"] != ["video"]:
+            raise Invalid("A private storage holds video only")
 
-    return _edit(storage_id, change)
+    return _edit(storage_id, change, private)
 
 
 def set_bridge(storage_id: str, on: bool) -> dict[str, Any]:
@@ -279,6 +315,8 @@ def set_download(storage_id: str) -> dict[str, Any]:
     """Make *storage_id* the one storage new downloads go to."""
 
     def change(cfg, s):
+        if s.get("private") or s["id"] in pstore.ids():
+            raise Invalid("Downloads cannot go to a private storage")
         if s["kind"] not in (FOLDER, *NETWORK):
             raise Invalid(
                 "Downloads can only go to a folder or an FTP, SFTP or SMB server"
@@ -289,10 +327,27 @@ def set_download(storage_id: str) -> dict[str, Any]:
     return _edit(storage_id, change)
 
 
-def remove(storage_id: str) -> dict[str, Any]:
+def remove(storage_id: str, private: bool = False) -> dict[str, Any]:
     """Forget a storage; its files are never touched. The download target moves to ``local``."""
     if storage_id == LOCAL:
         raise Invalid("This PC cannot be removed")
+    if private and storage_id in pstore.ids():
+        gone = get(storage_id, True)
+
+        def drop(st) -> None:
+            st["storages"] = [x for x in st["storages"] if x["id"] != storage_id]
+            for part in ("secrets", "listings"):
+                st[part].pop(storage_id, None)
+            st["downloaded"] = {
+                k: v
+                for k, v in st["downloaded"].items()
+                if k.partition(":")[0] != storage_id
+            }
+
+        pstore.update(drop)
+        _forget(storage_id)
+        remotefs.forget(storage_id)
+        return gone
     if storage_id in _temporary:
         return close_temporary(storage_id)
     removed: list[dict[str, Any]] = []
@@ -317,6 +372,86 @@ def remove(storage_id: str) -> dict[str, Any]:
     vault.drop(storage_id)
     remotefs.forget(storage_id)
     return gone
+
+
+def make_private(storage_id: str) -> dict[str, Any]:
+    """Move a storage's record, secrets, listing and file records into the private
+    store, then wipe the plain copies (SPEC-private-mode §3.2, trap 4)."""
+    from sestudio import library
+
+    s = dict(get(storage_id))
+    if storage_id == LOCAL or s.get("download") or s.get("temporary"):
+        raise Invalid(
+            "This storage takes downloads or is built in: it cannot be private"
+        )
+    if s["kind"] in (BRIDGED, YTMUSIC) or s.get("bridge") or s["roles"] != ["video"]:
+        raise Invalid("Only a video-only storage can be private")
+    listing = [dataclasses.asdict(f) for f in _kept(storage_id)]
+    secret = vault.get(storage_id)
+    rows = library.take_downloaded_files(storage_id)
+    s["private"] = True
+
+    def move(st) -> None:
+        st["storages"].append(s)
+        st["listings"][storage_id] = listing
+        st["downloaded"].update(rows)
+        if secret:
+            st["secrets"][storage_id] = secret
+
+    pstore.update(move)
+    _drop_plain(storage_id)
+    update_config(
+        lambda cfg: setattr(
+            cfg, "storages", [x for x in cfg.storages if x["id"] != storage_id]
+        )
+    )
+    _forget(storage_id)
+    library.vacuum()
+    return s
+
+
+def _drop_plain(storage_id: str) -> None:
+    """Remove *storage_id*'s secrets from secrets.json (``vault.drop`` goes to the store
+    once the id is private)."""
+    data = vault._read()
+    if data.pop(storage_id, None) is not None:
+        vault._write(data)
+
+
+def make_public(storage_id: str) -> dict[str, Any]:
+    """The way back: the private record, secrets, listing and file records return to
+    the config, ``secrets.json``, ``storage/`` and the database."""
+    from sestudio import library
+
+    s = get(storage_id, True)
+    if not s.get("private"):
+        raise Invalid(f"unknown storage: {storage_id}")
+    store = pstore.load()
+    listing = store["listings"].get(storage_id, [])
+    secret = dict(store["secrets"].get(storage_id, {}))
+    rows = {
+        k: v
+        for k, v in store["downloaded"].items()
+        if k.partition(":")[0] == storage_id
+    }
+    s.pop("private", None)
+    update_config(lambda cfg: cfg.storages.append(s))
+
+    def drop(st) -> None:
+        st["storages"] = [x for x in st["storages"] if x["id"] != storage_id]
+        for part in ("secrets", "listings"):
+            st[part].pop(storage_id, None)
+        for k in rows:
+            st["downloaded"].pop(k, None)
+
+    pstore.update(drop)
+    if secret:
+        vault.put(storage_id, secret)
+    for k, v in rows.items():
+        library.set_downloaded_file(k, v)
+    write_json_atomic(_list_file(storage_id), listing)
+    _forget_memory(storage_id)
+    return s
 
 
 # --- shares opened through a bridge (SPEC-storage §10) --------------------------
@@ -652,7 +787,10 @@ def _kept(storage_id: str) -> list[Any]:
     from sestudio import downloaded
 
     try:
-        rows = json.loads(_list_file(storage_id).read_text("utf-8"))
+        if storage_id in pstore.ids():
+            rows = pstore.load()["listings"].get(storage_id, [])
+        else:
+            rows = json.loads(_list_file(storage_id).read_text("utf-8"))
         return [downloaded.DownloadedFile(**r) for r in rows]
     except (OSError, ValueError, TypeError):
         return []
@@ -667,9 +805,12 @@ def kept_for(root: str) -> list[Any]:
 
 
 def _keep(storage_id: str, files: list[Any]) -> None:
-    path = _list_file(storage_id)
+    rows = [dataclasses.asdict(f) for f in files]
     try:
-        write_json_atomic(path, [dataclasses.asdict(f) for f in files])
+        if storage_id in pstore.ids():  # a private listing never reaches storage/
+            pstore.update(lambda st: st["listings"].__setitem__(storage_id, rows))
+        else:
+            write_json_atomic(_list_file(storage_id), rows)
     except OSError:
         pass  # only the copy kept for when it is away is lost
 
@@ -772,11 +913,15 @@ def invalidate(storage_id: str | None = None) -> None:
                 entry["at"] = 0.0
 
 
-def _forget(storage_id: str) -> None:
-    from sestudio import upnpfs
-
+def _forget_memory(storage_id: str) -> None:
     with _lock:
         _state.pop(storage_id, None)
         _lists.pop(storage_id, None)
+
+
+def _forget(storage_id: str) -> None:
+    from sestudio import upnpfs
+
+    _forget_memory(storage_id)
     _list_file(storage_id).unlink(missing_ok=True)
     upnpfs.forget(storage_id)
