@@ -18,6 +18,7 @@ import threading
 from pathlib import PurePosixPath
 from typing import Any
 
+from sestudio import private
 from sestudio.config import config_dir
 from sestudio.remotefs import RemoteFile, _Stat
 from sestudio.util import write_json_atomic
@@ -225,6 +226,8 @@ def load(s: dict[str, Any]) -> None:
             index.setdefault(str(parent), None)
     with _lock:
         _index[s["id"]] = index
+    if s["id"] in private.ids():  # a private index stays in memory (SPEC-private-mode)
+        return
     try:
         write_json_atomic(_index_file(s["id"]), index)
     except OSError:
@@ -236,6 +239,8 @@ def index_of(s: dict[str, Any]) -> dict[str, dict[str, Any] | None]:
         if s["id"] in _index:
             return _index[s["id"]]
     try:
+        if s["id"] in private.ids():
+            raise OSError  # never read from disk: it is not there
         index = json.loads(_index_file(s["id"]).read_text("utf-8"))
     except (OSError, ValueError):
         index = {"/": None}

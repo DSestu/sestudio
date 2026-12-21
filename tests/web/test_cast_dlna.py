@@ -257,7 +257,7 @@ def _cast_stored(
     monkeypatch.setattr(
         cast,
         "_resolved",
-        lambda path, storage="local": (
+        lambda path, storage="local", _private=False: (
             calls.update(storage=storage) or Path("/films") / path
         ),
     )
@@ -373,7 +373,9 @@ def test_options_say_when_ai_is_still_being_fetched(client, monkeypatch):
     )
     monkeypatch.setattr(cast.downloaded, "tracks_of", lambda f: tracks)
     monkeypatch.setattr(
-        cast, "_resolved", lambda path, _storage="local": Path("/films") / path
+        cast,
+        "_resolved",
+        lambda path, _storage="local", _private=False: Path("/films") / path,
     )
     monkeypatch.setattr(
         cast.interpolate, "status", lambda: {"available": False, "preparing": True}
@@ -395,7 +397,9 @@ def test_options_say_how_fast_each_drawn_setting_draws(client, monkeypatch):
     )
     monkeypatch.setattr(cast.downloaded, "tracks_of", lambda f: tracks)
     monkeypatch.setattr(
-        cast, "_resolved", lambda path, _storage="local": Path("/films") / path
+        cast,
+        "_resolved",
+        lambda path, _storage="local", _private=False: Path("/films") / path,
     )
     monkeypatch.setattr(cast.interpolate, "status", lambda: {"gpu": True})
     # 100 in-betweens a second at 1080p, encoding free.
@@ -424,7 +428,9 @@ def test_options_say_why_no_rate_is_drawn(client, monkeypatch, status, state):
     )
     monkeypatch.setattr(cast.downloaded, "tracks_of", lambda f: tracks)
     monkeypatch.setattr(
-        cast, "_resolved", lambda path, _storage="local": Path("/films") / path
+        cast,
+        "_resolved",
+        lambda path, _storage="local", _private=False: Path("/films") / path,
     )
     monkeypatch.setattr(cast.interpolate, "status", lambda: status)
 
@@ -465,7 +471,9 @@ def test_frame_rates_offered_depend_on_the_source_and_the_gpu(
     )
     monkeypatch.setattr(cast.downloaded, "tracks_of", lambda f: tracks)
     monkeypatch.setattr(
-        cast, "_resolved", lambda path, _storage="local": Path("/films") / path
+        cast,
+        "_resolved",
+        lambda path, _storage="local", _private=False: Path("/films") / path,
     )
     monkeypatch.setattr(cast.interpolate, "status", lambda: {"gpu": gpu})
     # Drawing alone, at 1080p: *speed* in-betweens a second.
@@ -693,7 +701,7 @@ def test_a_cast_s_voice_and_captions_change_in_place(client, monkeypatch):
     from sestudio.web import tv
     from sestudio.web.routes import downloaded as route
 
-    async def tracks(path):
+    async def tracks(path, *_):
         assert path == "Film.mkv"
         return {"audio": [{"index": 0}, {"index": 1}], "subtitles": [{"lang": "fr"}]}
 

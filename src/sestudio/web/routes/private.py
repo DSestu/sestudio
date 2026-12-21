@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import collections
 import time
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel
 
 from sestudio import private
+from sestudio.web.routes.storages import NewStorage, add_storage_row
 
 router = APIRouter(prefix="/private")
 
@@ -72,6 +74,15 @@ def lock(request: Request, response: Response) -> dict[str, bool]:
     private.close_session(request.cookies.get(private.COOKIE))
     response.delete_cookie(private.COOKIE, path="/")
     return {"open": False}
+
+
+@router.post("/storages")
+def add_private_storage(body: NewStorage, request: Request) -> dict[str, Any]:
+    """Add a storage that lives only in the private store (video only, never a
+    download target). Needs a live session."""
+    if not private.session(request):
+        raise _no()
+    return add_storage_row(body, True)
 
 
 @router.post("/passphrase")

@@ -23,7 +23,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from sestudio import downloaded, errors, library, remotefs, storage
+from sestudio import downloaded, errors, library, private, remotefs, storage
 
 logger = logging.getLogger(__name__)
 
@@ -89,12 +89,14 @@ _leftovers: list[Any] = []
 # --- reading and writing any storage --------------------------------------------
 
 
-def _split(key: str) -> tuple[str, str]:
+def _split(key: str, private: bool = True) -> tuple[str, str]:
+    """(storage, path) of a key. Jobs see every storage; a client's request only
+    the ones it may (*private* false: a private id is just part of the path)."""
     head, colon, rest = key.partition(":")
     if (
         colon
         and head != storage.LOCAL
-        and any(s["id"] == head for s in storage.all_storages())
+        and any(s["id"] == head for s in storage.all_storages(private))
     ):
         return head, rest
     return storage.LOCAL, key
@@ -187,6 +189,7 @@ def create(
     folder: str | None = None,
     label: str = "",
     dests: list[str] | None = None,
+    private: bool = False,
 ) -> Transfer:
     """Plan a transfer and queue it. *dests*, when given, is where each file lands
     in the destination, in the order of *keys*; *folder*, where they all land
@@ -200,7 +203,7 @@ def create(
     if dests is not None and len(dests) != len(keys):
         raise Invalid("One destination per file")
     where = dict(zip(keys, dests)) if dests is not None else {}
-    dest = storage.get(to)
+    dest = storage.get(to, private)
     if dest["kind"] not in (
         storage.FOLDER,
         *storage.NETWORK,
@@ -211,8 +214,8 @@ def create(
         raise Invalid(f"{dest['label']} is offline")
     items: list[Item] = []
     for key in dict.fromkeys(keys):
-        sid, rel = _split(key)
-        src = storage.get(sid)
+        sid, rel = _split(key, private)
+        src = storage.get(sid, private)
         if sid == to:
             raise Invalid(f"Already on {dest['label']}")
         if src["kind"] == storage.REMOTE:
@@ -256,9 +259,9 @@ def create(
     return job
 
 
-def folders(storage_id: str, rel: str = "") -> list[str]:
+def folders(storage_id: str, rel: str = "", private: bool = False) -> list[str]:
     """The folders directly inside *rel* on a storage, for choosing where files go."""
-    s = storage.get(storage_id)
+    s = storage.get(storage_id, private)
     if not storage.online(s):
         raise Invalid(f"{s['label']} is offline")
     parts = [p for p in rel.split("/") if p not in ("", ".")]
@@ -279,18 +282,25 @@ def folders(storage_id: str, rel: str = "") -> list[str]:
     return sorted((n for n in names if not n.startswith(".")), key=str.lower)
 
 
-def all_jobs() -> list[dict[str, Any]]:
+def _touches_private(job: Transfer) -> bool:
+    mine = storage.private_ids()
+    return job.to in mine or any(_split(i.source)[0] in mine for i in job.items)
+
+
+def all_jobs(private: bool = False) -> list[dict[str, Any]]:
+    """Every job; the ones touching a private storage only for *private*."""
     with _lock:
         return [
             j.public()
             for j in sorted(_jobs.values(), key=lambda j: j.created, reverse=True)
+            if private or not _touches_private(j)
         ]
 
 
-def control(job_id: str, action: str) -> dict[str, Any]:
+def control(job_id: str, action: str, private: bool = False) -> dict[str, Any]:
     with _wake:
         job = _jobs.get(job_id)
-        if job is None:
+        if job is None or (not private and _touches_private(job)):
             raise Invalid("No such transfer")
         if action == "pause" and job.status in ("queued", "running"):
             job.status = "paused"
@@ -443,7 +453,7 @@ def sweep_stale_parts(max_age: float = 3600.0) -> int:
     """Delete temporary copies a crash left in folder storages (older than
     *max_age* seconds, so one being written now is never touched); returns how many."""
     removed, cutoff = 0, time.time() - max_age
-    for s in storage.all_storages():
+    for s in storage.all_storages(True):
         if s["kind"] != storage.FOLDER:
             continue
         for dirpath, _dirs, names in os.walk(s["path"]):
@@ -461,7 +471,7 @@ def sweep_stale_parts(max_age: float = 3600.0) -> int:
 
 
 def _run_job(job: Transfer) -> None:
-    dest = storage.get(job.to)
+    dest = storage.get(job.to, True)
     for item in job.items:
         if item.status != "waiting":
             continue
@@ -469,7 +479,7 @@ def _run_job(job: Transfer) -> None:
             break
         try:
             sid, rel = _split(item.source)
-            src = storage.get(sid)
+            src = storage.get(sid, True)
             source = _opener(src, rel)
             target = _opener(dest, item.dest)
             if _exists(target):
@@ -496,7 +506,7 @@ def _run_job(job: Transfer) -> None:
             if cancelled:
                 break  # the source stays whole
             new_key = _key(job.to, _relative(dest, target))
-            meta = library.downloaded_files().get(item.source)
+            meta = library.downloaded_files(True).get(item.source)
             if meta:
                 library.set_downloaded_file(new_key, meta)
             if job.mode == "move":
@@ -513,7 +523,16 @@ def _run_job(job: Transfer) -> None:
                 with _wake:
                     job.status, job.waiting = "paused", away
                 return
-            logger.warning("Transfer %s: %s failed: %s", job.id, item.source, exc)
+            if _touches_private(job):
+                # names, paths and the error's own words stay out of the log
+                logger.warning(
+                    "Transfer %s (%s): a file failed (%s)",
+                    job.id,
+                    private.short(job.to),
+                    type(exc).__name__,
+                )
+            else:
+                logger.warning("Transfer %s: %s failed: %s", job.id, item.source, exc)
             item.status, item.error = "failed", str(exc) or type(exc).__name__
     with _wake:
         if job.status != "cancelled":
@@ -529,11 +548,11 @@ def _away(source_key: str, to: str) -> str:
     either side, that went away. Empty when nothing is away."""
     for sid in (_split(source_key)[0], to):
         try:
-            s = storage.get(sid)
+            s = storage.get(sid, True)
         except storage.Invalid:
             continue
         if s["kind"] == storage.BRIDGED and not storage.online(s):
-            via = storage.get(s["via"])["label"]
+            via = storage.get(s["via"], True)["label"]
             return f"{via} on {s['wifi']}" if s.get("wifi") else via
     return ""
 

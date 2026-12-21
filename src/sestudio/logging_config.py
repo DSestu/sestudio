@@ -3,6 +3,7 @@ from __future__ import annotations
 import collections
 import logging
 import threading
+from typing import Any
 
 from rich.console import Console
 from rich.logging import RichHandler
@@ -23,6 +24,10 @@ _SEARCHES = (
     "/api/tmdb/people",
     "/api/tmdb/suggest",
     "/api/music/search",
+    # a private file's path, storage id and cast token ride in these queries
+    "/api/downloaded/",
+    "/api/cast/tracks",
+    "/api/media/",
 )
 
 
@@ -34,12 +39,23 @@ def scrub(record: logging.LogRecord) -> bool:
         if any(isinstance(a, str) and a.startswith("/api/private/") for a in args):
             return False
         record.args = tuple(
-            a.split("?", 1)[0]
+            _mask_ids(a.split("?", 1)[0])
             if isinstance(a, str) and a.startswith(_SEARCHES) and "?" in a
-            else a
+            else _mask_ids(a)
             for a in args
         )
     return True
+
+
+def _mask_ids(arg: Any) -> Any:
+    """A private storage's id in a path becomes its short hash (SPEC-private-mode §3.4)."""
+    from sestudio import private
+
+    if not isinstance(arg, str) or not arg.startswith("/api/"):
+        return arg
+    for sid in private.ids():
+        arg = arg.replace(sid, private.short(sid))
+    return arg
 
 
 def setup_logging(verbose: bool = False) -> None:

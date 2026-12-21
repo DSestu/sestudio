@@ -181,6 +181,39 @@ def ensure() -> None:
             save(_empty())
 
 
+def update(change: Any) -> None:
+    """Run *change(store)* on the store and write it back, under one lock."""
+    with _lock:
+        store = load()
+        change(store)
+        save(store)
+
+
+def storages() -> list[dict[str, Any]]:
+    """The private storages, each marked ``private`` (SPEC-private-mode §3.2)."""
+    try:
+        return [s | {"private": True} for s in load()["storages"]]
+    except (OSError, Unreadable):  # no store yet, or unreadable: nothing private
+        return []
+
+
+def ids() -> set[str]:
+    """Ids of the private storages."""
+    return {s["id"] for s in storages()}
+
+
+def downloaded() -> dict[str, Any]:
+    try:
+        return dict(load()["downloaded"])
+    except (OSError, Unreadable):
+        return {}
+
+
+def short(storage_id: str) -> str:
+    """What logs say about a private storage instead of its id or path."""
+    return "private:" + hashlib.sha256(storage_id.encode()).hexdigest()[:6]
+
+
 # --- passphrase -------------------------------------------------------------
 
 
