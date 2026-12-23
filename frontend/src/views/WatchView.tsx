@@ -968,6 +968,11 @@ export default function WatchView({
   }
 
   /** The playlist; the desktop copy carries the pin and follows its sheet in. */
+  const nextLabel = nextEp ? `S${season} · E${String(nextEp.number).padStart(2, '0')}` : null
+  const playNext = () => {
+    const next = detail?.episodes.find(e => e.number === nextEp?.number)
+    if (next) selectEpisode(next)
+  }
   const renderList = (desktop: boolean) => detail && (
     <EpisodeList
       filmLabel={isVideo ? 'Video' : undefined}
@@ -997,6 +1002,11 @@ export default function WatchView({
       headerAction={desktop ? pin : undefined}
       followIn={desktop}
       onHeaderClick={desktop ? togglePlaylistCollapsed : undefined}
+      nextLabel={nextLabel}
+      onNext={playNext}
+      shuffle={shuffleOn}
+      nextNumber={nextNumber}
+      onShuffle={setShuffle}
     />
   )
 
@@ -1674,17 +1684,14 @@ export default function WatchView({
                 seasons={showSeasons}
                 seasonLists={seasonLists}
                 currentNumber={currentNumber}
-                nextLabel={nextEp ? `S${season} · E${String(nextEp.number).padStart(2, '0')}` : null}
+                nextLabel={nextLabel}
                 shuffle={shuffleOn}
                 nextNumber={nextEp?.number}
                 onShuffle={setShuffle}
                 watchOf={watchOf}
                 onPlay={selectEpisode}
                 onPlayOther={switchSeason}
-                onNext={() => {
-                  const next = detail.episodes.find(e => e.number === nextEp?.number)
-                  if (next) selectEpisode(next)
-                }}
+                onNext={playNext}
                 onOpen={() => setPeek(true)}
                 hidden={!collapsed || peek}
                 leaving={!collapsed}
