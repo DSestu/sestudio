@@ -12,7 +12,7 @@ const cells = (rates: number[], source = 24): Cell[] => Object.entries(G).flatMa
 const L = 14e6
 const at = (all: Cell[], h: number, r: number) => all.find(c => c.height === h && c.rate === r)!
 const base = (all: Cell[], h: number, r: number, over: Partial<Situation> = {}): Situation => ({
-  cells: all, current: at(all, h, r), link: L, behind: false, serverAhead: 40, clientAhead: 25,
+  cells: all, current: at(all, h, r), link: L, behind: false, serverAhead: 40, working: true, clientAhead: 25,
   sourceFps: 24, preparing: false, hasAi: all.some(c => c.drawn), ...over,
 })
 
@@ -32,6 +32,14 @@ describe('verdictOf', () => {
     expect(v.tone).toBe('warn')
     expect(v.lead).toBe('AI frames are the slow part: the GPU draws 1080p48 at 0.9× real time, so you see the source’s 24 fps.')
     expect(v.hint).toBe('720p48 or 1080p30 keep the AI frames on screen.')
+  })
+
+  it('names the server only while it is making video', () => {
+    const stuck = { serverAhead: 0, clientAhead: 0 }
+    expect(verdictOf(base(all, 1080, 48, stuck)).key).toMatch(/^server/)
+    expect(verdictOf(base(all, 1080, 48, { ...stuck, working: false })).key).toMatch(/^idle/)
+    // An older server doesn't say.
+    expect(verdictOf(base(all, 1080, 48, { ...stuck, working: null })).key).toMatch(/^server/)
   })
 
   it('names the connection, and what fits at the same rate', () => {

@@ -7,6 +7,10 @@ const lower = (label: string) => label[0].toLowerCase() + label.slice(1)
 
 // One voice for the stall overlay and the performance graphs.
 export const serverSlow = (who: string, why: string) => `The ${who} is the slow part: ${why}.`
+/** The server is making nothing and the player holds nothing: neither is slow. */
+export const isIdle = (r: { working: boolean | null; serverAhead: number | null; clientAhead: number | null }) =>
+  r.working === false && r.serverAhead !== null && r.serverAhead < LOW && (r.clientAhead ?? 0) < 1
+export const IDLE = 'The player isn’t asking the server for any video.'
 export const connectionSlow = (why: string) => `Your connection is the slow part: ${why}.`
 
 /** A bandwidth a quality needs. */
@@ -20,6 +24,8 @@ export interface Need {
 export interface Reading {
   /** Seconds the server has ready past the playhead, at the rate playing. */
   serverAhead: number | null
+  /** Whether the server is making any of it now; null when it cannot be told. */
+  working: boolean | null
   /** Seconds the player has buffered; null on a TV, which doesn't say. */
   clientAhead: number | null
   /** The connection's speed, bits a second. */
@@ -40,7 +46,8 @@ export interface Verdict {
 /** Which stage limits playback, and what to change, in one sentence. */
 export function diagnose(r: Reading): Verdict | null {
   const busy = r.load.find(l => l.value >= 90)
-  if (r.serverAhead !== null && r.serverAhead < LOW) {
+  if (isIdle(r)) return { warn: false, text: IDLE }
+  if (r.serverAhead !== null && r.serverAhead < LOW && r.working !== false) {
     const why = `it has ${secs(r.serverAhead)} ready past the playhead${busy ? `, ${busy.label} at ${Math.round(busy.value)}%` : ''}`
     return { warn: true, text: `${serverSlow('server', why)} Lower the frame rate or the quality.` }
   }

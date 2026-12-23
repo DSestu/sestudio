@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { diagnose, type Reading } from './playbackDiagnosis'
+import { diagnose, IDLE, type Reading } from './playbackDiagnosis'
 
 const base: Reading = {
   serverAhead: 40,
+  working: true,
   clientAhead: 30,
   link: 20e6,
   need: { label: 'Now 1080p24', bps: 6e6 },
@@ -14,6 +15,12 @@ const base: Reading = {
 }
 
 describe('diagnose', () => {
+  it('blames nobody when the player asks for nothing', () => {
+    expect(diagnose({ ...base, serverAhead: 0, clientAhead: 0, working: false })).toEqual({ warn: false, text: IDLE })
+    // The end of the video: all made, nothing more to ask for.
+    expect(diagnose({ ...base, serverAhead: 3, working: false })?.text).not.toMatch(/slow part/)
+  })
+
   it('blames the server when it has little ready, naming a part that is maxed out', () => {
     const v = diagnose({ ...base, serverAhead: 2, clientAhead: 2, load: [{ label: 'GPU', value: 97 }] })
     expect(v?.warn).toBe(true)
@@ -42,6 +49,6 @@ describe('diagnose', () => {
   })
 
   it('says nothing before anything is measured', () => {
-    expect(diagnose({ serverAhead: null, clientAhead: null, link: null, need: null, others: [], load: [] })).toBeNull()
+    expect(diagnose({ serverAhead: null, working: null, clientAhead: null, link: null, need: null, others: [], load: [] })).toBeNull()
   })
 })

@@ -110,16 +110,17 @@ export default function BrowserPerformance({ source, compact }: { source: Stream
     ...(m.cpu !== null ? [{ label: 'CPU', value: m.cpu }] : []),
   ]
   const verdict = verdictOf({
-    cells, current: cur, link, behind, serverAhead: m.ahead, clientAhead: sample.client,
+    cells, current: cur, link, behind, serverAhead: m.ahead, working: m.working, clientAhead: sample.client,
     busy: load.find(l => l.value >= BUSY), sourceFps: src, preparing, hasAi,
   })
   const name = cellName(cur)
   const serverSlow = verdict.key.startsWith('server')
-  const linkSlow = link !== null && link < cur.bps
+  const idle = verdict.key.startsWith('idle')
+  const linkSlow = !idle && link !== null && link < cur.bps
   const pv = !compact && hover ? hover : null
 
   const srcCard: Kpi = {
-    id: 'src', title: 'Source', value: direct ? 'Direct' : serverSlow ? 'Falling behind' : 'Keeping up',
+    id: 'src', title: 'Source', value: direct ? 'Direct' : serverSlow ? 'Falling behind' : idle ? 'Idle' : 'Keeping up',
     sub: `${m.cpu !== null ? `CPU ${Math.round(m.cpu)}% · ` : ''}${direct ? 'nothing encoded' : `${Math.round(m.ahead ?? 0)} s encoded ahead`}`, bar: (m.cpu ?? 0) / 100,
     state: serverSlow ? 'lim' : undefined, preview: pv ? { dim: true } : undefined,
   }

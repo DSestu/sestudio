@@ -171,6 +171,7 @@ export default function PerformancePanel({ url, position, clientAhead, linkSpeed
   const verdict = latest
     ? diagnose({
       serverAhead,
+      working: latest.metrics.working,
       clientAhead: clientAhead ? latest.client : null,
       link: latest.link,
       need,

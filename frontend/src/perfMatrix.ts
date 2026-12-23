@@ -2,7 +2,7 @@
 // what limits playback (docs/SPEC-perf-panel.md). Pure: the panel feeds it
 // what it measures.
 
-import { LOW, serverSlow } from './playbackDiagnosis'
+import { IDLE, isIdle, LOW, serverSlow } from './playbackDiagnosis'
 
 export type Fit = 'ok' | 'warn' | 'err'
 
@@ -53,6 +53,8 @@ export interface Situation {
   behind: boolean
   /** Seconds the server has encoded past the playhead. */
   serverAhead: number | null
+  /** Whether the server is making any of it now; null when it cannot be told. */
+  working: boolean | null
   /** Seconds the player holds. */
   clientAhead: number
   /** The server's busiest part, if maxed out. */
@@ -84,7 +86,10 @@ export function verdictOf(s: Situation): Verdict {
   const make = (tone: Fit, kind: string, lead: string, hint: string, shortLead: string, shortHint = '') =>
     ({ tone, key: `${kind}:${name}`, lead, hint, shortLead, shortHint })
 
-  if (s.serverAhead !== null && s.serverAhead < LOW) {
+  if (isIdle(s)) {
+    return make('ok', 'idle', IDLE, 'Press play; if it stays stuck, pick another frame rate.', IDLE, 'Press play.')
+  }
+  if (s.serverAhead !== null && s.serverAhead < LOW && s.working !== false) {
     const why = `it has ${Math.round(s.serverAhead)} s ready past the playhead${s.busy ? `, ${s.busy.label} at ${Math.round(s.busy.value)}%` : ''}`
     return make('warn', 'server', serverSlow('server', why), 'Lower the frame rate or the quality.',
       'The server can’t keep up.', 'Try a lower quality.')

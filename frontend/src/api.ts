@@ -660,6 +660,8 @@ export interface MediaMetrics {
   /** How many times faster than playback its AI frames were last drawn; null
    *  when none were lately. */
   ai_speed: number | null
+  /** Whether the server is making any of it now; null for a DLNA TV. */
+  working: boolean | null
 }
 
 /** The metrics while *url* plays at *position*, the player holding *buffered*
