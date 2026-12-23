@@ -631,6 +631,16 @@ def test_media_metrics_report_load_and_what_is_ready_ahead(client, monkeypatch):
     assert body["ai_ahead"] == 5.0
     assert body["client_ai"] == 5.0
     assert body["ai_speed"] is None  # nothing drawn lately
+    assert body["working"] is False  # no player waits on it
+
+    from concurrent.futures import Future
+    from threading import Event
+
+    asked = {"url": "/api/downloaded/hls?path=Film.avi&fps=60", "position": 60}
+    monkeypatch.setitem(
+        hls.RAW.pending, ("Film.avi", (0, 0, 60), 10), (Future(), Event())
+    )
+    assert client.get("/api/media/metrics", params=asked).json()["working"] is True
 
     # Its last segment drawn in a third of its length: 3x real time.
     import time

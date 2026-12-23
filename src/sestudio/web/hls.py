@@ -53,6 +53,13 @@ class Builds:
             for (other, _, _), at in list(self.failed.items())
         )
 
+    def working(self, media: str) -> bool:
+        """Whether a segment of *media* is being built, or failed lately: if
+        not, no player is waiting on this server."""
+        return self.failing(media) or any(
+            other == media for other, _, _ in list(self.pending)
+        )
+
     def queue(
         self,
         media: str,
