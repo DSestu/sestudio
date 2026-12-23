@@ -3,6 +3,7 @@ import type { EpisodeDetail } from '../../api'
 import type { ShowSeason } from '../../useShowSeasons'
 import type { SeasonList } from '../../useSeasonLists'
 import LangSwitcher from '../season/LangSwitcher'
+import { ShuffleIcon } from './PlaylistRail'
 
 interface Props {
   episodes: EpisodeDetail[]
@@ -50,6 +51,14 @@ interface Props {
   followIn?: boolean
   /** A click on the header row's empty space, which does what the pin does. */
   onHeaderClick?: () => void
+  /** What Next plays, as "S1 · E04"; null when nothing comes next. */
+  nextLabel?: string | null
+  onNext?: () => void
+  /** Shuffle is on (the same setting as the rail's and the Playback panel's). */
+  shuffle?: boolean
+  /** The pick Next plays, marked in the list while shuffle is on. */
+  nextNumber?: number
+  onShuffle?: (on: boolean) => void
 }
 
 /** Scroll a season's header to the top of its list, on the first click even
@@ -77,6 +86,7 @@ export default function EpisodeList({
   epLangs, epTitles, downloadedLangs, isFilm, filmLabel = 'Film', season, seasons,
   onSelect, onToggle, onToggleAll, onLang, onToggleWatched, onSelectEpisodeLang,
   seasonLists, onLoadSeason, onPlayOther, watchOf, headerAction, followIn, onHeaderClick,
+  nextLabel, onNext, shuffle, nextNumber, onShuffle,
 }: Props) {
   /** Class and delay that make a block follow the sheet in (see .follow-row). */
   const fr = (i: number): { className?: string; style?: CSSProperties } =>
@@ -124,6 +134,7 @@ export default function EpisodeList({
     // otherwise read as unplayable.
     const playable = Object.keys(ep.embed_urls).length > 0 || isDownloaded(ep.number)
     const current = ep.number === currentNumber
+    const queued = shuffle && !current && ep.number === nextNumber
     const pct = progress[ep.number]
     const available = epLangs[ep.number] ?? []
     // Listed, but not playable in the active language — either the site
@@ -134,7 +145,7 @@ export default function EpisodeList({
         <div
           className={`group flex items-center gap-2 rounded-[10px] px-2 py-2 transition-colors ${
             current ? 'bg-primary/22' : 'hover:bg-base-300/60'
-          }`}
+          } ${queued ? 'ring-2 ring-inset ring-primary/70' : ''}`}
         >
           {/* Nothing to download for an episode this language lacks, but
               the box keeps its slot so the rows stay aligned. Once the file is
@@ -184,6 +195,12 @@ export default function EpisodeList({
                   </span>
                 )}
                 <span className={`text-sm truncate flex-1 ${current ? 'text-primary' : ''}`}>{ep.title}</span>
+                {queued && (
+                  <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-primary shrink-0">
+                    <ShuffleIcon />
+                    Next
+                  </span>
+                )}
                 {watchedNumbers.has(ep.number) && (
                   <span className="text-success text-xs shrink-0" title="Watched" aria-label="Watched">✓</span>
                 )}
@@ -495,9 +512,39 @@ export default function EpisodeList({
             })}
           </div>
         )}
+        {/* The rail's Next and Shuffle, reachable from the open list too. */}
+        {!isFilm && (nextLabel || onShuffle) && (
+          <div style={fr(2).style} className={`flex gap-1.5 ${fr(2).className ?? ''}`}>
+            {nextLabel && (
+              <button
+                type="button"
+                onClick={onNext}
+                className="flex-1 min-w-0 flex items-center gap-2 rounded-[10px] bg-white/6 hover:bg-white/10 px-2.5 py-1.5 text-xs font-semibold transition-colors"
+              >
+                {shuffle && <ShuffleIcon />}
+                ▶ Next
+                <span className="font-normal opacity-60 truncate">{nextLabel}</span>
+              </button>
+            )}
+            {onShuffle && (
+              <button
+                type="button"
+                aria-pressed={!!shuffle}
+                title="Shuffle: unwatched episodes first"
+                onClick={() => onShuffle(!shuffle)}
+                className={`shrink-0 flex items-center gap-1 rounded-[10px] px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                  shuffle ? 'bg-primary/22 text-primary' : 'bg-white/6 text-base-content/65 hover:text-base-content'
+                }`}
+              >
+                <ShuffleIcon />
+                Shuffle
+              </button>
+            )}
+          </div>
+        )}
         <label
-          style={fr(2).style}
-          className={`flex items-center gap-2 text-xs text-base-content/60 cursor-pointer ${fr(2).className ?? ''}`}
+          style={fr(3).style}
+          className={`flex items-center gap-2 text-xs text-base-content/60 cursor-pointer ${fr(3).className ?? ''}`}
         >
           <input
             type="checkbox"
