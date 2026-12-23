@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 
@@ -260,16 +260,27 @@ def warm(
     draws: bool,
     count: int,
     raw: Callable[[int], Path | None],
+    first: int = 0,
 ) -> None:
     """Start the opening segments of *media* before they are asked for, at the
-    source's rate. Not while it plays: a playlist read then — another quality's,
-    as the player weighs a switch — would call off what is being made for where
-    it plays."""
+    source's rate, from segment *first*: where the player resumes. Not while it
+    plays: a playlist read then — another quality's, as the player weighs a
+    switch — would call off what is being made for where it plays."""
     if any(other == media for other, _, _ in list(RAW.pending)):
         return
     plain = (*settings[:-1], 0) if draws else settings
-    for index in range(min(3, count)):
+    for index in range(max(0, first), min(first + 3, count)):
         RAW.queue(media, plain, index, lambda i=index: raw(i))
+
+
+def segment_at(durations: Sequence[float], seconds: float) -> int:
+    """The segment of a playlist of *durations* that plays at *seconds*."""
+    end = 0.0
+    for index, length in enumerate(durations):
+        end += length
+        if seconds < end:
+            return index
+    return max(0, len(durations) - 1)
 
 
 async def serve_segment(

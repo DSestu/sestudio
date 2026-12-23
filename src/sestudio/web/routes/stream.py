@@ -5,9 +5,11 @@ import gzip
 import hashlib
 import http.cookiejar
 import logging
+import re
 import threading
 import time
 import urllib.parse
+from collections import OrderedDict
 from collections.abc import Iterator
 from typing import Any
 
@@ -31,7 +33,7 @@ from sestudio.web.proxy import (
     sign,
     verify,
 )
-from sestudio.web.hls import serve_segment, warm
+from sestudio.web.hls import segment_at, serve_segment, warm
 from sestudio.web.routes.downloaded import (
     LIVE_CACHE,
     check_fps,
@@ -189,8 +191,14 @@ def transcode_source(request: Request, token: str, height: int = 0) -> tuple[str
         else f"https://127.0.0.1:{state.https_port}"
     )
     # best=1: a master comes back holding its best variant only (best_variant).
+    # cache=1: what it reads more than once is fetched once (see `_cached_proxy`).
     query = urllib.parse.urlencode(
-        {"token": token, "best": 1, **({"height": height} if height else {})}
+        {
+            "token": token,
+            "best": 1,
+            "cache": 1,
+            **({"height": height} if height else {}),
+        }
     )
     return f"{base}/api/stream/proxy?{query}", ".m3u8" in payload["u"]
 
@@ -303,14 +311,193 @@ def _release(client: httpx.Client) -> None:
         client.close()
 
 
+def _rewritten_playlist(
+    request: Request,
+    upstream: httpx.Response,
+    raw: bytes,
+    fix: Any,
+    payload: dict[str, Any],
+    *,
+    best: bool,
+    height: int,
+    cache: bool = False,
+) -> bytes:
+    """An upstream playlist rewritten so every URI in it comes back through
+    this proxy (still with `cache` when it was asked with it)."""
+    provider: str = payload["p"]
+    if fix is not None and upstream.is_success:
+        raw = fix.transform(raw)
+    if lists_itself(raw.decode("utf-8", errors="replace"), str(upstream.url)):
+        logger.warning("%s sent a playlist that lists itself", provider)
+        raise HTTPException(
+            status_code=502, detail="The source sent a playlist that loops"
+        )
+    if best or height:
+        raw = best_variant(raw.decode("utf-8", errors="replace"), height).encode()
+    secret_bytes = request.app.state.proxy_secret
+    suffix = "&cache=1" if cache else ""
+
+    def _mint(absolute_url: str) -> str:
+        return _proxy_url(secret_bytes, absolute_url, payload["r"], provider) + suffix
+
+    return rewrite_playlist(
+        raw.decode("utf-8", errors="replace"), str(upstream.url), _mint
+    ).encode()
+
+
+# What the server's own ffmpeg reads, kept a while. Each segment it encodes is
+# a new ffmpeg run, which reads the master, its playlists, the key and the first
+# segment of every rendition again before it seeks: about fifteen requests. A
+# host that answers one request every 2 s (lulustream's) then never got past
+# segment 2, re-encoding for AI frames. The player's own reads are not cached:
+# it asks for each once.
+_CACHE_TTL = 600.0
+_CACHE_BYTES = 256 * 1024 * 1024
+_CACHE_ITEM = 16 * 1024 * 1024
+# url -> (stored at, status, media type, body)
+_cache: OrderedDict[str, tuple[float, int, str, bytes]] = OrderedDict()
+_cache_size = 0
+_cache_lock = threading.Lock()
+# One fetch per URL at a time, the others then served what it kept. Striped:
+# two URLs on one stripe only wait their turn.
+_fetch_locks = [threading.Lock() for _ in range(64)]
+_RANGE_RE = re.compile(r"bytes=(\d*)-(\d*)")
+
+
+def _cache_get(key: str) -> tuple[int, str, bytes] | None:
+    with _cache_lock:
+        hit = _cache.get(key)
+        if hit is None:
+            return None
+        if time.monotonic() - hit[0] > _CACHE_TTL:
+            _cache_drop(key)
+            return None
+        _cache.move_to_end(key)
+        return hit[1], hit[2], hit[3]
+
+
+def _cache_drop(key: str) -> None:
+    global _cache_size
+    _cache_size -= len(_cache.pop(key)[3])
+
+
+def _cache_put(key: str, status: int, media_type: str, body: bytes) -> None:
+    global _cache_size
+    with _cache_lock:
+        if key in _cache:
+            _cache_drop(key)
+        _cache[key] = (time.monotonic(), status, media_type, body)
+        _cache_size += len(body)
+        while _cache_size > _CACHE_BYTES:
+            _cache_drop(next(iter(_cache)))
+
+
+def _cached_response(
+    request: Request, status: int, media_type: str, body: bytes
+) -> Response:
+    """*body* as asked: the byte range of a Range header, or whole."""
+    headers = {**_CORS_HEADERS, "Accept-Ranges": "bytes"}
+    asked = _RANGE_RE.fullmatch(request.headers.get("range", "").strip())
+    if status != 200 or asked is None or not (asked[1] or asked[2]):
+        return Response(
+            body, status_code=status, media_type=media_type, headers=headers
+        )
+    size = len(body)
+    if asked[1]:
+        start = int(asked[1])
+        end = min(int(asked[2]), size - 1) if asked[2] else size - 1
+    else:  # the last N bytes
+        start, end = max(0, size - int(asked[2])), size - 1
+    if start > end:
+        headers["Content-Range"] = f"bytes */{size}"
+        return Response(status_code=416, headers=headers)
+    headers["Content-Range"] = f"bytes {start}-{end}/{size}"
+    return Response(
+        body[start : end + 1], status_code=206, media_type=media_type, headers=headers
+    )
+
+
+def _cached_proxy(
+    request: Request,
+    payload: dict[str, Any],
+    upstream_headers: dict[str, str],
+    fix: Any,
+    best: bool,
+    height: int,
+) -> Response | None:
+    """The proxy's answer from what it keeps, fetched whole once if it is not
+    kept yet; None for a body too big to keep (a film's mp4), which is then
+    streamed as any other."""
+    target_url: str = payload["u"]
+    key = f"{target_url}|{int(best)}|{height}"
+    with _fetch_locks[hash(target_url) % len(_fetch_locks)]:
+        hit = _cache_get(key)
+        if hit is not None:
+            return _cached_response(request, *hit)
+        client = _upstream_client(payload["p"] in IMPERSONATE_PROVIDERS)
+        try:
+            req = client.build_request("GET", target_url, headers=upstream_headers)
+            upstream = client.send(req, stream=True)
+            if upstream.status_code == 429:
+                upstream.close()
+                time.sleep(1)
+                upstream = client.send(req, stream=True)
+            try:
+                content_type = upstream.headers.get("content-type", "")
+                playlist = _is_playlist(str(upstream.url), content_type)
+                length = upstream.headers.get("content-length", "")
+                if not playlist and not (
+                    length.isdigit() and int(length) <= _CACHE_ITEM
+                ):
+                    return None
+                raw = upstream.read()
+            finally:
+                upstream.close()
+        finally:
+            _release(client)
+        if playlist:
+            body = _rewritten_playlist(
+                request,
+                upstream,
+                raw,
+                fix,
+                payload,
+                best=best,
+                height=height,
+                cache=True,
+            )
+            text = body.decode("utf-8", errors="replace")
+            # A live playlist grows: kept, it would end the stream where it was.
+            keep = "#EXT-X-ENDLIST" in text or "#EXT-X-STREAM-INF" in text
+            media_type = _HLS_CONTENT_TYPE
+        else:
+            body = (
+                fix.transform(raw) if fix is not None and upstream.is_success else raw
+            )
+            keep = True
+            media_type = (
+                _sniffed(content_type, body[:189]) or content_type or "video/mp2t"
+            )
+        if keep and upstream.status_code == 200:
+            _cache_put(key, 200, media_type, body)
+        return _cached_response(request, upstream.status_code, media_type, body)
+
+
 @router.api_route("/stream/proxy", methods=["GET", "HEAD"])
 def proxy_stream(
-    token: str, request: Request, best: bool = False, height: int = Query(0, ge=0)
+    token: str,
+    request: Request,
+    best: bool = False,
+    height: int = Query(0, ge=0),
+    cache: bool = False,
 ) -> Response:
     """Stream an upstream media resource through the server, injecting the provider Referer.
 
     Only tokens this process signed (and not yet expired) are honoured; verification
     happens before any upstream request is made.
+
+    *cache*: the server's own ffmpeg reading (see `transcode_source`), whose
+    small bodies are kept a while (see `_cached_proxy`).
     """
     payload = _verify(request, token)
 
@@ -364,16 +551,21 @@ def proxy_stream(
             media_type = "video/mp4"
         return Response(status_code=200, media_type=media_type, headers=headers)
 
-    range_header = request.headers.get("range")
-    if range_header:
-        upstream_headers["Range"] = range_header
-
     # A site whose player fetches and rewrites part of its media its own way
     # (an obfuscated HLS key) gets the same treatment here.
     site = request.app.state.sites.get(provider)
     fix = site.proxy_fix(target_url) if site is not None else None
     if fix is not None:
         upstream_headers.update(fix.headers)
+
+    if cache and not is_srt_url(target_url):
+        cached = _cached_proxy(request, payload, upstream_headers, fix, best, height)
+        if cached is not None:
+            return cached
+
+    range_header = request.headers.get("range")
+    if range_header:
+        upstream_headers["Range"] = range_header
 
     client = _upstream_client(provider in IMPERSONATE_PROVIDERS)
     req = client.build_request("GET", target_url, headers=upstream_headers)
@@ -406,24 +598,9 @@ def proxy_stream(
         finally:
             upstream.close()
             _release(client)
-        if fix is not None and upstream.is_success:
-            raw = fix.transform(raw)
-        if lists_itself(raw.decode("utf-8", errors="replace"), str(upstream.url)):
-            logger.warning("%s sent a playlist that lists itself", provider)
-            raise HTTPException(
-                status_code=502, detail="The source sent a playlist that loops"
-            )
-        if best or height:
-            raw = best_variant(raw.decode("utf-8", errors="replace"), height).encode()
-        secret_bytes = request.app.state.proxy_secret
-        base_url = str(upstream.url)
-
-        def _mint(absolute_url: str) -> str:
-            return _proxy_url(secret_bytes, absolute_url, referer, provider)
-
-        rewritten = rewrite_playlist(
-            raw.decode("utf-8", errors="replace"), base_url, _mint
-        ).encode()
+        rewritten = _rewritten_playlist(
+            request, upstream, raw, fix, payload, best=best, height=height
+        )
         headers = dict(_CORS_HEADERS)
         # A long video's playlist lists thousands of segment URLs: 4.2 MB for a
         # 3.5-hour YouTube video, three of them per video, and 307 kB gzipped.
@@ -495,9 +672,11 @@ async def stream_hls(
     rung: int | None = None,
     fps: int = 0,
     live: str | None = None,
+    at: float = 0,
 ) -> Response:
     """A provider's stream re-encoded as it plays, as ``/downloaded/hls`` is a
-    stored file: the master without *rung*, that quality's segments with it."""
+    stored file: the master without *rung*, that quality's segments with it.
+    *at*: the second the player starts from, whose segments are warmed first."""
     check_fps(fps)
     url, probe = await _probe(request, token)
     durations = hls_encode.segment_durations(probe.duration)
@@ -508,7 +687,8 @@ async def stream_hls(
     rate += "&" + urllib.parse.urlencode({"live": live}) if live else ""
     variants = hls_encode.ladder(probe.width, probe.height)
     if rung is None:
-        return master_playlist(variants, f"hls?{query}{rate}", fps, probe.fps)
+        start = f"&at={at:g}" if at > 0 else ""
+        return master_playlist(variants, f"hls?{query}{rate}{start}", fps, probe.fps)
     rung = offered_rung(variants, rung)
     response = media_playlist(durations, f"segment?{query}&rung={rung}{rate}")
     # Warmed as a stored file's are: the player wants the first one at once.
@@ -519,6 +699,7 @@ async def stream_hls(
         hls_encode.draws(fps, probe.fps),
         len(durations),
         lambda i: hls_encode.stream_segment(url, i, rung, hls=probe.hls, fps=fps),
+        segment_at(durations, at),
     )
     return response
 
