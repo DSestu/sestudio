@@ -586,7 +586,7 @@ def test_the_stream_master_is_built_from_what_ffmpeg_reads_through_the_proxy(
     # asking for a master's best variant only, at most 1080p: a 2160p source
     # is too heavy to decode and re-encode as it plays.
     assert read[0] == (
-        f"http://127.0.0.1:8080/api/stream/proxy?{quoted}&best=1&height=1080",
+        f"http://127.0.0.1:8080/api/stream/proxy?{quoted}&best=1&cache=1&height=1080",
         True,
     )
     uris = [line for line in master.text.splitlines() if not line.startswith("#")]
@@ -730,3 +730,131 @@ def test_proxy_refuses_a_playlist_that_lists_itself(httpx_mock: HTTPXMock):
 
     resp = client.get("/api/stream/proxy", params={"token": token})
     assert resp.status_code == 502
+
+
+# --------------------------------------------------------------------------- #
+# cache=1 — what the server's own ffmpeg reads is fetched once
+# --------------------------------------------------------------------------- #
+
+
+@pytest.fixture
+def empty_cache():
+    stream_route._cache.clear()
+    stream_route._cache_size = 0
+    yield
+    stream_route._cache.clear()
+    stream_route._cache_size = 0
+
+
+def _cached_get(client, url, headers=None, provider="luluvid"):
+    token = sign(client.app.state.proxy_secret, url, "https://r/", provider)
+    return client.get(
+        "/api/stream/proxy", params={"token": token, "cache": 1}, headers=headers
+    )
+
+
+def test_cache_fetches_a_segment_once_and_serves_ranges(
+    httpx_mock: HTTPXMock, empty_cache
+):
+    client = _client()
+    body = bytes(range(256)) * 4
+    httpx_mock.add_response(
+        url="https://cdn.example/seg-1.ts",
+        content=body,
+        headers={"content-type": "video/mp2t", "content-length": str(len(body))},
+    )
+    whole = _cached_get(client, "https://cdn.example/seg-1.ts")
+    part = _cached_get(
+        client, "https://cdn.example/seg-1.ts", headers={"Range": "bytes=10-19"}
+    )
+    tail = _cached_get(
+        client, "https://cdn.example/seg-1.ts", headers={"Range": "bytes=1000-"}
+    )
+    assert whole.status_code == 200 and whole.content == body
+    assert part.status_code == 206 and part.content == body[10:20]
+    assert part.headers["content-range"] == f"bytes 10-19/{len(body)}"
+    assert tail.content == body[1000:]
+    assert len(httpx_mock.get_requests()) == 1
+    # The upstream is asked whole: the range is cut from what is kept.
+    assert "range" not in httpx_mock.get_requests()[0].headers
+
+
+def test_cache_rewrites_playlists_with_cache_kept(httpx_mock: HTTPXMock, empty_cache):
+    client = _client()
+    httpx_mock.add_response(
+        url="https://cdn.example/index.m3u8",
+        text='#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI="key"\n#EXTINF:6,\nseg-1.ts\n#EXT-X-ENDLIST\n',
+    )
+    first = _cached_get(client, "https://cdn.example/index.m3u8")
+    again = _cached_get(client, "https://cdn.example/index.m3u8")
+    uris = [line for line in first.text.splitlines() if "/api/stream/proxy" in line]
+    assert len(uris) == 2 and all("&cache=1" in uri for uri in uris)
+    assert again.text == first.text
+    assert len(httpx_mock.get_requests()) == 1
+
+
+def test_cache_never_keeps_a_live_playlist(httpx_mock: HTTPXMock, empty_cache):
+    client = _client()
+    live = "#EXTM3U\n#EXTINF:6,\nseg-1.ts\n"
+    httpx_mock.add_response(url="https://cdn.example/live.m3u8", text=live)
+    httpx_mock.add_response(url="https://cdn.example/live.m3u8", text=live)
+    _cached_get(client, "https://cdn.example/live.m3u8")
+    _cached_get(client, "https://cdn.example/live.m3u8")
+    assert len(httpx_mock.get_requests()) == 2
+
+
+def test_cache_streams_a_big_body_as_usual(httpx_mock: HTTPXMock, empty_cache):
+    client = _client()
+    big = str(stream_route._CACHE_ITEM + 1)
+    httpx_mock.add_response(
+        url="https://cdn.example/film.mp4",
+        content=b"x" * 8,
+        headers={"content-type": "video/mp4", "content-length": big},
+    )
+    httpx_mock.add_response(
+        url="https://cdn.example/film.mp4",
+        status_code=206,
+        content=b"x" * 8,
+        headers={"content-type": "video/mp4", "content-range": f"bytes 0-7/{big}"},
+    )
+    resp = _cached_get(
+        client, "https://cdn.example/film.mp4", headers={"Range": "bytes=0-7"}
+    )
+    assert resp.status_code == 206
+    assert not stream_route._cache
+    assert httpx_mock.get_requests()[1].headers["range"] == "bytes=0-7"
+
+
+def test_cache_keeps_no_error(httpx_mock: HTTPXMock, empty_cache):
+    client = _client()
+    httpx_mock.add_response(
+        url="https://cdn.example/seg-2.ts",
+        status_code=404,
+        content=b"no",
+        headers={"content-length": "2"},
+    )
+    assert _cached_get(client, "https://cdn.example/seg-2.ts").status_code == 404
+    assert not stream_route._cache
+
+
+def test_transcode_source_reads_through_the_cache():
+    client = _client()
+    token = sign(
+        client.app.state.proxy_secret, "https://cdn.example/m.m3u8", "", "luluvid"
+    )
+
+    class _Req:
+        app = client.app
+
+    url, hls = stream_route.transcode_source(_Req(), token, height=720)
+    assert "cache=1" in url and hls
+
+
+def test_segment_at_finds_the_segment_playing():
+    from sestudio.web.hls import segment_at
+
+    assert segment_at([6.0, 6.0, 6.0], 0) == 0
+    assert segment_at([6.0, 6.0, 6.0], 6.0) == 1
+    assert segment_at([6.0, 6.0, 6.0], 17.9) == 2
+    assert segment_at([6.0, 6.0, 6.0], 99) == 2
+    assert segment_at([], 5) == 0

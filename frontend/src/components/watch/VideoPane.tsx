@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   isHLSProvider, MediaPlayer, MediaProvider, Track, type MediaPlayerInstance, type VideoQuality,
 } from '@vidstack/react'
@@ -24,6 +24,10 @@ const SAVE_INTERVAL = 5000
 
 /** Times a source is loaded again after an error before it counts as dead. */
 const RELOADS = 2
+
+/** How long a re-encoded stream may sit with nothing to play before the
+ *  source's own stream plays instead. A segment takes the server a few seconds. */
+const STUCK_MS = 20_000
 
 /** Saved position worth resuming from, or null (unwatched and not near the end). */
 function resumePointFor(ep: PlayableEpisode): number | null {
@@ -124,7 +128,12 @@ export default function VideoPane({
   const framesUrl = framesUrlOf(displaySource)
   const known = useMediaOptions(framesUrl ?? undefined, framesUrl !== null)
   const fps = useBrowserFps()
-  const playingFps = !fps || !known || known.frame_rates.includes(fps) ? fps : 0
+  // A source whose re-encoding fell behind for good plays its own stream at its
+  // own rate instead (see `STUCK_MS`); the pick stays for the next source, and
+  // another rate picked tries the re-encoding again.
+  const [plainFor, setPlainFor] = useState<{ src: StreamSource; fps: number } | null>(null)
+  const forcedPlain = plainFor?.src === displaySource && plainFor.fps === fps
+  const playingFps = forcedPlain ? 0 : !fps || !known || known.frame_rates.includes(fps) ? fps : 0
   // A master with its own qualities (YouTube) plays as it is, and switches to
   // the re-encoding only once another rate than its own is known to be on offer.
   const ladderUrl = ladderUrlOf(displaySource)
@@ -143,12 +152,22 @@ export default function VideoPane({
   const remote = useActiveServer() !== null
   const quality = remote && pref === undefined ? 0 : pref
   const direct = displaySource?.direct
-  const untouched = Boolean(direct) && quality === undefined && !playingFps
+  const untouched = Boolean(direct) && (forcedPlain || (quality === undefined && !playingFps))
+  // Played re-encoded with the source's own stream to fall back on: the host's
+  // (`direct`), or the master a frame rate alone moved it off.
+  const reencoded = Boolean(ladderUrl) && !untouched && (Boolean(direct) || !ladderUrlOf(displaySource))
+  // Where this episode played to, to the second, for a reload of it (see `armedSrc`).
+  const epKey = episodeKey(ep)
+  const [heldAt, setHeldAt] = useState<{ key: string; at: number } | null>(null)
+  const startAt = () => Math.floor((heldAt?.key === epKey ? heldAt.at : resumePointFor(ep)) ?? 0)
+  // `at`: where it starts, so the server makes those segments first, not the opening ones.
   const [loaded, setLoaded] = useState(() => ({
-    url: ladderUrl, untouched, fps: playingFps, live: Math.random().toString(36).slice(2),
+    url: ladderUrl, untouched, fps: playingFps, live: Math.random().toString(36).slice(2), at: startAt(),
   }))
   if (loaded.url !== ladderUrl || loaded.untouched !== untouched) {
-    setLoaded(() => ({ url: ladderUrl, untouched, fps: playingFps, live: Math.random().toString(36).slice(2) }))
+    setLoaded(() => ({
+      url: ladderUrl, untouched, fps: playingFps, live: Math.random().toString(36).slice(2), at: startAt(),
+    }))
   }
   // Reloads of the source shown after an error (see `handleError`). A reload
   // is a new URL — the server ignores the extra parameter — which the player
@@ -157,7 +176,7 @@ export default function VideoPane({
   const reloads = reload.src === displaySource ? reload.n : 0
   const loadUrl = !displaySource ? ''
     : untouched && direct ? direct.url
-      : ladderUrl ? `${withFps(ladderUrl, loaded.fps)}&live=${loaded.live}`
+      : ladderUrl ? `${withFps(ladderUrl, loaded.fps)}&live=${loaded.live}${loaded.at ? `&at=${loaded.at}` : ''}`
         : displaySource.proxy_url
   const mediaUrl = loadUrl && reloads
     ? `${loadUrl}${loadUrl.includes('?') ? '&' : '?'}reload=${reloads}`
@@ -314,7 +333,6 @@ export default function VideoPane({
   // Keyed on episode identity, not object identity: a re-render of the parent
   // can hand us an equal-but-new object, and disarming on that would cancel a
   // running auto-next countdown.
-  const epKey = episodeKey(ep)
   const [armedEp, setArmedEp] = useState(epKey)
   if (armedEp !== epKey) {
     setArmedEp(epKey)
@@ -329,13 +347,42 @@ export default function VideoPane({
   // source, which the initial state already armed.
   const srcKey = mediaUrl
   const [armedSrc, setArmedSrc] = useState(srcKey)
-  const [heldAt, setHeldAt] = useState<{ key: string; at: number } | null>(null)
   if (armedSrc !== srcKey) {
     setArmedSrc(srcKey)
     if (armedSrc && srcKey) {
       setResumeTo(heldAt?.key === epKey ? heldAt.at : resumePointFor(ep))
     }
   }
+
+  // hls.js starts loading at the resume point rather than at 0:00, seeking
+  // there only once the opening segment came: for a stream the server
+  // re-encodes, that was a whole segment made and fetched for nothing.
+  const resumeRef = useRef(resumeTo)
+  useLayoutEffect(() => { resumeRef.current = resumeTo }, [resumeTo])
+
+  // A re-encoded stream with nothing to play for `STUCK_MS` — the host too slow
+  // to read it from (one request every 2 s), the server too busy — gives way to
+  // the source's own stream, where it played. A pause by hand is not waiting.
+  useEffect(() => {
+    if (!reencoded || !displaySource) return
+    const src = displaySource
+    let stuckSince: number | null = null
+    const timer = window.setInterval(() => {
+      const p = playerRef.current
+      if (!p) return
+      const { paused, started, buffered, currentTime } = p.state
+      if ((paused && started) || bufferedAhead(buffered, currentTime) >= 1) {
+        stuckSince = null
+        return
+      }
+      stuckSince ??= performance.now()
+      if (performance.now() - stuckSince >= STUCK_MS) {
+        setPlainFor({ src, fps })
+        setReload({ src: null, n: 0 })
+      }
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [reencoded, displaySource, mediaUrl, fps])
 
   // Pending retry of a refused autoplay; cleared on unmount so a torn-down
   // player never starts playing into nothing.
@@ -387,8 +434,12 @@ export default function VideoPane({
         if (isHLSProvider(q.provider)) q.provider.instance?.startLoad()
         return
       }
-      if (n >= RELOADS) onSourceError()
-      else setReload({ src, n: n + 1 })
+      if (n < RELOADS) setReload({ src, n: n + 1 })
+      // The re-encoding failed: the source's own stream before giving the source up.
+      else if (reencoded && src) {
+        setPlainFor({ src, fps })
+        setReload({ src: null, n: 0 })
+      } else onSourceError()
     }, 2000 * (n + 1))
   }
 
@@ -471,6 +522,12 @@ export default function VideoPane({
                 // even in Auto; -1 starts from its bandwidth estimate and climbs.
                 ...(remote ? { startLevel: -1 } : {}),
               }
+              // Read as each source loads: the instance outlives a change of source.
+              provider.onInstance(hls => {
+                hls.on('hlsManifestLoading' as Parameters<typeof hls.on>[0], () => {
+                  hls.config.startPosition = resumeRef.current ?? -1
+                })
+              })
             }
           }}
           className="w-full h-full"

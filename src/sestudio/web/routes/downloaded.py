@@ -32,7 +32,7 @@ from sestudio.web.routes.storages import _transfer
 from sestudio.web.routes.music_libraries import require_token
 from sestudio.music import runner
 from sestudio.config import load_config
-from sestudio.web.hls import serve_segment, warm
+from sestudio.web.hls import segment_at, serve_segment, warm
 from sestudio.web.streaming import ClosingStreamingResponse
 from sestudio.web.tv import (
     _CORS_HEADERS,
@@ -568,9 +568,11 @@ async def get_downloaded_hls(
     fps: int = 0,
     live: str | None = None,
     pt: str = "",
+    at: float = 0,
     private: bool = Depends(media_gate),
 ) -> Response:
-    """A playlist for a downloaded file, transcoded as it is played.
+    """A playlist for a downloaded file, transcoded as it is played. *at*: the
+    second the player starts from, whose segments are warmed first.
 
     Without *rung*, the master: one entry per quality (see
     ``hls_encode.hls_variants``), so the player can drop to a lighter one when
@@ -605,7 +607,8 @@ async def get_downloaded_hls(
         tracks = await asyncio.to_thread(downloaded.tracks_of, target)
         return master_playlist(
             variants,
-            f"hls?path={quoted}&audio={audio}{rate}",
+            f"hls?path={quoted}&audio={audio}{rate}"
+            + (f"&at={at:g}" if at > 0 else ""),
             fps,
             tracks.video_fps,
         )
@@ -633,6 +636,7 @@ async def get_downloaded_hls(
         lambda i: hls_encode.hls_segment(
             target, media_key(storage_id, path), i, audio, rung, fps
         ),
+        segment_at(durations, at),
     )
     return response
 

@@ -198,7 +198,7 @@ def test_play_youtube_at_a_quality_reads_only_that_variant(client, monkeypatch):
         },
     )
     assert resp.status_code == 200
-    assert read[0].endswith("&best=1&height=480")
+    assert read[0].endswith("&best=1&cache=1&height=480")
     assert calls["media_url"] == (
         f"http://192.168.1.20:8080/api/stream/tv?token={short_token(token)}"
         "&height=480&live=dlna"
