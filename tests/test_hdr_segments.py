@@ -15,13 +15,15 @@ SIZE = (320, 180)
 
 
 def _clip(path: Path, trc: str) -> Path:
-    tags = f"colorprim=bt2020:transfer={trc}:colormatrix=bt2020nc:log-level=none"
+    # Not x265: it hangs, or writes no frame, on a machine with few cores.
+    tags = f"colorprim=bt2020:transfer={trc}:colormatrix=bt2020nc"
     subprocess.run(
         [ffmpeg_binary(), "-v", "error", "-f", "lavfi",
          "-i", f"testsrc2=s={SIZE[0]}x{SIZE[1]}:r=24:d=1", "-vf", "format=yuv420p10le",
-         "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", tags, str(path)],
+         "-c:v", "libx264", "-preset", "ultrafast", "-x264-params", tags, str(path)],
         check=True, stderr=subprocess.DEVNULL,
     )  # fmt: skip
+    assert trc in _video_line(path)
     return path
 
 
