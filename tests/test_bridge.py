@@ -856,3 +856,27 @@ def test_removing_a_bridge_at_home_closes_what_was_opened_through_it(phone):
     config.save_config(cfg)
     assert c.delete(f"/api/storages/{via}").status_code == 200
     assert not [s for s in storage.load_config().storages if s["id"] in (via, "bfree")]
+
+
+def test_a_server_away_from_this_network_reaches_the_phone_over_tailscale(monkeypatch):
+    """A Funnel or public server cannot reach the phone's Wi-Fi address."""
+    import pytest
+
+    from sestudio.web.routes import servers
+
+    routes = {"192.168.1.10": "192.168.1.27", "100.100.100.100": "100.88.1.2"}
+    monkeypatch.setattr(
+        servers, "_route_from", lambda host: routes.get(host, "192.168.1.27")
+    )
+    monkeypatch.setattr(
+        servers.socket,
+        "gethostbyname",
+        lambda h: h if h[0].isdigit() else "185.40.234.1",
+    )
+    assert (
+        servers._address_toward("https://192.168.1.10:8443", "Home") == "192.168.1.27"
+    )
+    assert servers._address_toward("https://home.tail1.ts.net", "Home") == "100.88.1.2"
+    routes["100.100.100.100"] = "192.168.1.27"  # no Tailscale here
+    with pytest.raises(OSError, match="Tailscale"):
+        servers._address_toward("https://home.tail1.ts.net", "Home")
