@@ -257,8 +257,9 @@ async def _plan_stream(body: PlanRequest, request: Request) -> MediaPlan:
     source_fps = probe.fps if probe else 0.0
     duration = (probe.duration or None) if probe else None
     lighter = auto or (rung and not height)
-    # Without a length there is no playlist of segments to make.
-    if (plays and not lighter and not rate) or (not tv and not duration):
+    # Without a length there is no playlist of segments to make, but a live
+    # one, which grows as the source's does (see `live_hls`).
+    if (plays and not lighter and not rate) or (not tv and not duration and not hls):
         return MediaPlan(**plain.model_dump(), duration=duration)
     if tv:
         url = f"/api/stream/tv?{base}"
@@ -336,7 +337,8 @@ async def variants_for(
         probe = await asyncio.to_thread(downloaded.probe_stream, source, hls=hls)
         if probe is None:
             return None
-        length = None if downloaded.measuring(source) else bool(probe.duration)
+        # A live one needs none.
+        length = None if downloaded.measuring(source) else hls or bool(probe.duration)
         if source_qualities(request, token):
             variants, held = _with_steps(await _own_variants(request, token))
             if variants:

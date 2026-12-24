@@ -170,17 +170,30 @@ def test_nothing_asked_waits_for_no_probe(client, monkeypatch):
 
 def test_a_stream_of_unknown_length_plays_as_it_is(client, monkeypatch):
     """There is no playlist of segments to make of it; a TV's stream needs none."""
-    url = _stream(client, monkeypatch, provider="twitch", duration=0.0)
+    url = _stream(client, monkeypatch, MP4, duration=0.0)
     for screen, want in (("browser", U), ("chromecast", U), ("dlna", AI)):
         ask = {"url": url, "screen": screen, "fps": 120}
         assert client.post("/api/media/plan", json=ask).json()["mode"] == want
     options = client.get("/api/media/options", params={"url": url}).json()
     assert options["frame_rates"] == [] and options["drawable_rates"] == []
-    assert options["heights"] == options["own_heights"] == [1080, 720]
-    # A height it lacks: the closest it holds, until it can be re-encoded.
-    ask = {"url": url, "screen": "chromecast", "quality": 480}
-    found = client.post("/api/media/plan", json=ask).json()
-    assert found["mode"] == U and found["url"].endswith("&height=480")
+    assert options["heights"] == []
+
+
+def test_a_live_stream_gets_every_choice(client, monkeypatch):
+    url = _stream(client, monkeypatch, provider="twitch", duration=0.0)
+    for screen in SCREENS:
+        ask = {"url": url, "screen": screen}
+        plain = client.post("/api/media/plan", json=ask).json()
+        assert plain["mode"] == (R if screen == "dlna" else U)
+        assert (
+            client.post("/api/media/plan", json={**ask, "fps": 120}).json()["mode"]
+            == AI
+        )
+        found = client.post("/api/media/plan", json={**ask, "quality": 480}).json()
+        assert found["mode"] == R and found["duration"] is None
+    options = client.get("/api/media/options", params={"url": url}).json()
+    assert options["own_heights"] == [1080, 720] and 480 in options["heights"]
+    assert 120 in options["frame_rates"]
 
 
 def test_another_voice_or_captions_are_an_encode(client, monkeypatch):

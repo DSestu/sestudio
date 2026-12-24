@@ -23,6 +23,7 @@ from sestudio import private as pstore
 from sestudio import storage as storages
 from sestudio.web import forward
 from sestudio.web import hls as hls_builds
+from sestudio.web import live_hls
 from sestudio.web import tv as tv_pipe
 from sestudio.web.routes.downloaded import (
     check_fps,
@@ -371,6 +372,8 @@ async def media_metrics(
     media = _media_of(request, url)
     if not media:
         return {**load, **none, "ahead": None}
+    if live_hls.shown(media):  # a live one has no segments to count from its start
+        return {**load, **none, "ahead": None, "ai_speed": live_hls.speed(media)}
     raw, drawn = hls_builds.RAW, hls_builds.DRAWN
     return {
         **load,
@@ -403,6 +406,8 @@ async def media_ai_shown(
     sent drawn by AI, or at the source's rate while those were not ready: what
     a Chromecast shows, which it does not say itself."""
     media = _media_of(request, url)
+    if media and (live := live_hls.shown(media)):
+        return {"shown": live[1]}
     index = int(position // hls_encode.HLS_SEGMENT_SECONDS)
     built = hls_builds.DRAWN.built.get(media or "")
     return {"shown": bool(built and index in built[2])}
@@ -425,6 +430,9 @@ async def media_playhead(body: PlayheadRequest, request: Request) -> dict[str, A
     media = _media_of(request, body.url)
     if not media:
         return {"swap": False, "ready": 0.0, "shown": False}
+    if live := live_hls.shown(media):
+        # Its playlist only lists what there was time to draw: read all of it.
+        return {"swap": False, "ready": 30.0, "shown": live[1]}
     swap, ready, shown = hls_builds.playhead(media, body.position)
     return {"swap": swap, "ready": ready, "shown": shown}
 

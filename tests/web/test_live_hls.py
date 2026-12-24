@@ -1,0 +1,306 @@
+"""A live stream re-encoded as it is published (docs/SPEC-stream-fixes.md F2),
+from a real playlist that advances, served here."""
+
+from __future__ import annotations
+
+import asyncio
+import re
+import subprocess
+import threading
+import time
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from sestudio import downloaded, hls_encode, interpolate
+from sestudio.media import ffmpeg_binary
+from sestudio.web import hls as hls_builds
+from sestudio.web import live_hls
+from sestudio.web.app import create_app
+from sestudio.web.proxy import sign
+from sestudio.web.routes import stream
+
+FPS, COUNT, WINDOW = 30, 20, 8
+
+
+@pytest.fixture(scope="module")
+def clips(tmp_path_factory):
+    """Twenty segments of a second: with their sound, and with it apart."""
+    folder = tmp_path_factory.mktemp("live")
+    source = [
+        ffmpeg_binary(), "-v", "error",
+        "-f", "lavfi", "-i", f"testsrc2=s=640x360:r={FPS}:d={COUNT}",
+        "-f", "lavfi", "-i", f"sine=r=48000:d={COUNT}",
+    ]  # fmt: skip
+    picture = [
+        "-c:v", "libx264", "-preset", "ultrafast", "-bf", "0", "-g", str(FPS),
+        "-pix_fmt", "yuv420p",
+    ]  # fmt: skip
+    sound = ["-c:a", "aac", "-ac", "2"]
+    hls = ["-f", "hls", "-hls_time", "1", "-hls_list_size", "0",
+           "-hls_segment_options", "mpegts_service_type=1"]  # fmt: skip
+    named = ["-metadata", "service_name=\x15x", "-metadata", "service_provider=\x15x"]
+    for name, maps in (
+        ("av", ["-map", "0:v", "-map", "1:a", *picture, *sound]),
+        ("v", ["-map", "0:v", *picture]),
+        ("a", ["-map", "1:a", *sound]),
+    ):
+        subprocess.run(
+            [*source, *maps, *named, *hls, "-hls_segment_filename",
+             str(folder / f"{name}%d.ts"), str(folder / f"{name}.full")],
+            check=True,
+        )  # fmt: skip
+    return folder
+
+
+class Source:
+    """The live stream: how much of it is published, and how it is told."""
+
+    def __init__(self) -> None:
+        self.published, self.apart, self.cut, self.ended = 6, False, None, False
+        self.first, self.base = 100, ""
+        self.reads = 0
+
+    def playlist(self, name: str) -> str:
+        start = max(0, self.published - WINDOW)
+        lines = ["#EXTM3U", "#EXT-X-TARGETDURATION:1",
+                 f"#EXT-X-MEDIA-SEQUENCE:{self.first + start}"]  # fmt: skip
+        for i in range(start, self.published):
+            if i == self.cut:
+                lines.append("#EXT-X-DISCONTINUITY")
+            lines += ["#EXTINF:1.0,", f"{name}{i}.ts"]
+        return "\n".join([*lines, *(["#EXT-X-ENDLIST"] if self.ended else [])])
+
+    def master(self) -> str:
+        if self.apart:
+            return (
+                '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="g",NAME="x",URI="a.m3u8"\n'
+                '#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO="g"\nv.m3u8\n'
+            )
+        return "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nav.m3u8\n"
+
+
+@pytest.fixture()
+def source(clips, tmp_path, monkeypatch):
+    told = Source()
+
+    class Handler(SimpleHTTPRequestHandler):
+        def __init__(self, *args):
+            super().__init__(*args, directory=str(clips))
+
+        def do_GET(self):
+            name = self.path.split("?")[0].strip("/")
+            if not name.endswith(".m3u8"):
+                return super().do_GET()
+            told.reads += 1
+            stem = name.removesuffix(".m3u8")
+            body = told.master() if stem == "master" else told.playlist(stem)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/vnd.apple.mpegurl")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body.encode())
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    told.base = f"http://127.0.0.1:{server.server_port}"
+    monkeypatch.setenv("SESTUDIO_CONFIG", str(tmp_path / "config.json"))
+    monkeypatch.setattr(hls_encode, "_hls_dir", lambda: tmp_path / "hls")
+    monkeypatch.setattr(hls_encode, "h264_encoder", lambda: "libx264")
+    monkeypatch.setattr(interpolate, "status", lambda: {"gpu": True})
+    monkeypatch.setattr(interpolate, "interpolate", lambda a, b, t: a)
+    yield told
+    for live in list(live_hls.LIVES.values()):
+        live.asked = float("-inf")
+        live.close()
+    server.shutdown()
+
+
+def _live(source: Source) -> live_hls.Live:
+    url = f"{source.base}/master.m3u8"
+    probe = downloaded.StreamProbe(
+        duration=0.0, width=640, height=360, video=0, audio=0, hdr=False, hls=True,
+        fps=float(FPS), cast=True, plain_sound=True,
+    )  # fmt: skip
+    return live_hls.follow(url, probe)
+
+
+def _numbers(lines: list[str]) -> list[int]:
+    return [int(x.rsplit("=", 1)[1]) for x in lines if x.startswith("s?")]
+
+
+def _wait(until, seconds: float = 20) -> None:
+    end = time.monotonic() + seconds
+    while not until():
+        assert time.monotonic() < end, "too long"
+        time.sleep(0.05)
+
+
+def _times(path: Path, stream: str = "0:v:0") -> list[float]:
+    return downloaded._packet_times([], str(path), stream)
+
+
+@pytest.mark.parametrize("apart", [False, True])
+def test_each_segment_goes_on_from_the_last(source, apart):
+    """At half the rate and a lighter size: no frame or sound lost between two,
+    all on the source's clock."""
+    source.apart = apart
+    live = _live(source)
+    at = (240, 15)
+    lines = live.playlist("me", at, "s?x")
+    assert _numbers(lines) == list(range(100, 106))
+    assert "#EXT-X-MEDIA-SEQUENCE:100" in lines and "#EXT-X-ENDLIST" not in lines
+    paths = [asyncio.run(live.segment("me", at, n)) for n in range(100, 104)]
+    pictures = [_times(p) for p in paths]
+    assert [len(t) - 1 for t in pictures] == [15] * 4
+    for before, after in zip(pictures, pictures[1:], strict=False):
+        assert after[0] - before[-2] == pytest.approx(1 / 15, abs=0.002)
+    sounds = [_times(p, "0:a:0") for p in paths]
+    for before, after in zip(sounds, sounds[1:], strict=False):
+        assert after[0] - before[-2] == pytest.approx(1024 / 48000, abs=0.002)
+    # Picture and sound on one clock, the source's.
+    assert abs(sounds[0][0] - pictures[0][0]) < 0.1
+    report = subprocess.run(
+        [ffmpeg_binary(), "-i", str(paths[0])], capture_output=True, text=True
+    ).stderr
+    assert "426x240" in report
+
+
+def test_ai_frames_keep_the_clock_and_leave_time_to_draw(source, monkeypatch):
+    # Whatever else this machine is doing.
+    monkeypatch.setattr(hls_builds, "draw_speed", lambda media: 9.0)
+    live = _live(source)
+    at = (0, 60)
+    listed = _numbers(live.playlist("me", at, "s?x"))
+    assert listed == [100, 101, 102, 103]  # two short of the newest
+    key = live._key(at)
+    _wait(lambda: hls_builds.DRAWN.ready(key, at, 103))
+    path = asyncio.run(live.segment("me", at, 103))
+    assert path.name.endswith("-f60.ts")
+    assert live_hls.shown(live.url) == (at, True)
+    drawn = _times(path)
+    raw = _times(asyncio.run(live.segment("other", (0, 0), 103)))
+    assert len(drawn) - 1 == 60 and len(raw) - 1 == 30
+    assert drawn[0] == pytest.approx(raw[0], abs=0.002)
+    assert drawn[-1] == pytest.approx(raw[-1], abs=0.02)
+    assert _times(path, "0:a:0")[0] == pytest.approx(
+        _times(asyncio.run(live.segment("other", (0, 0), 103)), "0:a:0")[0], abs=0.002
+    )
+
+
+def test_the_player_never_waits_for_a_slow_gpu(source, monkeypatch):
+    monkeypatch.setattr(
+        interpolate, "interpolate", lambda a, b, t: (time.sleep(0.3), a)[1]
+    )
+    live = _live(source)
+    at = (0, 60)
+    live.playlist("me", at, "s?x")
+    start = time.monotonic()
+    for number in range(100, 104):
+        path = asyncio.run(live.segment("me", at, number))
+        assert path.name.endswith("-f0.ts")
+    assert time.monotonic() - start < 8  # each drawn one takes 9 s
+    assert live_hls.shown(live.url) == (at, False)
+
+
+def test_an_advert_s_cut_is_passed_on_and_not_drawn_across(source):
+    source.cut = 3
+    live = _live(source)
+    lines = live.playlist("me", (0, 0), "s?x")
+    assert lines[lines.index("#EXT-X-DISCONTINUITY") + 2] == "s?x&index=103"
+    assert live._after(102) is None and live._after(103) is not None
+    # Once it has left the playlist, it is counted.
+    source.published = 14
+    _wait(lambda: live.oldest == 106)
+    lines = live.playlist("me", (0, 0), "s?x")
+    assert "#EXT-X-DISCONTINUITY" not in lines
+    assert "#EXT-X-DISCONTINUITY-SEQUENCE:1" in lines
+
+
+def test_it_follows_and_lets_go(source, tmp_path, monkeypatch):
+    """New segments are made before they are asked for, old ones deleted, and
+    nothing is left once nobody watches."""
+    monkeypatch.setattr(live_hls, "KEPT_FOR", 3.0)
+    monkeypatch.setattr(live_hls, "FOLLOWED_FOR", 2.0)
+    live = _live(source)
+    live.playlist("me", (0, 15), "s?x")
+    asyncio.run(live.segment("me", (0, 15), 105))
+    source.published = 9
+    made = tmp_path / "hls" / f"live-{live.id}-108-r0-f15.ts"
+    _wait(made.is_file)
+    source.published = 17
+    _wait(
+        lambda: not list((tmp_path / "hls").glob("live-*-105-*")) and live.oldest > 105
+    )
+    _wait(lambda: not live_hls.LIVES)
+    _wait(lambda: not list((tmp_path / "hls").glob("*")))
+    reads = source.reads
+    time.sleep(1.2)
+    assert source.reads == reads
+
+
+def test_numbers_never_go_back_when_the_source_starts_again(source):
+    """A host that ends its playlist's address gives another, from zero."""
+    live = _live(source)
+    live.playlist("me", (0, 0), "s?x")
+    source.first, source.published = 0, 7
+    _wait(lambda: max(live.segments) > 105)
+    lines = live.playlist("me", (0, 0), "s?x")
+    assert _numbers(lines)[0] >= 105
+    assert live._after(105) is None
+
+
+def test_the_routes_serve_a_stream_without_a_length(source, monkeypatch):
+    client = TestClient(create_app(live_domain="https://fs03.lol"))
+    token = sign(
+        client.app.state.proxy_secret, "https://x/m.m3u8", "https://x/", "voe", ttl=60
+    )
+    monkeypatch.setattr(
+        stream, "transcode_source", lambda *_a: (f"{source.base}/master.m3u8", True)
+    )
+    master = client.get(f"/api/stream/hls?token={token}&fps=60&live=me").text
+    assert "RESOLUTION=640x360" in master and "RESOLUTION=426x240" in master
+    uri = next(x for x in master.splitlines() if "rung=240" in x)
+    answer = client.get(f"/api/stream/{uri}")
+    assert answer.headers["cache-control"] == "no-store"
+    segment = answer.text.strip().splitlines()[-1]
+    assert re.fullmatch(r"segment\?.*&index=103", segment)
+    assert len(client.get(f"/api/stream/{segment}").content) > 1000
+    assert client.get(f"/api/stream/{segment}00").status_code == 404
+    # Changed in place: the playlist's own URLs come out at the new settings.
+    client.post("/api/cast/live", json={"id": "me", "quality": 144, "fps": 0})
+    client.get(f"/api/stream/{segment}")
+    assert live_hls.shown(f"{source.base}/master.m3u8")[0] == (144, 0)
+
+
+def _piece(seq: int, clock: float | None = None) -> live_hls.Piece:
+    return live_hls.Piece(seq, 2.0, f"{seq}.ts", (), False, clock)
+
+
+def test_sound_apart_is_matched_by_number_then_by_time():
+    pictures = [_piece(n) for n in (5, 6, 7)]
+    match = live_hls.sound_for
+    assert match(pictures[1], pictures, [_piece(6), _piece(7)]).seq == 6
+    assert match(pictures[2], pictures, [_piece(5), _piece(6)]) is None  # to come
+    timed = [_piece(n, 10.0 * n) for n in (5, 6, 7)]
+    assert match(timed[1], timed, [_piece(n, 10.0 * n - 30) for n in (8, 9)]).seq == 9
+    assert match(pictures[2], pictures, [_piece(91), _piece(92)]).seq == 92
+
+
+def test_a_segment_is_read_alone_with_its_key_and_header(tmp_path):
+    pieces, target, ended = live_hls.parse_media(
+        "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:9\n"
+        '#EXT-X-KEY:METHOD=AES-128,URI="k?t=1"\n#EXT-X-MAP:URI="i.mp4"\n'
+        "#EXTINF:4,\n/a.m4s\n#EXTINF:3.5,t\nb.m4s\n",
+        "http://h/x/v.m3u8",
+    )
+    assert (target, ended, [p.seq for p in pieces]) == (4, False, [9, 10])
+    text = hls_encode._alone(pieces[1], tmp_path / "v.m3u8").read_text()
+    assert 'URI="http://h/x/k?t=1"' in text and 'URI="http://h/x/i.mp4"' in text
+    # A key that gives no IV is applied with the segment's number.
+    assert "#EXT-X-MEDIA-SEQUENCE:10" in text and "http://h/x/b.m4s" in text
