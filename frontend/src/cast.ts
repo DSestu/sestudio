@@ -230,6 +230,22 @@ export function describeCastError(err: unknown): string {
   }
 }
 
+/** Have the receiver load *request*. If it cannot, and there is the same video
+ *  untouched to fall back on, that once: a video plays before it plays at the
+ *  quality and rate picked. */
+export async function loadOrPlain(
+  session: Cast, request: Cast, plain: { url: string; mime: string } | null,
+): Promise<void> {
+  try {
+    await session.loadMedia(request)
+  } catch (err) {
+    if (!plain) throw err
+    request.media.contentId = plain.url
+    request.media.contentType = plain.mime
+    await session.loadMedia(request)
+  }
+}
+
 export async function castToChromecast(
   url: string,
   contentType: string,
@@ -241,6 +257,8 @@ export async function castToChromecast(
   beforeLoad: () => Promise<void> = async () => {},
   /** Second line the TV shows under the title. */
   subtitle = '',
+  /** The video untouched, loaded instead if *url* cannot be. */
+  plain: { url: string; mime: string } | null = null,
 ): Promise<void> {
   onStep('Loading the Chromecast library…')
   const ok = await loadCast()
@@ -273,7 +291,7 @@ export async function castToChromecast(
     const wanted = subtitles.findIndex(s => s.default)
     request.activeTrackIds = [(wanted === -1 ? 0 : wanted) + 1]
   }
-  await session.loadMedia(request)
+  await loadOrPlain(session, request, plain)
 
   state.textTracks = subtitles.map((sub, index) => ({
     id: index + 1,
@@ -311,7 +329,10 @@ export async function castReplaceMedia(plan: MediaPlan, quality: number): Promis
   const request = new w.chrome.cast.media.LoadRequest(info)
   request.currentTime = playing.getEstimatedTime()
   request.activeTrackIds = playing.activeTrackIds
-  await session.loadMedia(request)
+  await loadOrPlain(session, request, plan.untouched && {
+    url: new URL(plan.untouched.url, playing.media.contentId).href,
+    mime: castMime(plan.untouched.kind),
+  })
 }
 
 // --- Remote controls for the active session ------------------------------- #

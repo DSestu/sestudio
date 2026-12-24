@@ -70,6 +70,8 @@ class Segment:
     """A segment of ours: the source's picture, and its sound when apart."""
 
     number: int
+    #: Seconds of the stream before it, counted from the first one read.
+    at: float
     #: Changes at each discontinuity: segments of one run follow each other.
     run: int
     video: Piece
@@ -167,6 +169,7 @@ class Live:
         #: What to add to a number of the source's for ours, which never goes back.
         self._offset = 0
         self._run = 0
+        self._length = 0.0
         self._restarted = False
         self._failures = 0
         self._lock = threading.Lock()
@@ -239,7 +242,10 @@ class Live:
                     continue  # still to come, or gone from the sound's list
                 if self.segments and (piece.fresh or number - 1 not in self.segments):
                     self._run += 1
-                self.segments[number] = Segment(number, self._run, piece, heard)
+                self.segments[number] = Segment(
+                    number, self._length, self._run, piece, heard
+                )
+                self._length += piece.seconds
             self.oldest = pictures[0].seq + self._offset
             gone = [n for n in self.segments if n < self.oldest - LAGGING]
             for number in gone:
@@ -295,6 +301,72 @@ class Live:
                 path.unlink(missing_ok=True)
             except OSError:  # being sent, on Windows: the cache's pruning takes it
                 pass
+
+    # Read as one stream, for a TV.
+
+    def at(self, seconds: float | None) -> tuple[int, float]:
+        """The segment *seconds* into the stream, and how far into it: the
+        closest still there. None: where a viewer who arrives now starts."""
+        self.asked = time.monotonic()
+        self._read.wait(20)
+        with self._lock:
+            found = sorted(self.segments.values(), key=lambda s: s.number)
+        if not found:
+            return 0, 0.0
+        if seconds is None:
+            return found[-min(3, len(found))].number, 0.0
+        here = max(
+            (s for s in found if s.at <= seconds), key=lambda s: s.at, default=None
+        )
+        if here is None:
+            return found[0].number, 0.0
+        return here.number, min(seconds - here.at, here.video.seconds)
+
+    def reading_from(self, number: int) -> str:
+        """Where ffmpeg reads the stream from segment *number* on: two of them
+        given the same one start together."""
+        return urllib.parse.urljoin(
+            self.url, f"/api/stream/live?id={self.id}&start={number}"
+        )
+
+    def source_playlist(self, start: int, part: str) -> list[str]:
+        """The source's own segments from number *start*, as it publishes them:
+        the *part* asked, "v" or "a", or without one the master of both."""
+        self.asked = time.monotonic()
+        with self._lock:
+            found = [s for n, s in sorted(self.segments.items()) if n >= start]
+        if not part:
+            here = f"live?id={self.id}&start={start}&part="
+            if not any(s.audio for s in found):
+                return ["#EXTM3U", "#EXT-X-STREAM-INF:BANDWIDTH=1", f"{here}v"]
+            return [
+                "#EXTM3U",
+                '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="a",DEFAULT=YES,'
+                f'URI="{here}a"',
+                '#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO="a"',
+                f"{here}v",
+            ]
+        lines = [
+            "#EXTM3U",
+            "#EXT-X-VERSION:7",
+            f"#EXT-X-TARGETDURATION:{math.ceil(self.target)}",
+            f"#EXT-X-MEDIA-SEQUENCE:{found[0].number if found else start}",
+        ]
+        run = found[0].run if found else 0
+        for segment in found:
+            piece = segment.audio if part == "a" else segment.video
+            if piece is None:
+                continue
+            if segment.run != run:
+                lines.append("#EXT-X-DISCONTINUITY")
+                run = segment.run
+            # Without an IV a key is applied with the source's number, not ours.
+            lines += [
+                f"{x},IV=0x{piece.seq:032x}" if "AES-128" in x and "IV=" not in x else x
+                for x in piece.head
+            ]
+            lines += [f"#EXTINF:{piece.seconds:.6f},", piece.uri]
+        return [*lines, "#EXT-X-ENDLIST"] if self.ended else lines
 
     # Making segments.
 
@@ -462,6 +534,10 @@ def follow(url: str, probe: downloaded.StreamProbe) -> Live:
         if found is None or (idle and not found.ended):
             found = LIVES[url] = Live(url, probe)
         return found
+
+
+def by_id(asked: str) -> Live | None:
+    return next((x for x in list(LIVES.values()) if x.id == asked), None)
 
 
 def shown(url: str) -> tuple[Settings, bool] | None:

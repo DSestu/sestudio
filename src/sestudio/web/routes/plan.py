@@ -241,6 +241,13 @@ async def _plan_stream(body: PlanRequest, request: Request) -> MediaPlan:
     if sure and not asked:
         return MediaPlan(**plain.model_dump())
     probe = await asyncio.to_thread(downloaded.probe_stream, source, hls=hls)
+    if tv and height and probe and hls and not probe.duration:
+        # A live one is read at its best whatever the quality, which then
+        # changes in place: another picture of it cannot be started where the
+        # TV is.
+        height, lacks = 0, height
+        source, hls = transcode_source(request, token, 0)
+        probe = await asyncio.to_thread(downloaded.probe_stream, source, hls=hls)
     plays = sure or bool(not tv and probe and probe.cast)
 
     def judge() -> tuple[int, int]:

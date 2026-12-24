@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from async_upnp_client.profiles.dlna import TransportState
 
-from sestudio import dlna, interpolate, metrics
+from sestudio import dlna, downloaded, interpolate, metrics
 from sestudio import hls_encode
 from sestudio import tv_encode
 from sestudio import private as pstore
@@ -437,6 +437,12 @@ async def media_playhead(body: PlayheadRequest, request: Request) -> dict[str, A
     return {"swap": swap, "ready": ready, "shown": shown}
 
 
+async def _is_live(request: Request, token: str) -> bool:
+    source, hls = transcode_source(request, token)
+    probe = await asyncio.to_thread(downloaded.probe_stream, source, hls=hls)
+    return bool(probe and hls and not probe.duration)
+
+
 class CastLiveRequest(BaseModel):
     #: "dlna" for the TV, else the id a Chromecast load carries as `live=`.
     id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
@@ -471,14 +477,19 @@ async def cast_live(body: CastLiveRequest, request: Request) -> dict[str, Any]:
     token = urllib.parse.parse_qs(urllib.parse.urlparse(last.proxy_url).query).get(
         "token", [""]
     )[0]
-    # Another variant of a master is another stream to read: started again.
+    # Another variant of a master is another stream to read: started again. Not
+    # a live one, always read at its best.
     if not getattr(request.app.state, "dlna_live", False) or (
-        token and source_qualities(request, token)
+        token
+        and source_qualities(request, token)
+        and not await _is_live(request, token)
     ):
         return {**await dlna_play(wanted, request, True), "restarted": True}
     found = await variants_for(request, last.proxy_url, True)
     rung = offered_rung(found[0], body.quality) if found and body.quality else 0
-    request.app.state.live.setdefault("dlna", {}).update(rung=rung, fps=fps)
+    live = request.app.state.live.setdefault("dlna", {})
+    live.update(rung=rung, fps=fps)
+    live.pop("fallen", None)
     request.app.state.dlna_play = wanted
     return {"restarted": False}
 
@@ -664,6 +675,12 @@ async def dlna_status(request: Request) -> dict[str, Any]:
             "volume": dmr.volume_level if dmr.volume_level is not None else 1.0,
             "muted": bool(dmr.is_volume_muted),
             "can_pause": bool(dmr.can_pause),
+            # As it is sent now: AI frames give way when they fall behind.
+            "mode": "untouched"
+            if not getattr(request.app.state, "dlna_live", False)
+            else "ai"
+            if tv_pipe.tv_draws[0]
+            else "reencoded",
             # What it was sent: the player tells the station's stream from a video.
             "media": ""
             if hidden

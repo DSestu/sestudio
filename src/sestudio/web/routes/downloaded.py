@@ -544,7 +544,7 @@ async def get_downloaded_tv(
         subtitle_of=lambda wanted: tv_encode.tv_subtitle(target, wanted),
     )
     settings = live_settings(request, live, rung, fps, audio, lang)
-    return tv_stream(request, start, settings, run_from, headers)
+    return tv_stream(request, start, settings, run_from, headers, live)
 
 
 def _track_payload(track: downloaded.Track) -> dict[str, Any]:

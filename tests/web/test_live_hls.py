@@ -10,14 +10,16 @@ import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
 from sestudio import downloaded, hls_encode, interpolate
 from sestudio.media import ffmpeg_binary
 from sestudio.web import hls as hls_builds
-from sestudio.web import live_hls
+from sestudio.web import live_hls, tv
 from sestudio.web.app import create_app
 from sestudio.web.proxy import sign
 from sestudio.web.routes import stream
@@ -31,8 +33,13 @@ def clips(tmp_path_factory):
     folder = tmp_path_factory.mktemp("live")
     source = [
         ffmpeg_binary(), "-v", "error",
-        "-f", "lavfi", "-i", f"testsrc2=s=640x360:r={FPS}:d={COUNT}",
-        "-f", "lavfi", "-i", f"sine=r=48000:d={COUNT}",
+        # A white picture and a beep together every two seconds, over a faint
+        # noise: a second of silence is too few bytes for ffmpeg to know as TS.
+        "-f", "lavfi", "-i",
+        f"testsrc2=s=640x360:r={FPS}:d={COUNT},"
+        "drawbox=c=white:t=fill:enable='lt(mod(t,2),0.2)'",
+        "-f", "lavfi", "-i",
+        f"aevalsrc='if(lt(mod(t,2),0.2),0.8*sin(2*PI*1000*t),0.02*random(0))':s=48000:d={COUNT}",
     ]  # fmt: skip
     picture = [
         "-c:v", "libx264", "-preset", "ultrafast", "-bf", "0", "-g", str(FPS),
@@ -91,12 +98,21 @@ def source(clips, tmp_path, monkeypatch):
             super().__init__(*args, directory=str(clips))
 
         def do_GET(self):
+            if self.path.startswith("/api/stream/live"):  # the app's own route
+                query = parse_qs(urlparse(self.path).query)
+                live = live_hls.by_id(query["id"][0])
+                part = query.get("part", [""])[0]
+                return self._send(
+                    "\n".join(live.source_playlist(int(query["start"][0]), part))
+                )
             name = self.path.split("?")[0].strip("/")
             if not name.endswith(".m3u8"):
                 return super().do_GET()
             told.reads += 1
             stem = name.removesuffix(".m3u8")
-            body = told.master() if stem == "master" else told.playlist(stem)
+            self._send(told.master() if stem == "master" else told.playlist(stem))
+
+        def _send(self, body: str) -> None:
             self.send_response(200)
             self.send_header("Content-Type", "application/vnd.apple.mpegurl")
             self.send_header("Content-Length", str(len(body)))
@@ -276,6 +292,121 @@ def test_the_routes_serve_a_stream_without_a_length(source, monkeypatch):
     client.post("/api/cast/live", json={"id": "me", "quality": 144, "fps": 0})
     client.get(f"/api/stream/{segment}")
     assert live_hls.shown(f"{source.base}/master.m3u8")[0] == (144, 0)
+
+
+def _marks(path: Path) -> tuple[list[float], list[float]]:
+    """When the white pictures and the beeps start, on *path*'s own clock."""
+
+    def decoded(*args: str) -> bytes:
+        return subprocess.run(
+            [ffmpeg_binary(), "-v", "error", "-i", str(path), *args, "pipe:1"],
+            capture_output=True, check=True,
+        ).stdout  # fmt: skip
+
+    def starts(times: list[float], on: np.ndarray) -> list[float]:
+        return [times[i] for i in range(1, len(on)) if on[i] and not on[i - 1]]
+
+    raw = decoded("-map", "0:v", "-vf", "scale=16:8,format=gray", "-fps_mode",
+                  "passthrough", "-f", "rawvideo")  # fmt: skip
+    pictures = np.frombuffer(raw, np.uint8).reshape(-1, 128).mean(axis=1) > 230
+    # As decoded, one sound frame per packet.
+    raw = decoded("-map", "0:a", "-ac", "1", "-f", "s16le")
+    heard = np.abs(np.frombuffer(raw, np.int16).astype(int))
+    frames = heard[: len(heard) // 1024 * 1024].reshape(-1, 1024).max(axis=1) > 3000
+    return (
+        starts(_times(path)[:-1], pictures),
+        starts(_times(path, "0:a:0")[:-1], frames),
+    )
+
+
+@pytest.mark.parametrize("apart", [False, True])
+def test_a_tv_s_live_stream_changes_in_place_and_stays_in_step(source, tmp_path, apart):
+    """At the source's rate, then with AI frames, then lighter: one stream."""
+    source.apart = apart
+    live = _live(source)
+    settings = [(360, 0, 0, None)]
+    changes = {5.0: (360, 60, 0, None), 9.0: (240, 60, 0, None)}
+    run_from = tv.tv_live_from(live, live.probe)
+
+    def publish():
+        while source.published < COUNT:
+            time.sleep(0.5)  # twice as fast as it plays
+            source.published += 1
+        source.ended = True
+
+    threading.Thread(target=publish, daemon=True).start()
+
+    async def collect() -> bytes:
+        got = b""
+        async for chunk in tv._live_piped(0.0, lambda: settings[0], run_from):
+            got += chunk
+            for at in [a for a in changes if tv.tv_sent[0] > a]:
+                settings[0] = changes.pop(at)
+        return got
+
+    out = tmp_path / "tv.ts"
+    out.write_bytes(asyncio.run(collect()))
+    assert not changes and tv.tv_draws[0]
+    times = _times(out)
+    # From three segments before the newest to the end, no picture missing.
+    assert times[-1] - times[0] == pytest.approx(COUNT - 3, abs=0.2)
+    assert max(b - a for a, b in zip(times, times[1:], strict=False)) < 0.08
+    pictures, beeps = _marks(out)
+    assert len(pictures) == len(beeps) >= 7
+    for seen, heard in zip(pictures, beeps, strict=True):
+        assert abs(seen - heard) < 0.08
+
+
+def test_a_tv_goes_on_at_the_source_s_rate_when_drawing_is_too_slow(
+    source, monkeypatch
+):
+    monkeypatch.setattr(
+        interpolate, "interpolate", lambda a, b, t: (time.sleep(0.15), a)[1]
+    )
+    live = _live(source)
+    source.published, source.ended = COUNT, True
+    settings = [(240, 60, 0, None)]
+    fallen: list[float] = []
+
+    def fall_back():
+        fallen.append(tv.tv_sent[0])
+        settings[0] = (240, 0, 0, None)
+
+    async def collect() -> list[int]:
+        run_from = tv.tv_live_from(live, live.probe)
+        got = b""
+        async for chunk in tv._live_piped(
+            0.0, lambda: settings[0], run_from, fall_back
+        ):
+            got += chunk
+        return [pts for _at, pts in tv.frame_starts(got)]
+
+    pts = asyncio.run(collect())
+    assert len(fallen) == 1 and not tv.tv_draws[0]
+    assert (pts[-1] - pts[0]) / 90_000 == pytest.approx(3, abs=0.2)
+
+
+def test_waiting_for_a_live_source_is_not_drawing_slowly():
+    pace, starved = tv._Pace(), 0.0
+    for _ in range(40):  # drawn in a tenth of the time, the rest spent waiting
+        starved += 0.9
+        assert not pace.slow(made=1.0, worked=1.0, starved=starved)
+    pace = tv._Pace()
+    assert any(pace.slow(made=0.5, worked=1.0, starved=0.0) for _ in range(6))
+    # Slow, but far enough ahead: not yet.
+    pace = tv._Pace()
+    pace.held = 60.0
+    assert not any(pace.slow(made=0.5, worked=1.0, starved=0.0) for _ in range(20))
+
+
+def test_a_repicked_rate_is_tried_again(monkeypatch):
+    app = create_app(live_domain="https://fs03.lol")
+    request = type("R", (), {"app": app})()
+    app.state.live["dlna"] = {"rung": 720, "fps": 60, "fallen": True}
+    now = tv.live_settings(request, "dlna", 0, 0)
+    assert now() == (720, 0, 0, None)
+    app.state.live["dlna"].pop("fallen")
+    assert now() == (720, 60, 0, None)
 
 
 def _piece(seq: int, clock: float | None = None) -> live_hls.Piece:

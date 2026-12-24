@@ -217,6 +217,9 @@ export default function OutputSwitcher({
           default: sub.default,
         })),
         onStep,
+        undefined,
+        undefined,
+        plan.untouched && { url: `${base}${plan.untouched.url}`, mime: castMime(plan.untouched.kind) },
       )
     }
   }
