@@ -9,7 +9,15 @@ import fsspec
 import pytest
 from fastapi.testclient import TestClient
 
-from sestudio import library, remotefs, storage, vault
+from sestudio import (
+    hls_encode,
+    library,
+    private,
+    remotefs,
+    storage,
+    tv_encode,
+    vault,
+)
 from sestudio.web.app import create_app
 
 
@@ -18,6 +26,7 @@ def mem(tmp_path, monkeypatch):
     """Every server is one in-memory filesystem holding /films/Show/a.mkv."""
     monkeypatch.setenv("SESTUDIO_CONFIG", str(tmp_path / "config.json"))
     monkeypatch.setenv("SESTUDIO_DB", str(tmp_path / "library.db"))
+    monkeypatch.setenv("SESTUDIO_KEY_DIR", str(tmp_path / "keys"))
     fs = fsspec.filesystem("memory", skip_instance_cache=True)
     fs.store.clear()
     fs.pseudo_dirs.clear()
@@ -207,7 +216,7 @@ def test_ffmpeg_reads_a_server_file_through_the_relay(served, monkeypatch, tmp_p
         uvicorn.Config(c.app, host="127.0.0.1", port=port, log_level="error")
     )
     threading.Thread(target=server.run, daemon=True).start()
-    for _ in range(100):
+    for _ in range(300):  # its start looks sites up on the network
         if server.started:
             break
         time.sleep(0.05)
@@ -215,8 +224,50 @@ def test_ffmpeg_reads_a_server_file_through_the_relay(served, monkeypatch, tmp_p
     try:
         target = remotefs.top(s) / "Clip.mp4"
         assert abs((downloaded.duration_of(target) or 0) - 2.0) < 0.3
+        # Made private, ffmpeg still reads it: it carries a token, not a session.
+        private.forget()
+        private.ensure()
+        storage.make_private(s["id"])
+        hidden = remotefs.top(storage.get(s["id"], True)) / "Clip.mp4"
+        downloaded.invalidate()
+        assert "?pt=" in hidden.url
+        assert hls_encode.hls_segment(hidden, f"{s['id']}:Clip.mp4", 0) is not None
+        # Escaped into a filter, as a caption burnt in from the file itself is.
+        track = downloaded.Track(index=0, codec="subrip", lang="fr", title="", default=False)  # fmt: skip
+        graph = " ".join(tv_encode.tv_stream_command(hidden, 0, 0, track, hdr=False))
+        assert "?pt=" in graph and "subtitles=filename=" in graph
     finally:
         server.should_exit = True
+        private.forget()
+
+
+def test_the_relay_opens_a_private_file_for_its_own_token_only(served):
+    from sestudio.web import ptoken
+
+    c, s = served
+    private.forget()
+    private.ensure()
+    storage.make_private(s["id"])
+    name = "Show/Season 01/VF/S01E01 - Pilot.mkv"
+    url = f"/api/storages/{s['id']}/raw/{name}"
+    unknown = c.get(f"/api/storages/nope/raw/{name}")
+
+    def ask(key: str, now: float | None = None):
+        token = ptoken.mint(remotefs.RELAY_SECRET, key, now=now)
+        return c.get(url, params={"pt": token}, headers={"Range": "bytes=2-5"})
+
+    mine = remotefs.relay_key(s["id"], name)
+    got = ask(mine)
+    assert got.status_code == 206 and got.content == b"2345"
+    for refused in (
+        c.get(url),
+        ask(remotefs.relay_key(s["id"], "Show/a.mkv")),
+        ask(f"{s['id']}:{name}"),  # what a cast's token is minted for
+        ask(mine, now=0),  # long expired
+    ):
+        said = refused.text.replace(s["id"], "nope")
+        assert (refused.status_code, said) == (unknown.status_code, unknown.text)
+    private.forget()
 
 
 # --- music on a server (PR 12) --------------------------------------------------

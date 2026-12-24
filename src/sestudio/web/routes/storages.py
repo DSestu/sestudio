@@ -18,6 +18,7 @@ from sestudio import bridge, nearby, remotefs, storage, transfers
 from sestudio import private as pstore
 from sestudio.config import load_config, update_config
 from sestudio.music import libraries, runner
+from sestudio.web import ptoken
 from sestudio.web.ranged import ranged
 from sestudio.web.routes.music_libraries import require_token
 
@@ -251,13 +252,17 @@ def remove_storage(storage_id: str, request: Request) -> dict[str, bool]:
 
 
 @router.api_route("/storages/{storage_id}/raw/{path:path}", methods=["GET", "HEAD"])
-async def relay(storage_id: str, path: str, request: Request) -> Response:
+async def relay(storage_id: str, path: str, request: Request, pt: str = "") -> Response:
     """A file on an FTP, SFTP or SMB storage, served with byte ranges (spec §9.1):
-    what ffmpeg, the browser, a cast and a TV read it through."""
+    what ffmpeg, the browser, a cast and a TV read it through. *pt* is the token
+    the server's own ffmpeg carries for a private file (``RemoteFile.url``)."""
     from sestudio import downloaded
     from sestudio.web.routes.downloaded import _resolved_remote
 
-    s = storage.get(storage_id, pstore.session(request))
+    private = pstore.session(request) or ptoken.ok(
+        remotefs.RELAY_SECRET, remotefs.relay_key(storage_id, path), pt
+    )
+    s = storage.get(storage_id, private)
     if s["kind"] in (storage.REMOTE, storage.BRIDGED) and "video" in s["roles"]:
         return await peer_stream(s, path, request)
     if s["kind"] not in storage.NETWORK:
