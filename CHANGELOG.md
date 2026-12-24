@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.25.0](https://github.com/DSestu/sestudio/compare/v1.24.0...v1.25.0) (2026-12-24)
+
+
+### New features
+
+* **cast:** every stream can be cast at another frame rate ([#732](https://github.com/DSestu/sestudio/issues/732)) ([9fe493b](https://github.com/DSestu/sestudio/commit/9fe493be8f58e8046376fe1a27f2b42b1449f14e))
+
+
+### Bug fixes
+
+* **storage:** a server away from this Wi-Fi reaches the phone over Tailscale ([#730](https://github.com/DSestu/sestudio/issues/730)) ([f32082b](https://github.com/DSestu/sestudio/commit/f32082bbb6b0fac6bf2c1abb785fa00fb62d3882))
+
 ## [1.24.0](https://github.com/DSestu/sestudio/compare/v1.23.0...v1.24.0) (2026-12-24)
 
 
