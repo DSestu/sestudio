@@ -12,7 +12,7 @@ import { useBrowserPlayerControls } from '../../browserPlayerControls'
 import { useBarsHidden } from '../../barsHidden'
 import { castLive } from '../../api'
 import { loadPlayerPrefs } from '../../playerPrefs'
-import { isOwnQualityCut, withHeight } from '../../frameRates'
+import { framesOfMaster, isOwnQualityCut, withFps, withHeight } from '../../frameRates'
 import CastFrameRate from './CastFrameRate'
 import CastPerformance from './CastPerformance'
 import CastQuality from './CastQuality'
@@ -201,6 +201,23 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
     }
   }
 
+  /** Move a provider's own master onto the server's re-encoded playlist of it,
+   *  from where it is, for another frame rate: drawn there, then held by an id
+   *  like any other ladder (see `changeLive`). */
+  async function changeOwnFps(fps: number) {
+    if (!fps) return
+    setSwitching(true)
+    try {
+      const id = Math.random().toString(36).slice(2)
+      await castLive(id, loadPlayerPrefs().tvQuality ?? 0, fps)
+      await castReplaceMedia(`${withFps(framesOfMaster(cast.mediaUrl), fps)}&live=${id}`)
+    } catch {
+      // the TV keeps playing what it had
+    } finally {
+      setSwitching(false)
+    }
+  }
+
   /** Pull playback back to this browser, resuming where the TV left off. */
   function watchHere() {
     if (music) return void pullBackFromTv(music)
@@ -367,14 +384,12 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
                       disabled={switching}
                       onChange={ownQuality ? changeOwnQuality : changeLive}
                     />
-                    {!ownQuality && (
-                      <CastFrameRate
-                        url={target === 'chromecast' ? cast.mediaUrl : undefined}
-                        position={live.position}
-                        disabled={switching}
-                        onChange={changeLive}
-                      />
-                    )}
+                    <CastFrameRate
+                      url={target !== 'chromecast' ? undefined : ownQuality ? framesOfMaster(cast.mediaUrl) : cast.mediaUrl}
+                      position={live.position}
+                      disabled={switching}
+                      onChange={ownQuality ? changeOwnFps : changeLive}
+                    />
                   </div>
                   {!ownQuality && (
                     <CastPerformance
