@@ -13,8 +13,7 @@ import { useTvNow } from '../../tvNow'
 import { castMediaBase } from '../../serverLan'
 import { loadPlayerPrefs, savePlayerPrefs, type PlayerPrefs } from '../../playerPrefs'
 import type { PlayableEpisode } from '../../providers'
-import CastFrameRate from '../cast/CastFrameRate'
-import CastQuality from '../cast/CastQuality'
+import PlaybackPickers from '../PlaybackPickers'
 import BottomSheet from './BottomSheet'
 
 const CAST_ICON =
@@ -402,8 +401,7 @@ export default function OutputSwitcher({
 
           {/* Stacked label over control, two to a row. */}
           <div className="grid grid-cols-2 gap-2 [&>*]:flex-col [&>*]:items-start [&>*]:gap-1 [&>*>span]:text-xs [&_select]:w-full">
-            <CastQuality url={source?.url} disabled={busy} />
-            <CastFrameRate url={source?.url} disabled={busy} />
+            <PlaybackPickers screen="tv" url={source?.url} enabled={source !== null} disabled={busy} />
           </div>
 
           <button

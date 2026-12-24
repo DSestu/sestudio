@@ -12,9 +12,8 @@ import { useBrowserPlayerControls } from '../../browserPlayerControls'
 import { useBarsHidden } from '../../barsHidden'
 import { castLive, castTracks, mediaPlan } from '../../api'
 import { loadPlayerPrefs } from '../../playerPrefs'
-import CastFrameRate from './CastFrameRate'
 import CastPerformance from './CastPerformance'
-import CastQuality from './CastQuality'
+import PlaybackPickers from '../PlaybackPickers'
 import CastTracks from './CastTracks'
 import type { Navigate } from '../../nav'
 import { sameEpisode, useBrowserSession, useCastSession } from '../../playbackSession'
@@ -354,14 +353,11 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
               {!music && ours && (
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center gap-3 flex-wrap">
-                    <CastQuality
+                    <PlaybackPickers
+                      screen="tv"
                       // DLNA: the server knows what it sent the TV.
                       url={target === 'chromecast' ? cast.mediaUrl : undefined}
-                      disabled={switching}
-                      onChange={changeLive}
-                    />
-                    <CastFrameRate
-                      url={target === 'chromecast' ? cast.mediaUrl : undefined}
+                      now={target === 'dlna' ? dlna.mode ?? undefined : cast.liveId ? 'reencoded' : 'untouched'}
                       position={live.position}
                       disabled={switching}
                       onChange={changeLive}

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import type { PlayMode } from './api'
 import { castEnded, clearCastQueue } from './castQueue'
 import { endCastSession, getCastSession } from './playbackSession'
 import { saveProgress } from './watchState'
@@ -18,9 +19,11 @@ export interface DlnaState {
   muted: boolean
   /** What the renderer was sent (the server's own path), '' when unknown. */
   mediaUrl: string
+  /** How it is sent, null when unknown (an older server). */
+  mode: PlayMode | null
 }
 
-const EMPTY: DlnaState = { connected: false, title: '', isPaused: false, position: 0, duration: 0, volume: 1, muted: false, mediaUrl: '' }
+const EMPTY: DlnaState = { connected: false, title: '', isPaused: false, position: 0, duration: 0, volume: 1, muted: false, mediaUrl: '', mode: null }
 let snapshot: DlnaState = EMPTY
 const listeners = new Set<() => void>()
 
@@ -71,6 +74,7 @@ export async function refreshDlna(): Promise<void> {
       volume: typeof d.volume === 'number' ? d.volume : 1,
       muted: Boolean(d.muted),
       mediaUrl: d.media ?? '',
+      mode: d.mode ?? null,
     })
     stopIdle()
     startPolling()
