@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getServers, setServerBridge, storagesApi, type NearbyAccess, type NearbyRow, type ServerRow, type StorageInfo } from '../../api'
 import { StorageGlyph } from '../downloaded/StorageSwitcher'
 import { parseAddress, refreshStorages } from '../../storageChoice'
@@ -72,6 +72,10 @@ export default function Nearby({ from, onFrom, bridges, onOpen }: {
     }
   }
 
+  // The server dropped this machine's bridge (removed there) while this machine
+  // still points at it. Allow was already given, so add it there again, once.
+  const rejoined = useRef(false)
+
   useEffect(() => {
     if (from === SELF) return
     let live = true
@@ -79,10 +83,20 @@ export default function Nearby({ from, onFrom, bridges, onOpen }: {
     const tick = window.setInterval(() => { if (live) setElapsed(Math.round((Date.now() - started) / 1000)) }, 500)
     storagesApi.nearby(from || undefined).then(
       r => { if (live) setScan({ key, rows: r.found, seconds: r.seconds }) },
-      e => { if (live) setScan({ key, error: (e as Error).message }) },
+      e => {
+        if (!live) return
+        const error = (e as Error).message
+        if (from && from === own && home && !rejoined.current && error.startsWith('unknown storage')) {
+          rejoined.current = true
+          setServerBridge(home.id, false)
+            .then(() => setServerBridge(home.id, true))
+            .then(async row => { await refreshStorages(); setHome(row); onFrom(row.bridge ?? '') })
+            .catch(() => setScan({ key, error }))
+        } else setScan({ key, error })
+      },
     ).finally(() => window.clearInterval(tick))
     return () => { live = false; window.clearInterval(tick) }
-  }, [from, key])
+  }, [from, key]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const bridge = bridges.find(b => b.id === from)
   const away = bridge?.state === 'offline'
