@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { mediaMetrics, type MediaMetrics, type StreamSource } from '../../api'
-import { setBrowserFps, setBrowserQuality, useBrowserFps, useBrowserQuality } from '../../browserFps'
+import { setBrowserFps, setBrowserQuality, useBrowserAiShown, useBrowserFps, useBrowserQuality } from '../../browserFps'
 import { useBrowserPlayerControls } from '../../browserPlayerControls'
 import { isDrawn } from '../../frameRates'
 import { lastMediaFetch } from '../../mediaFetches'
@@ -39,6 +39,7 @@ export default function BrowserPerformance({ source, compact }: { source: Stream
   const quality = useBrowserQuality()
   const options = useMediaOptions(polled, source !== null, quality)
   const fps = useBrowserFps()
+  const aiShown = useBrowserAiShown()
   const controls = useBrowserPlayerControls()
   // Untouched, nothing is encoded, but the machine, the connection and the
   // player are still measured, against the same ladder.
@@ -107,7 +108,7 @@ export default function BrowserPerformance({ source, compact }: { source: Stream
     ...(m.cpu !== null ? [{ label: 'CPU', value: m.cpu }] : []),
   ]
   const verdict = verdictOf({
-    cells, current: cur, link, behind, serverAhead: m.ahead, working: m.working, clientAhead: sample.client,
+    cells, current: cur, link, behind, aiShown, serverAhead: m.ahead, working: m.working, clientAhead: sample.client,
     busy: load.find(l => l.value >= BUSY), sourceFps: src, preparing, hasAi,
   })
   const name = cellName(cur)

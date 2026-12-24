@@ -51,6 +51,8 @@ export interface Situation {
   link: number | null
   /** The live draw speed of what plays, under 1: AI frames fall behind. */
   behind: boolean
+  /** The frames on screen are AI's, not the source's while those are drawn. */
+  aiShown: boolean
   /** Seconds the server has encoded past the playhead. */
   serverAhead: number | null
   /** Whether the server is making any of it now; null when it cannot be told. */
@@ -117,6 +119,12 @@ export function verdictOf(s: Situation): Verdict {
       'Filling the buffer.')
   }
   if (cur.drawn && cur.speed !== null) {
+    if (!s.aiShown) {
+      return make('ok', 'ai-wait',
+        `AI frames on their way: the GPU draws ${name} at ${speedText(cur.speed)}× real time.`,
+        `You see the source’s ${src} fps until then.`,
+        `AI frames on their way, ${speedText(cur.speed)}× real time.`)
+    }
     const up = upgrade(s)
     return make('ok', 'ai',
       `AI frames on screen: the GPU draws ${name} at ${speedText(cur.speed)}× real time, with room to spare.`,
