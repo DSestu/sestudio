@@ -12,7 +12,7 @@ const cells = (rates: number[], source = 24): Cell[] => Object.entries(G).flatMa
 const L = 14e6
 const at = (all: Cell[], h: number, r: number) => all.find(c => c.height === h && c.rate === r)!
 const base = (all: Cell[], h: number, r: number, over: Partial<Situation> = {}): Situation => ({
-  cells: all, current: at(all, h, r), link: L, behind: false, serverAhead: 40, working: true, clientAhead: 25,
+  cells: all, current: at(all, h, r), link: L, behind: false, aiShown: true, serverAhead: 40, working: true, clientAhead: 25,
   sourceFps: 24, preparing: false, hasAi: all.some(c => c.drawn), ...over,
 })
 
@@ -52,6 +52,13 @@ describe('verdictOf', () => {
   it('offers more when nothing limits', () => {
     expect(verdictOf(base(all, 720, 48)).lead).toBe('AI frames on screen: the GPU draws 720p48 at 1.9× real time, with room to spare.')
     expect(verdictOf(base(all, 1080, 24)).hint).toBe('Your connection could carry 1080p30 with AI.')
+  })
+
+  it('says AI frames are on their way until they are on screen', () => {
+    const v = verdictOf(base(all, 720, 48, { aiShown: false }))
+    expect(v.lead).toBe('AI frames on their way: the GPU draws 720p48 at 1.9× real time.')
+    expect(v.hint).toBe('You see the source’s 24 fps until then.')
+    expect(v.shortLead).toMatch(/^AI frames on their way/)
   })
 
   it('keeps one key while only the figures change', () => {
