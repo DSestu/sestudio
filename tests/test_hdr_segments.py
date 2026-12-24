@@ -15,7 +15,6 @@ SIZE = (320, 180)
 
 
 def _clip(path: Path, trc: str) -> Path:
-    # Not x265: it hangs, or writes no frame, on a machine with few cores.
     tags = f"colorprim=bt2020:transfer={trc}:colormatrix=bt2020nc"
     subprocess.run(
         [ffmpeg_binary(), "-v", "error", "-f", "lavfi",

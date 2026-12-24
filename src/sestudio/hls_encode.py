@@ -40,6 +40,18 @@ def _hls_dir() -> Path:
     return config_dir() / "hls"
 
 
+#: A segment's container. Its service is named in marked UTF-8 (the \x15): read
+#: back to draw AI frames, any other name crashes the static ffmpeg on Linux,
+#: which converts it with character tables it cannot load.
+_TS_OUTPUT = [
+    "-metadata",
+    "service_name=\x15sestudio",
+    "-metadata",
+    "service_provider=\x15sestudio",
+    "-f",
+    "mpegts",
+]
+
 #: Hardware H.264 encoders, tried in order before falling back to libx264.
 _GPU_ENCODERS = ("h264_nvenc", "h264_qsv", "h264_amf")
 
@@ -420,8 +432,7 @@ def _encode_segment(
         "0",
         "-muxpreload",
         "0",
-        "-f",
-        "mpegts",
+        *_TS_OUTPUT,
         "-y",
         str(tmp),
     ]
@@ -659,8 +670,7 @@ def _draw_segment(
         "0",
         "-muxpreload",
         "0",
-        "-f",
-        "mpegts",
+        *_TS_OUTPUT,
         "-y",
         str(tmp),
     ]
