@@ -858,3 +858,22 @@ def test_segment_at_finds_the_segment_playing():
     assert segment_at([6.0, 6.0, 6.0], 17.9) == 2
     assert segment_at([6.0, 6.0, 6.0], 99) == 2
     assert segment_at([], 5) == 0
+
+
+@pytest.mark.parametrize("cache", [0, 1])
+@pytest.mark.parametrize("hidden", [True, False])
+def test_proxy_uncovers_a_stream_hidden_behind_an_image(httpx_mock, hidden, cache):
+    image = b"\x89PNG\r\n\x1a\n" + bytes(40) + b"IEND\xaeB`\x82"
+    ts = (b"G" + bytes(187)) * 5
+    client = _client()
+    url = f"https://y.example/seg-{hidden}"  # what is cached is kept between tests
+    token = sign(client.app.state.proxy_secret, url, "https://y/", "yflix")
+    httpx_mock.add_response(
+        url=url,
+        headers={"Content-Type": "image/png"},
+        content=image + ts if hidden else image,
+    )
+    resp = client.get("/api/stream/proxy", params={"token": token, "cache": cache})
+    assert resp.content == (ts if hidden else image)
+    kind = "video/mp2t" if hidden else "image/png"
+    assert resp.headers["content-type"].startswith(kind)

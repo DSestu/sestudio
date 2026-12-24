@@ -37,6 +37,7 @@ from sestudio.config import tmdb_key
 from sestudio.http_client import BROWSER_UA, new_client
 from sestudio.models import Episode, SeasonCard, StreamSource, Subtitle
 from sestudio.providers.base import StreamProvider
+from sestudio.media import is_hls
 from sestudio.sites.base import ContentSite, PageResult, SiteError, StreamCandidate
 
 BASE = "https://bflixs.cx"
@@ -54,9 +55,8 @@ DEFAULT_SECRET = "K3p8vQ2mX9rL5wZ0fN7bG1sH4tJ6dC9_y8S3wM1nQ5pL2"
 # for episodes).
 SERVERS = ("flixhq", "allmovies", "yflix", "ophim")
 # Masters the browser plays as they are, picking among their own qualities:
-# H.264 at every height (flixhq, allmovies), or segments ffmpeg cannot read
-# (yflix hides TS behind a PNG header, which hls.js skips). ophim's HEVC still
-# goes through the server's re-encode. See routes/stream.py.
+# H.264 at every height. ophim's HEVC goes through the server's re-encode. See
+# routes/stream.py.
 SOURCE_QUALITIES = ("flixhq", "allmovies", "yflix")
 # The stream to take when a backend lists several dubs: the original audio.
 _ORIGINAL = (None, "English", "Original Audio")
@@ -74,9 +74,8 @@ def _check_master(provider: str, url: str, referer: str) -> None:
     """Raise unless *url* is a playlist the app can play, so the next server is
     tried: vidnest hands out dead masters (yflix's master.txt answered 404),
     and a player given one shows nothing."""
-    # The app tells HLS from mp4 by this suffix (routes/stream.py, downloads).
-    if ".m3u8" not in url:
-        raise SiteError(f"{provider}: master is not an .m3u8 ({url})")
+    if not is_hls(url):
+        raise SiteError(f"{provider}: master is not a playlist ({url})")
     try:
         with new_client(
             headers={"User-Agent": BROWSER_UA, "Referer": referer}, timeout=8

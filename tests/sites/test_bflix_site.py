@@ -305,8 +305,8 @@ def test_a_backend_with_only_dubs_has_no_stream(site, httpx_mock: HTTPXMock):
 @pytest.mark.parametrize(
     ("url", "answer", "error"),
     [
-        # yflix's master.txt: the app would not even know it is HLS.
-        ("https://cdn.test/master.txt", None, "not an .m3u8"),
+        ("https://cdn.test/film.mp4", None, "not a playlist"),
+        ("https://cdn.test/master.txt", {"status_code": 404}, "dead master"),
         ("https://cdn.test/master.m3u8", {"status_code": 404}, "dead master"),
         ("https://cdn.test/master.m3u8", {"text": "<html>"}, "dead master"),
     ],
@@ -367,3 +367,11 @@ def test_discover_cards_open_on_bflix_and_skip_unreleased(
     assert card["open"]["card"]["page_url"] == title_url(1399, "tv", 1)
     assert card["open"]["card"]["source"] == "bflix"
     assert card["open"]["card"]["season_number"] == 1
+
+
+def test_yflix_s_master_txt_is_a_playlist(httpx_mock: HTTPXMock, site: BflixSite):
+    url = "https://cdn.test/a/master.txt"
+    httpx_mock.add_response(url=_vidnest("yflix/movie/550"), json=_sealed({"url": url}))
+    httpx_mock.add_response(url=url, text=MASTER)
+    httpx_mock.add_response(is_reusable=True, is_optional=True, json=[])
+    assert site.resolve_candidate(StreamCandidate("yflix", "movie/550"), {}).url == url

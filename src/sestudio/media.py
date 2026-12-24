@@ -3,8 +3,15 @@ from __future__ import annotations
 import logging
 import shutil
 from pathlib import Path
+from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
+
+
+def is_hls(url: str) -> bool:
+    """Whether the stream at *url* is HLS, by its name: ``.m3u8``, or the
+    ``master.txt`` some hosts hide a playlist behind."""
+    return ".m3u8" in url or urlsplit(url).path.endswith(".txt")
 
 
 def ffmpeg_binary() -> str:
