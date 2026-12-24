@@ -201,8 +201,7 @@ def tv_stream_command(
         # Timestamps on the film's own clock, so a seek reads as that position.
         "-output_ts_offset",
         f"{start:.3f}",
-        "-f",
-        "mpegts",
+        *hls_encode._TS_OUTPUT,
         "pipe:1",
     ]
 
@@ -274,8 +273,7 @@ def tv_drawn_encode(
         "2",
         "-output_ts_offset",
         f"{start:.3f}",
-        "-f",
-        "mpegts",
+        *hls_encode._TS_OUTPUT,
         "pipe:1",
     ]
 
