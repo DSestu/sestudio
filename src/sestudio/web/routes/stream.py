@@ -21,6 +21,7 @@ from pydantic import BaseModel
 from sestudio import downloaded
 from sestudio import hls_encode
 from sestudio import tv_encode
+from sestudio.media import is_hls
 from sestudio.http_client import BROWSER_UA, IMPERSONATE_PROVIDERS, new_client
 from sestudio.providers.subtitles import is_srt_url, srt_to_vtt
 from sestudio.sites import site_for
@@ -94,6 +95,24 @@ def _sniffed(content_type: str, head: bytes) -> str:
     return content_type
 
 
+_PNG = b"\x89PNG\r\n\x1a\n"
+#: How far into a body a hidden stream is looked for.
+_HIDDEN_WITHIN = 64 * 1024
+
+
+def _hidden_at(head: bytes) -> int:
+    """Where the MPEG-TS starts in a segment dressed up as a PNG image (yflix's
+    host), 0 when *head* is anything else: hls.js skips the image, ffmpeg and a
+    TV read nothing past it."""
+    end = head.find(b"IEND") if head.startswith(_PNG) else -1
+    if end < 0:
+        return 0
+    for at in range(end + 8, len(head) - 376):
+        if head[at] == head[at + 188] == head[at + 376] == 0x47:  # TS sync bytes
+            return at
+    return 0
+
+
 def _total_size(resp: Any) -> int | None:
     """Total resource size from a ranged response (Content-Range), else Content-Length."""
     content_range = resp.headers.get("content-range", "")
@@ -111,7 +130,7 @@ def _total_size(resp: Any) -> int | None:
 
 def _is_playlist(url: str, content_type: str) -> bool:
     path = urllib.parse.urlparse(url).path.lower()
-    return path.endswith(".m3u8") or "mpegurl" in content_type.lower()
+    return path.endswith((".m3u8", ".txt")) or "mpegurl" in content_type.lower()
 
 
 #: Short stand-ins for proxy tokens, handed to TVs (see `short_token`).
@@ -200,7 +219,7 @@ def transcode_source(request: Request, token: str, height: int = 0) -> tuple[str
             **({"height": height} if height else {}),
         }
     )
-    return f"{base}/api/stream/proxy?{query}", ".m3u8" in payload["u"]
+    return f"{base}/api/stream/proxy?{query}", is_hls(payload["u"])
 
 
 class ResolveRequest(BaseModel):
@@ -237,7 +256,7 @@ async def resolve_stream(body: ResolveRequest, request: Request) -> dict[str, An
             logger.debug("Provider %s failed to resolve: %s", cand.provider, exc)
             errors.append(f"{cand.provider}: {exc}")
             continue
-        kind = "hls" if ".m3u8" in source.url else "mp4"
+        kind = "hls" if is_hls(source.url) else "mp4"
         proxy_url = _proxy_url(secret, source.url, source.referer, source.provider)
         # The same stream re-encoded as it plays, at every quality from the
         # source down, for a player on a link too slow for the source. Not for
@@ -474,6 +493,8 @@ def _cached_proxy(
             body = (
                 fix.transform(raw) if fix is not None and upstream.is_success else raw
             )
+            if at := _hidden_at(body[:_HIDDEN_WITHIN]):
+                body, content_type = body[at:], "video/mp2t"
             keep = True
             media_type = (
                 _sniffed(content_type, body[:189]) or content_type or "video/mp2t"
@@ -635,10 +656,20 @@ def proxy_stream(
     chunks = upstream.iter_bytes()
     try:
         first = next(chunks, b"")
+        while first.startswith(_PNG) and len(first) < _HIDDEN_WITHIN:
+            more = next(chunks, b"")
+            if not more:
+                break
+            first += more
     except Exception:
         upstream.close()
         _release(client)
         raise
+    if at := _hidden_at(first[:_HIDDEN_WITHIN]):
+        first = first[at:]
+        for sized in ("content-length", "content-range", "accept-ranges"):
+            relay.pop(sized, None)
+        relay["content-type"] = "video/mp2t"
     if sniffed := _sniffed(relay.get("content-type", ""), first):
         relay["content-type"] = sniffed
 

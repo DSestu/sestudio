@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
 from sestudio import private, storage
+from sestudio.media import is_hls
 from sestudio.config import load_config
 from sestudio.http_client import BROWSER_UA, new_client
 from sestudio.models import sanitize_path_component
@@ -139,7 +140,7 @@ def download_stream(token: str, filename: str, request: Request) -> StreamingRes
 
     # HLS is a playlist of segments, not a file — it can't be relayed directly.
     # The UI routes those through a server job instead (see /downloads/{id}/file).
-    if ".m3u8" in urllib.parse.urlparse(target_url).path.lower():
+    if is_hls(target_url.lower()):
         raise HTTPException(
             status_code=409,
             detail="HLS sources are downloaded via a server job, not relayed",
