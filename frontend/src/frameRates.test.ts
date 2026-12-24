@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { framesUrlOf, isOwnQualityCut, withHeight } from './frameRates'
+import { framesOfMaster, framesUrlOf, isOwnQualityCut, withHeight } from './frameRates'
 
 describe('withHeight', () => {
   const master = 'http://h:8080/api/stream/proxy?token=a%2Bb'
@@ -26,5 +26,12 @@ describe('framesUrlOf', () => {
     expect(framesUrlOf({ kind: 'hls', proxy_url: ladder })).toBe(ladder)
     expect(framesUrlOf({ kind: 'hls', proxy_url: '/api/stream/proxy?token=t', frames_url: ladder })).toBe(ladder)
     expect(framesUrlOf({ kind: 'hls', proxy_url: '/api/stream/proxy?token=t' })).toBeNull()
+  })
+})
+
+describe('framesOfMaster', () => {
+  it('turns a cut master into its re-encoded playlist, keeping its token', () => {
+    expect(framesOfMaster('http://h:8080/api/stream/proxy?token=a%2Bb&height=720&pt=x'))
+      .toBe('http://h:8080/api/stream/hls?token=a%2Bb&pt=x')
   })
 })

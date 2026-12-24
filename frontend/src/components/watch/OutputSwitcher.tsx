@@ -18,7 +18,7 @@ import type { PlayableEpisode } from '../../providers'
 import CastFrameRate from '../cast/CastFrameRate'
 import CastQuality from '../cast/CastQuality'
 import BottomSheet from './BottomSheet'
-import { withFps, withHeight } from '../../frameRates'
+import { framesOfMaster, framesUrlOf, withFps, withHeight } from '../../frameRates'
 
 const CAST_ICON =
   'M3 5a2 2 0 012-2h14a2 2 0 012 2v14a2 2 0 01-2 2h-5M3 11a6 6 0 016 6M3 15a2 2 0 012 2M3 19h.01'
@@ -218,11 +218,16 @@ export default function OutputSwitcher({
       // quality and frame rate by it, so either changes later without a
       // reload (see `castLive`). Best leaves the quality to the Chromecast.
       let media = proxyUrl
-      if (/\/api\/(downloaded|stream)\/hls\?/.test(proxyUrl)) {
+      // A master holding its own qualities is re-encoded only for another frame rate.
+      const own = kind === 'hls' && /\/api\/stream\/proxy\?/.test(proxyUrl)
+      const ladder = /\/api\/(downloaded|stream)\/hls\?/.test(proxyUrl)
+        ? proxyUrl
+        : own && fps ? framesOfMaster(proxyUrl) : null
+      if (ladder) {
         const id = Math.random().toString(36).slice(2)
         await castLive(id, quality, fps)
-        media = `${withFps(proxyUrl, fps)}&live=${id}`
-      } else if (kind === 'hls' && /\/api\/stream\/proxy\?/.test(proxyUrl)) {
+        media = `${withFps(ladder, fps)}&live=${id}`
+      } else if (own) {
         // A master holding its own qualities (YouTube, Twitch): cut to the one
         // picked, Best to its best, so the Chromecast cannot drop to a low one.
         media = withHeight(proxyUrl, quality)
@@ -432,7 +437,7 @@ export default function OutputSwitcher({
           {/* Stacked label over control, two to a row. */}
           <div className="grid grid-cols-2 gap-2 [&>*]:flex-col [&>*]:items-start [&>*]:gap-1 [&>*>span]:text-xs [&_select]:w-full">
             <CastQuality url={source?.proxy_url} disabled={busy} />
-            <CastFrameRate url={source?.proxy_url} disabled={busy} />
+            <CastFrameRate url={framesUrlOf(source) ?? source?.proxy_url} disabled={busy} />
           </div>
 
           <button

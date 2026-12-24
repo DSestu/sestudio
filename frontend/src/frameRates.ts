@@ -35,6 +35,16 @@ export function withHeight(url: string, height: number): string {
   return `${path}?${params}`
 }
 
+/** *url* — a provider's master proxied as it is, cut or not — as the server's
+ *  re-encoded playlist of it, the one other frame rates are drawn from. */
+export function framesOfMaster(url: string): string {
+  const [path, query = ''] = url.split('?')
+  const params = new URLSearchParams(query)
+  params.delete('height')
+  params.delete('best')
+  return `${path.replace('/api/stream/proxy', '/api/stream/hls')}?${params}`
+}
+
 /** Whether *url* is a proxied master cut to one of its own variants. */
 export function isOwnQualityCut(url: string): boolean {
   return /\/api\/stream\/proxy\?.*[?&](height|best)=/.test(url)
