@@ -246,7 +246,9 @@ async def dlna_play(
 
 
 @router.get("/media/options")
-async def media_options(request: Request, url: str | None = None) -> dict[str, Any]:
+async def media_options(
+    request: Request, url: str | None = None, quality: int | None = None
+) -> dict[str, Any]:
     """What *url* can be played at: its heights, the source's own first, the
     frame rates on offer, and the source's own rate.
 
@@ -257,16 +259,17 @@ async def media_options(request: Request, url: str | None = None) -> dict[str, A
     server clamps.
 
     A frame rate above the source's is drawn by AI, so it is only offered where
-    that runs on a GPU: on the CPU it would not keep up with playback.
+    that runs on a GPU: on the CPU it would not keep up with playback. Judged at
+    *quality*, the height picked (0: the source's), as a lighter one costs less.
     """
     none = {"heights": [], "bandwidths": [], "fps": 0, "frame_rates": []}
     tv = url is None
-    quality = 0
     if url is None:
         last: DlnaPlayRequest | None = getattr(request.app.state, "dlna_play", None)
         if last is None:
             return none
-        url, mine, quality = last.proxy_url, True, last.quality
+        url, mine = last.proxy_url, True
+        quality = last.quality if quality is None else quality
     else:
         mine = private_ok(request, url)
     found = await variants_for(request, url, mine)
@@ -276,19 +279,23 @@ async def media_options(request: Request, url: str | None = None) -> dict[str, A
     if not tv and not length:
         # Played as it is: there is no playlist to make without a length.
         fps = 0.0
-        variants = variants if own else []
+        variants = [v for v in variants if v[2] in own]
 
     def drawn_at(step: int) -> tuple[int, int]:
         """The size AI draws at for a quality: a DLNA TV is sent a frame of its
         own size, whatever the picture's."""
-        return tv_encode.tv_frame(0 if own else step) if tv else size_at(variants, step)
+        return (
+            tv_encode.tv_frame(0 if step in own else step)
+            if tv
+            else size_at(variants, step)
+        )
 
     ai = await asyncio.to_thread(interpolate.status) if fps > 0 else {}
     gpu = ai.get("gpu", False)
-    # Judged at the source's own size, or at what the TV is now sent.
+    # Judged at the quality picked, or at what the TV is now sent.
     at = drawn_at(
         offered_rung(variants, quality)
-        if quality and variants and not own
+        if quality and variants
         else variants[0][0]
         if variants
         else 0
@@ -321,6 +328,8 @@ async def media_options(request: Request, url: str | None = None) -> dict[str, A
     )
     return {
         "heights": [height for _step, _w, height, _b in variants if height],
+        # Those the source holds itself: sent as they are, not re-encoded.
+        "own_heights": [h for _step, _w, h, _b in variants if h in own],
         # Bits a second each needs at the source's rate, as the master lists.
         "bandwidths": [bits for _step, _w, height, bits in variants if height],
         "fps": fps,

@@ -18,11 +18,19 @@ HLS, MP4 = "https://cdn.example/m.m3u8", "https://cdn.example/v.mp4"
 SCREENS = ("browser", "chromecast", "dlna")
 
 
+def _master(*heights: int) -> str:
+    return "#EXTM3U\n" + "".join(
+        f"#EXT-X-STREAM-INF:BANDWIDTH={h}000,RESOLUTION={h * 16 // 9}x{h}\n{h}.m3u8\n"
+        for h in heights
+    )
+
+
 @pytest.fixture()
 def client(monkeypatch):
     """A server whose GPU draws anything, every video 60 fps and 1080p."""
     monkeypatch.setattr(interpolate, "status", lambda: {"gpu": True})
     monkeypatch.setattr(interpolate, "costs", lambda: (0.0, 1e-6))
+    monkeypatch.setattr(plan, "_text_of", lambda url: _master(1080, 720))
     return TestClient(create_app(live_domain="https://fs03.lol"))
 
 
@@ -65,6 +73,7 @@ PICKS = {
     "above it": {"quality": 2160},
     "its own rate": {"fps": 60},
     "own height": {"quality": 720},
+    "lighter height": {"quality": 480},
     "lower rate": {"fps": 30},
     "ai": {"fps": 120},
     "ai, lighter": {"fps": 120, "quality": 480},
@@ -90,7 +99,9 @@ def test_every_source_on_every_screen(client, monkeypatch, family, pick):
             "/api/media/plan", json={"url": url, "screen": screen, **PICKS[pick]}
         ).json()
         want = plain
-        if pick == "lower rate" or (pick == "own height" and family != "own"):
+        if pick in ("lower rate", "lighter height") or (
+            pick == "own height" and family != "own"
+        ):
             want = R
         elif pick.startswith("ai"):
             want = AI
@@ -163,10 +174,13 @@ def test_a_stream_of_unknown_length_plays_as_it_is(client, monkeypatch):
     for screen, want in (("browser", U), ("chromecast", U), ("dlna", AI)):
         ask = {"url": url, "screen": screen, "fps": 120}
         assert client.post("/api/media/plan", json=ask).json()["mode"] == want
-    master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1280x720\na.m3u8\n"
-    monkeypatch.setattr(plan, "_text_of", lambda url: master)
     options = client.get("/api/media/options", params={"url": url}).json()
     assert options["frame_rates"] == [] and options["drawable_rates"] == []
+    assert options["heights"] == options["own_heights"] == [1080, 720]
+    # A height it lacks: the closest it holds, until it can be re-encoded.
+    ask = {"url": url, "screen": "chromecast", "quality": 480}
+    found = client.post("/api/media/plan", json=ask).json()
+    assert found["mode"] == U and found["url"].endswith("&height=480")
 
 
 def test_another_voice_or_captions_are_an_encode(client, monkeypatch):
@@ -213,6 +227,51 @@ def _tv_body(url: str):
     from sestudio.web.routes.cast import DlnaPlayRequest
 
     return DlnaPlayRequest(renderer_udn="u", proxy_url=url)
+
+
+def test_a_master_offers_the_steps_it_lacks(client, monkeypatch):
+    url = _stream(client, monkeypatch, provider="youtube")
+
+    def options(**ask):
+        return client.get("/api/media/options", params={"url": url, **ask}).json()
+
+    assert options()["heights"] == [1080, 720, 480, 360, 240, 144]
+    assert options()["own_heights"] == [1080, 720]
+    monkeypatch.setattr(plan, "_text_of", lambda url: _master(1080))
+    assert options()["heights"] == [1080, 720, 480, 360, 240, 144]
+    assert len(options()["bandwidths"]) == 6
+    # A wide film's own 804, 536 and 358 lines: 358 is its 360p.
+    monkeypatch.setattr(plan, "_text_of", lambda url: _master(804, 536, 358))
+    assert options()["heights"] == [804, 720, 536, 480, 358, 240, 144]
+    for quality, want in ((536, U), (480, R), (360, U), (2160, U)):
+        for screen in ("browser", "chromecast"):
+            ask = {"url": url, "screen": screen, "quality": quality}
+            assert client.post("/api/media/plan", json=ask).json()["mode"] == want
+    # A TV reads the one held alone, and the rest encoded down from the best.
+    ask = {"url": url, "screen": "dlna"}
+    held = client.post("/api/media/plan", json={**ask, "quality": 536}).json()["url"]
+    assert "&height=536" in held and "rung=" not in held
+    lacked = client.post("/api/media/plan", json={**ask, "quality": 480}).json()["url"]
+    assert "&rung=480" in lacked and "height=" not in lacked
+
+
+def test_rates_are_judged_at_the_quality_picked(client, monkeypatch):
+    """A GPU that draws 60 at 1080p and not at 4K offers it at 1080p."""
+    url = _file(client, monkeypatch)
+    tracks = MediaTracks(
+        audio=[], subtitles=[], video="h264",
+        video_width=3840, video_height=2160, video_fps=24.0,
+    )  # fmt: skip
+    monkeypatch.setattr(downloaded, "tracks_of", lambda f: tracks)
+    monkeypatch.setattr(interpolate, "costs", lambda: (0.0, 1 / 60))
+    for quality, offered in ((0, False), (1080, True), (720, True)):
+        ask = {"url": url, "quality": quality}
+        options = client.get("/api/media/options", params=ask).json()
+        assert (60 in options["frame_rates"]) is offered
+        for screen in ("browser", "chromecast"):
+            body = {**ask, "screen": screen, "fps": 60}
+            found = client.post("/api/media/plan", json=body).json()
+            assert (found["mode"] == AI) is offered
 
 
 def test_a_forged_token_is_refused(client):

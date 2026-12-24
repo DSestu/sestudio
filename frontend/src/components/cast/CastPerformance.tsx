@@ -1,5 +1,5 @@
 import { isDrawn } from '../../frameRates'
-import { loadPlayerPrefs } from '../../playerPrefs'
+import { useTvFps, useTvQuality } from '../../browserFps'
 import { useMediaOptions } from '../../useMediaOptions'
 import PerformancePanel from '../PerformancePanel'
 
@@ -11,9 +11,8 @@ export default function CastPerformance({ url, position }: {
   url?: string
   position: number
 }) {
-  const options = useMediaOptions(url)
-  // Read each render: the bar re-renders with every position update.
-  const fps = loadPlayerPrefs().tvFps ?? 0
+  const options = useMediaOptions(url, true, useTvQuality())
+  const fps = useTvFps()
   const ai = Boolean(options?.frame_rates.includes(fps) && isDrawn(fps, options.fps))
   return <PerformancePanel url={url} ai={ai} position={() => position} />
 }
