@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>How every stream is played</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Geist', system-ui, sans-serif;background:#f5f5f5;color:#2d3142;line-height:1.5;font-size:14px}
+.frame{max-width:880px;margin:0 auto;padding:var(--pad,3rem 1.5rem)}
+h1{font-family:'Instrument Serif',serif;font-weight:400;font-size:2rem;margin-bottom:.5rem}
+h2{font-family:'Instrument Serif',serif;font-weight:400;font-size:1.5rem;margin:2.5rem 0 .25rem}
+p{color:#4f5d75;margin-bottom:1rem;max-width:68ch}
+.diagram-container{width:100%;overflow-x:auto} svg{width:100%;min-width:704px;display:block}
+.t{overflow-x:auto} table{border-collapse:collapse;width:100%;min-width:640px;font-size:13px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px 10px 0;border-top:1px solid rgba(45,49,66,0.12)} thead th{border:0;color:#4f5d75;font-weight:500} th{font-weight:600}
+@media print{.diagram-container{overflow:visible}svg{min-width:0}}
+</style></head><body><div class="frame">
+<h1>How every stream is played</h1>
+<p>Sources that take the same route share a box. Read from the code at v1.26.0.</p>
+<h2>1. Where each source goes</h2>
+<p>Everything goes through one reader. After that there are only three routes: untouched, HLS segments, or the TV stream.</p>
+<div class="diagram-container"><svg viewBox="0 0 704 400" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="stream-paths-overview-title stream-paths-overview-desc">
+<title id="stream-paths-overview-title">Where each source goes</title>
+<desc id="stream-paths-overview-desc">Three source families share one reader, then reach a browser, Chromecast or DLNA TV untouched, as HLS segments, or as one TV stream.</desc>
+<defs><marker id="stream-paths-overview-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker><marker id="stream-paths-overview-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker><marker id="stream-paths-overview-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker></defs>
+<rect width="100%" height="100%" fill="#f5f5f5"/>
+<path d="M176,84 H224" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#stream-paths-overview-arrow)"/>
+<path d="M176,196 H224" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#stream-paths-overview-arrow)"/>
+<path d="M176,308 H224" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#stream-paths-overview-arrow)"/>
+<path d="M336,60 H584" fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#stream-paths-overview-arrow-link)"/>
+<path d="M336,212 H584" fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#stream-paths-overview-arrow-link)"/>
+<path d="M336,340 H584" fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#stream-paths-overview-arrow-link)"/>
+<path d="M336,136 H392" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#stream-paths-overview-arrow)"/>
+<path d="M528,100 H584" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#stream-paths-overview-arrow)"/>
+<path d="M528,172 H584" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#stream-paths-overview-arrow)"/>
+<path d="M336,284 H392" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#stream-paths-overview-arrow)"/>
+<path d="M528,284 H584" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#stream-paths-overview-arrow)"/>
+<rect x="431" y="40" width="58" height="12" rx="2" fill="#f5f5f5"/>
+<text x="460" y="49" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">UNTOUCHED</text>
+<rect x="431" y="194" width="58" height="12" rx="2" fill="#f5f5f5"/>
+<text x="460" y="203" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">UNTOUCHED</text>
+<rect x="431" y="322" width="58" height="12" rx="2" fill="#f5f5f5"/>
+<text x="460" y="331" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">UNTOUCHED</text>
+<rect x="8" y="40" width="168" height="88" rx="6" fill="#f5f5f5"/>
+<rect x="8" y="40" width="168" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="92" y="68.5" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Own-quality streams</text>
+<text x="92" y="83.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">YouTube · Twitch</text>
+<text x="92" y="96.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">UniqueStream</text>
+<text x="92" y="109.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">BFlix (3 of 4 servers)</text>
+<rect x="8" y="152" width="168" height="88" rx="6" fill="#f5f5f5"/>
+<rect x="8" y="152" width="168" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="92" y="180.5" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Host streams</text>
+<text x="92" y="195.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">FStream · French-Manga</text>
+<text x="92" y="208.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Flemmix · KissKH</text>
+<text x="92" y="221.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">BFlix ophim · Twitch clips</text>
+<rect x="8" y="264" width="168" height="88" rx="6" fill="#f5f5f5"/>
+<rect x="8" y="264" width="168" height="88" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="92" y="292.5" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Stored files</text>
+<text x="92" y="307.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">disk · FTP/SFTP/SMB</text>
+<text x="92" y="320.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">media server (UPnP)</text>
+<text x="92" y="333.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">another sestudio, phone</text>
+<rect x="224" y="40" width="112" height="312" rx="6" fill="#f5f5f5"/>
+<rect x="224" y="40" width="112" height="312" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="280" y="154.5" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Source reader</text>
+<text x="280" y="169.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">web:</text>
+<text x="280" y="182.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">/api/stream/proxy</text>
+<text x="280" y="195.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle"></text>
+<text x="280" y="208.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">disk: direct</text>
+<text x="280" y="221.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle"></text>
+<text x="280" y="234.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">NAS, sestudio:</text>
+<text x="280" y="247.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">local relay</text>
+<rect x="392" y="80" width="136" height="112" rx="6" fill="#f5f5f5"/>
+<rect x="392" y="80" width="136" height="112" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+<text x="460" y="120.5" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">HLS segments</text>
+<text x="460" y="135.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">6 s each, on demand</text>
+<text x="460" y="148.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">any quality, any fps</text>
+<text x="460" y="161.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">kept on disk</text>
+<rect x="392" y="248" width="136" height="72" rx="6" fill="#f5f5f5"/>
+<rect x="392" y="248" width="136" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="460" y="275" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">TV stream</text>
+<text x="460" y="290" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">one live MPEG-TS</text>
+<text x="460" y="303" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">nothing on disk</text>
+<rect x="584" y="40" width="112" height="80" rx="6" fill="#f5f5f5"/>
+<rect x="584" y="40" width="112" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="640" y="77.5" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Browser</text>
+<text x="640" y="92.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">and phone app</text>
+<rect x="584" y="152" width="112" height="80" rx="6" fill="#f5f5f5"/>
+<rect x="584" y="152" width="112" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="640" y="189.5" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Chromecast</text>
+<text x="640" y="204.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">fetches HLS</text>
+<rect x="584" y="272" width="112" height="80" rx="6" fill="#f5f5f5"/>
+<rect x="584" y="272" width="112" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="640" y="309.5" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">DLNA TV</text>
+<text x="640" y="324.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">cannot follow HLS</text>
+<line x1="8" y1="368" x2="696" y2="368" stroke="rgba(45,49,66,0.12)" stroke-width="0.8"/>
+<line x1="8" y1="384" x2="32" y2="384" stroke="#2e5aa8" stroke-width="1.6"/>
+<text x="40" y="387" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">untouched bytes</text>
+<line x1="156.0" y1="384" x2="180.0" y2="384" stroke="#4f5d75" stroke-width="1.6"/>
+<text x="188.0" y="387" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">read, then re-encoded</text>
+</svg></div>
+<h2>2. Which route is picked</h2>
+<div class="t"><table><thead><tr><th>Source</th><th>Browser</th><th>Chromecast</th><th>DLNA TV</th></tr></thead><tbody>
+<tr><th>Own-quality streams</th><td>Untouched, at any of its qualities. HLS segments only for another frame rate.</td><td>Untouched, cut to one quality. HLS segments once a TV frame rate is saved.</td><td>TV stream, always.</td></tr>
+<tr><th>Host streams</th><td>Untouched at Source quality. HLS segments for another quality or frame rate.</td><td>HLS segments, always.</td><td>MP4: untouched. HLS, another quality or another frame rate: TV stream.</td></tr>
+<tr><th>Stored files</th><td>Untouched if the browser can play it, with its first voice. Otherwise HLS segments.</td><td>HLS segments, always.</td><td>Untouched if playable. TV stream for subtitles, another voice, quality or frame rate.</td></tr>
+</tbody></table></div>
+<p style="margin-top:.75rem">When another sestudio server is in use, the browser asks for Auto quality by default, so host streams and stored files go through HLS segments.</p>
+<h2>3. Inside the two encoders</h2>
+<p>A rate above the source goes through the AI drawer. A lower one only drops frames.</p>
+<div class="diagram-container"><svg viewBox="0 0 704 412" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="stream-paths-encoders-title stream-paths-encoders-desc">
+<title id="stream-paths-encoders-title">Inside the two encoders</title>
+<desc id="stream-paths-encoders-desc">The HLS and TV encoders share one AI frame drawer; HLS falls back to source-rate segments while the TV stream waits for the GPU.</desc>
+<defs><marker id="stream-paths-encoders-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker><marker id="stream-paths-encoders-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker><marker id="stream-paths-encoders-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker></defs>
+<rect width="100%" height="100%" fill="#f5f5f5"/>
+<path d="M176,64 H528" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#stream-paths-encoders-arrow)"/>
+<path d="M176,96 H300 Q308,96 308,104 V152" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#stream-paths-encoders-arrow)"/>
+<path d="M440,180 H604 Q612,180 612,172 V120" fill="none" stroke="#bf4520" stroke-width="1.2" marker-end="url(#stream-paths-encoders-arrow-accent)"/>
+<path d="M176,336 H528" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#stream-paths-encoders-arrow)"/>
+<path d="M176,304 H300 Q308,304 308,296 V248" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#stream-paths-encoders-arrow)"/>
+<path d="M440,220 H604 Q612,220 612,228 V280" fill="none" stroke="#bf4520" stroke-width="1.2" marker-end="url(#stream-paths-encoders-arrow-accent)"/>
+<rect x="317" y="44" width="70" height="12" rx="2" fill="#f5f5f5"/>
+<text x="352" y="53" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">SOURCE RATE</text>
+<rect x="492" y="160" width="64" height="12" rx="2" fill="#f5f5f5"/>
+<text x="524" y="169" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">WHEN READY</text>
+<rect x="212" y="76" width="64" height="12" rx="2" fill="#f5f5f5"/>
+<text x="244" y="85" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">RATE ABOVE</text>
+<rect x="212" y="284" width="64" height="12" rx="2" fill="#f5f5f5"/>
+<text x="244" y="293" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">RATE ABOVE</text>
+<rect x="486.5" y="228" width="75" height="12" rx="2" fill="#f5f5f5"/>
+<text x="524" y="237" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">ALWAYS WAITS</text>
+<rect x="311.5" y="342" width="81" height="12" rx="2" fill="#f5f5f5"/>
+<text x="352" y="351" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">SAME OR LOWER</text>
+<rect x="8" y="40" width="168" height="80" rx="6" fill="#f5f5f5"/>
+<rect x="8" y="40" width="168" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="92" y="64.5" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">HLS: encode segment</text>
+<text x="92" y="79.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">3 at once, 5 read ahead</text>
+<text x="92" y="92.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">scale + bitrate cap</text>
+<text x="92" y="105.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">lower fps = frames dropped</text>
+<rect x="8" y="280" width="168" height="80" rx="6" fill="#f5f5f5"/>
+<rect x="8" y="280" width="168" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="92" y="304.5" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">TV: decode</text>
+<text x="92" y="319.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">fit into 1080p, HDR to SDR</text>
+<text x="92" y="332.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">burn subtitles in</text>
+<text x="92" y="345.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">lower fps = frames dropped</text>
+<rect x="264" y="152" width="176" height="96" rx="6" fill="#f5f5f5"/>
+<rect x="264" y="152" width="176" height="96" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+<text x="352" y="184.5" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">AI frame drawer</text>
+<text x="352" y="199.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">same code for both</text>
+<text x="352" y="212.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">needs a GPU</text>
+<text x="352" y="225.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">HLS: 1 segment at a time</text>
+<rect x="528" y="40" width="168" height="80" rx="6" fill="#f5f5f5"/>
+<rect x="528" y="40" width="168" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="612" y="64.5" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">HLS: send segment</text>
+<text x="612" y="79.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">the drawn one if ready</text>
+<text x="612" y="92.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">else the source-rate one</text>
+<text x="612" y="105.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">never stalls on the GPU</text>
+<rect x="528" y="280" width="168" height="80" rx="6" fill="#f5f5f5"/>
+<rect x="528" y="280" width="168" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="612" y="311" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">TV: encode and send</text>
+<text x="612" y="326" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">stalls if the GPU</text>
+<text x="612" y="339" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">falls behind</text>
+<line x1="8" y1="380" x2="696" y2="380" stroke="rgba(45,49,66,0.12)" stroke-width="0.8"/>
+<line x1="8" y1="396" x2="32" y2="396" stroke="#4f5d75" stroke-width="1.6"/>
+<text x="40" y="399" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">source frames</text>
+<line x1="144.8" y1="396" x2="168.8" y2="396" stroke="#bf4520" stroke-width="1.6"/>
+<text x="176.8" y="399" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">with AI frames</text>
+</svg></div>
+<h2>4. Inside the AI frame drawer</h2>
+<p>Duplicate suppression exists only here, so it never touches a stream played without AI frames.</p>
+<div class="diagram-container"><svg viewBox="0 0 704 232" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="stream-paths-ai-title stream-paths-ai-desc">
+<title id="stream-paths-ai-title">Inside the AI frame drawer</title>
+<desc id="stream-paths-ai-desc">Frames pass an optional duplicate filter, then each pair is compared: cuts and still pictures repeat a frame, moving ones are drawn by RIFE.</desc>
+<defs><marker id="stream-paths-ai-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker><marker id="stream-paths-ai-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker><marker id="stream-paths-ai-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker></defs>
+<rect width="100%" height="100%" fill="#f5f5f5"/>
+<path d="M104,128 H136" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#stream-paths-ai-arrow)"/>
+<path d="M280,128 H312" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#stream-paths-ai-arrow)"/>
+<path d="M440,108 H448 Q456,108 456,100 V80 Q456,72 464,72 H472" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#stream-paths-ai-arrow)"/>
+<path d="M440,148 H448 Q456,148 456,156 V176 Q456,184 464,184 H472" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#stream-paths-ai-arrow)"/>
+<path d="M584,72 H592 Q600,72 600,80 V100 Q600,108 608,108 H616" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#stream-paths-ai-arrow)"/>
+<path d="M584,184 H592 Q600,184 600,176 V156 Q600,148 608,148 H616" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#stream-paths-ai-arrow)"/>
+<rect x="401" y="68" width="42" height="12" rx="2" fill="#f5f5f5"/>
+<text x="422" y="77" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">MOVING</text>
+<rect x="375" y="176" width="70" height="12" rx="2" fill="#f5f5f5"/>
+<text x="410" y="185" fill="#5a6580" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">CUT / STILL</text>
+<rect x="8" y="88" width="96" height="80" rx="6" fill="#f5f5f5"/>
+<rect x="8" y="88" width="96" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="56" y="119" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Frames</text>
+<text x="56" y="134" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">at source</text>
+<text x="56" y="147" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">rate</text>
+<rect x="136" y="88" width="144" height="80" rx="6" fill="#f5f5f5"/>
+<rect x="136" y="88" width="144" height="80" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+<text x="208" y="112.5" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Duplicate filter</text>
+<text x="208" y="127.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">skips repeats held</text>
+<text x="208" y="140.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">up to 1-4 frames</text>
+<text x="208" y="153.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">off by default (0)</text>
+<rect x="312" y="88" width="128" height="80" rx="6" fill="#f5f5f5"/>
+<rect x="312" y="88" width="128" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="376" y="119" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Compare pair</text>
+<text x="376" y="134" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">scene cut?</text>
+<text x="376" y="147" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">same picture?</text>
+<rect x="472" y="40" width="112" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="472" y="40" width="112" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="528" y="69.5" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">RIFE draws</text>
+<text x="528" y="84.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">the in-betweens</text>
+<rect x="472" y="152" width="112" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="472" y="152" width="112" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="528" y="181.5" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Repeat frame</text>
+<text x="528" y="196.5" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">no drawing</text>
+<rect x="616" y="88" width="80" height="80" rx="6" fill="#f5f5f5"/>
+<rect x="616" y="88" width="80" height="80" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="656" y="119" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Encode</text>
+<text x="656" y="134" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">at the new</text>
+<text x="656" y="147" fill="#4f5d75" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">rate</text>
+</svg></div>
+</div></body></html>
