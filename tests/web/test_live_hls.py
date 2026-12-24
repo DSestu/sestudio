@@ -171,7 +171,9 @@ def test_each_segment_goes_on_from_the_last(source, apart):
     assert "426x240" in report
 
 
-def test_ai_frames_keep_the_clock_and_leave_time_to_draw(source):
+def test_ai_frames_keep_the_clock_and_leave_time_to_draw(source, monkeypatch):
+    # Whatever else this machine is doing.
+    monkeypatch.setattr(hls_builds, "draw_speed", lambda media: 9.0)
     live = _live(source)
     at = (0, 60)
     listed = _numbers(live.playlist("me", at, "s?x"))
