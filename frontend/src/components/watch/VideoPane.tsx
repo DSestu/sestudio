@@ -87,8 +87,9 @@ const SWAP_EVERY_MS = 6000
 function refetchAhead(player: MediaPlayerInstance | null): void {
   const provider = player?.provider
   if (!isHLSProvider(provider) || !provider.instance) return
-  const hls = provider.instance
-  hls.nextLevel = hls.autoLevelEnabled ? -1 : hls.currentLevel
+  // The level picked (-1 for Auto), not the one on screen: that is still the
+  // lighter one playback started on until the pick's first segment shows.
+  provider.instance.nextLevel = provider.instance.manualLevel
 }
 
 /** How many seconds hls.js reads ahead, changed as it plays. */
