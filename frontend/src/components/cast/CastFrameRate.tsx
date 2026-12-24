@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { mediaAiShown } from '../../api'
+import { getSettings, mediaAiShown, putSettings } from '../../api'
 import { isDrawn } from '../../frameRates'
 import { loadPlayerPrefs, savePlayerPrefs } from '../../playerPrefs'
 import { useMediaOptions } from '../../useMediaOptions'
+import AiHeldFrames from '../AiHeldFrames'
 import FrameRateDropdown from '../FrameRateDropdown'
 
 /** How often to ask what a Chromecast shows. */
@@ -44,8 +45,20 @@ export default function CastFrameRate({ url, onChange, disabled, position }: {
   }, [casting, drawn, url])
   const onScreen = casting && drawn && (url ? shown : true)
 
+  // The server's setting for every AI frame it draws, a TV's included: shown
+  // here as under the browser player's frame rate.
+  const anyDrawn = Boolean(options?.fps && rates.some(rate => isDrawn(rate, options.fps)))
+  const [hold, setHold] = useState<number>()
+  useEffect(() => {
+    if (!anyDrawn) return
+    let live = true
+    getSettings().then(s => { if (live) setHold(s.ai_max_hold ?? 0) }, () => {})
+    return () => { live = false }
+  }, [anyDrawn])
+
   if (!options?.fps || !rates.length) return null
   return (
+    <>
     <div className="flex items-center gap-2 text-sm">
       <span className="text-base-content/60">TV frame rate</span>
       <FrameRateDropdown
@@ -65,5 +78,17 @@ export default function CastFrameRate({ url, onChange, disabled, position }: {
         }}
       />
     </div>
+    {anyDrawn && hold !== undefined && (
+      <label className="flex items-center gap-2 text-sm" title="Anime: let AI draw smoothly across drawings held for several frames">
+        <span className="text-base-content/60">AI frames</span>
+        <AiHeldFrames
+          id="tv-ai-max-hold"
+          className="select select-sm select-bordered w-auto"
+          value={hold}
+          onChange={next => { setHold(next); void putSettings({ ai_max_hold: next }) }}
+        />
+      </label>
+    )}
+    </>
   )
 }
