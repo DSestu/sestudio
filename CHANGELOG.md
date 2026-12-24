@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.2](https://github.com/DSestu/sestudio/compare/v1.27.1...v1.27.2) (2026-12-24)
+
+
+### Bug fixes
+
+* **watch:** the performance line says AI frames are on their way until they show ([#748](https://github.com/DSestu/sestudio/issues/748)) ([d8d31ac](https://github.com/DSestu/sestudio/commit/d8d31acde005da58175cf9a33a51a12b32de9cc4))
+
 ## [1.27.1](https://github.com/DSestu/sestudio/compare/v1.27.0...v1.27.1) (2026-12-24)
 
 
