@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.26.0](https://github.com/DSestu/sestudio/compare/v1.25.0...v1.26.0) (2026-12-24)
+
+
+### New features
+
+* **cast:** AI frames for held drawings picked from the cast screens ([#733](https://github.com/DSestu/sestudio/issues/733)) ([8414f7f](https://github.com/DSestu/sestudio/commit/8414f7fc189cd7a852153e259878362dfce73795))
+
 ## [1.25.0](https://github.com/DSestu/sestudio/compare/v1.24.0...v1.25.0) (2026-12-24)
 
 
