@@ -125,10 +125,11 @@ export default function VideoPane({
   const remote = useActiveServer() !== null
   const quality = remote && pref === undefined ? 0 : pref
   const fps = useBrowserFps()
-  // Whether the saved rate is on offer: AI rates come once the server has set
-  // itself up for them, and how to play is then asked again.
+  // Whether the picks are on offer: AI rates come once the server has set
+  // itself up for them, all of them once it knows the video's length, and how
+  // to play is then asked again.
   const known = useMediaOptions(source?.url, source !== null, quality)
-  const offered = !fps || !known || known.frame_rates.includes(fps)
+  const offered = !known?.measuring && (!fps || !known || known.frame_rates.includes(fps))
 
   // What plays: a source, and how the server says to play it for the quality
   // and frame rate picked. Kept until the next answer, so the video plays on

@@ -339,6 +339,9 @@ async def media_options(
         "ai_speeds": ai_speeds,
         # Fetching the AI runtime on first use: ask again shortly for its rates.
         "preparing": preparing,
+        # Reading the file through for its length, before which it cannot be
+        # re-encoded: ask again shortly for its qualities and rates.
+        "measuring": length is None,
         "ai": state,
         # The rates AI could draw above the source's, offered or not: shown
         # as getting ready while preparing, and named where none can be.

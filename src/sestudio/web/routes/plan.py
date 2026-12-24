@@ -311,11 +311,11 @@ def _with_steps(own: list[Rendition]) -> tuple[list[Rendition], set[int]]:
 
 async def variants_for(
     request: Request, url: str, private: bool = False
-) -> tuple[list[Rendition], float, set[int], bool] | None:
+) -> tuple[list[Rendition], float, set[int], bool | None] | None:
     """The renditions of the media at *url*, its own frame rate, which heights
     the source holds itself (none when it has no qualities of its own), and
-    whether its length is known; None when it is not a stored file or a
-    provider's stream, or cannot be read."""
+    whether its length is known (None: being measured); None when it is not a
+    stored file or a provider's stream, or cannot be read."""
     parsed = urllib.parse.urlparse(url)
     query = urllib.parse.parse_qs(parsed.query)
     if parsed.path.startswith("/api/downloaded/"):
@@ -328,14 +328,15 @@ async def variants_for(
         variants = await asyncio.to_thread(hls_encode.hls_variants, target)
         fps = (await asyncio.to_thread(downloaded.tracks_of, target)).video_fps
         length = await asyncio.to_thread(downloaded.duration_of, target)
-        return variants, fps, set(), bool(length)
+        known = None if downloaded.measuring(target) else bool(length)
+        return variants, fps, set(), known
     if parsed.path.startswith("/api/stream/"):
         token = query.get("token", [""])[0]
         source, hls = transcode_source(request, token)
         probe = await asyncio.to_thread(downloaded.probe_stream, source, hls=hls)
         if probe is None:
             return None
-        length = bool(probe.duration)
+        length = None if downloaded.measuring(source) else bool(probe.duration)
         if source_qualities(request, token):
             variants, held = _with_steps(await _own_variants(request, token))
             if variants:
