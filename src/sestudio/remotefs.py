@@ -8,6 +8,7 @@ vault. Everything that touches the network goes through here, so a test swaps
 from __future__ import annotations
 
 import posixpath
+import secrets
 from pathlib import PurePosixPath
 from urllib.parse import quote
 import threading
@@ -16,6 +17,7 @@ from typing import Any
 import fsspec
 
 from sestudio import vault
+from sestudio.web import ptoken
 
 FTP, SFTP, SMB = "ftp", "sftp", "smb"
 KINDS = (FTP, SFTP, SMB)
@@ -133,6 +135,14 @@ def check_with(s: dict[str, Any], password: str) -> dict[str, Any]:
 #: when it starts serving: ffmpeg reads a remote file there (spec §9.1).
 RELAY = "http://127.0.0.1:8080"
 
+#: Signs what the relay is read with for a private storage: ffmpeg has no session.
+RELAY_SECRET = secrets.token_bytes(32)
+
+
+def relay_key(storage_id: str, path: str) -> str:
+    """What a relay token is minted for: its own kind, so a cast's opens nothing here."""
+    return f"relay:{storage_id}/{path}"
+
 
 def _mtime(info: dict[str, Any]) -> float:
     """A listing entry's modification time: each protocol words it its own way."""
@@ -226,7 +236,11 @@ class RemoteFile(PurePosixPath):
 
     @property
     def url(self) -> str:
-        return f"{RELAY}/api/storages/{quote(self.storage['id'])}/raw/{quote(self.relative())}"
+        sid, path = self.storage["id"], self.relative()
+        url = f"{RELAY}/api/storages/{quote(sid)}/raw/{quote(path)}"
+        if self.storage.get("private"):
+            url += f"?pt={ptoken.mint(RELAY_SECRET, relay_key(sid, path))}"
+        return url
 
     def open(self, mode: str = "rb", **kw: Any) -> Any:  # type: ignore[override]
         return self.fs.open(str(self), mode, **kw)
