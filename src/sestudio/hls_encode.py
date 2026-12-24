@@ -15,7 +15,6 @@ from pathlib import Path
 
 from sestudio import downloaded, private
 from sestudio.config import config_dir, load_config
-from sestudio.downloaded import MediaTracks
 from sestudio.media import ffmpeg_binary
 from sestudio.remotefs import media_input
 
@@ -40,6 +39,18 @@ def _video_cache_bytes() -> int:
 def _hls_dir() -> Path:
     return config_dir() / "hls"
 
+
+#: A segment's container. Its service is named in marked UTF-8 (the \x15): read
+#: back to draw AI frames, any other name crashes the static ffmpeg on Linux,
+#: which converts it with character tables it cannot load.
+_TS_OUTPUT = [
+    "-metadata",
+    "service_name=\x15sestudio",
+    "-metadata",
+    "service_provider=\x15sestudio",
+    "-f",
+    "mpegts",
+]
 
 #: Hardware H.264 encoders, tried in order before falling back to libx264.
 _GPU_ENCODERS = ("h264_nvenc", "h264_qsv", "h264_amf")
@@ -208,6 +219,14 @@ HLS_SEEK_LEAD = 10.0
 FRAME_RATES = (30, 60, 70, 90, 120, 144)
 
 
+#: HDR to SDR, for every re-encode. Without it a PQ picture on an SDR stream is
+#: grey and flat.
+TONEMAP = (
+    "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,"
+    "tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv"
+)
+
+
 def ladder(width: int, height: int) -> list[tuple[int, int, int, int]]:
     """The renditions to offer of a *width* x *height* picture, best first:
     (rung, width, height, b/s).
@@ -289,12 +308,7 @@ def hls_segment(
     durations = hls_segment_durations(file)
     if durations is None or not 0 <= index < len(durations):
         return None
-    # The probe only when something has to be compared with the source.
-    tracks = (
-        downloaded.tracks_of(file)
-        if rung or fps
-        else MediaTracks(audio=[], subtitles=[])
-    )
+    tracks = downloaded.tracks_of(file)
     fps = _dropped(fps, tracks.video_fps)
     kbps = _rung_kbps(rung, tracks.video_height)
     if kbps is None:
@@ -309,7 +323,8 @@ def hls_segment(
         f"|s{index}|a{audio}|{HLS_SEGMENT_SECONDS}"
         # Only on a lighter rung or another frame rate, so the source's segments
         # cached before there were either keep their names.
-        f"{f'|r{rung}' if rung else ''}{f'|f{fps}' if fps else ''}".encode()
+        f"{f'|r{rung}' if rung else ''}{f'|f{fps}' if fps else ''}"
+        f"{'|sdr' if tracks.video_hdr else ''}".encode()
     ).hexdigest()
     # `?` so a file with no audio, or a missing track, still yields a segment
     # rather than failing the whole run.
@@ -325,6 +340,7 @@ def hls_segment(
         kbps,
         fps,
         tracks.video_fps,
+        hdr=tracks.video_hdr,
     )
 
 
@@ -340,13 +356,15 @@ def _encode_segment(
     fps: int = 0,
     source_fps: float = 0.0,
     lead: float = 0.0,
+    hdr: bool = False,
 ) -> Path | None:
     """Segment *index* of *source* (a file, or a URL ffmpeg reads), cached
     under *key*, at *fps* if that is below *source_fps* (frames dropped).
 
     *lead* is how far before the segment to start reading a source whose seek
     lands on the first keyframe *after* the time asked (see ``HLS_SEEK_LEAD``);
-    what is read before the segment is decoded and dropped.
+    what is read before the segment is decoded and dropped. An *hdr* source is
+    converted to SDR, last, so a lighter rung converts fewer pixels.
 
     Each is encoded on its own from the source, which is what makes a seek cheap
     and is why they are independently decodable: a fresh encode opens on a
@@ -414,14 +432,15 @@ def _encode_segment(
         "0",
         "-muxpreload",
         "0",
-        "-f",
-        "mpegts",
+        *_TS_OUTPUT,
         "-y",
         str(tmp),
     ]
     filters = [f"scale=-2:{rung}"] if rung else []
     if dropped:
         filters.append(f"fps={fps}")
+    if hdr:
+        filters.append(TONEMAP)
     try:
         result = subprocess.run(
             [
@@ -651,8 +670,7 @@ def _draw_segment(
         "0",
         "-muxpreload",
         "0",
-        "-f",
-        "mpegts",
+        *_TS_OUTPUT,
         "-y",
         str(tmp),
     ]
@@ -728,7 +746,8 @@ def stream_segment(
     # shortcut: keyed on the URL, which for a host that signs its links changes
     # each time the episode is resolved; key on the embed if re-watches matter.
     key = hashlib.sha1(
-        f"{url}|s{index}|{HLS_SEGMENT_SECONDS}|r{rung}|f{fps}".encode()
+        f"{url}|s{index}|{HLS_SEGMENT_SECONDS}|r{rung}|f{fps}"
+        f"{'|sdr' if probe.hdr else ''}".encode()
     ).hexdigest()
     maps = ["-map", f"0:v:{probe.video}", "-map", f"0:a:{probe.audio}?"]
     return _encode_segment(
@@ -743,6 +762,7 @@ def stream_segment(
         fps,
         probe.fps,
         HLS_SEEK_LEAD if hls else 0.0,
+        probe.hdr,
     )
 
 
