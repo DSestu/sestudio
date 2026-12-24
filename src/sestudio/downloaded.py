@@ -30,6 +30,7 @@ import subprocess
 import collections
 import threading
 import time
+import urllib.parse
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -513,6 +514,12 @@ def _seconds(match: re.Match[str]) -> float:
     return int(hours) * 3600 + int(minutes) * 60 + float(rest)
 
 
+def _identity(file: Path) -> tuple[str, int, float]:
+    """What an answer about *file* is kept under: it changes when the file does."""
+    stat = file.stat()
+    return media_input(file), stat.st_size, stat.st_mtime
+
+
 def _ffmpeg_report(file: Path) -> str | None:
     """What ``ffmpeg -i`` prints about *file*, or None when it cannot be read.
 
@@ -521,10 +528,9 @@ def _ffmpeg_report(file: Path) -> str | None:
     not convert costs a fraction of a second; a failed probe is cached as well.
     """
     try:
-        stat = file.stat()
+        key = _identity(file)
     except OSError:
         return None
-    key = (media_input(file), stat.st_size, stat.st_mtime)
     if key not in _reports:
         text = ""
         try:
@@ -541,6 +547,85 @@ def _ffmpeg_report(file: Path) -> str | None:
             pass  # no ffmpeg, or an unreadable file
         _reports[key] = text
     return _reports[key]
+
+
+#: Seconds of a video its frame rate is measured over.
+_RATE_SECONDS = 5
+#: Codecs of the cover art a music file carries as a video stream.
+_STILLS = frozenset({"mjpeg", "png", "bmp", "gif", "webp"})
+#: What was measured of a file or stream whose header does not say, by its
+#: identity: its frame rate, and its length (None while it is being read).
+_rates: dict[object, float] = {}
+_lengths: dict[object, float | None] = {}
+_measure_lock = threading.Lock()
+
+
+def _packet_times(before: list[str], source: str, stream: str) -> list[float]:
+    """When each packet of *stream* starts, in seconds, and when the last one
+    ends; without decoding any. *before*: input options."""
+    try:
+        run = subprocess.run(
+            [ffmpeg_binary(), "-nostdin", "-v", "error", *before, "-i", source,
+             "-map", stream, "-c", "copy", "-copyts", "-copypriorss", "1",
+             "-f", "framecrc", "-"],
+            timeout=3600, check=False, stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+        )  # fmt: skip
+    except (RuntimeError, OSError, subprocess.SubprocessError):
+        return []
+    tick = 0.0
+    times: list[float] = []
+    end = 0.0
+    for line in run.stdout.splitlines():
+        if line.startswith("#tb 0:"):
+            num, den = line.split(":")[1].split("/")
+            tick = int(num) / int(den)
+        elif not line.startswith("#"):
+            _index, _dts, pts, length, *_rest = (x.strip() for x in line.split(","))
+            # A raw stream has no timestamps: a huge negative number.
+            if abs(int(pts)) < 2**62:
+                times.append(int(pts) * tick)
+                end = max(end, (int(pts) + int(length)) * tick)
+    return [*sorted(times), end] if times else []
+
+
+def _measured_rate(key: object, before: list[str], source: str, stream: str) -> float:
+    """The average frame rate over the first seconds, kept; 0 if there is none."""
+    if key not in _rates:
+        times = _packet_times([*before, "-t", str(_RATE_SECONDS)], source, stream)[:-1]
+        span = times[-1] - times[0] if times else 0
+        rate = round((len(times) - 1) / span, 2) if span > 0 else 0.0
+        _rates[key] = rate if 1 <= rate <= 300 else 0.0
+    return _rates[key]
+
+
+def _measured_length(
+    key: object, before: list[str], source: str, stream: str
+) -> float | None:
+    """How long it runs, from its last packet: found from its end, or by reading
+    it through once. None while that goes on, and 0 when it cannot be told."""
+
+    def work() -> None:
+        found = 0.0
+        # Far past any end: the read starts at the last keyframe there is.
+        for seek in (["-ss", "360000", "-noaccurate_seek"], []):
+            times = _packet_times([*before, *seek], source, stream)
+            if times and times[-1] > 0:
+                # A recording cut from a broadcast does not start at zero.
+                first = _packet_times([*before, "-t", "1"], source, stream)
+                found = max(0.0, times[-1] - (first[0] if first else 0.0))
+                break
+        _lengths[key] = found
+
+    with _measure_lock:
+        first = key not in _lengths
+        if first:
+            _lengths[key] = None
+            reading = threading.Thread(target=work, daemon=True)
+            reading.start()
+    if first:
+        reading.join(3)  # a short one is known at once
+    return _lengths[key]
 
 
 # `  Stream #0:1[0x2](fra): Audio: aac (LC) (mp4a / …), 44100 Hz, stereo, …`
@@ -702,7 +787,12 @@ def tracks_of(file: Path) -> MediaTracks:
     report = _ffmpeg_report(file)
     if report is None:
         return MediaTracks(audio=[], subtitles=[])
-    return _parse_streams(report)
+    tracks = _parse_streams(report)
+    if tracks.video and not tracks.video_fps and tracks.video not in _STILLS:
+        tracks.video_fps = _measured_rate(
+            _identity(file), [], media_input(file), "0:v:0"
+        )
+    return tracks
 
 
 def sidecar_subtitles(file: Path) -> list[tuple[str, Path]]:
@@ -967,8 +1057,11 @@ def probe_stream(url: str, *, hls: bool) -> StreamProbe | None:
 
 def _probe_stream(url: str, hls: bool) -> StreamProbe | None:
     if url in _probes:
-        return _probes[url]
-    found: StreamProbe | None = None
+        found = _probes[url]
+        if found and not found.duration and not hls:
+            found.duration = _lengths.get(url) or 0.0
+        return found
+    found = None
     try:
         result = subprocess.run(
             [
@@ -987,10 +1080,41 @@ def _probe_stream(url: str, hls: bool) -> StreamProbe | None:
         found = _parse_stream_probe(result.stderr.decode("utf-8", "replace"), hls)
     except (RuntimeError, OSError, subprocess.SubprocessError):
         found = None
+    if found is not None:
+        opts, stream = stream_input_opts(found, hls=hls), f"0:v:{found.video}"
+        if not found.fps:
+            found.fps = _measured_rate(url, opts, url, stream)
+        if not found.duration:
+            found.duration = (
+                _playlist_seconds(url)
+                if hls
+                else _measured_length(url, opts, url, stream) or 0.0
+            )
     # A failure is not cached: the host may only have been slow this once.
     if found is not None:
         _probes[url] = found
     return found
+
+
+def _playlist_seconds(url: str) -> float:
+    """The length of a recorded HLS stream, its segments added up; 0 for a live
+    one, whose playlist has no end."""
+    import httpx
+
+    try:
+        # The server's own proxy, which may be its self-signed HTTPS front.
+        with httpx.Client(verify=False, timeout=30, follow_redirects=True) as client:
+            for _hop in range(2):  # a master, then the variant it names
+                text = client.get(url).text
+                lines = [x.strip() for x in text.splitlines() if x.strip()]
+                if "#EXT-X-STREAM-INF" not in text:
+                    break
+                url = urllib.parse.urljoin(url, next(x for x in lines if x[0] != "#"))
+    except (httpx.HTTPError, StopIteration):
+        return 0.0
+    if "#EXT-X-ENDLIST" not in text and "#EXT-X-PLAYLIST-TYPE:VOD" not in text:
+        return 0.0
+    return sum(float(x[8:].split(",")[0]) for x in lines if x.startswith("#EXTINF:"))
 
 
 def _parse_stream_probe(text: str, hls: bool) -> StreamProbe | None:
@@ -1112,8 +1236,22 @@ def duration_of(file: Path) -> float | None:
     offset without knowing how long the file runs.
     """
     report = _ffmpeg_report(file)
-    match = _DURATION_RE.search(report) if report else None
-    return _seconds(match) if match else None
+    if match := _DURATION_RE.search(report) if report else None:
+        return _seconds(match)
+    # Read, but its header does not say: a recording never finished properly.
+    if not report or "Duration: N/A" not in report:
+        return None
+    stream = "0:v:0" if tracks_of(file).video else "0:a:0"
+    return _measured_length(_identity(file), [], media_input(file), stream) or None
+
+
+def measuring(target: Path | str) -> bool:
+    """Whether a file, or a stream's URL, is being read through for its length."""
+    try:
+        key = target if isinstance(target, str) else _identity(target)
+    except OSError:
+        return False
+    return _lengths.get(key, 0) is None
 
 
 _META_RE = re.compile(r"^    (title|artist|album|genre)\s*:\s*(.*?)\s*$", re.IGNORECASE)

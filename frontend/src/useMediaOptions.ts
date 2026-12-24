@@ -31,7 +31,7 @@ export function useMediaOptions(url: string | undefined, enabled = true, quality
     const ask = () => (cached ? Promise.resolve(cached) : mediaOptions(url, quality)).then(value => {
       if (!live) return
       setFound({ url, value })
-      if (value.preparing) timer = window.setTimeout(ask, RETRY_MS)
+      if (value.preparing || value.measuring) timer = window.setTimeout(ask, RETRY_MS)
       else if (url !== undefined) known.set(key, value)
     })
     ask()

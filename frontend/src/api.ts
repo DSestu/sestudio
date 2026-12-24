@@ -644,6 +644,8 @@ export interface MediaOptions {
   frame_rates: number[]
   /** The server is still fetching the AI runtime: ask again for its rates. */
   preparing?: boolean
+  /** The server is measuring the video's length: ask again for the rest. */
+  measuring?: boolean
   /** Per rate in `frame_rates`, per height: how many times faster than
    *  playback the GPU draws it; null at rates not drawn. */
   ai_speeds?: (number | null)[][]
