@@ -54,3 +54,33 @@ export function useBrowserFps(): number {
     () => fps,
   )
 }
+
+// The same two for a TV, shared by its two pickers: both 0 for the source's own.
+let tvFps = loadPlayerPrefs().tvFps ?? 0
+let tvQuality = loadPlayerPrefs().tvQuality ?? 0
+
+export function setTvFps(next: number): void {
+  tvFps = next
+  savePlayerPrefs({ tvFps: next || undefined })
+  listeners.forEach(l => l())
+}
+
+export function setTvQuality(next: number): void {
+  tvQuality = next
+  savePlayerPrefs({ tvQuality: next || undefined })
+  listeners.forEach(l => l())
+}
+
+export function useTvFps(): number {
+  return useSyncExternalStore(
+    cb => { listeners.add(cb); return () => listeners.delete(cb) },
+    () => tvFps,
+  )
+}
+
+export function useTvQuality(): number {
+  return useSyncExternalStore(
+    cb => { listeners.add(cb); return () => listeners.delete(cb) },
+    () => tvQuality,
+  )
+}

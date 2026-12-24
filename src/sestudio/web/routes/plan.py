@@ -216,8 +216,12 @@ async def _plan_stream(body: PlanRequest, request: Request) -> MediaPlan:
     own = source_qualities(request, token)
     tv = body.screen == "dlna"
     # A quality of a master that holds its own is read alone, not encoded down
-    # from the best.
-    height = body.quality if own else 0
+    # from the best; one it lacks is encoded, as for any other stream.
+    height = lacks = 0
+    if own and body.quality:
+        steps, held = _with_steps(await _own_variants(request, token))
+        step = offered_rung(steps, body.quality) if steps else body.quality
+        height, lacks = (0, step) if steps and step not in held else (step, 0)
     source, hls = transcode_source(request, token, height if tv else 0)
     # LG webOS cuts a long URL (see `short_token`).
     base = urllib.parse.urlencode({"token": short_token(token) if tv else token})
@@ -228,8 +232,9 @@ async def _plan_stream(body: PlanRequest, request: Request) -> MediaPlan:
     if body.screen == "chromecast" and hls:
         # Never the whole master: left to pick from it, a Chromecast starts,
         # and stays, at a low bitrate.
-        plain.url += f"&height={height}" if height else "&best=1"
-    asked = bool(body.fps or (not own and (body.quality or (body.auto and not tv))))
+        plain.url += f"&height={body.quality}" if own and body.quality else "&best=1"
+    auto = body.auto and not own and not tv
+    asked = bool(body.fps or auto or (lacks if own else body.quality))
     # A master with its own qualities is made for players; the rest may be
     # HEVC, or sound a Chromecast does not decode.
     sure = body.screen == "browser" or (own and not tv) or (tv and not hls)
@@ -243,7 +248,7 @@ async def _plan_stream(body: PlanRequest, request: Request) -> MediaPlan:
             return 0, 0
         variants = hls_encode.ladder(probe.width, probe.height)
         rung = 0
-        if body.quality and not (own and tv):
+        if body.quality and not (height and tv):
             rung = offered_rung(variants, body.quality)
         size = tv_encode.tv_frame(rung) if tv else size_at(variants, rung)
         return rung, interpolate.offered(body.fps, probe.fps, *size)
@@ -251,7 +256,7 @@ async def _plan_stream(body: PlanRequest, request: Request) -> MediaPlan:
     rung, rate = await asyncio.to_thread(judge)
     source_fps = probe.fps if probe else 0.0
     duration = (probe.duration or None) if probe else None
-    lighter = not own and (rung or (body.auto and not tv))
+    lighter = auto or (rung and not height)
     # Without a length there is no playlist of segments to make.
     if (plays and not lighter and not rate) or (not tv and not duration):
         return MediaPlan(**plain.model_dump(), duration=duration)
@@ -275,12 +280,42 @@ async def _plan_stream(body: PlanRequest, request: Request) -> MediaPlan:
     )
 
 
+async def _own_variants(request: Request, token: str) -> list[Rendition]:
+    """The pictures a provider's master holds itself, each its own rung."""
+    source, _hls = transcode_source(request, token)
+    whole = urllib.parse.urlparse(source)._replace(
+        query=urllib.parse.urlencode({"token": token})
+    )
+    try:
+        text = await asyncio.to_thread(_text_of, whole.geturl())
+    except httpx.HTTPError:
+        return []
+    return [(h, w, h, bits) for w, h, bits in master_variants(text)]
+
+
+def _with_steps(own: list[Rendition]) -> tuple[list[Rendition], set[int]]:
+    """A master's *own* pictures with the ladder's steps below its best that it
+    lacks, and the heights it holds. One within a tenth of a step is that step:
+    a wide film's 358 lines are its 360p."""
+    held = {h for _step, _w, h, _b in own}
+    if not own:
+        return [], held
+    _step, width, height, _bits = own[0]
+    lacking = [
+        v
+        for v in hls_encode.ladder(width, height)[1:]
+        if all(abs(v[0] - h) > v[0] / 10 for h in held)
+    ]
+    return sorted(own + lacking, key=lambda v: -v[2]), held
+
+
 async def variants_for(
     request: Request, url: str, private: bool = False
-) -> tuple[list[Rendition], float, bool, bool] | None:
-    """The renditions of the media at *url*, its own frame rate, whether they
-    are the source's own, and whether its length is known; None when it is not
-    a stored file or a provider's stream, or cannot be read."""
+) -> tuple[list[Rendition], float, set[int], bool] | None:
+    """The renditions of the media at *url*, its own frame rate, which heights
+    the source holds itself (none when it has no qualities of its own), and
+    whether its length is known; None when it is not a stored file or a
+    provider's stream, or cannot be read."""
     parsed = urllib.parse.urlparse(url)
     query = urllib.parse.parse_qs(parsed.query)
     if parsed.path.startswith("/api/downloaded/"):
@@ -293,7 +328,7 @@ async def variants_for(
         variants = await asyncio.to_thread(hls_encode.hls_variants, target)
         fps = (await asyncio.to_thread(downloaded.tracks_of, target)).video_fps
         length = await asyncio.to_thread(downloaded.duration_of, target)
-        return variants, fps, False, bool(length)
+        return variants, fps, set(), bool(length)
     if parsed.path.startswith("/api/stream/"):
         token = query.get("token", [""])[0]
         source, hls = transcode_source(request, token)
@@ -302,16 +337,11 @@ async def variants_for(
             return None
         length = bool(probe.duration)
         if source_qualities(request, token):
-            # The master's own pictures, each its own rung: picked, not encoded.
-            whole = urllib.parse.urlparse(source)._replace(
-                query=urllib.parse.urlencode({"token": token})
-            )
-            text = await asyncio.to_thread(_text_of, whole.geturl())
-            own = [(h, w, h, bits) for w, h, bits in master_variants(text)]
-            if own:
-                return own, probe.fps, True, length
+            variants, held = _with_steps(await _own_variants(request, token))
+            if variants:
+                return variants, probe.fps, held, length
         ladder = hls_encode.ladder(probe.width, probe.height)
-        return ladder, probe.fps, False, length
+        return ladder, probe.fps, set(), length
     return None
 
 

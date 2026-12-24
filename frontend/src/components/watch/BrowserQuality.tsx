@@ -12,7 +12,7 @@ import { useMediaOptions } from '../../useMediaOptions'
 export default function BrowserQuality({ source }: { source: StreamSource | null }) {
   const controls = useBrowserPlayerControls()
   const quality = useBrowserQuality()
-  const options = useMediaOptions(source?.url, source !== null)
+  const options = useMediaOptions(source?.url, source !== null, quality)
   // The renditions playing, for a video the server cannot measure.
   const heights = options?.heights.length ? options.heights : controls?.qualities ?? []
   if (heights.length < 2) return null

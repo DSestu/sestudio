@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { getSettings, mediaAiShown, putSettings } from '../../api'
+import { setTvFps, useTvFps, useTvQuality } from '../../browserFps'
 import { isDrawn } from '../../frameRates'
-import { loadPlayerPrefs, savePlayerPrefs } from '../../playerPrefs'
 import { useMediaOptions } from '../../useMediaOptions'
 import AiHeldFrames from '../AiHeldFrames'
 import FrameRateDropdown from '../FrameRateDropdown'
@@ -22,8 +22,8 @@ export default function CastFrameRate({ url, onChange, disabled, position }: {
   /** Where the cast plays, while it does; omitted before it starts. */
   position?: number
 }) {
-  const options = useMediaOptions(url)
-  const [saved, setSaved] = useState(() => loadPlayerPrefs().tvFps ?? 0)
+  const options = useMediaOptions(url, true, useTvQuality())
+  const saved = useTvFps()
   const rates = options?.frame_rates ?? []
   const value = rates.includes(saved) ? saved : 0
   const drawn = Boolean(options && isDrawn(value, options.fps))
@@ -72,8 +72,7 @@ export default function CastFrameRate({ url, onChange, disabled, position }: {
         waiting={casting && drawn && !onScreen}
         live={onScreen}
         onChange={fps => {
-          setSaved(fps)
-          savePlayerPrefs({ tvFps: fps || undefined })
+          setTvFps(fps)
           onChange?.(fps)
         }}
       />

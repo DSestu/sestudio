@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import { loadPlayerPrefs, savePlayerPrefs } from '../../playerPrefs'
+import { setTvQuality, useTvQuality } from '../../browserFps'
 import { useMediaOptions } from '../../useMediaOptions'
 
 /** Offered while the source's own size is unknown; the server clamps a pick
@@ -16,9 +15,9 @@ export default function CastQuality({ url, onChange, disabled }: {
   onChange?: (quality: number) => void
   disabled?: boolean
 }) {
+  const saved = useTvQuality()
   // Heights best first, the source's own first; empty until known.
-  const heights = useMediaOptions(url)?.heights ?? []
-  const [saved, setSaved] = useState(() => loadPlayerPrefs().tvQuality ?? 0)
+  const heights = useMediaOptions(url, true, saved)?.heights ?? []
 
   const steps = heights.length ? heights.slice(1) : FALLBACK
   // Shown as what the server sends for it: Source when it is this source's size
@@ -35,8 +34,7 @@ export default function CastQuality({ url, onChange, disabled }: {
         value={shown}
         onChange={e => {
           const height = Number(e.target.value)
-          setSaved(height)
-          savePlayerPrefs({ tvQuality: height || undefined })
+          setTvQuality(height)
           onChange?.(height)
         }}
       >

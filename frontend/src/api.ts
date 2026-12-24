@@ -634,6 +634,8 @@ export async function castLive(id: string, quality: number, fps: number): Promis
 export interface MediaOptions {
   /** Heights, the source's own first; empty when unknown. */
   heights: number[]
+  /** Those the source holds itself, sent as they are. Absent from older servers. */
+  own_heights?: number[]
   /** Bits a second each of those needs at the source's rate. */
   bandwidths: number[]
   /** The source's own frame rate, 0 when unknown. */
@@ -653,9 +655,10 @@ export interface MediaOptions {
 
 const NO_OPTIONS: MediaOptions = { heights: [], bandwidths: [], fps: 0, frame_rates: [] }
 
-/** The options for *url*; without it, for what was last sent to a DLNA TV. */
-export async function mediaOptions(url?: string): Promise<MediaOptions> {
-  const query = url ? `?url=${encodeURIComponent(url)}` : ''
+/** The options for *url*; without it, for what was last sent to a DLNA TV.
+ *  The rates are those this machine keeps up with at *quality*, 0 the source's. */
+export async function mediaOptions(url: string | undefined, quality: number): Promise<MediaOptions> {
+  const query = `?quality=${quality}${url ? `&url=${encodeURIComponent(url)}` : ''}`
   try {
     const res = await fetch(`${BASE}/media/options${query}`)
     return res.ok ? await res.json() : NO_OPTIONS

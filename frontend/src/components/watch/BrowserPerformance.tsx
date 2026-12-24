@@ -36,9 +36,9 @@ const andList = (xs: number[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, 
  */
 export default function BrowserPerformance({ source, compact }: { source: StreamSource | null; compact?: boolean }) {
   const polled = source?.url
-  const options = useMediaOptions(polled, source !== null)
-  const fps = useBrowserFps()
   const quality = useBrowserQuality()
+  const options = useMediaOptions(polled, source !== null, quality)
+  const fps = useBrowserFps()
   const controls = useBrowserPlayerControls()
   // Untouched, nothing is encoded, but the machine, the connection and the
   // player are still measured, against the same ladder.
