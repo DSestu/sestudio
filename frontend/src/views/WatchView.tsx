@@ -5,7 +5,7 @@ import type {
 } from '../api'
 import type { DownloadedTrack, StreamSubtitle } from '../api'
 import {
-  checkDownloads, DOWNLOADED_SOURCE, FOLDER_SOURCE, downloadedFileUrl, downloadedHlsUrl,
+  checkDownloads, DOWNLOADED_SOURCE, FOLDER_SOURCE, downloadedFileUrl,
   downloadedTracks, postDownloads,
 } from '../api'
 import ConfirmDownloadModal from '../components/ConfirmDownloadModal'
@@ -33,7 +33,6 @@ import { useVideoNext } from '../useVideoNext'
 import OutputSwitcher from '../components/watch/OutputSwitcher'
 import BrowserFrameRate from '../components/watch/BrowserFrameRate'
 import BrowserPerformance from '../components/watch/BrowserPerformance'
-import { framesUrlOf } from '../frameRates'
 import BrowserQuality from '../components/watch/BrowserQuality'
 import SourcesPanel from '../components/watch/SourcesPanel'
 import WhereSwitch from '../components/watch/WhereSwitch'
@@ -602,7 +601,7 @@ export default function WatchView({
   // episode is never read as this one's — and so the reset on switching happens
   // during render rather than in the effect, which would cost an extra pass.
   const [subs, setSubs] = useState<{
-    path?: string; list: StreamSubtitle[]; audio: DownloadedTrack[]; playable?: boolean; hls?: boolean
+    path?: string; list: StreamSubtitle[]; audio: DownloadedTrack[]; hls?: boolean
   }>({ list: NO_SUBTITLES, audio: NO_AUDIO })
   useEffect(() => {
     if (!downloadedPath) return
@@ -612,7 +611,6 @@ export default function WatchView({
       setSubs({
         path: downloadedPath,
         audio: tracks.audio,
-        playable: tracks.playable,
         hls: tracks.hls,
         list: tracks.subtitles
           // A picture-based track has no text to show; it is reported so the
@@ -642,32 +640,21 @@ export default function WatchView({
   const audioTrack = audioIndex < downloadedAudio.length ? audioIndex : 0
 
   const downloadedSource = useMemo(
-    // Held until the tracks are known, so the audio track to encode is.
-    // Always HLS, even for a file the browser could open as it is: the server's
-    // playlist carries every quality from the source down, which is what lets
-    // the player drop to a lighter one on a slow link. The wanted audio track is
-    // encoded into the segments, so switching costs only a new playlist.
+    // Held until the tracks are known, so the audio track to play is. The
+    // server says how each screen plays the file (see `mediaPlan`).
     () => (downloadedPath && fresh
       ? {
-        proxy_url: downloadedHlsUrl(downloadedPath, audioTrack),
-        kind: 'hls' as const,
-        // A TV cannot follow HLS; it gets the file, and the server re-encodes
-        // it on the way if the TV would not play it. Track 0 untouched: a copy
-        // of it would re-encode audio the TV plays.
-        dlna_url: downloadedFileUrl(downloadedPath, audioTrack || undefined),
+        // Track 0 is left out: the file as it is, not a copy built around it.
+        url: downloadedFileUrl(downloadedPath, audioTrack || undefined),
+        kind: 'mp4' as const,
         provider: DOWNLOADED_PROVIDER,
         subtitles: downloadedSubs,
-        // The file itself at the source's quality, when a browser plays it as
-        // it is — its first voice only: another needs a copy built around it.
-        direct: subs.playable && audioTrack === 0
-          ? { url: downloadedFileUrl(downloadedPath), kind: 'mp4' as const }
-          : undefined,
-        // The tracks answer read the file and its length: the playlist loads,
-        // so the player starts now rather than after fetching it to check.
+        // The tracks answer read the file and its length: it can be played,
+        // as it is or re-encoded, so the player starts now rather than after a check.
         ready: subs.hls,
       }
       : null),
-    [downloadedPath, fresh, audioTrack, downloadedSubs, subs.playable, subs.hls],
+    [downloadedPath, fresh, audioTrack, downloadedSubs, subs.hls],
   )
 
   const { providers, status, sources, active, select, markFailed, retry, probing, failure, lost } =
@@ -679,8 +666,7 @@ export default function WatchView({
       downloadedSource,
     )
   const source = active ? sources[active] : null
-  // Graphs exist only for the server's re-encodings.
-  const hasPerf = framesUrlOf(source) !== null
+  const hasPerf = source !== null
   // A host stopped while playing: the next one that answered takes over after a
   // countdown the viewer can cancel (then nothing plays until they pick one).
   const nextHost = lost

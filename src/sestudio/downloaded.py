@@ -776,6 +776,16 @@ def browser_can_play(file: Path) -> bool:
     return not tracks.audio or browser_plays(tracks.audio[0].codec)
 
 
+def chromecast_can_play(file: Path) -> bool:
+    """Whether every Chromecast can play *file* as it sits on disk: H.264 in an
+    mp4, narrower than a browser, which opens Matroska and newer codecs."""
+    return (
+        file.suffix.lower() in (".mp4", ".m4v")
+        and tracks_of(file).video == "h264"
+        and browser_can_play(file)
+    )
+
+
 def _audio_path(file: Path, relative: str, index: int) -> Path | None:
     """Where the rebuilt file for audio track *index* lives, made or not.
 
@@ -904,6 +914,8 @@ class StreamProbe:
     hls: bool
     #: The best picture's frame rate, 0 when unknown.
     fps: float = 0.0
+    #: Whether a Chromecast decodes it: 8-bit H.264, and AAC or MP3.
+    cast: bool = False
 
 
 _probes: dict[str, StreamProbe | None] = {}
@@ -987,16 +999,21 @@ def _parse_stream_probe(text: str, hls: bool) -> StreamProbe | None:
     if not duration and "Duration: N/A" not in text:
         return None
     videos: list[tuple[int, int, bool, float]] = []
-    audios = 0
+    common: list[bool] = []
+    audios: list[str] = []
     for line in text.splitlines():
-        if _VIDEO_STREAM_RE.match(line):
+        if found := _VIDEO_STREAM_RE.match(line):
+            common.append(
+                found.group("codec").lower() == "h264"
+                and found.group("pix_fmt") in _BROWSER_SAFE_PIX_FMTS
+            )
             size = _FRAME_SIZE_RE.search(line)
             w, h = (int(size.group(1)), int(size.group(2))) if size else (0, 0)
             rate = _FPS_RE.search(line)
             hdr = "smpte2084" in line or "arib-std-b67" in line
             videos.append((w, h, hdr, float(rate.group(1)) if rate else 0.0))
         elif (match := _STREAM_RE.match(line)) and match.group("kind") == "Audio":
-            audios += 1
+            audios.append(match.group("codec").lower())
     if not videos:
         return None
     best = max(range(len(videos)), key=lambda i: videos[i][1])
@@ -1006,10 +1023,11 @@ def _parse_stream_probe(text: str, hls: bool) -> StreamProbe | None:
         width=width,
         height=height,
         video=best,
-        audio=best if audios == len(videos) else 0,
+        audio=best if len(audios) == len(videos) else 0,
         hdr=hdr,
         hls=hls,
         fps=fps,
+        cast=common[best] and all(map(browser_plays, audios)),
     )
 
 

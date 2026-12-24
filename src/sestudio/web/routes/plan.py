@@ -1,0 +1,322 @@
+"""The one rule that decides how a video is played (docs/SPEC-stream-fixes.md F10):
+untouched, re-encoded, or with frames drawn by AI, for every source and screen."""
+
+from __future__ import annotations
+
+import asyncio
+import urllib.parse
+from typing import Literal
+
+import httpx
+from fastapi import APIRouter, Request
+from pydantic import BaseModel, Field
+
+from sestudio import downloaded, hls_encode, interpolate, tv_encode
+from sestudio import private as pstore
+from sestudio import storage as storages
+from sestudio.web import ptoken
+from sestudio.web.proxy import master_variants
+from sestudio.web.routes.downloaded import (
+    _on,
+    _resolved,
+    check_fps,
+    media_key,
+    offered_rung,
+    private_key,
+)
+from sestudio.web.routes.stream import short_token, source_qualities, transcode_source
+
+router = APIRouter()
+
+MIME_BY_KIND = {
+    "mp4": "video/mp4",
+    "hls": "application/vnd.apple.mpegurl",
+    # Live MPEG-TS: the station, and what the server encodes for a TV.
+    "ts": tv_encode.TV_MEDIA_TYPE,
+}
+
+#: What a picture of unknown size is judged as, for what AI costs on it.
+_UNKNOWN_SIZE = (1280, 720)
+
+Rendition = tuple[int, int, int, int]
+
+
+class PlanRequest(BaseModel):
+    #: The video, by any URL this server hands out for it: untouched, cut to
+    #: one of its qualities, or re-encoded.
+    url: str
+    #: What the URL is, for one that is neither a stored file nor a stream.
+    kind: str = "mp4"
+    screen: Literal["browser", "chromecast", "dlna"]
+    #: A height; 0 for the source's own.
+    quality: int = Field(default=0, ge=0)
+    #: A browser choosing the quality by itself, from the link's speed.
+    auto: bool = False
+    #: A frame rate; 0 for the source's own, which one not offered counts as.
+    fps: int = 0
+    #: The audio track of a stored file; the URL's own when left out.
+    audio: int | None = Field(default=None, ge=0)
+    #: The language of captions to burn in, for a TV.
+    lang: str | None = None
+
+
+class Playable(BaseModel):
+    url: str
+    kind: str
+    mime: str
+
+
+class MediaPlan(Playable):
+    """What to play. A re-encoded URL for a browser or a Chromecast says neither
+    quality nor rate: those go to ``/cast/live`` under the ``live=`` id the
+    player adds, so that they can change later without a reload."""
+
+    mode: Literal["untouched", "reencoded", "ai"] = "untouched"
+    duration: float | None = None
+    #: The frame rate it is re-encoded at; 0 for the source's own.
+    fps: int = 0
+    #: The token a private file's URLs carry off this browser, else "".
+    pt: str = ""
+    #: The same video untouched, when it is not and this screen can play it:
+    #: what to fall back on.
+    untouched: Playable | None = None
+
+
+def private_ok(request: Request, url: str) -> bool:
+    """Whether *url*, one of this server's media URLs, may reach a private storage
+    for this caller: a live session, or the ``pt=`` token the URL carries."""
+    if pstore.session(request):
+        return True
+    parsed = urllib.parse.urlparse(url)
+    if not parsed.path.startswith("/api/downloaded/"):
+        return False
+    q = urllib.parse.parse_qs(parsed.query)
+    key = media_key(q.get("storage", [storages.LOCAL])[0], q.get("path", [""])[0])
+    return ptoken.ok(request.app.state.proxy_secret, key, q.get("pt", [""])[0])
+
+
+def size_at(variants: list[Rendition], rung: int) -> tuple[int, int]:
+    """The picture's size at *rung*, for what drawing on it costs."""
+    found = next(((w, h) for step, w, h, _b in variants if step == rung), (0, 0))
+    return found if all(found) else _UNKNOWN_SIZE
+
+
+@router.post("/media/plan")
+async def media_plan(body: PlanRequest, request: Request) -> MediaPlan:
+    """How to play a video on a screen, as asked: the only place that decides."""
+    return await plan_media(
+        body, request, private_ok(request, body.url), pstore.session(request)
+    )
+
+
+async def plan_media(
+    body: PlanRequest, request: Request, private: bool, mint: bool
+) -> MediaPlan:
+    """The plan for *body*. *private*: private storages may be reached; *mint*:
+    with a token of its own, rather than the one the URL came with.
+
+    1. Nothing asked beyond the source, and the screen can play it: untouched.
+    2. Only a height the source holds itself: that one, untouched (re-encoded
+       for a DLNA TV when it is HLS, which few follow).
+    3. A higher frame rate, if this machine draws it fast enough: AI frames.
+    4. Anything else: re-encoded.
+    """
+    check_fps(body.fps)
+    path = urllib.parse.urlparse(body.url).path
+    if path.startswith("/api/downloaded/"):
+        return await _plan_stored(body, request, private, mint)
+    if path.startswith("/api/stream/"):
+        return await _plan_stream(body, request)
+    return MediaPlan(
+        url=body.url, kind=body.kind, mime=MIME_BY_KIND.get(body.kind, "video/mp4")
+    )
+
+
+def _mode(fps: int, source_fps: float) -> Literal["reencoded", "ai"]:
+    return "ai" if fps and fps > source_fps else "reencoded"
+
+
+async def _plan_stored(
+    body: PlanRequest, request: Request, private: bool, mint: bool
+) -> MediaPlan:
+    query = urllib.parse.parse_qs(urllib.parse.urlparse(body.url).query)
+    stored = query.get("path", [""])[0]
+    on = query.get("storage", [storages.LOCAL])[0]
+    target = await asyncio.to_thread(_resolved, stored, on, private)
+    audio = int(query.get("audio", ["0"])[0]) if body.audio is None else body.audio
+    tv = body.screen == "dlna"
+
+    def look() -> tuple[bool, bool, int, int, downloaded.MediaTracks, float | None]:
+        tracks = downloaded.tracks_of(target)
+        plays = (
+            downloaded.chromecast_can_play
+            if body.screen == "chromecast"
+            else downloaded.browser_can_play
+        )(target)
+        # Captions reach a TV only inside the picture.
+        burn = bool(tv and body.lang and tv_encode.tv_subtitle(target, body.lang))
+        variants = hls_encode.hls_variants(target)
+        rung = offered_rung(variants, body.quality) if body.quality else 0
+        size = tv_encode.tv_frame(rung) if tv else size_at(variants, rung)
+        rate = interpolate.offered(body.fps, tracks.video_fps, *size)
+        return plays, burn, rung, rate, tracks, downloaded.duration_of(target)
+
+    plays, burn, rung, rate, tracks, duration = await asyncio.to_thread(look)
+    # Any voice but the one the screen plays of the file itself.
+    first = next((t.index for t in tracks.audio if t.default), 0) if tv else 0
+    voice = len(tracks.audio) > 1 and audio != first
+    base = f"path={urllib.parse.quote(stored)}{_on(on)}"
+    pt = ""
+    if private_key(stored, on) and body.screen != "browser":
+        # No cookie on a receiver: a token for this one file (§14.0).
+        pt = (
+            ptoken.mint(request.app.state.proxy_secret, media_key(on, stored))
+            if mint
+            else query.get("pt", [""])[0]
+        )
+    token = f"&pt={pt}" if pt else ""
+    # As it is (mkv, avi…), and a TV told "video/mp4" for one answers "file
+    # cannot be recognized", so declare what it really is. A browser goes by
+    # what is inside, and refuses mkv by name.
+    plain = Playable(
+        url=f"/api/downloaded/file?{base}{token}",
+        kind="mp4",
+        mime=downloaded.media_type_for(stored) if tv else MIME_BY_KIND["mp4"],
+    )
+    asked = burn or rung or rate or voice or (body.auto and not tv)
+    # Without a length there is no playlist of segments to make.
+    if (plays and not asked) or (not tv and not duration):
+        return MediaPlan(**plain.model_dump(), duration=duration, pt=pt)
+    if tv:
+        url = f"/api/downloaded/tv?{base}&audio={audio}"
+        if burn and body.lang:
+            url += f"&lang={urllib.parse.quote(body.lang)}"
+        url += f"&rung={rung}" if rung else ""
+        url += f"&fps={rate}" if rate else ""
+        # Its settings can then change without the TV reconnecting.
+        url += "&live=dlna"
+    else:
+        url = f"/api/downloaded/hls?{base}&audio={audio}"
+    kind = "ts" if tv else "hls"
+    return MediaPlan(
+        url=url + token,
+        kind=kind,
+        mime=MIME_BY_KIND[kind],
+        mode=_mode(rate, tracks.video_fps),
+        duration=duration,
+        fps=rate,
+        pt=pt,
+        untouched=plain if plays and not voice else None,
+    )
+
+
+async def _plan_stream(body: PlanRequest, request: Request) -> MediaPlan:
+    query = urllib.parse.parse_qs(urllib.parse.urlparse(body.url).query)
+    token = query.get("token", [""])[0]
+    own = source_qualities(request, token)
+    tv = body.screen == "dlna"
+    # A quality of a master that holds its own is read alone, not encoded down
+    # from the best.
+    height = body.quality if own else 0
+    source, hls = transcode_source(request, token, height if tv else 0)
+    # LG webOS cuts a long URL (see `short_token`).
+    base = urllib.parse.urlencode({"token": short_token(token) if tv else token})
+    kind = "hls" if hls else "mp4"
+    plain = Playable(
+        url=f"/api/stream/proxy?{base}", kind=kind, mime=MIME_BY_KIND[kind]
+    )
+    if body.screen == "chromecast" and hls:
+        # Never the whole master: left to pick from it, a Chromecast starts,
+        # and stays, at a low bitrate.
+        plain.url += f"&height={height}" if height else "&best=1"
+    asked = bool(body.fps or (not own and (body.quality or (body.auto and not tv))))
+    # A master with its own qualities is made for players; the rest may be
+    # HEVC, or sound a Chromecast does not decode.
+    sure = body.screen == "browser" or (own and not tv) or (tv and not hls)
+    if sure and not asked:
+        return MediaPlan(**plain.model_dump())
+    probe = await asyncio.to_thread(downloaded.probe_stream, source, hls=hls)
+    plays = sure or bool(not tv and probe and probe.cast)
+
+    def judge() -> tuple[int, int]:
+        if probe is None:
+            return 0, 0
+        variants = hls_encode.ladder(probe.width, probe.height)
+        rung = 0
+        if body.quality and not (own and tv):
+            rung = offered_rung(variants, body.quality)
+        size = tv_encode.tv_frame(rung) if tv else size_at(variants, rung)
+        return rung, interpolate.offered(body.fps, probe.fps, *size)
+
+    rung, rate = await asyncio.to_thread(judge)
+    source_fps = probe.fps if probe else 0.0
+    duration = (probe.duration or None) if probe else None
+    lighter = not own and (rung or (body.auto and not tv))
+    # Without a length there is no playlist of segments to make.
+    if (plays and not lighter and not rate) or (not tv and not duration):
+        return MediaPlan(**plain.model_dump(), duration=duration)
+    if tv:
+        url = f"/api/stream/tv?{base}"
+        url += f"&rung={rung}" if rung else ""
+        url += f"&fps={rate}" if rate else ""
+        url += f"&height={height}" if height else ""
+        url += "&live=dlna"
+    else:
+        url = f"/api/stream/hls?{base}"
+    kind = "ts" if tv else "hls"
+    return MediaPlan(
+        url=url,
+        kind=kind,
+        mime=MIME_BY_KIND[kind],
+        mode=_mode(rate, source_fps),
+        duration=duration,
+        fps=rate,
+        untouched=plain if plays else None,
+    )
+
+
+async def variants_for(
+    request: Request, url: str, private: bool = False
+) -> tuple[list[Rendition], float, bool, bool] | None:
+    """The renditions of the media at *url*, its own frame rate, whether they
+    are the source's own, and whether its length is known; None when it is not
+    a stored file or a provider's stream, or cannot be read."""
+    parsed = urllib.parse.urlparse(url)
+    query = urllib.parse.parse_qs(parsed.query)
+    if parsed.path.startswith("/api/downloaded/"):
+        target = await asyncio.to_thread(
+            _resolved,
+            query.get("path", [""])[0],
+            query.get("storage", [storages.LOCAL])[0],
+            private,
+        )
+        variants = await asyncio.to_thread(hls_encode.hls_variants, target)
+        fps = (await asyncio.to_thread(downloaded.tracks_of, target)).video_fps
+        length = await asyncio.to_thread(downloaded.duration_of, target)
+        return variants, fps, False, bool(length)
+    if parsed.path.startswith("/api/stream/"):
+        token = query.get("token", [""])[0]
+        source, hls = transcode_source(request, token)
+        probe = await asyncio.to_thread(downloaded.probe_stream, source, hls=hls)
+        if probe is None:
+            return None
+        length = bool(probe.duration)
+        if source_qualities(request, token):
+            # The master's own pictures, each its own rung: picked, not encoded.
+            whole = urllib.parse.urlparse(source)._replace(
+                query=urllib.parse.urlencode({"token": token})
+            )
+            text = await asyncio.to_thread(_text_of, whole.geturl())
+            own = [(h, w, h, bits) for w, h, bits in master_variants(text)]
+            if own:
+                return own, probe.fps, True, length
+        ladder = hls_encode.ladder(probe.width, probe.height)
+        return ladder, probe.fps, False, length
+    return None
+
+
+def _text_of(url: str) -> str:
+    """The body at *url*, one of this server's own (see `transcode_source`)."""
+    # The loopback HTTPS front has the server's self-signed cert.
+    with httpx.Client(verify=False, timeout=30) as client:
+        return client.get(url).text

@@ -1,24 +1,21 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { Renderer, StreamSource, StreamSubtitle } from '../../api'
+import type { Renderer, StreamSource } from '../../api'
 import {
-  castLive, castToken, dlnaPlay, listRenderers, downloadedFileUrl, downloadedHlsUrl,
-  resolveStream, withPt,
+  dlnaPlay, listRenderers, downloadedFileUrl, mediaPlan, resolveStream, withPt,
 } from '../../api'
 import { fileFor, downloadedSnapshot } from '../../downloadedLibrary'
-import { castSeek, castToChromecast, describeCastError, loadCast, useCastState } from '../../cast'
+import { castMime, castPath, castSeek, castToChromecast, describeCastError, loadCast, useCastState } from '../../cast'
 import { dlnaSeek, dlnaStarted, useDlnaState } from '../../dlnaControl'
 import { startCastQueue } from '../../castQueue'
 import { takeCastRequest } from '../../creatorsFeed'
 import { sameEpisode, startCastSession } from '../../playbackSession'
 import { useTvNow } from '../../tvNow'
 import { castMediaBase } from '../../serverLan'
-import { useStorages } from '../../storageChoice'
 import { loadPlayerPrefs, savePlayerPrefs, type PlayerPrefs } from '../../playerPrefs'
 import type { PlayableEpisode } from '../../providers'
 import CastFrameRate from '../cast/CastFrameRate'
 import CastQuality from '../cast/CastQuality'
 import BottomSheet from './BottomSheet'
-import { framesOfMaster, framesUrlOf, withFps, withHeight } from '../../frameRates'
 
 const CAST_ICON =
   'M3 5a2 2 0 012-2h14a2 2 0 012 2v14a2 2 0 01-2 2h-5M3 11a6 6 0 016 6M3 15a2 2 0 012 2M3 19h.01'
@@ -127,8 +124,6 @@ export default function OutputSwitcher({
   // Each scan's id, so an older scan finishing late can't overwrite a newer one.
   const scanId = useRef(0)
 
-  const storages = useStorages()
-  const privateIds = new Set(storages.filter(s => s.private).map(s => s.id))
   const cast = useCastState()
   const dlna = useDlnaState()
   const casting = cast.connected || dlna.connected
@@ -182,14 +177,12 @@ export default function OutputSwitcher({
 
   /** Send one episode's stream to the chosen target. */
   async function sendTo(
-    proxyUrl: string,
-    kind: string,
+    // Its sidecar subtitles are side-loaded; not on DLNA, which has no
+    // portable way to carry them.
+    src: Pick<StreamSource, 'url' | 'kind' | 'subtitles'>,
     title: string,
     mode: 'dlna' | 'chromecast',
     udn?: string,
-    // Sidecar subtitles to side-load. Empty for a downloaded file, and ignored
-    // on DLNA, which has no portable way to carry them.
-    subtitles: StreamSubtitle[] = [],
     onStep: (text: string) => void = () => {},
   ) {
     const prefs = loadPlayerPrefs()
@@ -198,7 +191,7 @@ export default function OutputSwitcher({
     if (mode === 'dlna' && udn) {
       onStep('Asking the TV to play the video — it connects back to the server to fetch it…')
       // The captions picked in the browser player; the server burns them in.
-      await dlnaPlay(udn, proxyUrl, title, kind, prefs.subtitleLang, quality, fps)
+      await dlnaPlay(udn, src.url, title, src.kind, prefs.subtitleLang, quality, fps)
       dlnaStarted()
     } else {
       // On a LAN address the app's cert is self-signed and Chromecast can't
@@ -211,33 +204,14 @@ export default function OutputSwitcher({
       // rewrite has nothing to point at: keep the media on this origin, whose
       // cert the receiver can verify.
       const base = await castMediaBase()
-      // A private file has no cookie on the receiver: its token rides on every URL.
-      const pt = await castToken(proxyUrl, privateIds)
-      const onLan = (path: string) => `${base}${withPt(path, pt)}`
-      // The master playlist, under an id of its own: the server holds its
-      // quality and frame rate by it, so either changes later without a
-      // reload (see `castLive`). Best leaves the quality to the Chromecast.
-      let media = proxyUrl
-      // A master holding its own qualities is re-encoded only for another frame rate.
-      const own = kind === 'hls' && /\/api\/stream\/proxy\?/.test(proxyUrl)
-      const ladder = /\/api\/(downloaded|stream)\/hls\?/.test(proxyUrl)
-        ? proxyUrl
-        : own && fps ? framesOfMaster(proxyUrl) : null
-      if (ladder) {
-        const id = Math.random().toString(36).slice(2)
-        await castLive(id, quality, fps)
-        media = `${withFps(ladder, fps)}&live=${id}`
-      } else if (own) {
-        // A master holding its own qualities (YouTube, Twitch): cut to the one
-        // picked, Best to its best, so the Chromecast cannot drop to a low one.
-        media = withHeight(proxyUrl, quality)
-      }
+      const plan = await mediaPlan({ url: src.url, screen: 'chromecast', quality, fps })
       await castToChromecast(
-        onLan(media),
-        kind === 'hls' ? 'application/x-mpegurl' : 'video/mp4',
+        `${base}${await castPath(plan, quality)}`,
+        castMime(plan.kind),
         title,
-        subtitles.map(sub => ({
-          url: onLan(sub.proxy_url),
+        (src.subtitles ?? []).map(sub => ({
+          // A private file has no cookie on the receiver: its token rides on every URL.
+          url: `${base}${withPt(sub.proxy_url, plan.pt)}`,
           lang: sub.lang,
           label: sub.label,
           default: sub.default,
@@ -254,11 +228,7 @@ export default function OutputSwitcher({
     setDlnaWait(null)
     step(`Sending to ${label}…`)
     try {
-      if (mode === 'dlna' && source.dlna_url) {
-        await sendTo(source.dlna_url, 'mp4', ep.title, mode, udn, [], step)
-      } else {
-        await sendTo(source.proxy_url, source.kind, ep.title, mode, udn, source.subtitles, step)
-      }
+      await sendTo(source, ep.title, mode, udn, step)
       startCastSession(ep, mode, label)
       // Handoff: continue on the TV from where the browser player was.
       if (handoffAt > 5) {
@@ -278,18 +248,11 @@ export default function OutputSwitcher({
             ? { path: next.disk_path }
             : fileFor(downloadedSnapshot(), next.series_name, next.season, next.number, next.lang)
           if (local) {
-            // HLS for a Chromecast, as the first episode went, so the quality
-            // picked applies; a DLNA TV cannot follow HLS and gets the file.
-            if (mode === 'dlna') await sendTo(downloadedFileUrl(local.path), 'mp4', next.title, mode, udn)
-            else await sendTo(downloadedHlsUrl(local.path), 'hls', next.title, mode, udn)
+            await sendTo({ url: downloadedFileUrl(local.path), kind: 'mp4' }, next.title, mode, udn)
             return
           }
           const src = await resolveStream(next.embed_urls, undefined, undefined, next.source)
-          if (mode === 'chromecast' && src.transcode_url) {
-            await sendTo(src.transcode_url, 'hls', next.title, mode, udn, src.subtitles)
-          } else {
-            await sendTo(src.proxy_url, src.kind, next.title, mode, udn, src.subtitles)
-          }
+          await sendTo(src, next.title, mode, udn)
         },
       })
       setMsg(null)
@@ -436,8 +399,8 @@ export default function OutputSwitcher({
 
           {/* Stacked label over control, two to a row. */}
           <div className="grid grid-cols-2 gap-2 [&>*]:flex-col [&>*]:items-start [&>*]:gap-1 [&>*>span]:text-xs [&_select]:w-full">
-            <CastQuality url={source?.proxy_url} disabled={busy} />
-            <CastFrameRate url={framesUrlOf(source) ?? source?.proxy_url} disabled={busy} />
+            <CastQuality url={source?.url} disabled={busy} />
+            <CastFrameRate url={source?.url} disabled={busy} />
           </div>
 
           <button

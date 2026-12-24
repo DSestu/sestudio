@@ -1,6 +1,6 @@
 import type { AppSettings, StreamSource } from '../../api'
 import { setBrowserFps, useBrowserAiShown, useBrowserFps } from '../../browserFps'
-import { framesUrlOf, isDrawn } from '../../frameRates'
+import { isDrawn } from '../../frameRates'
 import { useMediaOptions } from '../../useMediaOptions'
 import AiHeldFrames from '../AiHeldFrames'
 import { AiSetupNotice } from '../AiSetupProgress'
@@ -16,8 +16,7 @@ export default function BrowserFrameRate({ source, settings, onUpdateSettings }:
   settings: AppSettings
   onUpdateSettings: (patch: Partial<AppSettings>) => Promise<unknown> | void
 }) {
-  const url = framesUrlOf(source)
-  const options = useMediaOptions(url ?? undefined, url !== null)
+  const options = useMediaOptions(source?.url, source !== null)
   const fps = useBrowserFps()
   const aiShown = useBrowserAiShown()
   const rates = options?.frame_rates ?? []

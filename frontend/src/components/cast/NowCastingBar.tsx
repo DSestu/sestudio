@@ -10,9 +10,8 @@ import {
 } from '../../dlnaControl'
 import { useBrowserPlayerControls } from '../../browserPlayerControls'
 import { useBarsHidden } from '../../barsHidden'
-import { castLive } from '../../api'
+import { castLive, castTracks, mediaPlan } from '../../api'
 import { loadPlayerPrefs } from '../../playerPrefs'
-import { framesOfMaster, isOwnQualityCut, withFps, withHeight } from '../../frameRates'
 import CastFrameRate from './CastFrameRate'
 import CastPerformance from './CastPerformance'
 import CastQuality from './CastQuality'
@@ -93,8 +92,8 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
   // Only one target is ever connected; DLNA takes precedence if both somehow are.
   const target: 'dlna' | 'chromecast' | null =
     dlna.connected ? 'dlna' : cast.connected ? 'chromecast' : null
-  // A provider's master the Chromecast reads directly (YouTube, Twitch).
-  const ownQuality = target === 'chromecast' && !cast.liveId && isOwnQualityCut(cast.mediaUrl)
+  // Any video of this server's can be sent at another quality or rate.
+  const ours = target === 'dlna' || /\/api\/(downloaded|stream)\//.test(cast.mediaUrl)
   usePhoneStrip(!!target && !desktop)
   if (!target) return null
 
@@ -167,52 +166,33 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
     }
   }
 
-  /** Send the saved quality and frame rate to what is casting, in place. A
-   *  TV still playing the file itself is restarted onto the re-encoded stream
-   *  instead, and put back where it was. */
+  /** Send the saved quality and frame rate to what is casting: in place while
+   *  it stays re-encoded. Moving onto the re-encoded stream, or back to the
+   *  video as it is, loads it again from where it was. */
   async function changeLive() {
     const prefs = loadPlayerPrefs()
     const at = live.position
     setSwitching(true)
     try {
-      const id = target === 'dlna' ? 'dlna' : cast.liveId
-      if (await castLive(id, prefs.tvQuality ?? 0, prefs.tvFps ?? 0)) {
+      const quality = prefs.tvQuality ?? 0
+      const fps = prefs.tvFps ?? 0
+      if (target === 'chromecast') {
+        // The voice may have been changed since it was loaded.
+        const audio = (await castTracks(cast.mediaUrl))?.audio_now
+        const plan = await mediaPlan({ url: cast.mediaUrl, screen: 'chromecast', quality, fps, audio })
+        if (new URL(plan.url, cast.mediaUrl).href === cast.mediaUrl) return
+        if (plan.mode === 'untouched' || !cast.liveId) {
+          await castReplaceMedia(plan, quality)
+          return
+        }
+        await castLive(cast.liveId, quality, plan.fps)
+      } else if (await castLive('dlna', quality, fps)) {
         await new Promise(r => setTimeout(r, 1500)) // let the renderer load
         await dlnaSeek(at)
       }
       setChanged(true)
     } catch {
       // the bar keeps showing the live state; nothing else to undo
-    } finally {
-      setSwitching(false)
-    }
-  }
-
-  /** Reload a provider's own master at the saved quality, from where it is:
-   *  the Chromecast reads it directly, so nothing on the server can switch it. */
-  async function changeOwnQuality() {
-    setSwitching(true)
-    try {
-      await castReplaceMedia(withHeight(cast.mediaUrl, loadPlayerPrefs().tvQuality ?? 0))
-    } catch {
-      // the TV keeps playing what it had
-    } finally {
-      setSwitching(false)
-    }
-  }
-
-  /** Move a provider's own master onto the server's re-encoded playlist of it,
-   *  from where it is, for another frame rate: drawn there, then held by an id
-   *  like any other ladder (see `changeLive`). */
-  async function changeOwnFps(fps: number) {
-    if (!fps) return
-    setSwitching(true)
-    try {
-      const id = Math.random().toString(36).slice(2)
-      await castLive(id, loadPlayerPrefs().tvQuality ?? 0, fps)
-      await castReplaceMedia(`${withFps(framesOfMaster(cast.mediaUrl), fps)}&live=${id}`)
-    } catch {
-      // the TV keeps playing what it had
     } finally {
       setSwitching(false)
     }
@@ -371,27 +351,23 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
                 </div>
               )}
 
-              {/* DLNA always: the server knows what it sent. Chromecast when
-                  what it plays is one of the server's re-encoded playlists. */}
-              {/* And a provider's own master (YouTube, Twitch), its qualities
-                  its own: picking one reloads it at that variant. */}
-              {!music && (target === 'dlna' || cast.liveId || ownQuality) && (
+              {!music && ours && (
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center gap-3 flex-wrap">
                     <CastQuality
                       // DLNA: the server knows what it sent the TV.
                       url={target === 'chromecast' ? cast.mediaUrl : undefined}
                       disabled={switching}
-                      onChange={ownQuality ? changeOwnQuality : changeLive}
+                      onChange={changeLive}
                     />
                     <CastFrameRate
-                      url={target !== 'chromecast' ? undefined : ownQuality ? framesOfMaster(cast.mediaUrl) : cast.mediaUrl}
+                      url={target === 'chromecast' ? cast.mediaUrl : undefined}
                       position={live.position}
                       disabled={switching}
-                      onChange={ownQuality ? changeOwnFps : changeLive}
+                      onChange={changeLive}
                     />
                   </div>
-                  {!ownQuality && (
+                  {(target === 'dlna' || cast.liveId) && (
                     <CastPerformance
                       url={target === 'chromecast' ? cast.mediaUrl : undefined}
                       position={live.position}

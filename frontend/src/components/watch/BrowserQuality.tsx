@@ -1,6 +1,5 @@
 import { setBrowserQuality, useBrowserQuality } from '../../browserFps'
 import { useBrowserPlayerControls } from '../../browserPlayerControls'
-import { ladderUrlOf } from '../../frameRates'
 import type { StreamSource } from '../../api'
 import { qualityPref } from '../../playerPrefs'
 import { useMediaOptions } from '../../useMediaOptions'
@@ -13,10 +12,9 @@ import { useMediaOptions } from '../../useMediaOptions'
 export default function BrowserQuality({ source }: { source: StreamSource | null }) {
   const controls = useBrowserPlayerControls()
   const quality = useBrowserQuality()
-  // The server's ladder where it re-encodes, else the renditions playing.
-  const url = ladderUrlOf(source)
-  const options = useMediaOptions(url ?? undefined, url !== null)
-  const heights = (url ? options?.heights : controls?.qualities) ?? []
+  const options = useMediaOptions(source?.url, source !== null)
+  // The renditions playing, for a video the server cannot measure.
+  const heights = options?.heights.length ? options.heights : controls?.qualities ?? []
   if (heights.length < 2) return null
   const [best, ...lighter] = heights
   // Shown as what plays for it: the closest at or below, as the player picks.

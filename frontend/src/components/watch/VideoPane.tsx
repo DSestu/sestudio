@@ -5,10 +5,10 @@ import {
 import { defaultLayoutIcons, DefaultVideoLayout } from '@vidstack/react/player/layouts/default'
 import '@vidstack/react/player/styles/default/theme.css'
 import '@vidstack/react/player/styles/default/layouts/video.css'
-import { castLive, mediaPlayhead, type StreamSource } from '../../api'
+import { castLive, mediaPlan, mediaPlayhead, type MediaPlan, type StreamSource } from '../../api'
 import { useMediaOptions } from '../../useMediaOptions'
 import { setBrowserAiShown, useBrowserAiShown, useBrowserFps, useBrowserQuality } from '../../browserFps'
-import { framesUrlOf, ladderUrlOf, withFps } from '../../frameRates'
+import { withFps } from '../../frameRates'
 import type { PlayableEpisode } from '../../providers'
 import { episodeKey, getProgress, saveProgress, setWatched } from '../../watchState'
 import { endBrowserPlayback, sameEpisode, startBrowserPlayback, updateBrowserPlayback, useCastSession } from '../../playbackSession'
@@ -118,55 +118,76 @@ export default function VideoPane({
   // Auto-next countdown (seconds remaining); null when not counting.
   const [nextIn, setNextIn] = useState<number | null>(null)
 
-  const [displaySource, setDisplaySource] = useState<StreamSource | null>(null)
-  if (source && source !== displaySource) setDisplaySource(source)
-
-  // Frame rate: only the server's own playlists (a stored file, or a provider's
-  // stream it re-encodes) can be sent at another one. Their options say which
-  // rates this source and machine allow; the saved pick applies when allowed,
-  // and is tried before they are known rather than loading twice.
-  const framesUrl = framesUrlOf(displaySource)
-  const known = useMediaOptions(framesUrl ?? undefined, framesUrl !== null)
-  const fps = useBrowserFps()
-  // A source whose re-encoding fell behind for good plays its own stream at its
-  // own rate instead (see `STUCK_MS`); the pick stays for the next source, and
-  // another rate picked tries the re-encoding again.
-  const [plainFor, setPlainFor] = useState<{ src: StreamSource; fps: number } | null>(null)
-  const forcedPlain = plainFor?.src === displaySource && plainFor.fps === fps
-  const playingFps = forcedPlain ? 0 : !fps || !known || known.frame_rates.includes(fps) ? fps : 0
-  // A master with its own qualities (YouTube) plays as it is, and switches to
-  // the re-encoding only once another rate than its own is known to be on offer.
-  const ladderUrl = ladderUrlOf(displaySource)
-    ?? (framesUrl && known && playingFps && Math.abs(playingFps - known.fps) > 0.5 ? framesUrl : null)
-  // The rate a video loads at. A change while it plays goes to the server under
-  // the video's own `live` id, as a cast's does, and the player fetches again
-  // what it had buffered past the next segment: no reload, no jump.
-  // At the source's own quality and frame rate, the video untouched — the
-  // host's stream, or the file — when there is such a thing: nothing to encode.
-  // Anything else, AI frames on the source's quality included, is the server's
-  // re-encoding; moving between the two reloads the player where it was.
   const pref = useBrowserQuality()
   // Through another server the link is not the LAN: "Source" would load the
   // heaviest rendition (a 4K file at 40 Mbit/s over a 20 Mbit/s tunnel never
   // starts). Auto lets the player fit the link, and the server re-encodes.
   const remote = useActiveServer() !== null
   const quality = remote && pref === undefined ? 0 : pref
-  const direct = displaySource?.direct
-  const untouched = Boolean(direct) && (forcedPlain || (quality === undefined && !playingFps))
-  // Played re-encoded with the source's own stream to fall back on: the host's
-  // (`direct`), or the master a frame rate alone moved it off.
-  const reencoded = Boolean(ladderUrl) && !untouched && (Boolean(direct) || !ladderUrlOf(displaySource))
+  const fps = useBrowserFps()
+  // Whether the saved rate is on offer: AI rates come once the server has set
+  // itself up for them, and how to play is then asked again.
+  const known = useMediaOptions(source?.url, source !== null)
+  const offered = !fps || !known || known.frame_rates.includes(fps)
+
+  // What plays: a source, and how the server says to play it for the quality
+  // and frame rate picked. Kept until the next answer, so the video plays on
+  // through a change, and through the search for the next episode's source.
+  const [shown, setShown] = useState<{ source: StreamSource; plan: MediaPlan } | null>(null)
+  const [planFailure, setPlanFailure] = useState<string | null>(null)
+  const refusedRef = useRef<() => void>(() => {})
+  useEffect(() => {
+    refusedRef.current = () => { if (shown?.source !== source) onSourceError() }
+  })
+  useEffect(() => {
+    if (!source) return
+    const asked = new AbortController()
+    // `offered` only asks again: the server says itself which rates it draws.
+    void offered
+    mediaPlan({ url: source.url, screen: 'browser', quality: quality ?? 0, auto: quality === 0, fps }, asked.signal)
+      .then(plan => {
+        if (asked.signal.aborted) return
+        setShown({ source, plan })
+        setPlanFailure(null)
+      })
+      .catch((err: Error) => {
+        // A change refused leaves playing what plays; a source, gives it up.
+        if (asked.signal.aborted) return
+        setPlanFailure(err.message)
+        refusedRef.current()
+      })
+    return () => asked.abort()
+  }, [source, quality, fps, offered])
+  const displaySource = shown?.source ?? null
+
+  // A source whose re-encoding fell behind for good plays untouched instead
+  // (see `STUCK_MS`); the pick stays for the next source, and another rate
+  // picked tries the re-encoding again.
+  const [plainFor, setPlainFor] = useState<{ src: StreamSource; fps: number } | null>(null)
+  const fallback = shown?.plan.untouched
+  const forcedPlain = Boolean(fallback) && plainFor?.src === displaySource && plainFor?.fps === fps
+  const playable = forcedPlain ? fallback : shown?.plan
+  const mode = !shown || forcedPlain ? 'untouched' : shown.plan.mode
+  const encoded = mode !== 'untouched'
+  const playingFps = encoded && shown ? shown.plan.fps : 0
+  const playUrl = playable?.url ?? ''
+  // Played re-encoded, with the video untouched to fall back on.
+  const reencoded = encoded && Boolean(fallback)
   // Where this episode played to, to the second, for a reload of it (see `armedSrc`).
   const epKey = episodeKey(ep)
   const [heldAt, setHeldAt] = useState<{ key: string; at: number } | null>(null)
   const startAt = () => Math.floor((heldAt?.key === epKey ? heldAt.at : resumePointFor(ep)) ?? 0)
+  // Re-encoded, the rate a video loads at. A change while it plays goes to the
+  // server under the video's own `live` id, as a cast's does, and the player
+  // fetches again what it had buffered past the next segment: no reload, no
+  // jump. Moving to or from the untouched video reloads the player where it was.
   // `at`: where it starts, so the server makes those segments first, not the opening ones.
   const [loaded, setLoaded] = useState(() => ({
-    url: ladderUrl, untouched, fps: playingFps, live: Math.random().toString(36).slice(2), at: startAt(),
+    url: playUrl, fps: playingFps, live: Math.random().toString(36).slice(2), at: startAt(),
   }))
-  if (loaded.url !== ladderUrl || loaded.untouched !== untouched) {
+  if (loaded.url !== playUrl) {
     setLoaded(() => ({
-      url: ladderUrl, untouched, fps: playingFps, live: Math.random().toString(36).slice(2), at: startAt(),
+      url: playUrl, fps: playingFps, live: Math.random().toString(36).slice(2), at: startAt(),
     }))
   }
   // Reloads of the source shown after an error (see `handleError`). A reload
@@ -174,25 +195,22 @@ export default function VideoPane({
   // loads like another source and resumes where it played.
   const [reload, setReload] = useState<{ src: StreamSource | null; n: number }>({ src: null, n: 0 })
   const reloads = reload.src === displaySource ? reload.n : 0
-  const loadUrl = !displaySource ? ''
-    : untouched && direct ? direct.url
-      : ladderUrl ? `${withFps(ladderUrl, loaded.fps)}&live=${loaded.live}${loaded.at ? `&at=${loaded.at}` : ''}`
-        : displaySource.proxy_url
+  const loadUrl = encoded
+    ? `${withFps(playUrl, loaded.fps)}&live=${loaded.live}${loaded.at ? `&at=${loaded.at}` : ''}`
+    : playUrl
   const mediaUrl = loadUrl && reloads
     ? `${loadUrl}${loadUrl.includes('?') ? '&' : '?'}reload=${reloads}`
     : loadUrl
   const mediaUrlRef = useRef(mediaUrl)
   useEffect(() => { mediaUrlRef.current = mediaUrl }, [mediaUrl])
-  const mediaKind = untouched && direct ? direct.kind : displaySource?.kind
+  const mediaKind = playable?.kind
   const sentFps = useRef<Record<string, number>>({})
   useEffect(() => {
-    if (!loaded.url || loaded.untouched) return
+    if (!encoded) return
     if (playingFps === (sentFps.current[loaded.live] ?? loaded.fps)) return
     sentFps.current[loaded.live] = playingFps
     castLive(loaded.live, 0, playingFps).then(() => refetchAhead(playerRef.current)).catch(() => {})
-  }, [loaded, playingFps])
-
-  const sourceFps = known?.fps ?? 0
+  }, [loaded, encoded, playingFps])
 
   // While AI frames are asked for, say where it plays every few seconds: the
   // server draws from just past there. It answers how far ahead it has them
@@ -208,9 +226,9 @@ export default function VideoPane({
   // source's rate (the next one not drawn in time) is otherwise never retried,
   // and AI frames pile up on the server unsent.
   const aiShown = useBrowserAiShown()
-  const drawing = Boolean(ladderUrl && sourceFps && playingFps > sourceFps)
+  const drawing = mode === 'ai'
   useEffect(() => {
-    if (!drawing || !ladderUrl) {
+    if (!drawing) {
       setBrowserAiShown(false)
       return
     }
@@ -219,7 +237,7 @@ export default function VideoPane({
     const tell = async () => {
       const p = playerRef.current
       if (!p || p.paused) return
-      const { swap, ready, shown } = await mediaPlayhead(ladderUrl, p.currentTime)
+      const { swap, ready, shown } = await mediaPlayhead(playUrl, p.currentTime)
       if (!live) return
       setBrowserAiShown(shown)
       setReadAhead(p, Math.min(30, Math.max(8, ready - 6)))
@@ -231,13 +249,13 @@ export default function VideoPane({
     // Each second: LIVE follows within one of a segment's start.
     const timer = window.setInterval(() => { void tell() }, 1000)
     return () => { live = false; window.clearInterval(timer) }
-  }, [drawing, ladderUrl, aiShown])
+  }, [drawing, playUrl, aiShown])
 
   // Seconds the player reads ahead: hls.js's own half minute, or little more
   // than a segment to start with while AI frames are asked for — whatever it
   // holds at the source's rate plays before them. The check-in above raises it
   // as far as the server has them drawn.
-  const readAhead = sourceFps && playingFps > sourceFps ? 8 : null
+  const readAhead = drawing ? 8 : null
   const readAheadRef = useRef(readAhead)
   useEffect(() => {
     readAheadRef.current = readAhead
@@ -266,12 +284,13 @@ export default function VideoPane({
   const [qualities, setQualities] = useState<number[]>([])
   // The same two dead ends the overlays below show, for the mini-player's own compact state.
   const failed = !displaySource && !probing && !pending && !source
-    ? failure?.replace(/^All providers failed — [\w-]+: /, '') || 'No playable source'
+    ? (failure ?? planFailure)?.replace(/^All providers failed — [\w-]+: /, '') || 'No playable source'
     : displaySource && !probing && !source ? 'No working source' : null
   const onRetryRef = useRef(onRetry)
   useEffect(() => { onRetryRef.current = onRetry })
   useEffect(() => {
     setBrowserPlayerControls({
+      mode,
       qualities,
       failure: failed,
       retry: () => onRetryRef.current(),
@@ -299,7 +318,7 @@ export default function VideoPane({
         return q ? { total: q.totalVideoFrames, dropped: q.droppedVideoFrames } : null
       },
     })
-  }, [paused, qualities, failed])
+  }, [paused, qualities, failed, mode])
   useEffect(() => () => setBrowserPlayerControls(null), [])
 
   // A quality picked while it plays: Auto, or the rendition closest below.
@@ -560,9 +579,8 @@ export default function VideoPane({
           onAutoPlayFail={handleAutoPlayFail}
           onError={handleError}
         >
-          {/* Keyed on the kind that plays, not the source's: a file on disk is an
-              HLS source that plays as its MP4 until a frame rate or a quality is
-              picked. vidstack's React outlet renders one
+          {/* Keyed on the kind that plays, not the source's: a file on disk plays
+              as its MP4 until a frame rate or a quality is picked, then as HLS. vidstack's React outlet renders one
               <video> for both HLS and plain MP4 and only wires a provider to it
               when the element mounts. Swapping HLS→MP4 in place (a streamed
               host claims the screen, then the copy on disk wins the probe)
@@ -593,12 +611,7 @@ export default function VideoPane({
 
             smallLayoutWhen={pipWindow ? false : undefined}
           />
-          {/* Untouched, nothing is being encoded: what it waits on is the host. */}
-          <BufferingInfo
-            source={untouched && direct
-              ? { ...displaySource, kind: direct.kind, transcode_url: undefined }
-              : displaySource}
-          />
+          <BufferingInfo provider={displaySource.provider} transcoded={encoded} />
         </MediaPlayer>
       )}
 
@@ -631,7 +644,7 @@ export default function VideoPane({
       )}
 
       {/* Overlays: initial testing / no source / dead source */}
-      {!displaySource && (probing || pending) && (
+      {!displaySource && (probing || pending || source) && (
         <div className="flex items-center gap-3 text-white/60 px-6 text-center">
           <span className="loading loading-spinner loading-lg" /> {pending ?? 'Testing sources…'}
         </div>
@@ -640,8 +653,8 @@ export default function VideoPane({
         <div className="px-6 text-center">
           <p className="text-error text-sm">No playable source for this episode.</p>
           {/* The reason, without the resolver's "every provider failed" preamble. */}
-          {failure && (
-            <p className="mt-1 text-xs text-white/60">{failure.replace(/^All providers failed — [\w-]+: /, '')}</p>
+          {(failure ?? planFailure) && (
+            <p className="mt-1 text-xs text-white/60">{(failure ?? planFailure)!.replace(/^All providers failed — [\w-]+: /, '')}</p>
           )}
           <button onClick={onRetry} className="btn btn-sm btn-ghost text-white mt-3">Try again</button>
         </div>

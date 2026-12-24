@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
-import { castSetTracks, castTracks, type CastTracks as Tracks } from '../../api'
-import { castSetTextTrack, useCastState } from '../../cast'
+import { castSetTracks, castTracks, mediaPlan, type CastTracks as Tracks } from '../../api'
+import { castReplaceMedia, castSetTextTrack, useCastState } from '../../cast'
 import { dlnaSeek } from '../../dlnaControl'
+import { loadPlayerPrefs } from '../../playerPrefs'
 
 /** The audio track and captions of what is cast, as dropdowns.
  *
  * A Chromecast's captions are its own, switched on the receiver; its audio,
  * and a DLNA TV's both, come from the server and change in place, as the
- * quality does — or, for a TV still playing the file itself, by moving it to
+ * quality does — or, for a cast still playing the file itself, by moving it to
  * the re-encoded stream once, put back where it was. */
 export default function CastTracks({ target, position }: {
   target: 'dlna' | 'chromecast'
@@ -15,17 +16,16 @@ export default function CastTracks({ target, position }: {
   position: number
 }) {
   const cast = useCastState()
-  // A Chromecast's from its playlist, when that is the server's own.
   const url = target === 'chromecast' ? cast.mediaUrl : undefined
-  const ladder = target === 'dlna' || Boolean(cast.liveId)
+  const known = target === 'dlna' || Boolean(cast.mediaUrl)
   const [tracks, setTracks] = useState<Tracks | null>(null)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
-    if (!ladder) return
+    if (!known) return
     let live = true
     void castTracks(url).then(found => { if (live) setTracks(found) })
     return () => { live = false }
-  }, [ladder, url])
+  }, [known, url])
 
   async function change(next: { audio?: number; lang?: string }) {
     const id = target === 'dlna' ? 'dlna' : cast.liveId
@@ -37,7 +37,12 @@ export default function CastTracks({ target, position }: {
         audio_now: next.audio ?? t.audio_now,
         lang_now: next.lang === undefined ? t.lang_now : next.lang || null,
       })
-      if (await castSetTracks(id, next)) {
+      if (target === 'chromecast' && !cast.liveId) {
+        const { tvQuality: quality = 0, tvFps: fps = 0 } = loadPlayerPrefs()
+        await castReplaceMedia(await mediaPlan({
+          url: cast.mediaUrl, screen: 'chromecast', quality, fps, audio: next.audio,
+        }), quality)
+      } else if (await castSetTracks(id, next)) {
         await new Promise(r => setTimeout(r, 1500)) // let the renderer load
         await dlnaSeek(at)
       }

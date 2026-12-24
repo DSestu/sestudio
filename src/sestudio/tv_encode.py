@@ -8,7 +8,7 @@ import subprocess
 import threading
 from pathlib import Path
 
-from sestudio import downloaded, hls_encode, private
+from sestudio import downloaded, hls_encode, interpolate, private
 from sestudio.config import config_dir
 from sestudio.downloaded import StreamProbe, Track
 from sestudio.media import ffmpeg_binary
@@ -255,14 +255,15 @@ def tv_drawn_encode(
     ]
 
 
-def tv_fps(fps: int, source_fps: float) -> tuple[int, bool]:
+def tv_fps(fps: int, source_fps: float, rung: int = 0) -> tuple[int, bool]:
     """The rate a TV is sent for an asked *fps*, and whether it is drawn by AI.
 
-    The source's own (0) where it would be drawn on a machine that cannot draw
-    fast enough. Not capped at what a TV decodes: that is the viewer's call.
+    The source's own (0) where this machine cannot draw it fast enough at
+    *rung*'s frame: the TV's one stream would stall. Not capped at what a TV
+    decodes: that is the viewer's call.
     """
-    fps = hls_encode._drawable(fps, source_fps)
-    return fps, bool(fps and source_fps and fps > source_fps + 0.5)
+    fps = interpolate.offered(fps, source_fps, *tv_frame(rung))
+    return fps, bool(fps and fps > source_fps)
 
 
 def _thumb_dir() -> Path:
