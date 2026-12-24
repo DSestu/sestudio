@@ -108,11 +108,30 @@ def test_a_stream_without_a_length_is_measured(tmp_path, served):
 
 def test_a_recorded_playlist_s_segments_are_added_up(tmp_path, served):
     (tmp_path / "m.m3u8").write_text(
-        "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nsub/v.m3u8\n"
+        "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1920x1080,FRAME-RATE=60.000\nsub/v.m3u8\n"
     )
     (tmp_path / "sub").mkdir()
     media = "#EXTM3U\n#EXTINF:6.0,\na.ts\n#EXTINF:4.5,x\nb.ts\n"
     (tmp_path / "sub/v.m3u8").write_text(media + "#EXT-X-ENDLIST\n")
-    assert downloaded._playlist_seconds(f"{served}/m.m3u8") == 10.5
+    assert downloaded._playlist_facts(f"{served}/m.m3u8")[0] == 10.5
     (tmp_path / "sub/v.m3u8").write_text(media)  # live: it has no end
-    assert downloaded._playlist_seconds(f"{served}/m.m3u8") == 0
+    assert downloaded._playlist_facts(f"{served}/m.m3u8") == (0, (1920, 1080, 60))
+
+
+def test_a_live_stream_is_what_its_master_says_not_its_opening_advert(
+    monkeypatch,
+):
+    """Twitch opens on an advert at 30 fps, of a stream at 60."""
+    report = (
+        "  Duration: N/A, start: 60.0\n"
+        "  Stream #0:0: Video: h264 (High), yuv420p(tv), 1280x720, 30 fps, 30 tbr\n"
+    )
+    monkeypatch.setattr(
+        subprocess, "run",
+        lambda *a, **k: subprocess.CompletedProcess(a, 1, b"", report.encode()),
+    )  # fmt: skip
+    monkeypatch.setattr(
+        downloaded, "_playlist_facts", lambda url: (0.0, (1920, 1080, 60.0))
+    )
+    probe = downloaded.probe_stream("http://live/master.m3u8", hls=True)
+    assert (probe.width, probe.height, probe.fps) == (1920, 1080, 60)

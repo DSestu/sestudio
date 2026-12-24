@@ -1006,6 +1006,9 @@ class StreamProbe:
     fps: float = 0.0
     #: Whether a Chromecast decodes it: 8-bit H.264, and AAC or MP3.
     cast: bool = False
+    #: Whether its sound is what a browser takes in any container: AAC, stereo
+    #: at most.
+    plain_sound: bool = False
 
 
 _probes: dict[str, StreamProbe | None] = {}
@@ -1082,24 +1085,31 @@ def _probe_stream(url: str, hls: bool) -> StreamProbe | None:
         found = None
     if found is not None:
         opts, stream = stream_input_opts(found, hls=hls), f"0:v:{found.video}"
+        if not found.duration and hls:
+            found.duration, said = _playlist_facts(url)
+            if not found.duration:
+                # A live one may open on an advert, of another size and rate.
+                found.width, found.height = said[:2] if said[1] else (
+                    found.width, found.height
+                )  # fmt: skip
+                found.fps = said[2] or found.fps
+        elif not found.duration:
+            found.duration = _measured_length(url, opts, url, stream) or 0.0
         if not found.fps:
             found.fps = _measured_rate(url, opts, url, stream)
-        if not found.duration:
-            found.duration = (
-                _playlist_seconds(url)
-                if hls
-                else _measured_length(url, opts, url, stream) or 0.0
-            )
     # A failure is not cached: the host may only have been slow this once.
     if found is not None:
         _probes[url] = found
     return found
 
 
-def _playlist_seconds(url: str) -> float:
+def _playlist_facts(url: str) -> tuple[float, tuple[int, int, float]]:
     """The length of a recorded HLS stream, its segments added up; 0 for a live
-    one, whose playlist has no end."""
+    one, whose playlist has no end. And the width, height and frame rate its
+    master says it has, 0 for what it does not."""
     import httpx
+
+    said = (0, 0, 0.0)
 
     try:
         # The server's own proxy, which may be its self-signed HTTPS front.
@@ -1109,12 +1119,23 @@ def _playlist_seconds(url: str) -> float:
                 lines = [x.strip() for x in text.splitlines() if x.strip()]
                 if "#EXT-X-STREAM-INF" not in text:
                     break
-                url = urllib.parse.urljoin(url, next(x for x in lines if x[0] != "#"))
+                at = next(i for i, x in enumerate(lines) if "#EXT-X-STREAM-INF" in x)
+                size = re.search(r"[:,]RESOLUTION=(\d+)x(\d+)", lines[at])
+                rate = re.search(r"[:,]FRAME-RATE=([\d.]+)", lines[at])
+                said = (
+                    int(size.group(1)) if size else 0,
+                    int(size.group(2)) if size else 0,
+                    float(rate.group(1)) if rate else 0.0,
+                )
+                url = urllib.parse.urljoin(
+                    url, next(x for x in lines[at:] if x[0] != "#")
+                )
     except (httpx.HTTPError, StopIteration):
-        return 0.0
+        return 0.0, said
     if "#EXT-X-ENDLIST" not in text and "#EXT-X-PLAYLIST-TYPE:VOD" not in text:
-        return 0.0
-    return sum(float(x[8:].split(",")[0]) for x in lines if x.startswith("#EXTINF:"))
+        return 0.0, said
+    ends = (float(x[8:].split(",")[0]) for x in lines if x.startswith("#EXTINF:"))
+    return sum(ends), said
 
 
 def _parse_stream_probe(text: str, hls: bool) -> StreamProbe | None:
@@ -1125,6 +1146,7 @@ def _parse_stream_probe(text: str, hls: bool) -> StreamProbe | None:
     videos: list[tuple[int, int, bool, float]] = []
     common: list[bool] = []
     audios: list[str] = []
+    plain: list[bool] = []
     for line in text.splitlines():
         if found := _VIDEO_STREAM_RE.match(line):
             common.append(
@@ -1138,6 +1160,9 @@ def _parse_stream_probe(text: str, hls: bool) -> StreamProbe | None:
             videos.append((w, h, hdr, float(rate.group(1)) if rate else 0.0))
         elif (match := _STREAM_RE.match(line)) and match.group("kind") == "Audio":
             audios.append(match.group("codec").lower())
+            plain.append(
+                audios[-1] == "aac" and (", stereo" in line or ", mono" in line)
+            )
     if not videos:
         return None
     best = max(range(len(videos)), key=lambda i: videos[i][1])
@@ -1152,6 +1177,7 @@ def _parse_stream_probe(text: str, hls: bool) -> StreamProbe | None:
         hls=hls,
         fps=fps,
         cast=common[best] and all(map(browser_plays, audios)),
+        plain_sound=all(plain),
     )
 
 

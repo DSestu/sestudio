@@ -10,8 +10,10 @@ import io
 import os
 import re
 import subprocess
+import tempfile
 import threading
 from pathlib import Path
+from typing import Protocol
 
 from sestudio import downloaded, private
 from sestudio.config import config_dir, load_config
@@ -38,6 +40,15 @@ def _video_cache_bytes() -> int:
 
 def _hls_dir() -> Path:
     return config_dir() / "hls"
+
+
+class LivePiece(Protocol):
+    """A segment of a live playlist (`web.live_hls.Piece`), read by itself."""
+
+    seq: int
+    seconds: float
+    uri: str
+    head: tuple[str, ...]
 
 
 #: A segment's container. Its service is named in marked UTF-8 (the \x15): read
@@ -576,6 +587,7 @@ def _draw_segment(
     kbps: int,
     previous: Path | None = None,
     hold: int = 0,
+    at: float | None = None,
 ) -> Path | None:
     """Segment *index* at *fps*, with the frames in between drawn by AI.
 
@@ -588,6 +600,9 @@ def _draw_segment(
     With *hold* (see ``AppConfig.ai_max_hold``), held drawings are drawn across
     as one: *previous*, the segment before, says where one held into this
     segment started, and *following* where the last one ends.
+
+    A live stream's keeps the source's clock instead of a place on a film's:
+    *at* is the time of its first picture there, and its sound's stays.
     """
     from sestudio import interpolate
 
@@ -630,13 +645,15 @@ def _draw_segment(
     ]
     encode = [
         *head,
+        *([] if at is None else ["-copyts", "-itsoffset", f"{at:.6f}"]),
         "-f",
         "rawvideo",
         "-pix_fmt",
         "rgb24",
         "-s",
         f"{width}x{height}",
-        "-r",
+        # -r would number the frames from zero, dropping the offset above.
+        "-r" if at is None else "-framerate",
         str(fps),
         "-i",
         "pipe:0",
@@ -646,8 +663,7 @@ def _draw_segment(
         "0:v",
         "-map",
         "1:a?",
-        "-t",
-        f"{seconds:.3f}",
+        *(["-t", f"{seconds:.3f}"] if at is None else []),
         "-sn",
         # RGB back to the BT.709 YUV an HD picture is tagged as.
         "-vf",
@@ -664,8 +680,11 @@ def _draw_segment(
         "0",
         "-c:a",
         "copy",
-        "-output_ts_offset",
-        f"{index * HLS_SEGMENT_SECONDS:.3f}",
+        *(
+            ["-output_ts_offset", f"{index * HLS_SEGMENT_SECONDS:.3f}"]
+            if at is None
+            else []
+        ),
         "-muxdelay",
         "0",
         "-muxpreload",
@@ -789,6 +808,126 @@ def stream_drawn(
     return _draw_segment(
         raw, following, index, durations[index], fps, probe.fps, size, kbps,
         previous, hold,
+    )  # fmt: skip
+
+
+def _alone(piece: LivePiece, into: Path) -> Path:
+    """A playlist of one segment, written to *into*: how ffmpeg reads it with
+    its key and its header, which a segment opened by itself lacks."""
+    lines = [
+        "#EXTM3U",
+        "#EXT-X-VERSION:7",
+        f"#EXT-X-TARGETDURATION:{int(piece.seconds) + 1}",
+        # Its own number: a key without an IV is applied with it.
+        f"#EXT-X-MEDIA-SEQUENCE:{piece.seq}",
+        *piece.head,
+        f"#EXTINF:{piece.seconds:.6f},",
+        piece.uri,
+        "#EXT-X-ENDLIST",
+    ]
+    into.write_text("\n".join(lines) + "\n")
+    return into
+
+
+def live_segment(
+    name: str,
+    video: LivePiece,
+    audio: LivePiece | None,
+    probe: downloaded.StreamProbe,
+    rung: int,
+    fps: int,
+) -> Path | None:
+    """One segment of a live stream re-encoded at *rung* and *fps*, as a file
+    whose name starts with *name*. Its timestamps are the source's: segments
+    made apart follow each other as the source's do, and its sound, kept as it
+    is where a browser plays it, is never cut."""
+    kbps = _rung_kbps(rung, probe.height)
+    if kbps is None:
+        return None
+    fps = _dropped(fps, probe.fps)
+    out = _hls_dir() / f"{name}r{rung}-f{fps}.ts"
+    if out.is_file() and out.stat().st_size > 0:
+        return out
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(f"{out.stem}.{os.getpid()}.{threading.get_ident()}.tmp.ts")
+    filters = [f"scale=-2:{rung}"] if rung else []
+    if fps:
+        filters.append(f"fps={fps}")
+    if probe.hdr:
+        filters.append(TONEMAP)
+    sound = (
+        ["-c:a", "copy"]
+        if probe.plain_sound
+        else ["-c:a", "aac", "-b:a", "160k", "-ac", "2"]
+    )
+    try:
+        with tempfile.TemporaryDirectory(prefix="sestudio-live-") as folder:
+            source = _alone(video, Path(folder) / "v.m3u8")
+            if audio is not None:
+                _alone(audio, Path(folder) / "a.m3u8")
+                source = Path(folder) / "m.m3u8"
+                source.write_text(
+                    "#EXTM3U\n"
+                    '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="a",DEFAULT=YES,'
+                    'URI="a.m3u8"\n'
+                    '#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO="a"\nv.m3u8\n'
+                )
+            result = subprocess.run(
+                [
+                    ffmpeg_binary(), "-nostdin", "-hide_banner", "-loglevel", "error",
+                    "-copyts",
+                    "-protocol_whitelist", "file,http,https,tcp,tls,crypto,data",
+                    "-allowed_extensions", "ALL",
+                    *(["-extension_picky", "0"] if downloaded._extension_picky() else []),
+                    "-i", str(source), "-map", "0:v:0", "-map", "0:a:0?", "-sn",
+                    *(["-vf", ",".join(filters)] if filters else []),
+                    # No B-frames, as in _encode_segment.
+                    *_h264_args(h264_encoder(), 23, kbps), "-bf", "0",
+                    *sound,
+                    "-muxdelay", "0", "-muxpreload", "0", *_TS_OUTPUT, "-y", str(tmp),
+                ],
+                timeout=60,
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )  # fmt: skip
+        if result.returncode == 0 and tmp.is_file() and tmp.stat().st_size > 0:
+            os.replace(tmp, out)
+            _prune_video_cache(keep=out)
+            return out
+        return None
+    except (RuntimeError, OSError, subprocess.SubprocessError):
+        return None
+    finally:
+        with contextlib.suppress(OSError):
+            tmp.unlink(missing_ok=True)
+
+
+def live_drawn(
+    raw: Path,
+    following: Path | None,
+    previous: Path | None,
+    probe: downloaded.StreamProbe,
+    rung: int,
+    fps: int,
+) -> Path | None:
+    """*raw*, a segment :func:`live_segment` made at the source's rate, at *fps*
+    with AI frames. None when its own rate is not the stream's: an advert's,
+    which would play too fast or too slow."""
+    kbps = _rung_kbps(rung, probe.height)
+    times = downloaded._packet_times([], str(raw), "0:v:0")
+    if kbps is None or len(times) < 3:
+        return None
+    first, frames = times[0], len(times) - 1
+    seconds = frames / probe.fps
+    span = times[-2] - first + 1 / probe.fps
+    if abs(span - seconds) > 0.05 * seconds:
+        return None
+    hold = load_config().ai_max_hold
+    size = _rung_size(rung, probe.width, probe.height)
+    return _draw_segment(
+        raw, following, 0, seconds, fps, probe.fps, size, kbps,
+        previous if hold else None, hold, at=first,
     )  # fmt: skip
 
 

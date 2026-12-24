@@ -34,9 +34,11 @@ from sestudio.web.proxy import (
     sign,
     verify,
 )
+from sestudio.web import live_hls
 from sestudio.web.hls import segment_at, serve_segment, warm
 from sestudio.web.routes.downloaded import (
     LIVE_CACHE,
+    _playlist,
     check_fps,
     segment_settings,
     master_playlist,
@@ -706,7 +708,7 @@ async def stream_hls(
     check_fps(fps)
     url, probe = await _probe(request, token)
     durations = hls_encode.segment_durations(probe.duration)
-    if durations is None:
+    if durations is None and not probe.hls:
         raise HTTPException(status_code=502, detail="Length of that stream is unknown")
     query = urllib.parse.urlencode({"token": token})
     rate = f"&fps={fps}" if fps else ""
@@ -716,7 +718,19 @@ async def stream_hls(
         start = f"&at={at:g}" if at > 0 else ""
         return master_playlist(variants, f"hls?{query}{rate}{start}", fps, probe.fps)
     rung = offered_rung(variants, rung)
-    response = media_playlist(durations, f"segment?{query}&rung={rung}{rate}")
+    uri = f"segment?{query}&rung={rung}{rate}"
+    if durations is None:
+        settings = await segment_settings(request, live, rung, fps, lambda: variants)
+        followed = live_hls.follow(url, probe)
+        lines = await asyncio.to_thread(
+            followed.playlist, live or f"{settings}", settings, uri
+        )
+        if lines is None:
+            raise HTTPException(status_code=502, detail="That live stream sent nothing")
+        response = _playlist(lines)
+        response.headers["Cache-Control"] = LIVE_CACHE
+        return response
+    response = media_playlist(durations, uri)
     # Warmed as a stored file's are: the player wants the first one at once.
     rung, fps = await segment_settings(request, live, rung, fps, lambda: variants)
     warm(
@@ -750,15 +764,20 @@ async def stream_segment(
     rung, fps = await segment_settings(request, live, rung, fps, variants)
     probe = await asyncio.to_thread(downloaded.probe_stream, url, hls=hls)
     durations = hls_encode.segment_durations(probe.duration if probe else None)
-    segment = await serve_segment(
-        url,
-        len(durations or ()),
-        index,
-        (rung, fps),
-        bool(probe and hls_encode.draws(fps, probe.fps)),
-        lambda i: hls_encode.stream_segment(url, i, rung, hls=hls, fps=fps),
-        lambda i: hls_encode.stream_drawn(url, i, rung, hls=hls, fps=fps),
-    )
+    if probe and probe.hls and durations is None:
+        segment = await live_hls.follow(url, probe).segment(
+            live or f"{(rung, fps)}", (rung, fps), index
+        )
+    else:
+        segment = await serve_segment(
+            url,
+            len(durations or ()),
+            index,
+            (rung, fps),
+            bool(probe and hls_encode.draws(fps, probe.fps)),
+            lambda i: hls_encode.stream_segment(url, i, rung, hls=hls, fps=fps),
+            lambda i: hls_encode.stream_drawn(url, i, rung, hls=hls, fps=fps),
+        )
     if segment is None:
         raise HTTPException(status_code=404, detail="No such segment")
     # Never cached under a live id: the same URL comes at another rate once changed.
