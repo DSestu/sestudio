@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.27.1](https://github.com/DSestu/sestudio/compare/v1.27.0...v1.27.1) (2026-12-24)
+
+
+### Bug fixes
+
+* **play:** the quality picked is kept when AI frames arrive ([#746](https://github.com/DSestu/sestudio/issues/746)) ([24bd9c8](https://github.com/DSestu/sestudio/commit/24bd9c8cb66a05b901570cc9f77da1e0385cf26c))
+
 ## [1.27.0](https://github.com/DSestu/sestudio/compare/v1.26.0...v1.27.0) (2026-12-24)
 
 
