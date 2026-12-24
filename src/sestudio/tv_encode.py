@@ -81,6 +81,17 @@ def _filter_value(value: str) -> str:
     return value
 
 
+#: From the first segment listed, not three from the end as ffmpeg would.
+_LIVE_OPTS = ["-live_start_index", "0"]
+
+
+def _live_cut(into: float, kind: str = "") -> str:
+    """The filter dropping what a live stream has before *into* seconds. Its
+    sound (*kind* "a") is also filled where the source left a hole."""
+    cut = f"{kind}trim=start={into:.3f},{kind}setpts=PTS-{into:.3f}/TB"
+    return cut + (",aresample=async=1:first_pts=0" if kind else "")
+
+
 def tv_stream_command(
     file: Path | str,
     start: float,
@@ -91,6 +102,7 @@ def tv_stream_command(
     stream: StreamProbe | None = None,
     fps: int = 0,
     raw: bool = False,
+    into: float | None = None,
 ) -> list[str]:
     """ffmpeg, re-encoding *file* from *start* for a TV, to stdout.
 
@@ -107,12 +119,17 @@ def tv_stream_command(
     An *fps* below the source's drops frames down to it. With *raw*, the
     picture is written as raw RGB frames instead, picture only, for frames to
     be drawn between them (see :func:`tv_drawn_encode`).
+
+    *into* is for a live stream, which cannot be seeked: *file* is a playlist
+    that starts near there (see ``Live.reading_from``), and what comes before
+    *into* seconds of it is read and dropped.
     """
     width, height = tv_frame(rung)
     kbps = dict(hls_encode.HLS_LADDER).get(height, 0) if rung else 0
     # None from the very start, as for a segment (see ``_encode_segment``).
-    seek = ["-ss", f"{start:.3f}"] if start else []
+    seek = ["-ss", f"{start:.3f}"] if start and into is None else []
     opts = downloaded.stream_input_opts(stream, hls=False) if stream else []
+    opts += _LIVE_OPTS if into is not None else []
     v = stream.video if stream else 0
     audio = stream.audio if stream else audio
     inputs = [*seek, *opts, "-i", media_input(file)]
@@ -120,6 +137,10 @@ def tv_stream_command(
         f"{_tv_fit(width, height)},{hls_encode.TONEMAP + ',' if hdr else ''}"
         f"{f'fps={fps},' if fps else ''}format={'rgb24' if raw else 'yuv420p'}"
     )
+    if into is not None and stream:
+        # An advert at another rate is brought to the stream's: raw frames carry
+        # no time, and it would play faster or slower than its sound.
+        video = f"{_live_cut(into)},fps={stream.fps:g},{video}"
     if isinstance(subtitle, Track) and not subtitle.text:
         # A picture subtitle is overlaid from a second reading of the same file.
         # Read from the first, its sparse packets stall the demuxer behind the
@@ -165,6 +186,7 @@ def tv_stream_command(
         "[v]",
         "-map",
         f"0:a:{audio}?",
+        *(["-af", _live_cut(into, "a")] if into is not None else []),
         *hls_encode._h264_args(hls_encode.h264_encoder(), 21, kbps),
         # Frames in display order, so a change mid-stream can continue right
         # after the last one sent (see web/tv.py `_live_piped`).
@@ -179,8 +201,7 @@ def tv_stream_command(
         # Timestamps on the film's own clock, so a seek reads as that position.
         "-output_ts_offset",
         f"{start:.3f}",
-        "-f",
-        "mpegts",
+        *hls_encode._TS_OUTPUT,
         "pipe:1",
     ]
 
@@ -193,16 +214,18 @@ def tv_drawn_encode(
     fps: int,
     source_fps: float,
     stream: StreamProbe | None = None,
+    into: float | None = None,
 ) -> list[str]:
     """ffmpeg encoding raw RGB frames on stdin at *fps* — the picture of
     :func:`tv_stream_command` with ``raw``, frames drawn between — with the
-    audio read again from *file*, for a TV, to stdout."""
+    audio read again from *file*, for a TV, to stdout. *into* as there."""
     width, height = tv_frame(rung)
     kbps = dict(hls_encode.HLS_LADDER).get(height, 0) if rung else 0
     if kbps:
         kbps = int(kbps * (fps / source_fps) ** 0.5)
-    seek = ["-ss", f"{start:.3f}"] if start else []
+    seek = ["-ss", f"{start:.3f}"] if start and into is None else []
     opts = downloaded.stream_input_opts(stream, hls=False) if stream else []
+    opts += _LIVE_OPTS if into is not None else []
     audio = stream.audio if stream else audio
     return [
         ffmpeg_binary(),
@@ -228,6 +251,7 @@ def tv_drawn_encode(
         "0:v",
         "-map",
         f"1:a:{audio}?",
+        *(["-af", _live_cut(into, "a")] if into is not None else []),
         "-vf",
         "scale=out_color_matrix=bt709:out_range=tv",
         "-colorspace",
@@ -249,8 +273,7 @@ def tv_drawn_encode(
         "2",
         "-output_ts_offset",
         f"{start:.3f}",
-        "-f",
-        "mpegts",
+        *hls_encode._TS_OUTPUT,
         "pipe:1",
     ]
 

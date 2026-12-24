@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
+import logging
 import subprocess
 import threading
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 from fastapi import HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -15,7 +18,10 @@ from fastapi.responses import StreamingResponse
 from sestudio import downloaded
 from sestudio import tv_encode
 from sestudio.config import load_config
+from sestudio.web.live_hls import Live
 from sestudio.web.streaming import ClosingStreamingResponse
+
+logger = logging.getLogger(__name__)
 
 # The Google Cast receiver refuses media served without CORS headers, exactly as
 # for the stream proxy; DLNA renderers are indifferent. Harmless for browsers.
@@ -100,6 +106,9 @@ class _TvRun:
     ) -> None:
         self._fps = fps
         self._hold = hold
+        #: Whether it draws, and the seconds that waited for frames to draw.
+        self.draws = decode is not None
+        self.starved = 0.0
         self._dec: subprocess.Popen[bytes] | None = None
         if decode is None:
             self._enc = subprocess.Popen(
@@ -126,7 +135,9 @@ class _TvRun:
         assert self._enc.stdin is not None
         try:
             # Each in a thread of its own: reading, drawing and writing overlap.
-            frames = interpolate.ahead(interpolate.read_frames(self._dec.stdout, *size))
+            frames = interpolate.ahead(
+                self._timed(interpolate.read_frames(self._dec.stdout, *size))
+            )
             for frame in interpolate.ahead(
                 interpolate.frames_at(frames, source_fps, self._fps, 10**9, self._hold)
             ):
@@ -134,6 +145,15 @@ class _TvRun:
             self._enc.stdin.close()
         except (OSError, ValueError):  # stopped mid-write
             pass
+
+    def _timed(self, frames: Iterator[Any]) -> Iterator[Any]:
+        while True:
+            asked = time.monotonic()
+            frame = next(frames, None)
+            self.starved += time.monotonic() - asked
+            if frame is None:
+                return
+            yield frame
 
     def read(self, size: int) -> bytes:
         assert self._enc.stdout is not None
@@ -148,12 +168,47 @@ class _TvRun:
 
 #: How far into the film the TV stream has been sent, in seconds.
 tv_sent = [0.0]
+#: Whether what it is sent now has frames drawn by AI.
+tv_draws = [False]
+
+#: Drawing gives way to the source's rate when it runs slower than playback
+#: with less than this many seconds ahead of the TV, judged over as many.
+_LOW = 5.0
+
+
+class _Pace:
+    """Whether drawing keeps up with a TV."""
+
+    def __init__(self) -> None:
+        #: Seconds the TV is estimated to hold: it plays while the server works,
+        #: and when it takes no more, it is full.
+        self.held = 0.0
+        self.restart(0.0)
+
+    def restart(self, starved: float) -> None:
+        self._made = self._worked = 0.0
+        self._starved = starved
+
+    def slow(self, made: float, worked: float, starved: float) -> bool:
+        """After *worked* more seconds that gave *made* seconds of video; of
+        all the run's, *starved* waited for the source, a live one's next
+        segment say, and are not drawing's."""
+        self.held = max(0.0, self.held + made - worked)
+        self._made += made
+        self._worked += worked
+        if self._worked < _LOW:
+            return False
+        busy = self._worked - (starved - self._starved)
+        slow = self.held < _LOW and self._made < busy
+        self.restart(starved)
+        return slow
 
 
 async def _live_piped(
     start: float,
     settings: Callable[[], TvSettings],
     run_from: Callable[[float, TvSettings], _TvRun],
+    fall_back: Callable[[], None] | None = None,
 ) -> AsyncIterator[bytes]:
     """A TV stream, chunk by chunk, that follows its settings as they change.
 
@@ -163,6 +218,9 @@ async def _live_piped(
     that frame, its timestamps on the film's clock — the TV sees one stream go
     on: no reconnect, no black, no frame twice or missing. It shows once the TV
     has played what it had buffered.
+
+    When AI frames come slower than they are played, *fall_back* is called: it
+    changes the settings to the source's rate, rather than let the TV stall.
 
     Async so a disconnect cancels it at the ``await`` and the ``finally`` runs
     there and then — a TV seeks by dropping the connection and opening another,
@@ -176,9 +234,14 @@ async def _live_piped(
     held = b""
     first: int | None = None
     holding: int | None = None
+    pace = _Pace()
+    tv_draws[0] = run.draws
+    asked = time.monotonic()
     try:
         while chunk := await asyncio.to_thread(run.read, 64 * 1024):
+            worked = 0.0 if first is None else time.monotonic() - asked
             held += chunk
+            before = tv_sent[0]
             starts = frame_starts(held)
             if starts and first is None:
                 first = starts[0][1]
@@ -188,6 +251,10 @@ async def _live_piped(
                 held = held[at:]
                 if first is not None:
                     tv_sent[0] = start + (holding - first) / 90_000
+            late = pace.slow(tv_sent[0] - before, worked, run.starved)
+            if late and run.draws and fall_back is not None:
+                logger.info("AI frames fall behind the TV: the source's rate instead")
+                fall_back()
             wanted = settings()
             if wanted != current:
                 if first is not None and holding is not None:
@@ -195,6 +262,9 @@ async def _live_piped(
                 await asyncio.to_thread(run.stop)
                 current, held, first, holding = wanted, b"", None, None
                 run = await asyncio.to_thread(run_from, start, current)
+                tv_draws[0] = run.draws
+                pace.restart(run.starved)
+            asked = time.monotonic()
         if held:
             yield held  # the run's end: its last frame is whole
     finally:
@@ -223,7 +293,8 @@ def live_settings(
             return rung, fps, audio, lang
         return (
             rung if changed.get("rung") is None else changed["rung"],
-            changed.get("fps", fps),
+            # Fallen back from AI frames, until a rate is picked again.
+            0 if changed.get("fallen") else changed.get("fps", fps),
             changed.get("audio", audio),
             changed["lang"] if "lang" in changed else lang,
         )
@@ -263,6 +334,47 @@ def tv_run_from(
         return _TvRun(
             tv_encode.tv_stream_command(
                 file, start, audio, subtitle, hdr, rung, stream, fps=drop
+            )
+        )
+
+    return run_from
+
+
+def tv_live_from(
+    live: Live, probe: downloaded.StreamProbe
+) -> Callable[[float, TvSettings], _TvRun]:
+    """How to start a TV run of a *live* stream. It cannot be seeked: each run
+    reads the source's segments from the one being sent, its beginning dropped
+    up to the moment asked for. Both of a drawn one read from the same."""
+    # The TV's clock less the stream's, set when it starts.
+    offset: float | None = None
+    # Of the one picture and sound its playlist lists.
+    stream = dataclasses.replace(probe, video=0, audio=0)
+
+    def run_from(start: float, settings: TvSettings) -> _TvRun:
+        nonlocal offset
+        number, into = live.at(None if offset is None else start - offset)
+        if offset is None:
+            segment = live.segments.get(number)
+            offset = start - (segment.at if segment else 0.0)
+        source, rung = live.reading_from(number), settings[0]
+        fps, drawn = tv_encode.tv_fps(settings[1], probe.fps, rung)
+        if drawn:
+            return _TvRun(
+                tv_encode.tv_drawn_encode(
+                    source, start, 0, rung, fps, probe.fps, stream, into
+                ),
+                tv_encode.tv_stream_command(
+                    source, start, 0, None, probe.hdr, rung, stream, raw=True, into=into
+                ),
+                tv_encode.tv_frame(rung),
+                probe.fps,
+                fps,
+                load_config().ai_max_hold,
+            )
+        return _TvRun(
+            tv_encode.tv_stream_command(
+                source, start, 0, None, probe.hdr, rung, stream, fps=fps, into=into
             )
         )
 
@@ -309,8 +421,10 @@ def tv_stream(
     settings: Callable[[], TvSettings],
     run_from: Callable[[float, TvSettings], _TvRun],
     headers: dict[str, str],
+    live: str | None = None,
 ) -> StreamingResponse:
-    """A TV stream from *start*, answered the way TVs want a seek answered."""
+    """A TV stream from *start*, answered the way TVs want a seek answered.
+    *live*: the id its settings are held by."""
     try:
         downloaded.ffmpeg_binary()
     except RuntimeError as exc:  # no ffmpeg
@@ -324,8 +438,12 @@ def tv_stream(
     if first.isdigit() and int(first) > 0:
         status = 206
         headers["Content-Range"] = f"bytes {first}-{int(first) + 10**12 - 1}/*"
+
+    def fall_back() -> None:
+        request.app.state.live.setdefault(live, {})["fallen"] = True
+
     return ClosingStreamingResponse(
-        _live_piped(start, settings, run_from),
+        _live_piped(start, settings, run_from, fall_back if live else None),
         status_code=status,
         media_type=tv_encode.TV_MEDIA_TYPE,
         headers=headers,

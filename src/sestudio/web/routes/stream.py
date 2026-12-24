@@ -45,7 +45,7 @@ from sestudio.web.routes.downloaded import (
     media_playlist,
     offered_rung,
 )
-from sestudio.web.tv import live_settings, tv_run_from, tv_seek, tv_stream
+from sestudio.web.tv import live_settings, tv_live_from, tv_run_from, tv_seek, tv_stream
 from sestudio.web.streaming import ClosingStreamingResponse
 
 logger = logging.getLogger(__name__)
@@ -744,6 +744,20 @@ async def stream_hls(
     return response
 
 
+@router.get("/stream/live", include_in_schema=False)
+def live_source(
+    followed: str = Query(alias="id"), start: int = 0, part: str = ""
+) -> Response:
+    """A live stream's own segments from one on, for the ffmpeg that encodes it
+    for a TV (see `live_hls.Live.reading_from`)."""
+    found = live_hls.by_id(followed)
+    if found is None:
+        raise HTTPException(status_code=404, detail="No such live stream")
+    response = _playlist(found.source_playlist(start, part))
+    response.headers["Cache-Control"] = LIVE_CACHE
+    return response
+
+
 @router.get("/stream/segment")
 async def stream_segment(
     token: str,
@@ -803,7 +817,10 @@ async def stream_tv(
     start, headers = tv_seek(request, probe.duration)
     if request.method == "HEAD":
         return Response(media_type=tv_encode.TV_MEDIA_TYPE, headers=headers)
-    run_from = tv_run_from(url, probe.hdr, probe.fps, stream=probe)
+    if probe.hls and not probe.duration:
+        run_from = tv_live_from(live_hls.follow(url, probe), probe)
+    else:
+        run_from = tv_run_from(url, probe.hdr, probe.fps, stream=probe)
     return tv_stream(
-        request, start, live_settings(request, live, rung, fps), run_from, headers
+        request, start, live_settings(request, live, rung, fps), run_from, headers, live
     )
