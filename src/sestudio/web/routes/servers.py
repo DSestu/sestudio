@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import importlib.metadata
+import ipaddress
 import logging
 import secrets
 import socket
@@ -291,13 +292,30 @@ def restore(app) -> None:
 # --- this machine as a bridge for a server (SPEC-storage §10, B1′, B1″, B2′) -------
 
 
-def _address_toward(url: str) -> str:
-    """This machine's address on the route to *url*: over Tailscale, its 100.x one,
-    which is where that server reaches it back. Nothing is sent (UDP connect)."""
-    host = httpx.URL(url).host
+def _route_from(host: str) -> str:
+    """This machine's address on the route to *host*. Nothing is sent (UDP connect)."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         s.connect((host, 9))
         return s.getsockname()[0]
+
+
+def _address_toward(url: str, name: str) -> str:
+    """Where the server at *url* reaches this machine back: its LAN address when
+    that server is on the same network, else its Tailscale 100.x one. A server
+    behind a Funnel or a public address is routed out the Wi-Fi, whose address
+    it cannot reach."""
+    from sestudio.nearby import _TAILSCALE
+
+    server = ipaddress.ip_address(socket.gethostbyname(httpx.URL(url).host))
+    if server.is_private and server not in _TAILSCALE:
+        return _route_from(str(server))
+    try:
+        mine = _route_from("100.100.100.100")  # Tailscale's own address
+    except OSError:
+        mine = ""
+    if mine and ipaddress.ip_address(mine) in _TAILSCALE:
+        return mine
+    raise OSError(f"turn on Tailscale here so {name} can reach this machine")
 
 
 def _upstream(server: dict[str, Any], checked: dict[str, Any] | None) -> dict[str, Any]:
@@ -326,9 +344,11 @@ async def start_bridge(server_id: str, request: Request) -> dict[str, Any]:
         ("http", state.http_port) if state.http_port else ("https", state.https_port)
     )
     try:
-        here = await asyncio.to_thread(_address_toward, server["url"])
+        here = await asyncio.to_thread(_address_toward, server["url"], server["name"])
     except OSError as exc:
-        raise HTTPException(502, f"{server['name']} is not reachable: {exc}") from None
+        raise HTTPException(
+            502, f"{server['name']} cannot reach this machine: {exc}"
+        ) from None
     record, secret = libraries.issue_token(f"Bridge for {server['name']}")
     body = {"kind": "remote_sestudio", "roles": ["video"], "url": f"{scheme}://{here}:{port}",
             "token": secret, "label": bridge.device_name(), "bridge": True}  # fmt: skip
