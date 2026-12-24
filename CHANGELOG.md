@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.27.0](https://github.com/DSestu/sestudio/compare/v1.26.0...v1.27.0) (2026-12-24)
+
+
+### New features
+
+* **cast:** live streams on a TV keep their sound in step, and a busy GPU never stalls one ([#744](https://github.com/DSestu/sestudio/issues/744)) ([038c2a0](https://github.com/DSestu/sestudio/commit/038c2a060420a93aeab9847c3391b7d670671746))
+* **play:** a lighter quality for every stream, and rates judged at the quality picked ([#741](https://github.com/DSestu/sestudio/issues/741)) ([c5df72e](https://github.com/DSestu/sestudio/commit/c5df72e140fd8c4a2674dd9d86ac8a5323337662))
+* **play:** live streams get every quality and frame rate in the browser and on Chromecast ([#743](https://github.com/DSestu/sestudio/issues/743)) ([069fbdd](https://github.com/DSestu/sestudio/commit/069fbddd5f2b3a0e6649f91bfb22f40635e4d06a))
+* **play:** one rule decides how every video plays, on every screen ([#740](https://github.com/DSestu/sestudio/issues/740)) ([fd9768e](https://github.com/DSestu/sestudio/commit/fd9768e58e31039896bbb7581cd7d3b4804e293c))
+* **play:** the same quality and frame rate controls everywhere, saying what plays now ([#745](https://github.com/DSestu/sestudio/issues/745)) ([47e2333](https://github.com/DSestu/sestudio/commit/47e2333f9b81e144292a7b0871e41bf3021d9c07))
+* **play:** videos with no length or frame rate in their header get every choice ([#742](https://github.com/DSestu/sestudio/issues/742)) ([17e04ab](https://github.com/DSestu/sestudio/commit/17e04ab78402b4b124ba9a2c2e131b82c7c245b5))
+
+
+### Bug fixes
+
+* **bflix:** yflix plays again and can be re-encoded ([#738](https://github.com/DSestu/sestudio/issues/738)) ([17d43ed](https://github.com/DSestu/sestudio/commit/17d43ededf685c67375fcd782b5f1c901c8bb675))
+* **storage:** private files on a server can be re-encoded ([#736](https://github.com/DSestu/sestudio/issues/736)) ([65ae362](https://github.com/DSestu/sestudio/commit/65ae3625f84c43f85e5a37f0e1b970fd47ad03f0))
+* **stream:** HDR keeps its colours when AI frames start ([#737](https://github.com/DSestu/sestudio/issues/737)) ([5867cdb](https://github.com/DSestu/sestudio/commit/5867cdb87ba65721c9a39d6e846914cd4e330fc2))
+
+
+### Documentation
+
+* spec and plan for one playback on every stream ([#735](https://github.com/DSestu/sestudio/issues/735)) ([28467d3](https://github.com/DSestu/sestudio/commit/28467d339f8e3b8e0fb78fd15cab80caefc5b089))
+
 ## [1.26.0](https://github.com/DSestu/sestudio/compare/v1.25.0...v1.26.0) (2026-12-24)
 
 
