@@ -270,6 +270,9 @@ def test_a_segment_is_encoded_for_its_own_place_in_the_film(
     file.write_bytes(b"x")
     monkeypatch.setattr(downloaded, "duration_of", lambda _f: 600.0)
     monkeypatch.setattr(hls_encode, "_hls_dir", lambda: tmp_path / "hls")
+    monkeypatch.setattr(
+        downloaded, "tracks_of", lambda _f: downloaded.MediaTracks([], [])
+    )
     monkeypatch.setattr(hls_encode, "ffmpeg_binary", lambda: "ffmpeg")
     commands: list[list[str]] = []
 

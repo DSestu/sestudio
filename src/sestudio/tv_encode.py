@@ -46,13 +46,6 @@ def _tv_fit(width: int, height: int) -> str:
     )
 
 
-# HDR to SDR. Without it a PQ picture on an SDR stream is grey and flat.
-_TV_TONEMAP = (
-    "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,"
-    "tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv"
-)
-
-
 def _same_lang(a: str, b: str) -> bool:
     # shortcut: two-letter prefix, so fr/fre/fra meet but de/ger do not; map the
     # ISO 639-2 B/T pairs if a language that differs between them turns up.
@@ -124,7 +117,7 @@ def tv_stream_command(
     audio = stream.audio if stream else audio
     inputs = [*seek, *opts, "-i", media_input(file)]
     video = (
-        f"{_tv_fit(width, height)},{_TV_TONEMAP + ',' if hdr else ''}"
+        f"{_tv_fit(width, height)},{hls_encode.TONEMAP + ',' if hdr else ''}"
         f"{f'fps={fps},' if fps else ''}format={'rgb24' if raw else 'yuv420p'}"
     )
     if isinstance(subtitle, Track) and not subtitle.text:
