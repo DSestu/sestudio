@@ -118,7 +118,7 @@ export default function BrowserPerformance({ source, compact }: { source: Stream
 
   const srcCard: Kpi = {
     id: 'src', title: 'Source', value: direct ? 'Direct' : serverSlow ? 'Falling behind' : idle ? 'Idle' : 'Keeping up',
-    sub: `${m.cpu !== null ? `CPU ${Math.round(m.cpu)}% · ` : ''}${direct ? 'nothing encoded' : `${Math.round(m.ahead ?? 0)} s encoded ahead`}`, bar: (m.cpu ?? 0) / 100,
+    sub: `${m.cpu !== null ? `CPU ${Math.round(m.cpu)}% · ` : ''}${direct ? 'nothing encoded' : m.ahead === null ? 'encoded as it airs' : `${Math.round(m.ahead)} s encoded ahead`}`, bar: (m.cpu ?? 0) / 100,
     state: serverSlow ? 'lim' : undefined, preview: pv ? { dim: true } : undefined,
   }
   const aiTitle = <>AI frames <AiTag /></>

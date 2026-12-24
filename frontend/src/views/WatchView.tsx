@@ -31,9 +31,8 @@ import { useChannelVideos } from '../useChannelVideos'
 import { VideoSide } from '../components/watch/VideoSide'
 import { useVideoNext } from '../useVideoNext'
 import OutputSwitcher from '../components/watch/OutputSwitcher'
-import BrowserFrameRate from '../components/watch/BrowserFrameRate'
 import BrowserPerformance from '../components/watch/BrowserPerformance'
-import BrowserQuality from '../components/watch/BrowserQuality'
+import PlaybackPickers from '../components/PlaybackPickers'
 import SourcesPanel from '../components/watch/SourcesPanel'
 import WhereSwitch from '../components/watch/WhereSwitch'
 import DropCard from '../components/watch/DropCard'
@@ -1182,13 +1181,18 @@ export default function WatchView({
     </button>
   )
 
-  const quality = <BrowserQuality source={source} />
-  const frameRate = <BrowserFrameRate source={source} settings={settings} onUpdateSettings={onUpdateSettings} />
   // Everything about how the browser plays: the desktop row and the phone sheet.
   const playbackControls = (
     <>
-      {quality}
-      {frameRate}
+      <PlaybackPickers
+        screen="browser"
+        url={source?.url}
+        enabled={source !== null}
+        playing={controls?.qualities}
+        now={controls?.mode}
+        hold={settings.ai_max_hold}
+        onHold={hold => void onUpdateSettings({ ai_max_hold: hold })}
+      />
       {audioPicker}
       {!isSingle && autoplayToggle}
       {!isSingle && playlist.length > 1 && shuffleToggle}

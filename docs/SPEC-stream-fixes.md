@@ -1,6 +1,6 @@
 # Spec Delta: one playback for every stream — V1
 
-Status: approved 2026-12-24. Plan: [PLAN-stream-fixes.md](PLAN-stream-fixes.md)
+Status: implemented 2026-12-24 (#736 to #745). Plan: [PLAN-stream-fixes.md](PLAN-stream-fixes.md)
 
 Fixes the five bugs found by the playback audit of v1.26.0, and brings AI frames and
 re-encoded qualities to every video source on every screen, under one rule and one set
