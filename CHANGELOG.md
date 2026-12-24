@@ -1,5 +1,40 @@
 # Changelog
 
+## [1.24.0](https://github.com/DSestu/sestudio/compare/v1.23.0...v1.24.0) (2026-12-24)
+
+
+### New features
+
+* **downloaded:** any folder plays as one season ([#721](https://github.com/DSestu/sestudio/issues/721)) ([3bb96de](https://github.com/DSestu/sestudio/commit/3bb96de715a506aa630d93de4a207a82100244cf))
+* **media:** browse-only storages open folder by folder ([#722](https://github.com/DSestu/sestudio/issues/722)) ([7a5fab0](https://github.com/DSestu/sestudio/commit/7a5fab071b47d502b7f0b931a46ead73a1573fac))
+* **media:** play any folder as one season, from the tree and the browser ([#723](https://github.com/DSestu/sestudio/issues/723)) ([0cd899a](https://github.com/DSestu/sestudio/commit/0cd899ad68aff1f5f5c9bb81b2f07cded7cc013e))
+* **private:** an encrypted private store and the reset CLI ([#710](https://github.com/DSestu/sestudio/issues/710)) ([1d1a864](https://github.com/DSestu/sestudio/commit/1d1a864e462e3ac17ade9f99f7acf9544cf9ed77))
+* **private:** closing the Android app ends private mode ([#714](https://github.com/DSestu/sestudio/issues/714)) ([b8cfdf6](https://github.com/DSestu/sestudio/commit/b8cfdf68723b62d286355b18b469c039ff7ff181))
+* **private:** private storages hidden on every route, castable by token ([#715](https://github.com/DSestu/sestudio/issues/715)) ([23c08f8](https://github.com/DSestu/sestudio/commit/23c08f8360cad9806fd7dc9014dc0d192575a65f))
+* **private:** private storages in the switcher, Settings and Save to ([#713](https://github.com/DSestu/sestudio/issues/713)) ([0325c18](https://github.com/DSestu/sestudio/commit/0325c1815b8f9da78e641e85b53ce30aff588b52))
+* **private:** private watch progress, Home, downloads and caches ([#716](https://github.com/DSestu/sestudio/issues/716)) ([72c2c05](https://github.com/DSestu/sestudio/commit/72c2c05253fc4438c72a1413b3c37e0007dfcfe6))
+* **private:** unlock API, passphrase never searched, logs scrubbed ([#712](https://github.com/DSestu/sestudio/issues/712)) ([50340f6](https://github.com/DSestu/sestudio/commit/50340f635b82493415710e6c5c3ba16c7c7df178))
+* **private:** unlock from Search, lock glyph, nothing kept on the device ([#711](https://github.com/DSestu/sestudio/issues/711)) ([74968b4](https://github.com/DSestu/sestudio/commit/74968b48a59b6ead54f44f37fa1b663c226c9c5c))
+* **storage:** browse-only storages, never scanned, listed one folder at a time ([#720](https://github.com/DSestu/sestudio/issues/720)) ([f0035ac](https://github.com/DSestu/sestudio/commit/f0035acce4c21c139a1fd942ea5d8a665fd0c31a))
+* **watch:** Next and Shuffle in the open episode list ([#727](https://github.com/DSestu/sestudio/issues/727)) ([a8e1da2](https://github.com/DSestu/sestudio/commit/a8e1da261d7081f967285953e640c4459a064ec4))
+* **watch:** shuffle any season, unwatched first, on the browser and the TV ([#719](https://github.com/DSestu/sestudio/issues/719)) ([22d9fc5](https://github.com/DSestu/sestudio/commit/22d9fc5abbbed4e1269da9ccc9765cbc8c802245))
+
+
+### Bug fixes
+
+* **media:** a folder season stays a folder on the watch page ([#724](https://github.com/DSestu/sestudio/issues/724)) ([3e05ee6](https://github.com/DSestu/sestudio/commit/3e05ee6eb81024ec43a757c6e44f68e424e72b22))
+* **private:** unlocking refreshes storages and the downloaded library ([#717](https://github.com/DSestu/sestudio/issues/717)) ([0fdb02d](https://github.com/DSestu/sestudio/commit/0fdb02d762b074cdaf595063bd2574f5532b7237))
+* **storage:** this phone rejoins a server that dropped its bridge ([#729](https://github.com/DSestu/sestudio/issues/729)) ([1dd8e75](https://github.com/DSestu/sestudio/commit/1dd8e751e6745257c1d975571940010f14c3fa1f))
+* **stream:** re-encoded streams keep up on slow hosts and fall back to the host's own ([#725](https://github.com/DSestu/sestudio/issues/725)) ([409fef5](https://github.com/DSestu/sestudio/commit/409fef5843b4620b5073df0e8f6f94168bfa6ba2))
+* **watch:** changing the frame rate of a file on disk no longer stops the player ([#726](https://github.com/DSestu/sestudio/issues/726)) ([4be8b90](https://github.com/DSestu/sestudio/commit/4be8b90b431541b83d8902dde1afb32cbbd7aab1))
+* **watch:** the Playback panel no longer blames the server when nothing is asked of it ([#728](https://github.com/DSestu/sestudio/issues/728)) ([3238bf0](https://github.com/DSestu/sestudio/commit/3238bf06c6935af4d3fbd5235601c964b32b24a5))
+
+
+### Documentation
+
+* **browse-only:** spec and mockups for browse-only storages, folder seasons and shuffle ([#718](https://github.com/DSestu/sestudio/issues/718)) ([04fd9cb](https://github.com/DSestu/sestudio/commit/04fd9cb3fe6ecd9bd0c8b4400f970f9feb2a2ec5))
+* **private-mode:** spec and mockups for a sudo-style private mode ([#708](https://github.com/DSestu/sestudio/issues/708)) ([a83c938](https://github.com/DSestu/sestudio/commit/a83c93875d28add93198f63fb95ca71f468a3d94))
+
 ## [1.23.0](https://github.com/DSestu/sestudio/compare/v1.22.0...v1.23.0) (2026-12-21)
 
 
