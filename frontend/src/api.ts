@@ -459,27 +459,14 @@ export interface StreamSubtitle {
   default: boolean
 }
 
+/** A video to play, by the URL that serves it untouched: the server says how to
+ *  play it on a given screen (see `mediaPlan`). */
 export interface StreamSource {
-  proxy_url: string
+  url: string
   kind: 'hls' | 'mp4'
   provider: string
   /** Empty for hardsubbed releases, which is most of them. */
   subtitles?: StreamSubtitle[]
-  /** What a DLNA TV is sent instead of `proxy_url`, when they differ. A
-   *  downloaded file the browser needs HLS for goes to the TV as the file
-   *  itself: TVs decode AVI and AC-3 on their own, few play HLS, and the
-   *  playlist route answers their HEAD probe with 405 — UPnP 716. */
-  dlna_url?: string
-  /** A provider's stream re-encoded by the server as it plays, at every
-   *  quality from the source down (an HLS master). Absent for a stored file. */
-  transcode_url?: string
-  /** That re-encoding for a master holding its own qualities (YouTube,
-   *  Twitch): played only at another frame rate, AI frames among them. */
-  frames_url?: string
-  /** The same video untouched — the host's own stream, or the file as it is —
-   *  when `proxy_url` is the server's re-encoding of it. Played at the
-   *  source's quality and frame rate, which need no encode at all. */
-  direct?: { url: string; kind: 'hls' | 'mp4' }
   /** Already known to load (a stored file the server has just read), so it
    *  is played without the check every other source gets first. */
   ready?: boolean
@@ -490,27 +477,60 @@ export function withPt(url: string, pt: string): string {
   return pt ? `${url}${url.includes('?') ? '&' : '?'}pt=${encodeURIComponent(pt)}` : url
 }
 
-/**
- * The cast token for a downloaded file's URL when it lies on one of *privateIds*,
- * else ''. The server mints it in its cast plan for the file (SPEC-private-mode §14.0).
- */
-export async function castToken(mediaUrl: string, privateIds: ReadonlySet<string>): Promise<string> {
-  const q = new URL(mediaUrl, 'http://x').searchParams
-  const path = q.get('path') ?? ''
-  const on = q.get('storage') ?? (path.includes(':') ? path.split(':')[0] : '')
-  if (!privateIds.has(on)) return ''
-  const res = await fetch(`${BASE}/cast/plan`, {
+/** One way to play a video. */
+export interface Playable {
+  url: string
+  kind: 'hls' | 'mp4' | 'ts'
+}
+
+/** How a video is played: as it is, re-encoded by the server, or re-encoded
+ *  with frames drawn by AI. */
+export type PlayMode = 'untouched' | 'reencoded' | 'ai'
+
+/** What to play for what was asked. A re-encoded URL says neither quality nor
+ *  rate: both go to `castLive` under the `live=` id the player adds. */
+export interface MediaPlan extends Playable {
+  mode: PlayMode
+  /** The rate it is re-encoded at, 0 for the source's own. */
+  fps: number
+  /** The token a private file's URLs carry on a receiver, else ''. */
+  pt: string
+  /** The same video as it is, to fall back on when the re-encoding fails;
+   *  null when this screen cannot play it, or it is what is played. */
+  untouched: Playable | null
+}
+
+const OLD_SERVER = 'The server in use is too old for this version of the app: update it.'
+
+/** Ask the server how to play *url* on *screen*: the only place that decides
+ *  (docs/SPEC-stream-fixes.md F10). *url* may be any the server gave for it. */
+export async function mediaPlan(
+  ask: {
+    url: string
+    screen: 'browser' | 'chromecast'
+    /** A height; 0 for the source's own. */
+    quality: number
+    /** A browser choosing the quality by itself. */
+    auto?: boolean
+    fps: number
+    /** A stored file's audio track; the URL's own when left out. */
+    audio?: number
+  },
+  signal?: AbortSignal,
+): Promise<MediaPlan> {
+  const res = await fetch(`${BASE}/media/plan`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      renderer_udn: '',
-      kind: 'mp4',
-      proxy_url: `${BASE}/downloaded/file?path=${encodeURIComponent(path)}`
-        + (q.has('storage') ? `&storage=${encodeURIComponent(on)}` : ''),
-    }),
+    body: JSON.stringify(ask),
+    signal,
   })
-  if (!res.ok) throw new Error('Could not prepare the private cast')
-  return ((await res.json()) as { pt?: string }).pt ?? ''
+  if (!res.ok) {
+    const detail = (await res.json().catch(() => null))?.detail
+    // The route itself is missing, rather than the video.
+    if (res.status === 405 || (res.status === 404 && detail === 'Not Found')) throw new Error(OLD_SERVER)
+    throw new Error(typeof detail === 'string' ? detail : `Could not play this video: ${res.status}`)
+  }
+  return res.json()
 }
 
 /**
@@ -538,7 +558,9 @@ export async function resolveStream(
     const body = await res.json().catch(() => null)
     throw new Error(body?.detail ?? `Stream resolve failed: ${res.status}`)
   }
-  return res.json()
+  const found: StreamSource = await res.json()
+  if (!found.url) throw new Error(OLD_SERVER)
+  return found
 }
 
 export interface Renderer {
@@ -1375,15 +1397,6 @@ export async function getDownloadedLibrary(): Promise<DownloadedTitle[]> {
 export function downloadedFileUrl(path: string, audioIndex?: number): string {
   const base = `${BASE}/downloaded/file?path=${encodeURIComponent(path)}`
   return audioIndex !== undefined ? `${base}&audio=${audioIndex}` : base
-}
-
-/** Master playlist for a downloaded file, transcoded segment by segment as it
- *  plays, at every quality from the source down. `kind: 'hls'` — the player
- *  already speaks it, because every streaming host serves HLS too. `audioIndex`
- *  picks the track to encode into the segments, so switching one costs nothing
- *  but a new playlist. */
-export function downloadedHlsUrl(path: string, audioIndex = 0): string {
-  return `${BASE}/downloaded/hls?path=${encodeURIComponent(path)}&audio=${audioIndex}`
 }
 
 /** One audio or subtitle track inside a downloaded file. */

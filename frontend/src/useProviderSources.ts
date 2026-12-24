@@ -10,21 +10,10 @@ import { DOWNLOADED_PROVIDER, orderProviders, type ProviderStatus } from './prov
  */
 async function probeSource(provider: string, embedUrl: string, signal: AbortSignal, source?: string): Promise<StreamSource> {
   const src = await resolveStream({ [provider]: embedUrl }, signal, undefined, source)
-  const res = await fetch(src.proxy_url, { method: 'GET', headers: { Range: 'bytes=0-1' }, signal })
+  const res = await fetch(src.url, { method: 'GET', headers: { Range: 'bytes=0-1' }, signal })
   if (!res.ok) throw new Error(`source returned HTTP ${res.status}`)
   await res.body?.cancel().catch(() => {})
-  // Played through the server's re-encode, so the player can drop to a
-  // lighter quality on a slow link. A TV is sent the stream itself: the server
-  // decides there whether it needs re-encoding (HLS, or a lighter quality).
-  return src.transcode_url
-    ? {
-      ...src,
-      proxy_url: src.transcode_url,
-      kind: 'hls',
-      dlna_url: src.proxy_url,
-      direct: { url: src.proxy_url, kind: src.kind },
-    }
-    : src
+  return src
 }
 
 /** How long a local file gets to report its metadata before it counts as dead.
@@ -44,19 +33,6 @@ const DECODE_TIMEOUT = 30000
  * Resolves false rather than throwing: an unreadable source is an answer, not
  * an error.
  */
-/**
- * The same question for a source the server transcodes as it plays. A media
- * element cannot answer it: no browser but Safari loads an HLS playlist into
- * one, and hls.js only enters the picture once the player has the source. So
- * the playlist is fetched instead — the server builds it from the file's own
- * duration, and answering at all means the file was read.
- */
-function playlistLoads(url: string, signal: AbortSignal): Promise<boolean> {
-  return fetch(url, { signal })
-    .then(res => res.ok)
-    .catch(() => false)
-}
-
 function canDecode(url: string, signal: AbortSignal): Promise<boolean> {
   return new Promise<boolean>(resolve => {
     const probe = document.createElement('video')
@@ -213,10 +189,8 @@ export function useProviderSources(
       setStatus(prev => ({ ...prev, [p]: 'ok' }))
     }
 
-    const probeLocal = local?.ready ? () => Promise.resolve(true)
-      : local?.kind === 'hls' ? playlistLoads : canDecode
     const localProbe = local
-      ? probeLocal(local.proxy_url, controller.signal).then(ok => {
+      ? (local.ready ? Promise.resolve(true) : canDecode(local.url, controller.signal)).then(ok => {
           if (cancelled) return
           localPending = false
           if (ok) {

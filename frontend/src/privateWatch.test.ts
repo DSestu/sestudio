@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { castToken, withPt } from './api'
+import { withPt } from './api'
 import type { PlayableEpisode } from './providers'
 import { removeEntry, saveProgress, watchKey } from './watchState'
 
@@ -47,19 +47,5 @@ describe('the cast token on private URLs', () => {
     expect(withPt('/api/downloaded/hls?path=a', 'tok.sig')).toBe('/api/downloaded/hls?path=a&pt=tok.sig')
     expect(withPt('/x', 't')).toBe('/x?pt=t')
     expect(withPt('/x?a=1', '')).toBe('/x?a=1')
-  })
-
-  it('is asked of the server only for a private storage, from the file URL', async () => {
-    const f = ok({ pt: '123.abc' })
-    vi.stubGlobal('fetch', f)
-    const hls = '/api/downloaded/hls?path=priv1%3AFilm%2Fx.mkv&audio=0'
-    expect(await castToken(hls, new Set(['priv1']))).toBe('123.abc')
-    const [url, init] = f.mock.calls[0]
-    expect(url).toBe('/api/cast/plan')
-    expect(JSON.parse(init.body).proxy_url).toBe('/api/downloaded/file?path=priv1%3AFilm%2Fx.mkv')
-
-    f.mockClear()
-    expect(await castToken('/api/downloaded/hls?path=Show%2Fx.mkv', new Set(['priv1']))).toBe('')
-    expect(f).not.toHaveBeenCalled()
   })
 })

@@ -10,7 +10,9 @@
 // to ORIGIN_SCOPED auto-join, that session is picked up again after a reload.
 
 import { useSyncExternalStore } from 'react'
+import { castLive, type MediaPlan } from './api'
 import { castEnded, clearCastQueue } from './castQueue'
+import { withFps } from './frameRates'
 import { endCastSession, getCastSession } from './playbackSession'
 import { saveProgress } from './watchState'
 
@@ -282,14 +284,28 @@ export async function castToChromecast(
   emit()
 }
 
-/** Load *url* in place of what the Chromecast plays, from the same point,
+/** What a Chromecast loads for *plan*. Re-encoded, under an id of its own: the
+ *  server holds its quality and frame rate by it, so either changes later
+ *  without a reload (see `castLive`). 0 leaves the quality to the receiver. */
+export async function castPath(plan: MediaPlan, quality: number): Promise<string> {
+  if (plan.mode === 'untouched') return plan.url
+  const id = Math.random().toString(36).slice(2)
+  await castLive(id, quality, plan.fps)
+  return `${withFps(plan.url, plan.fps)}&live=${id}`
+}
+
+export const castMime = (kind: string) => (kind === 'hls' ? 'application/x-mpegurl' : 'video/mp4')
+
+/** Load *plan* in place of what the Chromecast plays, from the same point,
  *  keeping its title and captions. */
-export async function castReplaceMedia(url: string): Promise<void> {
+export async function castReplaceMedia(plan: MediaPlan, quality: number): Promise<void> {
   const w = window as Cast
   const session = w.cast?.framework?.CastContext?.getInstance()?.getCurrentSession()
   const playing = session?.getMediaSession?.()
   if (!playing) throw new Error('Nothing is casting')
-  const info = new w.chrome.cast.media.MediaInfo(url, playing.media.contentType)
+  // On the address it already reads the server at.
+  const url = new URL(await castPath(plan, quality), playing.media.contentId).href
+  const info = new w.chrome.cast.media.MediaInfo(url, castMime(plan.kind))
   info.metadata = playing.media.metadata
   info.tracks = playing.media.tracks
   const request = new w.chrome.cast.media.LoadRequest(info)

@@ -126,7 +126,7 @@ export async function downloadToDevice(downloads: DownloadItem[]): Promise<boole
         continue
       }
       const a = document.createElement('a')
-      a.href = deviceDownloadUrl(src.proxy_url, item.episode_name)
+      a.href = deviceDownloadUrl(src.url, item.episode_name)
       a.download = item.episode_name
       document.body.appendChild(a)
       a.click()

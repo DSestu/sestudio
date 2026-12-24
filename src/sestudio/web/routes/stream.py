@@ -238,7 +238,8 @@ async def resolve_stream(body: ResolveRequest, request: Request) -> dict[str, An
 
     The owning site orders and resolves its candidates, so a dead uqload embed
     falls back to vidzy/netu — same behaviour as downloads. Never leaks the raw
-    stream URL (it is sealed inside the proxy token).
+    stream URL (it is sealed inside the proxy token). How to play it on a screen
+    is ``/api/media/plan``'s to say.
     """
     providers = request.app.state.providers
     secret = request.app.state.proxy_secret
@@ -258,17 +259,11 @@ async def resolve_stream(body: ResolveRequest, request: Request) -> dict[str, An
             continue
         kind = "hls" if is_hls(source.url) else "mp4"
         proxy_url = _proxy_url(secret, source.url, source.referer, source.provider)
-        # The same stream re-encoded as it plays, at every quality from the
-        # source down, for a player on a link too slow for the source. Not for
-        # a master that holds its qualities already: the player picks one.
-        own = kind == "hls" and _own_qualities(site, cand.provider)
-        transcode = "/api/stream/hls?" + proxy_url.split("?", 1)[1]
         result = {
+            "url": proxy_url,
+            # The same, by the name apps up to 1.26 read it.
             "proxy_url": proxy_url,
             "kind": kind,
-            # A master with its own qualities is re-encoded only for another
-            # frame rate (AI frames): the player switches to it for that alone.
-            **({"frames_url": transcode} if own else {"transcode_url": transcode}),
             "provider": cand.provider,
             # Sidecar subtitles go through the same proxy: they are fetched from
             # the stream host and need its Referer just as the segments do.

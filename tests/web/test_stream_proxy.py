@@ -544,15 +544,15 @@ def test_proxy_serves_rewritten_playlist_end_to_end(httpx_mock: HTTPXMock, monke
 # --------------------------------------------------------------------------- #
 
 
-def test_resolve_offers_the_stream_re_encoded_under_the_same_token():
+def test_resolve_gives_the_stream_and_leaves_how_to_play_it_to_the_plan():
     src = StreamSource(
         url="https://cdn.example/v.mp4", referer="https://uqload.is/", provider="uqload"
     )
     client = _client({"uqload": _FakeProvider(source=src)})
     body = _resolve(client, {"uqload": "https://e/x"}).json()
 
-    token = body["proxy_url"].split("token=", 1)[1]
-    assert body["transcode_url"] == f"/api/stream/hls?token={token}"
+    assert set(body) == {"url", "proxy_url", "kind", "provider", "subtitles"}
+    assert body["url"] == body["proxy_url"]
 
 
 def test_the_stream_master_is_built_from_what_ffmpeg_reads_through_the_proxy(
@@ -684,9 +684,10 @@ def test_resolve_lets_youtube_be_played_at_its_own_qualities():
     ).json()
 
     assert body["kind"] == "hls"
-    assert "transcode_url" not in body
-    # Re-encoded only for another frame rate, AI frames among them.
-    assert body["frames_url"] == "/api/stream/hls?" + body["proxy_url"].split("?", 1)[1]
+    plan = client.post(
+        "/api/media/plan", json={"url": body["url"], "screen": "browser"}
+    ).json()
+    assert plan["mode"] == "untouched" and plan["url"] == body["url"]
 
 
 def test_proxy_relays_a_compressed_body_decoded_without_its_length(

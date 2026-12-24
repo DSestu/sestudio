@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { mediaMetrics, type MediaMetrics, type StreamSource } from '../../api'
 import { setBrowserFps, setBrowserQuality, useBrowserFps, useBrowserQuality } from '../../browserFps'
 import { useBrowserPlayerControls } from '../../browserPlayerControls'
-import { framesUrlOf, isDrawn, ladderUrlOf } from '../../frameRates'
+import { isDrawn } from '../../frameRates'
 import { lastMediaFetch } from '../../mediaFetches'
 import { cellName, gpuFit, linkFit, mb, speedText, verdictOf, type Cell, type Fit } from '../../perfMatrix'
 import { useAiSetup } from '../../useAiSetup'
@@ -28,26 +28,21 @@ function linkSpeed(relayed: boolean): number | null {
 const andList = (xs: number[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`)
 
 /**
- * Under the Playback controls while the browser plays one of the server's
- * re-encodings, or a master with its own qualities (docs/SPEC-perf-panel.md): one sentence on what
+ * Under the Playback controls while the browser plays
+ * (docs/SPEC-perf-panel.md): one sentence on what
  * limits playback, four KPI cards, and every quality at every frame rate,
  * each saying whether it fits — click one to play it. *compact*: the phone's
  * Playback sheet.
  */
 export default function BrowserPerformance({ source, compact }: { source: StreamSource | null; compact?: boolean }) {
-  const framesUrl = framesUrlOf(source)
-  const options = useMediaOptions(framesUrl ?? undefined, framesUrl !== null)
+  const polled = source?.url
+  const options = useMediaOptions(polled, source !== null)
   const fps = useBrowserFps()
-  // A master with its own qualities (YouTube) is re-encoded only at another
-  // rate than its own, as the player switches (see VideoPane).
-  const url = ladderUrlOf(source)
-    ?? (options && options.frame_rates.includes(fps) && Math.abs(fps - options.fps) > 0.5 ? framesUrl : null)
-  // Straight from the source's own master: nothing is encoded, but the machine,
-  // the connection and the player are still measured, against the same ladder.
-  const direct = framesUrl !== null && url === null
-  const polled = url ?? framesUrl
   const quality = useBrowserQuality()
   const controls = useBrowserPlayerControls()
+  // Untouched, nothing is encoded, but the machine, the connection and the
+  // player are still measured, against the same ladder.
+  const direct = controls?.mode === 'untouched'
   const preparing = options?.ai === 'preparing'
   const [setup] = useAiSetup(preparing)
   // The connection's speed is kept from the last segment while nothing is fetched.
@@ -72,7 +67,9 @@ export default function BrowserPerformance({ source, compact }: { source: Stream
   }, [polled, direct])
 
   if (!polled || !controls) return null
-  if (!options || !options.heights.length || !sample) return <p className="text-xs text-base-content/60">Measuring…</p>
+  // A video the server cannot measure has nothing to compare.
+  if (options && !options.heights.length) return null
+  if (!options || !sample) return <p className="text-xs text-base-content/60">Measuring…</p>
 
   const src = options.fps
   const offered = options.frame_rates

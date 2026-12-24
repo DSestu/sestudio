@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { useMediaPlayer, useMediaState } from '@vidstack/react'
-import type { StreamSource } from '../../api'
 import { lastMediaFetch, watchMediaFetches } from '../../mediaFetches'
 import { connectionSlow, mbps, serverSlow } from '../../playbackDiagnosis'
 import { DOWNLOADED_PROVIDER } from '../../providers'
@@ -32,7 +31,11 @@ export function bufferedAhead(buffered: TimeRanges, t: number): number {
  * which excludes a plain file the `<video>` fetches itself — how long the
  * server sat on the last chunk versus how fast it then arrived.
  */
-export default function BufferingInfo({ source }: { source: StreamSource }) {
+export default function BufferingInfo({ provider, transcoded }: {
+  provider: string
+  /** The server re-encodes it as it plays: the wait is the server's, not the host's. */
+  transcoded: boolean
+}) {
   const player = useMediaPlayer()
   const waiting = useMediaState('waiting')
   const [stall, setStall] = useState<{ since: number; now: number; rate: number | null } | null>(null)
@@ -63,16 +66,13 @@ export default function BufferingInfo({ source }: { source: StreamSource }) {
   const { since, now, rate } = stall
 
   const stalled = Math.round((now - since) / 1000)
-  const local = source.provider === DOWNLOADED_PROVIDER
-  // A provider's stream played through the server's re-encode: the wait is
-  // the server's, not the host's.
-  const transcoded = source.kind === 'hls' && (local || Boolean(source.transcode_url))
+  const local = provider === DOWNLOADED_PROVIDER
   const what = local
     ? transcoded ? 'Your file, transcoded by the server as it plays' : 'Your file, sent as is'
     : transcoded
-      ? `From ${source.provider}, re-encoded by the server as it plays`
-      : `Streaming from ${source.provider}`
-  const server = local || transcoded ? 'server' : source.provider
+      ? `From ${provider}, re-encoded by the server as it plays`
+      : `Streaming from ${provider}`
+  const server = local || transcoded ? 'server' : provider
   // Only a chunk that finished during this stall describes it.
   const fetched = lastMediaFetch()
   const fresh = fetched && fetched.at >= since ? fetched : null

@@ -244,7 +244,7 @@ def tv_run_from(
     def run_from(start: float, settings: TvSettings) -> _TvRun:
         rung, asked, audio, lang = settings
         subtitle = subtitle_of(lang) if lang and subtitle_of else None
-        fps, drawn = tv_encode.tv_fps(asked, source_fps)
+        fps, drawn = tv_encode.tv_fps(asked, source_fps, rung)
         if drawn:
             return _TvRun(
                 tv_encode.tv_drawn_encode(

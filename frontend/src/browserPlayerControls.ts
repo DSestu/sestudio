@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import type { PlayMode } from './api'
 
 // Bridges the in-browser player's controls to surfaces that live outside the
 // watch view — namely the mini-player (issue #20), which needs play/pause and
@@ -6,6 +7,8 @@ import { useSyncExternalStore } from 'react'
 // itself here while mounted.
 
 export interface BrowserPlayerControls {
+  /** How the video plays: as it is, re-encoded by the server, or with AI frames. */
+  mode: PlayMode
   isPaused: boolean
   playPause: () => void
   /** Seek to a position (seconds) and resume — used to hand a stopped cast's

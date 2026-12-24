@@ -370,7 +370,7 @@ def _plan(c: TestClient, s: dict) -> dict:
 
 
 def test_cast_plan_mints_a_token_that_works_without_a_cookie(c, folder, monkeypatch):
-    monkeypatch.setattr(cast.downloaded, "browser_can_play", lambda f: True)
+    monkeypatch.setattr(downloaded, "browser_can_play", lambda f: True)
     s = _make_private(c, folder)
     key = _key(s)
     unauth = c.post(

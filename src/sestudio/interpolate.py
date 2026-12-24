@@ -1116,6 +1116,18 @@ def sustains(fps: float, source_fps: float, width: int, height: int) -> bool:
     return found is not None and found >= 1 / _HEADROOM
 
 
+def offered(fps: int, source_fps: float, width: int, height: int) -> int:
+    """*fps* if a video of *source_fps* can be played at it, else 0: the
+    source's own rate. Dropping frames always can; drawing them needs a GPU
+    that keeps up at *width* x *height*."""
+    if not fps or not source_fps or abs(fps - source_fps) <= 0.5:
+        return 0
+    if fps < source_fps:
+        return fps
+    draws = status().get("gpu") and sustains(fps, source_fps, width, height)
+    return fps if draws else 0
+
+
 def realtime(fps: float, source_fps: float, width: int, height: int) -> float | None:
     """How many times faster than playback this machine draws *source_fps* up
     to *fps* at *width* x *height*, as measured once; None when it cannot draw."""

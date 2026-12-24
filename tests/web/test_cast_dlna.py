@@ -7,9 +7,10 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from sestudio import downloaded
 from sestudio.web.app import create_app
 from sestudio.web.proxy import sign
-from sestudio.web.routes import cast
+from sestudio.web.routes import cast, plan
 from sestudio.web.routes.stream import short_token
 from tests.fake_dlna_tv import FakeTv
 
@@ -149,8 +150,8 @@ def test_play_provider_hls_goes_to_the_tv_re_encoded(client, monkeypatch):
 
     monkeypatch.setattr(cast, "_local_ip_for", lambda host: "192.168.1.20")
     monkeypatch.setattr(cast.dlna, "play_on_renderer", fake_play)
-    probe = cast.downloaded.StreamProbe(1320.0, 1920, 1080, 0, 0, False, True)
-    monkeypatch.setattr(cast.downloaded, "probe_stream", lambda url, hls: probe)
+    probe = downloaded.StreamProbe(1320.0, 1920, 1080, 0, 0, False, True)
+    monkeypatch.setattr(downloaded, "probe_stream", lambda url, hls: probe)
     proxied = _proxied(client, "https://cdn.example/master.m3u8")
     resp = client.post(
         "/api/cast/dlna/play",
@@ -176,11 +177,11 @@ def test_play_youtube_at_a_quality_reads_only_that_variant(client, monkeypatch):
 
     def fake_probe(url, hls):
         read.append(url)
-        return cast.downloaded.StreamProbe(212.0, 854, 480, 0, 0, False, True)
+        return downloaded.StreamProbe(212.0, 854, 480, 0, 0, False, True)
 
     monkeypatch.setattr(cast, "_local_ip_for", lambda host: "192.168.1.20")
     monkeypatch.setattr(cast.dlna, "play_on_renderer", fake_play)
-    monkeypatch.setattr(cast.downloaded, "probe_stream", fake_probe)
+    monkeypatch.setattr(downloaded, "probe_stream", fake_probe)
     token = sign(
         client.app.state.proxy_secret,
         "https://manifest.googlevideo.com/index.m3u8",
@@ -214,8 +215,8 @@ def test_play_provider_mp4_at_a_lighter_quality_is_re_encoded(client, monkeypatc
 
     monkeypatch.setattr(cast, "_local_ip_for", lambda host: "192.168.1.20")
     monkeypatch.setattr(cast.dlna, "play_on_renderer", fake_play)
-    probe = cast.downloaded.StreamProbe(1320.0, 1920, 1080, 0, 0, False, False)
-    monkeypatch.setattr(cast.downloaded, "probe_stream", lambda url, hls: probe)
+    probe = downloaded.StreamProbe(1320.0, 1920, 1080, 0, 0, False, False)
+    monkeypatch.setattr(downloaded, "probe_stream", lambda url, hls: probe)
     resp = client.post(
         "/api/cast/dlna/play",
         json={
@@ -255,20 +256,20 @@ def _cast_stored(
     monkeypatch.setattr(cast, "_local_ip_for", lambda host: "192.168.1.20")
     monkeypatch.setattr(cast.dlna, "play_on_renderer", fake_play)
     monkeypatch.setattr(
-        cast,
+        plan,
         "_resolved",
         lambda path, storage="local", _private=False: (
             calls.update(storage=storage) or Path("/films") / path
         ),
     )
-    monkeypatch.setattr(cast.downloaded, "browser_can_play", lambda f: playable)
+    monkeypatch.setattr(downloaded, "browser_can_play", lambda f: playable)
     monkeypatch.setattr(cast.tv_encode, "tv_subtitle", lambda f, lang: subtitle)
-    monkeypatch.setattr(cast.downloaded, "duration_of", lambda f: 8160.0)
+    monkeypatch.setattr(downloaded, "duration_of", lambda f: 8160.0)
     # A 4K film: lighter steps exist both above and below 1080p.
     monkeypatch.setattr(
-        cast.downloaded,
+        downloaded,
         "tracks_of",
-        lambda f: cast.downloaded.MediaTracks(
+        lambda f: downloaded.MediaTracks(
             audio=[], subtitles=[], video_width=3840, video_height=2160
         ),
     )
@@ -368,12 +369,13 @@ def test_no_qualities_are_offered_before_anything_is_cast(client):
 
 
 def test_options_say_when_ai_is_still_being_fetched(client, monkeypatch):
-    tracks = cast.downloaded.MediaTracks(
+    tracks = downloaded.MediaTracks(
         audio=[], subtitles=[], video_width=1920, video_height=1080, video_fps=24.0
     )
-    monkeypatch.setattr(cast.downloaded, "tracks_of", lambda f: tracks)
+    monkeypatch.setattr(downloaded, "tracks_of", lambda f: tracks)
+    monkeypatch.setattr(downloaded, "duration_of", lambda f: 8160.0)
     monkeypatch.setattr(
-        cast,
+        plan,
         "_resolved",
         lambda path, _storage="local", _private=False: Path("/films") / path,
     )
@@ -392,12 +394,13 @@ def test_options_say_when_ai_is_still_being_fetched(client, monkeypatch):
 
 
 def test_options_say_how_fast_each_drawn_setting_draws(client, monkeypatch):
-    tracks = cast.downloaded.MediaTracks(
+    tracks = downloaded.MediaTracks(
         audio=[], subtitles=[], video_width=1920, video_height=1080, video_fps=24.0
     )
-    monkeypatch.setattr(cast.downloaded, "tracks_of", lambda f: tracks)
+    monkeypatch.setattr(downloaded, "tracks_of", lambda f: tracks)
+    monkeypatch.setattr(downloaded, "duration_of", lambda f: 8160.0)
     monkeypatch.setattr(
-        cast,
+        plan,
         "_resolved",
         lambda path, _storage="local", _private=False: Path("/films") / path,
     )
@@ -423,12 +426,13 @@ def test_options_say_how_fast_each_drawn_setting_draws(client, monkeypatch):
     [({"gpu": False, "available": True}, "no_gpu"), ({"disabled": True}, "disabled")],
 )
 def test_options_say_why_no_rate_is_drawn(client, monkeypatch, status, state):
-    tracks = cast.downloaded.MediaTracks(
+    tracks = downloaded.MediaTracks(
         audio=[], subtitles=[], video_width=1920, video_height=1080, video_fps=24.0
     )
-    monkeypatch.setattr(cast.downloaded, "tracks_of", lambda f: tracks)
+    monkeypatch.setattr(downloaded, "tracks_of", lambda f: tracks)
+    monkeypatch.setattr(downloaded, "duration_of", lambda f: 8160.0)
     monkeypatch.setattr(
-        cast,
+        plan,
         "_resolved",
         lambda path, _storage="local", _private=False: Path("/films") / path,
     )
@@ -462,16 +466,17 @@ def test_options_say_why_no_rate_is_drawn(client, monkeypatch, status, state):
 def test_frame_rates_offered_depend_on_the_source_and_the_gpu(
     client, monkeypatch, source_fps, gpu, speed, offered
 ):
-    tracks = cast.downloaded.MediaTracks(
+    tracks = downloaded.MediaTracks(
         audio=[],
         subtitles=[],
         video_width=1920,
         video_height=1080,
         video_fps=source_fps,
     )
-    monkeypatch.setattr(cast.downloaded, "tracks_of", lambda f: tracks)
+    monkeypatch.setattr(downloaded, "tracks_of", lambda f: tracks)
+    monkeypatch.setattr(downloaded, "duration_of", lambda f: 8160.0)
     monkeypatch.setattr(
-        cast,
+        plan,
         "_resolved",
         lambda path, _storage="local", _private=False: Path("/films") / path,
     )
