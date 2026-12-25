@@ -48,7 +48,7 @@ export default function BrowseList({ cards, onSelect, mark }: Props) {
                 </span>
               )}
               {card.year > 0 && (
-                <span className="text-base-content/50 text-xs font-mono">{card.year}</span>
+                <span className="text-base-content/60 text-xs font-mono">{card.year}</span>
               )}
               <RatingBadge rating={card.rating} />
               {card.open.card && (
@@ -57,7 +57,7 @@ export default function BrowseList({ cards, onSelect, mark }: Props) {
             </div>
 
             {card.genres.length > 0 && (
-              <p className="text-xs text-base-content/50">{card.genres.slice(0, 4).join(' · ')}</p>
+              <p className="text-xs text-base-content/60">{card.genres.slice(0, 4).join(' · ')}</p>
             )}
 
             {card.overview && (

@@ -38,7 +38,7 @@ export default function SourcePicker({ catalogs, catalogId }: { catalogs: Catalo
             {isTmdb && <TmdbBadge />}
           </h2>
           {current?.description && (
-            <p className="text-sm text-base-content/50">{current.description}</p>
+            <p className="text-sm text-base-content/60">{current.description}</p>
           )}
         </div>
         {current?.url && (
@@ -64,13 +64,13 @@ export default function SourcePicker({ catalogs, catalogId }: { catalogs: Catalo
       >
         <span className="flex items-center gap-2 text-xl font-bold">
           {current?.label ?? catalogId}
-          <svg className="w-4 h-4 text-base-content/50" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
+          <svg className="w-4 h-4 text-base-content/60" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" d="M6 9l6 6 6-6" />
           </svg>
           {isTmdb && <TmdbBadge />}
         </span>
         {current?.description && (
-          <span className="block text-xs text-base-content/50">{current.description}</span>
+          <span className="block text-xs text-base-content/60">{current.description}</span>
         )}
         <span className="sr-only">Change source</span>
       </button>
@@ -305,9 +305,9 @@ export function DiscoverMenu({
                         <span className="flex items-center gap-1.5 text-sm font-semibold">
                           <SourceIcon id={c.id} label={c.label} className="w-4 h-4" />
                           <span className="truncate">{c.label}</span>
-                          <span className="ml-auto text-base-content/50" aria-hidden="true">{isOn(c.id) ? '✓' : '›'}</span>
+                          <span className="ml-auto text-base-content/60" aria-hidden="true">{isOn(c.id) ? '✓' : '›'}</span>
                         </span>
-                        <span className="block truncate text-[11px] text-base-content/50">{c.description.split(' · ')[0]}</span>
+                        <span className="block truncate text-[11px] text-base-content/60">{c.description.split(' · ')[0]}</span>
                       </span>
                     </button>
                   ))}
@@ -435,7 +435,7 @@ const BUTTON_GAP = 12
 
 function SectionTitle({ children }: { children: ReactNode }) {
   return (
-    <h4 className="mt-4 mb-2 px-1 text-[11px] font-bold uppercase tracking-wide text-base-content/50">
+    <h4 className="mt-4 mb-2 px-1 text-[11px] font-bold uppercase tracking-wide text-base-content/60">
       {children}
     </h4>
   )

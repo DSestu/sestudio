@@ -30,8 +30,8 @@ export default function CreatorLinks({ variant, onPick }: Props) {
   return (
     <>
       <p className={rail
-        ? 'px-2 pt-2 pb-0.5 text-[10px] font-bold uppercase tracking-wide text-base-content/40'
-        : 'mt-4 mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/50'}
+        ? 'px-2 pt-2 pb-0.5 text-[10px] font-bold uppercase tracking-wide text-base-content/60'
+        : 'mt-4 mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60'}
       >
         Creators
       </p>
@@ -60,7 +60,7 @@ export default function CreatorLinks({ variant, onPick }: Props) {
               <SourceIcon id={c.id} label={c.label} className={rail ? 'w-5 h-5 m-0.5' : 'w-5 h-5'} />
               <span className="min-w-0 flex-1">
                 <span className="block text-[13px] font-medium leading-tight">{c.label}</span>
-                <span className="block truncate text-[10.5px] leading-tight text-base-content/45">{detail}</span>
+                <span className="block truncate text-[10.5px] leading-tight text-base-content/60">{detail}</span>
               </span>
               {fresh > 0 && (
                 <span className="badge badge-xs border-0 bg-success/15 text-success font-semibold" aria-label={`${fresh} new`}>
