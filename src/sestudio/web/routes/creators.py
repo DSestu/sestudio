@@ -36,10 +36,23 @@ def _creator_site(request: Request, url: str) -> _YtDlpSite:
     raise HTTPException(status_code=400, detail="Not a YouTube or Twitch link")
 
 
+def _link_site(request: Request, url: str) -> _YtDlpSite:
+    """The site that plays a pasted link: YouTube, Twitch, or any other page."""
+    for site in request.app.state.sites.values():
+        if site.owns_url(url):
+            if isinstance(site, _YtDlpSite):
+                return site
+            raise HTTPException(
+                status_code=400,
+                detail=f"That is a {site.display_name} page: search for its title instead",
+            )
+    return request.app.state.sites["web"]
+
+
 @router.get("/link")
 async def get_link(url: str, request: Request) -> dict[str, Any]:
-    """What a pasted YouTube or Twitch link points at, for its card."""
-    site = _creator_site(request, url)
+    """What a pasted link points at, for its card."""
+    site = _link_site(request, url)
     try:
         return await asyncio.to_thread(site.video, url)
     except SiteError as exc:

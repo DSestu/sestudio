@@ -1,9 +1,9 @@
-// Pasted YouTube and Twitch links: which site they are on, what they point at,
+// Pasted links: which site they are on, what they point at,
 // and how a video's details read.
 
 import { useEffect, useState } from 'react'
 import type { VideoInfo } from './api'
-import { fetchLink } from './api'
+import { fetchLink, WEB_SOURCE } from './api'
 import { timeAgo } from './notifications'
 
 // Mirrors the hosts the server's YouTube and Twitch sites own.
@@ -15,14 +15,30 @@ const HOSTS: Record<string, string> = {
   'clips.twitch.tv': 'twitch',
 }
 
-/** 'youtube' or 'twitch' when the text is a link to one, else null. */
+/** The source that plays a pasted link: 'youtube', 'twitch', or 'web' for any
+ *  other web address; null for text that is no link. */
 export function linkSource(text: string): string | null {
   try {
-    return HOSTS[new URL(text.trim()).hostname.replace(/^(www|m)\./, '')] ?? null
+    const url = new URL(text.trim())
+    if (!/^https?:$/.test(url.protocol)) return null
+    return HOSTS[url.hostname.replace(/^(www|m)\./, '')] ?? WEB_SOURCE
   } catch {
     return null
   }
 }
+
+/** The site a link is on, as shown: its host without "www.". */
+export function linkHost(url: string): string {
+  try {
+    return new URL(url.trim()).hostname.replace(/^www\./, '')
+  } catch {
+    return ''
+  }
+}
+
+/** Wait after the last keystroke before a typed link is looked up: the server
+ *  fetches whatever address it is given, so not every half of one. */
+export const LINK_WAIT_MS = 400
 
 export interface LinkState {
   info?: VideoInfo
@@ -30,18 +46,21 @@ export interface LinkState {
   loading: boolean
 }
 
-/** What a pasted link points at; null for no link. */
-export function useLink(url: string | null): LinkState {
+/** What a pasted link points at; null for no link. *wait* is for a field still
+ *  being typed in (see LINK_WAIT_MS). */
+export function useLink(url: string | null, wait = 0): LinkState {
   const [state, setState] = useState<{ url: string; info?: VideoInfo; error?: string } | null>(null)
   useEffect(() => {
     if (!url) return
     let live = true
-    fetchLink(url).then(
-      info => { if (live) setState({ url, info }) },
-      (e: Error) => { if (live) setState({ url, error: e.message }) },
-    )
-    return () => { live = false }
-  }, [url])
+    const timer = setTimeout(() => {
+      fetchLink(url).then(
+        info => { if (live) setState({ url, info }) },
+        (e: Error) => { if (live) setState({ url, error: e.message }) },
+      )
+    }, wait)
+    return () => { live = false; clearTimeout(timer) }
+  }, [url, wait])
   const current = url && state?.url === url ? state : null
   return { info: current?.info, error: current?.error, loading: !!url && !current }
 }

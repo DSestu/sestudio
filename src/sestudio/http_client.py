@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import http.cookiejar
+import threading
+import uuid
 from collections.abc import Iterator
+from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
@@ -40,17 +44,29 @@ class _CurlStream(httpx.SyncByteStream):
 class _ImpersonatingTransport(httpx.BaseTransport):
     """httpx transport sending requests through curl_cffi with Chrome's TLS handshake."""
 
-    def __init__(self, verify: bool) -> None:
+    def __init__(self, verify: bool, proxy: str | None = None) -> None:
+        from curl_cffi import CurlOpt
         from curl_cffi import requests as curl_requests
 
-        self._session = curl_requests.Session(impersonate="chrome", verify=verify)
+        self._session = curl_requests.Session(
+            impersonate="chrome",
+            verify=verify,
+            proxy=proxy,
+            # Else a NO_PROXY in the environment goes round the proxy asked for.
+            curl_options={CurlOpt.NOPROXY: ""} if proxy else None,
+        )
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         timeout = request.extensions.get("timeout", {})
         resp = self._session.request(
             request.method,
             str(request.url),
-            headers={k: v for k, v in request.headers.items() if k.lower() != "host"},
+            headers={
+                k: v
+                for k, v in request.headers.items()
+                # httpx's own User-Agent would give Chrome's handshake away.
+                if k.lower() != "host" and not v.startswith("python-httpx/")
+            },
             data=request.read() or None,
             stream=True,
             allow_redirects=False,  # httpx follows redirects itself
@@ -79,5 +95,47 @@ def new_client(*, impersonate: bool = False, **kwargs: Any) -> httpx.Client:
     kwargs.setdefault("follow_redirects", True)
     kwargs.setdefault("verify", VERIFY_TLS)
     if impersonate:
-        kwargs["transport"] = _ImpersonatingTransport(verify=kwargs["verify"])
+        # httpx would route around the transport if it were given the proxy itself.
+        kwargs["transport"] = _ImpersonatingTransport(
+            verify=kwargs["verify"], proxy=kwargs.pop("proxy", None)
+        )
     return httpx.Client(**kwargs)
+
+
+@dataclass(eq=False)
+class Upstream:
+    """How the media behind a pasted link is fetched: what got its page past the
+    site has to be used for its stream too (docs/SPEC-open-links.md §3.3)."""
+
+    headers: dict[str, str]
+    cookies: http.cookiejar.CookieJar
+    impersonate: bool = False
+    warp: bool = False
+    # What the stream proxy's tokens name it by.
+    id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
+    _client: httpx.Client | None = field(default=None, repr=False)
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+    def client(self) -> httpx.Client:
+        """A client for one request; give it back to `release`."""
+        from sestudio import guard
+
+        options = {"proxy": guard.proxy_url(self.warp), "cookies": self.cookies}
+        # curl_cffi sessions are not meant to be shared between threads.
+        if self.impersonate:
+            return new_client(impersonate=True, **options)
+        with self._lock:
+            if self._client is None:
+                self._client = new_client(**options)
+            return self._client
+
+    def release(self, client: httpx.Client) -> None:
+        if client is not self._client:
+            client.close()
+
+    def dress(self, headers: dict[str, str]) -> dict[str, str]:
+        """*headers* as this stream's site expects them."""
+        out = {**headers, **self.headers}
+        if self.impersonate and "User-Agent" not in self.headers:
+            out.pop("User-Agent", None)  # Chrome's own, matching its handshake
+        return out

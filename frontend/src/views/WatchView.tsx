@@ -7,7 +7,7 @@ import type {
 import type { DownloadedTrack, StreamSubtitle } from '../api'
 import {
   checkDownloads, DOWNLOADED_SOURCE, FOLDER_SOURCE, downloadedFileUrl,
-  downloadedTracks, postDownloads,
+  downloadedTracks, postDownloads, WEB_SOURCE,
 } from '../api'
 import ConfirmDownloadModal from '../components/ConfirmDownloadModal'
 import { pickHost } from '../downloadPrefs'
@@ -326,7 +326,7 @@ export default function WatchView({
   // loads, and candidates are matched on it, so a lookup fired before then finds
   // nothing and — being remembered as done — never retries. That is what left
   // every season past the first showing its own site alone.
-  // A YouTube or Twitch video is on no other site: no lookup to spend.
+  // A video (YouTube, Twitch, a pasted link) is on no other site: no lookup to spend.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (!isVideo && !isFolder) loadSiteSources() }, [seriesName, sourceId, sourceUrl, season, detail, isVideo, isFolder])
   // The copy on disk is not a site, and it already has its own row in the
@@ -876,7 +876,8 @@ export default function WatchView({
   // The language toggle: VF or VOST, each the title's first language in it.
   const rank = (l: string) => (LANG_ORDER.includes(l) ? LANG_ORDER.indexOf(l) : LANG_ORDER.length)
   const titleLangs = allLangs.filter(l => l !== UNKNOWN_LANG).sort((a, b) => rank(a) - rank(b))
-  const langCats = LANG_CATS.map(c => ({ id: c.id, label: c.label, available: titleLangs.some(l => c.codes.includes(l)) }))
+  // A pasted link has no versions to choose from.
+  const langCats = sourceId === WEB_SOURCE ? [] : LANG_CATS.map(c => ({ id: c.id, label: c.label, available: titleLangs.some(l => c.codes.includes(l)) }))
   const pickCat = (id: string) => {
     const c = LANG_CATS.find(x => x.id === id)
     if (!c || c.codes.includes(activeLang)) return
@@ -1223,7 +1224,7 @@ export default function WatchView({
       : active && !downloadedActive
         ? { sub: active === sourceId ? site : `${activeHost} · ${site}` }
         : { sub: `${streamSites.length} ${streamSites.length === 1 ? 'site' : 'sites'} · ${streamHosts} ${streamHosts === 1 ? 'host' : 'hosts'}` }
-  const onlineCat = catOf(activeLang)
+  const onlineCat = sourceId === WEB_SOURCE ? undefined : catOf(activeLang)
   const pickDisk = () => {
     setSourcesOpen(false)
     if (!playing) { onRequestPlayback(currentNumber ?? undefined); return }

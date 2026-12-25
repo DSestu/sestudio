@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import type { CatalogInfo, SeasonCard } from '../../api'
+import { type CatalogInfo, type SeasonCard, videoSeasonCard } from '../../api'
 import { usePhoneStripShown } from '../../phoneStrip'
 import { closeDiscoverMenu, closeDiscoverMenuThen, openDiscoverMenu, setDiscoverTall, useDiscoverMenuOpen } from '../../discoverMenu'
 import { useModalBack } from '../../useModalBack'
@@ -8,6 +8,8 @@ import { useSourcePosters } from './sourcePosters'
 import SourceIcon from '../SourceIcon'
 import CreatorLinks from '../CreatorLinks'
 import { type Kind, SEARCH_FIELD, type TitleSearch, clearRecentSearches, useRecentSearches, useTitleSearch } from '../../titleSearch'
+import { LINK_WAIT_MS, linkSource, useLink } from '../../videoLinks'
+import LinkCard from '../search/LinkCard'
 import { RecentSearchChips, SearchIcon, TitleResults } from '../search/SearchParts'
 
 // TMDB lists titles to look up on the sites rather than playing any itself,
@@ -139,8 +141,11 @@ export function DiscoverMenu({
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState<Kind>('all')
   const q = query.trim()
+  // A pasted link gets a card to play it, not a title search.
+  const linkSite = linkSource(q)
+  const link = useLink(open && linkSite ? q : null, LINK_WAIT_MS)
   const search = useTitleSearch(
-    q, kind, { preferredSite, mergeByTmdb, collapseSeasons }, catalogs.some(c => c.id === TMDB),
+    linkSite ? '' : q, kind, { preferredSite, mergeByTmdb, collapseSeasons }, catalogs.some(c => c.id === TMDB),
   )
   // Searching, the panel grows to the top of the screen and stays there, so
   // the keyboard can't cover the results and their count can't resize it. It
@@ -218,7 +223,7 @@ export function DiscoverMenu({
             role="search"
             onSubmit={e => {
               e.preventDefault()
-              if (q) void submitSearch(query, () => closeDiscoverMenuThen(() => onSearchTerm(q, kind)), () => { setQuery(''); closeDiscoverMenu() })
+              if (q && !linkSite) void submitSearch(query, () => closeDiscoverMenuThen(() => onSearchTerm(q, kind)), () => { setQuery(''); closeDiscoverMenu() })
             }}
             className="px-4 pt-4 pb-3 shrink-0"
           >
@@ -231,15 +236,24 @@ export function DiscoverMenu({
                 onFocus={() => setExpanded(true)}
                 onBlur={foldIfEmpty}
                 onChange={e => setQuery(e.target.value)}
-                placeholder="Search titles on every source"
-                aria-label="Search titles on every source"
+                placeholder="Search, or paste any video link"
+                aria-label="Search, or paste any video link"
                 enterKeyHint="search"
                 className="grow bg-transparent outline-none text-sm min-w-0"
               />
             </label>
           </form>
 
-          {q ? (
+          {linkSite ? (
+            <div className="px-3 pb-4 overflow-y-auto">
+              <LinkCard
+                link={link}
+                url={q}
+                source={linkSite}
+                onPlay={v => closeDiscoverMenuThen(() => onOpenCard(videoSeasonCard(v)))}
+              />
+            </div>
+          ) : q ? (
             <PhoneResults
               search={search}
               query={q}

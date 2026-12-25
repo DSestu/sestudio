@@ -62,7 +62,7 @@ from sestudio.web.routes import (
 )
 from sestudio.watchers.poller import run_poller, watchers_enabled
 from sestudio.web import forward
-from sestudio.web.routes.stream import _proxy_url
+from sestudio.web.routes.stream import _proxy_url, keep_upstream
 from sestudio.web.worker import JobStore
 
 logger = logging.getLogger(__name__)
@@ -303,7 +303,11 @@ def create_app(live_domain: str | None = None) -> FastAPI:
         if port is None:
             return None
         path = _proxy_url(
-            app.state.proxy_secret, source.url, source.referer, source.provider
+            app.state.proxy_secret,
+            source.url,
+            source.referer,
+            source.provider,
+            keep_upstream(source.upstream),
         )
         return f"http://127.0.0.1:{port}{path}"
 

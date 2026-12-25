@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { linkSource, uploadCadence } from './videoLinks'
+import { linkHost, linkSource, uploadCadence } from './videoLinks'
 
 describe('linkSource', () => {
   it('recognises YouTube and Twitch links', () => {
@@ -7,9 +7,15 @@ describe('linkSource', () => {
     expect(linkSource(' https://youtu.be/abc ')).toBe('youtube')
     expect(linkSource('https://m.twitch.tv/videos/1')).toBe('twitch')
   })
-  it('leaves titles and other sites to the search', () => {
+  it('hands any other web address to the web source', () => {
+    expect(linkSource('https://notyoutube.com/watch')).toBe('web')
+    expect(linkSource(' http://example.org/a.mp4 ')).toBe('web')
+    expect(linkHost(' https://www.example.org/a.mp4')).toBe('example.org')
+  })
+  it('leaves titles to the search', () => {
     expect(linkSource('dune')).toBeNull()
-    expect(linkSource('https://notyoutube.com/watch')).toBeNull()
+    expect(linkSource('alien: romulus')).toBeNull()
+    expect(linkSource('file:///etc/passwd')).toBeNull()
   })
 })
 

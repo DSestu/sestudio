@@ -165,6 +165,9 @@ class TtlCache:
         self._items[key] = (time.monotonic(), value)
         return value
 
+    def drop(self, key: str) -> None:
+        self._items.pop(key, None)
+
 
 # --- TMDB -------------------------------------------------------------------
 

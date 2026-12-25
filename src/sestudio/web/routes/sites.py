@@ -25,6 +25,7 @@ async def list_sites(request: Request) -> list[dict[str, Any]]:
             "enabled": site.id not in disabled,
         }
         for site in request.app.state.sites.values()
+        if site.home_url  # a pasted link's site is not one to turn off
     ]
 
 

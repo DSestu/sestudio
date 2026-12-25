@@ -1,3 +1,5 @@
+import { WEB_SOURCE } from './api'
+
 // How a source is drawn wherever it appears: a colour and two letters taken
 // from its name, so it looks the same in the chips, the panel and on cards.
 
@@ -26,6 +28,6 @@ export function sourceIcon(id: string): string | undefined {
   return ICONS.get(id)
 }
 
-/** Sources whose titles are single videos from a channel (YouTube, Twitch),
+/** Sources whose titles are single videos (YouTube, Twitch, a pasted link),
  *  not films or series. */
-export const VIDEO_SOURCES: ReadonlySet<string> = new Set(['youtube', 'twitch'])
+export const VIDEO_SOURCES: ReadonlySet<string> = new Set(['youtube', 'twitch', WEB_SOURCE])

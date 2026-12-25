@@ -143,8 +143,14 @@ export interface SiteInfo {
   enabled: boolean
 }
 
+/** A pasted link to any site but YouTube and Twitch (docs/SPEC-open-links.md). */
+export const WEB_SOURCE = 'web'
+
 /** A link that opens a title's page on its own site, in the browser. */
 export function siteLink(source: string, pageUrl: string): string {
+  // The server only redirects to sites it knows. The page's address comes from
+  // the app's own URL, so anything but a web address goes nowhere.
+  if (source === WEB_SOURCE) return /^https?:\/\//i.test(pageUrl) ? pageUrl : ''
   return `${BASE}/sites/${encodeURIComponent(source)}/open?url=${encodeURIComponent(pageUrl)}`
 }
 

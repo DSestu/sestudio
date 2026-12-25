@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SeasonCard, SiteInfo } from './api'
-import { getSites, searchSeasons } from './api'
+import { getSites, searchSeasons, WEB_SOURCE } from './api'
 import { lookupTmdb } from './useTmdb'
+import { linkHost } from './videoLinks'
 
 /** One place a title can be watched from. */
 export interface AlternateSource {
@@ -155,11 +156,13 @@ export function useAlternateSources({
 
   const sources = useMemo(() => {
     const found = result.identity === identity ? result.cards : []
-    const name = (id: string) => labels.get(id) ?? id
+    // A pasted link is known by its site, not as "Web link".
+    const name = (id: string, url: string) =>
+      (id === WEB_SOURCE && linkHost(url)) || (labels.get(id) ?? id)
     const list: AlternateSource[] = [
       {
         source,
-        label: name(source),
+        label: name(source, pageUrl),
         page_url: pageUrl,
         series_name: seriesName,
         poster_url: '',
@@ -180,7 +183,7 @@ export function useAlternateSources({
       }
       const entry: AlternateSource = {
         source: id,
-        label: name(id),
+        label: name(id, alt.page_url),
         page_url: alt.page_url,
         series_name: alt.series_name,
         poster_url: alt.poster_url,

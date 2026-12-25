@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { SeasonCard } from '../api'
 import { cachedSearch, searchSeasonsCached, videoSeasonCard } from '../api'
 import LinkCard from './search/LinkCard'
-import { linkSource, useLink } from '../videoLinks'
+import { LINK_WAIT_MS, linkSource, useLink } from '../videoLinks'
 import ResponsiveModal from './ResponsiveModal'
 import { submitSearch } from '../privateMode'
 
@@ -14,15 +14,15 @@ interface Props {
   onPartial: (cards: SeasonCard[], query: string) => void
   /** Externally-driven query (e.g. clicking a browse-row card). */
   term?: string | null
-  /** Open a pasted YouTube or Twitch link in the watch view. */
+  /** Open a pasted link in the watch view. */
   onOpenLink?: (card: SeasonCard) => void
 }
 
 export default function SearchBar({ onResults, onPartial, term, onOpenLink }: Props) {
   const [query, setQuery] = useState(term ?? '')
-  // A pasted YouTube or Twitch link opens a sheet to play it instead of a search.
+  // A pasted link opens a sheet to play it instead of a search.
   const linkSite = onOpenLink ? linkSource(query) : null
-  const link = useLink(linkSite ? query.trim() : null)
+  const link = useLink(linkSite ? query.trim() : null, LINK_WAIT_MS)
 
   // Adopt an externally-set term (render-phase, so it lands in the same pass).
   const [prevTerm, setPrevTerm] = useState(term)
@@ -93,7 +93,7 @@ export default function SearchBar({ onResults, onPartial, term, onOpenLink }: Pr
         <input
           ref={inputRef}
           type="search"
-          placeholder="Search, or paste a YouTube or Twitch link"
+          placeholder="Search, or paste any video link"
           aria-label="Search series or films"
           value={query}
           onChange={e => { setQuery(e.target.value); setError(null) }}
@@ -111,6 +111,7 @@ export default function SearchBar({ onResults, onPartial, term, onOpenLink }: Pr
         <ResponsiveModal onClose={() => setQuery('')} boxClassName="max-w-lg">
           <LinkCard
             link={link}
+            url={query}
             source={linkSite}
             onPlay={v => { setQuery(''); onOpenLink(videoSeasonCard(v)) }}
           />

@@ -43,10 +43,17 @@ def sign(
     ttl: int = PROXY_TOKEN_TTL,
     *,
     now: float | None = None,
+    upstream: str = "",
 ) -> str:
-    """Seal a proxy target into a URL-safe ``<payload>.<sig>`` token."""
+    """Seal a proxy target into a URL-safe ``<payload>.<sig>`` token.
+
+    *upstream* names how to fetch it, kept by the server: the payload is signed,
+    not encrypted, so cookies have no place in it.
+    """
     issued = time.time() if now is None else now
     payload = {"u": target_url, "r": referer, "p": provider, "exp": issued + ttl}
+    if upstream:
+        payload["h"] = upstream
     payload_json = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode(
         "utf-8"
     )
@@ -56,7 +63,7 @@ def sign(
 
 
 def verify(secret: bytes, token: str, *, now: float | None = None) -> dict:
-    """Validate *token* and return its ``{u, r, p, exp}`` payload. Raises TokenError.
+    """Validate *token* and return its ``{u, r, p, exp[, h]}`` payload. Raises TokenError.
 
     Performs no I/O: signature and expiry are checked before the caller ever
     touches the network.

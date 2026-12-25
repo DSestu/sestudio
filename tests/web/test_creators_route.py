@@ -33,16 +33,6 @@ def test_link_card_from_yt_dlp(monkeypatch, tmp_path):
     )
 
 
-def test_other_links_are_refused(monkeypatch, tmp_path):
-    monkeypatch.setenv("SESTUDIO_CONFIG", str(tmp_path / "config.json"))
-    client = TestClient(create_app(live_domain="https://fs03.lol"))
-
-    assert (
-        client.get("/api/link", params={"url": "https://example.com"}).status_code
-        == 400
-    )
-
-
 def test_live_asks_twitch_about_followed_channels_only(monkeypatch, tmp_path):
     monkeypatch.setenv("SESTUDIO_CONFIG", str(tmp_path / "config.json"))
     monkeypatch.setenv("SESTUDIO_DB", str(tmp_path / "library.db"))
