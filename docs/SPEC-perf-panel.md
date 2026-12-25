@@ -16,6 +16,13 @@ pickers stay; the matrix is a second way to pick.
 2. **KPI cards**: Source, AI frames, Connection, Player. Each has a figure, a
    bar and, on desktop, a sub-line. The card that limits playback turns amber
    (`lim`: Source, AI) or red (`bad`: Connection, Player) and shows "limits".
+   Where AI can draw, the Player card's bar is a hill over the next 30 s, from
+   what plays now (the white line): flat at the source's frame rate, raised
+   where the frames are AI's. Outlined is ready on the server, filled is in the
+   browser. Both pour left to right: the outline at the GPU's pace, the fill in
+   0.7 s once a piece arrives. The figure counts down ("AI in 7 s"), then says
+   how much the browser holds ("24 s of AI"), and the sub-line stays on the
+   phone. Live streams keep the plain bar: the server has no pieces to place.
 3. **Matrix**: rows are qualities (low to high), columns are offered rates
    (header with an AI tag when drawn). Each cell shows a status word (Fits /
    Tight / N fps / Won't fit), two dots, and Mb/s on desktop only. A blue outline

@@ -360,12 +360,19 @@ async def media_metrics(
     """The machine's load, and how many seconds past *position* the server has
     ready of the media at *url*: ``ahead`` at the source's rate, one segment
     after another; ``ai_ahead`` drawn by AI, wherever they fall. Of the *buffered* seconds the player holds past *position*,
-    ``client_ai`` were sent drawn. ``working``: whether it is making any of it
+    ``client_ai`` were sent drawn; ``ai_pieces``: which segments those are
+    (see ``hls.ai_pieces``). ``working``: whether it is making any of it
     now; if not, having none ready is not it being slow. Without *url*, of the DLNA TV: ``ahead`` is
     what it has been sent beyond *position*, buffered in the TV. None for a URL
     that is not one of the server's re-encodings."""
     load = await asyncio.to_thread(metrics.system)
-    none = {"ai_ahead": None, "client_ai": None, "ai_speed": None, "working": None}
+    none = {
+        "ai_ahead": None,
+        "client_ai": None,
+        "ai_pieces": None,
+        "ai_speed": None,
+        "working": None,
+    }
     if url is None:
         sent = max(0.0, tv_pipe.tv_sent[0] - position)
         return {**load, **none, "ahead": sent}
@@ -380,6 +387,7 @@ async def media_metrics(
         "ahead": raw.ahead(media, position),
         "ai_ahead": drawn.beyond(media, position),
         "client_ai": drawn.sent_within(media, position, position + buffered),
+        "ai_pieces": hls_builds.ai_pieces(media, position),
         # How many times faster than playback its AI frames were last drawn.
         "ai_speed": hls_builds.draw_speed(media),
         "working": raw.working(media) or drawn.working(media),

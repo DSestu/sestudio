@@ -8,6 +8,7 @@ import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 from sestudio import hls_encode, interpolate
 
@@ -218,6 +219,36 @@ def draw_speed(media: str) -> float | None:
     return found[0]
 
 
+#: The segment of each video AI is drawing now, and since when (monotonic).
+#: One at a time (see ``DRAWN``).
+DRAWING: dict[str, tuple[int, float]] = {}
+
+
+def ai_pieces(media: str, position: float) -> list[dict[str, Any]]:
+    """The segments of *media* drawn by AI or being drawn, from the one before
+    *position* on: where each lies in seconds, whether it was ``sent`` to the
+    player, and for how many seconds it has been ``drawing``, None once done."""
+    built = DRAWN.built.get(media)
+    if not built:
+        return []
+    step = hls_encode.HLS_SEGMENT_SECONDS
+    first = int(position // step) - 1
+    since: dict[int, float | None] = dict.fromkeys(list(built[1]))
+    now = DRAWING.get(media)
+    if now is not None and now[0] not in since:
+        since[now[0]] = time.monotonic() - now[1]
+    return [
+        {
+            "start": index * step,
+            "end": (index + 1) * step,
+            "sent": index in built[2],
+            "drawing": since[index],
+        }
+        for index in sorted(since)
+        if index >= first
+    ]
+
+
 #: Where each video plays and when that was said: (position, monotonic time).
 PLAYHEAD: dict[str, tuple[float, float]] = {}
 #: How long a playhead is believed for: the player says it every few seconds
@@ -336,7 +367,11 @@ async def serve_segment(
             for source in sources:
                 source.result()  # on disk, then drawn from there
             start = time.monotonic()
-            path = drawn(j)
+            DRAWING[media] = (j, start)
+            try:
+                path = drawn(j)
+            finally:
+                DRAWING.pop(media, None)
             took = time.monotonic() - start
             if path is not None and took > 0:
                 DRAW_SPEED[media] = (

@@ -9,18 +9,21 @@ const reduce = () => window.matchMedia('(prefers-reduced-motion: reduce)').match
 export function Figure({ value, fmt }: { value: number | string; fmt?: (v: number) => string }) {
   const el = useRef<HTMLSpanElement>(null)
   const state = useRef<{ cur: number | null; raf: number }>({ cur: null, raf: 0 })
+  // Counts again only when this changes: the panel renders many times a second,
+  // and restarting each time would hold the count at its start.
+  const counts = typeof value === 'number' && fmt !== undefined
+  const end = counts ? fmt(value) : String(value)
   useLayoutEffect(() => {
     const node = el.current
     if (!node) return
     const s = state.current
     cancelAnimationFrame(s.raf)
-    if (typeof value !== 'number' || !fmt) {
+    if (typeof value !== 'number' || !counts) {
       s.cur = null
-      node.textContent = String(value)
+      node.textContent = end
       return
     }
     const from = s.cur
-    const end = fmt(value)
     if (from === null || from === value || reduce()) {
       s.cur = value
       node.textContent = end
@@ -36,7 +39,7 @@ export function Figure({ value, fmt }: { value: number | string; fmt?: (v: numbe
       if (k < 1) s.raf = requestAnimationFrame(step)
     }
     s.raf = requestAnimationFrame(step)
-  }, [value, fmt])
+  }, [value, counts, end])
   useLayoutEffect(() => () => cancelAnimationFrame(state.current.raf), [])
   return <span ref={el} />
 }
@@ -85,6 +88,8 @@ export interface Kpi {
   fmt?: (v: number) => string
   unit?: string
   sub?: string
+  /** Kept on the phone too, where the others are left out. */
+  phoneSub?: boolean
   /** 0..1, or a bar of its own (the setup's progress). */
   bar: number | ReactNode
   /** Where the bar's mark sits, 0..1 (real time on the AI card). */
@@ -101,7 +106,8 @@ const STATE_BAR = { lim: 'bg-warning', bad: 'bg-error', off: '' }
 const PREVIEW_BORDER: Record<Fit, string> = { ok: 'border-base-content/40', warn: 'border-warning/80', err: 'border-error/80' }
 
 /** The row of KPI cards: four on desktop (three without AI), in two columns
- *  on the phone, where the sub-lines are left out. */
+ *  on the phone, where the sub-lines are left out but for
+ *  the Player's AI seconds. */
 export default function PerfKpis({ kpis, compact }: { kpis: Kpi[]; compact?: boolean }) {
   const cols = compact ? 'grid-cols-2' : kpis.length === 3 ? 'grid-cols-3' : 'grid-cols-4 max-sm:grid-cols-2'
   return (
@@ -138,7 +144,7 @@ export default function PerfKpis({ kpis, compact }: { kpis: Kpi[]; compact?: boo
                 )}
               </div>
             ) : k.bar)}
-            {!compact && !dashed && <div className="min-h-[15px] text-[11px] leading-[1.35] text-base-content/60">{k.sub}</div>}
+            {(!compact || k.phoneSub) && !dashed && <div className="min-h-[15px] text-[11px] leading-[1.35] text-base-content/60">{k.sub}</div>}
           </div>
         )
       })}

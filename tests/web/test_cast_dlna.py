@@ -635,6 +635,8 @@ def test_media_metrics_report_load_and_what_is_ready_ahead(client, monkeypatch):
     assert body["ahead"] == 11.0
     assert body["ai_ahead"] == 5.0
     assert body["client_ai"] == 5.0
+    piece = {"start": 6.0, "end": 12.0, "sent": True, "drawing": None}
+    assert body["ai_pieces"] == [piece]
     assert body["ai_speed"] is None  # nothing drawn lately
     assert body["working"] is False  # no player waits on it
 
@@ -647,8 +649,18 @@ def test_media_metrics_report_load_and_what_is_ready_ahead(client, monkeypatch):
     )
     assert client.get("/api/media/metrics", params=asked).json()["working"] is True
 
-    # Its last segment drawn in a third of its length: 3x real time.
+    # The next one being drawn for 2 s; a segment long played is left out.
     import time
+
+    monkeypatch.setitem(hls.DRAWING, "Film.avi", (2, time.monotonic() - 2))
+    pieces = hls.ai_pieces("Film.avi", 7)
+    assert pieces[0] == piece and len(pieces) == 2
+    assert pieces[1]["start"] == 12.0 and not pieces[1]["sent"]
+    assert 2 <= pieces[1]["drawing"] < 3
+    assert [p["start"] for p in hls.ai_pieces("Film.avi", 20)] == [12.0]
+    assert hls.ai_pieces("Other.avi", 7) == []
+
+    # Its last segment drawn in a third of its length: 3x real time.
 
     monkeypatch.setitem(hls.DRAW_SPEED, "Film.avi", (3.0, time.monotonic(), (0, 0, 60)))
     assert (
