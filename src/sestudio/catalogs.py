@@ -52,6 +52,9 @@ class FilterField:
     # Always first and never counted as a set filter: "switch" shows every
     # option side by side, "menu" opens them.
     lead: str = ""
+    # The landing page has shelves of its own for each value: choosing one stays
+    # there instead of opening the filtered list.
+    shelves: bool = False
     # The options to show first; the others wait behind "more" ([] = all).
     common: list[str] = field(default_factory=list)
     # The multi this select says how to combine: drawn with it, not on its own.
@@ -78,9 +81,11 @@ class Catalog(ABC):
         """The filters this catalogue offers, given the current values."""
 
     @abstractmethod
-    def shelves(self) -> list[dict[str, Any]]:
+    def shelves(self, values: dict[str, str] | None = None) -> list[dict[str, Any]]:
         """Rows for a landing page: {id, title, cards, values} — `values` are
-        the filters that list the same titles in full ("See all")."""
+        the filters that list the same titles in full ("See all"). Asked with
+        the fields marked `shelves`, and `landing` when it is for Discover's
+        own page rather than a row elsewhere (Home)."""
 
     @abstractmethod
     def discover(self, values: dict[str, str], page: int) -> dict[str, Any]:
@@ -173,8 +178,18 @@ _TMDB_SORTS = [
 # A rating sort needs a floor: without one, page after page is titles nobody
 # has heard of, rated 10 (or 0) by a single vote.
 _RATING_SORT_MIN_VOTES = 200
-# The genres Home shows a row for (TMDB movie genre ids).
-_TMDB_SHELF_GENRES = [28, 35, 878, 27, 16, 18]
+# Coming soon has other questions than what is out: nothing is rated yet.
+_UPCOMING_SORTS = [("popularity.desc", "Soonest"), ("title.asc", "Title A–Z")]
+# The most awaited titles Coming soon lists. All of TMDB by date would start with
+# titles nobody has heard of.
+_UPCOMING_COUNT = 100
+_TMDB_PAGE = 20
+# The genres the landing page shows a shelf for.
+_TMDB_SHELF_GENRES = {
+    "movie": [28, 35, 878, 27, 16, 18],
+    "tv": [80, 35, 18, 10759, 10765, 16],
+}
+_SHELF_SIZE = 12
 _FIRST_YEAR = 1900
 # TMDB stops counting a list just above this.
 _TMDB_COUNTS_TO = 20_000
@@ -260,6 +275,16 @@ class TmdbCatalog(Catalog):
     def _last_year(self) -> int:
         return date.today().year + 5
 
+    def _sorts(self, values: dict[str, str]) -> list[tuple[str, str]]:
+        """The orders on offer. Trending is a list of its own that TMDB cannot
+        filter: it is one only on its own, from its shelf."""
+        if values.get("release") == "upcoming":
+            return _UPCOMING_SORTS
+        if values.get("sort") == "trending" and not set(values) - {"kind", "sort"}:
+            return [("trending", "Trending this week"), *_TMDB_SORTS]
+        return _TMDB_SORTS
+
+    # Every field reloads the schema: the orders depend on what else is set.
     def schema(self, values: dict[str, str]) -> list[FilterField]:
         kind = values.get("kind") if values.get("kind") in ("movie", "tv") else "movie"
         genres = tmdb.genres(kind)
@@ -300,6 +325,7 @@ class TmdbCatalog(Catalog):
                 default="movie",
                 reload=True,
                 lead="switch",
+                shelves=True,
             ),
             FilterField(
                 "sort",
@@ -313,9 +339,10 @@ class TmdbCatalog(Catalog):
                         if v.startswith("vote_average.")
                         else "",
                     }
-                    for v, label in _TMDB_SORTS
+                    for v, label in self._sorts(values)
                 ],
                 default="popularity.desc",
+                reload=True,
                 lead="menu",
             ),
             FilterField(
@@ -356,6 +383,7 @@ class TmdbCatalog(Catalog):
                 [{"value": v, "label": label} for v, label in _TMDB_LANGUAGES],
                 common=[v for v, _ in _TMDB_LANGUAGES[:7]],
                 hint="The language it was made in.",
+                reload=True,
             ),
             FilterField(
                 "score",
@@ -365,6 +393,7 @@ class TmdbCatalog(Catalog):
                 + [{"value": f"{n},10", "label": f"{n}+"} for n in range(6, 10)],
                 default="0,10",
                 hint=f"A minimum also asks for {_SCORE_MIN_VOTES}+ votes.",
+                reload=True,
             ),
             FilterField(
                 "release",
@@ -376,6 +405,7 @@ class TmdbCatalog(Catalog):
                     {"value": "all", "label": "Both"},
                 ],
                 default="out",
+                reload=True,
             ),
         ]
 
@@ -404,11 +434,8 @@ class TmdbCatalog(Catalog):
             for r in results
         ]
 
-    def discover(self, values: dict[str, str], page: int) -> dict[str, Any]:
-        kind = values.get("kind") if values.get("kind") in ("movie", "tv") else "movie"
-        sort = values.get("sort", "")
-        if sort not in dict(_TMDB_SORTS):  # one an old link still carries
-            sort = "popularity.desc"
+    def _request(self, kind: str, sort: str, values: dict[str, str]) -> dict[str, Any]:
+        """What the filters ask of `tmdb.discover`, page aside."""
         genres = split(values.get("genres", ""))
         years = values.get("years", "")
         score = values.get("score", "")
@@ -446,63 +473,132 @@ class TmdbCatalog(Catalog):
             and not set(genres) & set(_TMDB_DAILY_GENRES)
         )
         language = values.get("language", "")
-        res = tmdb.discover(
-            kind,
-            _tmdb_sort(kind, sort),
-            ("," if values.get("match") == "all" else "|").join(genres),
-            min_score=float(min_score),
-            min_votes=min_votes,
-            from_date=from_date,
-            to_date=to_date,
-            page=page,
-            original_language=language if language in dict(_TMDB_LANGUAGES) else "",
-            without_genres="|".join(_TMDB_DAILY_GENRES) if left_out else "",
+        return {
+            "kind": kind,
+            "sort_by": _tmdb_sort(kind, sort),
+            "genres": ("," if values.get("match") == "all" else "|").join(genres),
+            "min_score": float(min_score),
+            "min_votes": min_votes,
+            "from_date": from_date,
+            "to_date": to_date,
+            "original_language": language if language in dict(_TMDB_LANGUAGES) else "",
+            "without_genres": "|".join(_TMDB_DAILY_GENRES) if left_out else "",
+        }
+
+    def discover(self, values: dict[str, str], page: int) -> dict[str, Any]:
+        kind = values.get("kind") if values.get("kind") in ("movie", "tv") else "movie"
+        sort = values.get("sort", "")
+        if sort not in dict(self._sorts(values)):  # one an old link still carries
+            sort = "popularity.desc"
+        if sort == "trending":
+            res = tmdb.trending(kind, page)
+            return {
+                "cards": self._cards(res["results"]),
+                "page": res["page"],
+                "has_more": res["page"] < res["total_pages"],
+                "note": "",
+            }
+        upcoming = values.get("release") == "upcoming"
+        # Coming soon takes the most awaited, whatever order it shows them in.
+        request = self._request(kind, "popularity.desc" if upcoming else sort, values)
+        note = (
+            "News, talk shows and soaps are left out. Pick their genre to see them."
+            if request["without_genres"]
+            else ""
         )
+        if upcoming:
+            return {**self._upcoming(request, sort), "note": note}
+        res = tmdb.discover(**request, page=page)
         return {
             "cards": self._cards(res["results"]),
             "page": res["page"],
             "has_more": res["page"] < res["total_pages"],
             "total": res["total"],
             "total_label": _count(kind, res["total"]),
-            "note": "News, talk shows and soaps are left out. Pick their genre to see them."
-            if left_out
-            else "",
+            "note": note,
         }
 
-    def shelves(self) -> list[dict[str, Any]]:
-        return self._shelves.get("all", self._fetch_shelves)
-
-    def _fetch_shelves(self) -> list[dict[str, Any]]:
-        names = {g["id"]: g["name"] for g in tmdb.genres("movie")}
-        picked = [g for g in _TMDB_SHELF_GENRES if g in names]
-        trending, *rows = parallel(
-            [tmdb.catalog]
-            + [
-                (
-                    lambda g=g: tmdb.discover(
-                        "movie", genres=str(g), to_date=date.today().isoformat()
-                    )["results"][:12]
-                )
-                for g in picked
+    def _upcoming(self, request: dict[str, Any], sort: str) -> dict[str, Any]:
+        """The most awaited titles that match, soonest first, on one page."""
+        pages = parallel(
+            [
+                lambda n=n: tmdb.discover(**request, page=n)
+                for n in range(1, _UPCOMING_COUNT // _TMDB_PAGE + 1)
             ]
         )
-        shelves = [
+        if None in pages:
+            raise tmdb.TmdbUnavailable("TMDB didn't answer")
+        # A title can move from one page to the next between two requests.
+        found = {r["tmdb_id"]: r for p in pages for r in p["results"]}
+        total = min(pages[0]["total"], _UPCOMING_COUNT)
+        return {
+            "cards": self._cards(
+                sorted(
+                    found.values(),
+                    key=lambda r: (
+                        r["title"].casefold()
+                        if sort == "title.asc"
+                        else r["release_date"]
+                    ),
+                )
+            ),
+            "page": 1,
+            "has_more": False,
+            "total": total,
+            "total_label": f"{total} most awaited"
+            if pages[0]["total"] > _UPCOMING_COUNT
+            else _count(request["kind"], total),
+        }
+
+    def shelves(self, values: dict[str, str] | None = None) -> list[dict[str, Any]]:
+        values = values or {}
+        if not values.get("landing"):
+            return self._shelves.get("trending", self._trending_shelf)
+        kind = "tv" if values.get("kind") == "tv" else "movie"
+        return self._shelves.get(kind, lambda: self._fetch_shelves(kind))
+
+    def _trending_shelf(self) -> list[dict[str, Any]]:
+        """Films and series together, for a row outside Discover."""
+        cards = self._cards(tmdb.catalog())
+        if not cards:
+            raise tmdb.TmdbUnavailable("TMDB didn't answer")
+        return [
             {
                 "id": "trending",
                 "title": "Trending this week",
-                "cards": self._cards(trending or []),
-                "values": {},
+                "cards": cards,
+                "values": {"sort": "trending"},
             }
-        ] + [
-            {
-                "id": f"genre-{g}",
-                "title": names[g],
-                "cards": self._cards(row or []),
-                "values": {"kind": "movie", "genres": str(g)},
-            }
-            for g, row in zip(picked, rows)
         ]
-        found = [s for s in shelves if s["cards"]]
+
+    def _fetch_shelves(self, kind: str) -> list[dict[str, Any]]:
+        names = {g["id"]: g["name"] for g in tmdb.genres(kind)}
+        rows: list[tuple[str, str, dict[str, str]]] = [
+            ("good-recent", "Good and recent", _GOOD_AND_RECENT),
+            ("trending", "Trending this week", {"sort": "trending"}),
+            ("upcoming", "Coming soon", {"release": "upcoming"}),
+        ] + [
+            (f"genre-{g}", names[g], {"genres": str(g)})
+            for g in _TMDB_SHELF_GENRES[kind]
+            if g in names
+        ]
+        # Each one is the first of the list "See all" opens.
+        pages = parallel(
+            [
+                lambda values=values: self.discover({"kind": kind, **values}, 1)
+                for _, _, values in rows
+            ]
+        )
+        found = [
+            {
+                "id": id_,
+                "title": title,
+                "cards": page["cards"][:_SHELF_SIZE],
+                "values": {"kind": kind, **values},
+            }
+            for (id_, title, values), page in zip(rows, pages)
+            if page and page["cards"]
+        ]
         if not found:
             # Every row failed: an error offers a retry, and isn't cached.
             raise tmdb.TmdbUnavailable("TMDB didn't answer")

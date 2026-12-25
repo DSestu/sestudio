@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest'
 import type { FilterField } from '../../api'
 import { pickCatalog } from '../../useCatalogs'
 import {
-  folded, labelOf, offered, presetOn, quickOptions, setValues, toggled, togglePreset, typedRange, valueOf, withValue,
+  folded, labelOf, landingValues, matchOf, offered, presetOn, quickOptions, setValues, toggled, togglePreset, typedRange,
+  valueOf, waysOut, withValue,
 } from './values'
 
 const sort: FilterField = {
   key: 'sort', label: 'Sort', type: 'select', options: [], default: 'trending',
   min: 0, max: 0, step: 1, reload: false, max_selected: 0, quick: false,
-  lead: '', common: [], modifies: '', hint: '', sets: {},
+  lead: '', common: [], modifies: '', shelves: false, hint: '', sets: {},
 }
 
 describe('catalogue filter values', () => {
@@ -114,5 +115,33 @@ describe('pickCatalog', () => {
     expect(pickCatalog(catalogs, 'tmdb')).toBe('tmdb')
     expect(pickCatalog(catalogs, 'gone')).toBe('uniquestream')
     expect(pickCatalog([], null)).toBe('')
+  })
+})
+
+describe('leaving an empty list', () => {
+  const kind: FilterField = { ...sort, key: 'kind', default: 'movie', lead: 'switch', shelves: true, options: [{ value: 'movie', label: 'Films' }, { value: 'tv', label: 'Series' }] }
+  const genres: FilterField = { ...sort, key: 'genres', label: 'Genres', type: 'multi', default: '', options: [{ value: '1', label: 'Western' }, { value: '2', label: 'Crime' }] }
+  const match: FilterField = { ...sort, key: 'match', label: 'Match', default: 'any', modifies: 'genres', options: [{ value: 'any', label: 'Any of these' }, { value: 'all', label: 'All of these' }] }
+  const fields = [kind, genres, match]
+
+  it('offers any genre first, then each filter less, and leaves the type alone', () => {
+    const ways = waysOut(fields, { kind: 'tv', genres: '1,2', match: 'all' })
+    expect(ways.map(w => `${w.verb} ${w.label}`)).toEqual(['Match any genre, not all', 'Remove Western', 'Remove Crime'])
+    expect(ways[0].values).toEqual({ kind: 'tv', genres: '1,2' })
+    expect(ways[1].values).toEqual({ kind: 'tv', genres: '2', match: 'all' })
+  })
+
+  it('has nothing to loosen when genres already match on any', () => {
+    expect(waysOut(fields, { genres: '1' }).map(w => w.label)).toEqual(['Western'])
+    expect(waysOut(fields, { kind: 'tv' })).toEqual([])
+  })
+
+  it('names the two ways to combine, and only where there is one to combine', () => {
+    expect(matchOf(fields)?.ways.map(w => w.label)).toEqual(['any genre', 'all genres'])
+    expect(matchOf([kind, genres])).toBeNull()
+  })
+
+  it('keeps only what has shelves of its own', () => {
+    expect(landingValues(fields, { kind: 'tv', genres: '1' })).toEqual({ kind: 'tv' })
   })
 })

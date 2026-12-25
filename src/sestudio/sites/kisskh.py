@@ -282,7 +282,7 @@ class KisskhSite(ContentSite, Catalog):
             "note": "",
         }
 
-    def shelves(self) -> list[dict[str, Any]]:
+    def shelves(self, values: dict[str, str] | None = None) -> list[dict[str, Any]]:
         return self._shelves.get("all", self._fetch_shelves)
 
     def _fetch_shelves(self) -> list[dict[str, Any]]:
