@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.37.0](https://github.com/DSestu/sestudio/compare/v1.36.1...v1.37.0) (2026-12-25)
+
+
+### New features
+
+* **links:** play GIFs ([#814](https://github.com/DSestu/sestudio/issues/814)) ([49b532f](https://github.com/DSestu/sestudio/commit/49b532fb6c824080f18a48ad149c6cdb5fd30c15))
+* **watch:** drag the Playback sheet down to close it ([#813](https://github.com/DSestu/sestudio/issues/813)) ([20fbb84](https://github.com/DSestu/sestudio/commit/20fbb84317998f970d3848e2ba14dcdc99ecf22b))
+
+
+### Bug fixes
+
+* **watch:** AI frames load while the video is paused, and their hill always shows ([#816](https://github.com/DSestu/sestudio/issues/816)) ([e6f1d39](https://github.com/DSestu/sestudio/commit/e6f1d39723107409010c5673eca6691a65a279a0))
+
 ## [1.36.1](https://github.com/DSestu/sestudio/compare/v1.36.0...v1.36.1) (2026-12-25)
 
 
