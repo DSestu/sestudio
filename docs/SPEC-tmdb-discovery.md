@@ -1,6 +1,6 @@
 # Spec: finding something to watch on TMDB — V1
 
-> Status: approved 2026-12-25, with its stories and mockups.
+> Status: built 2026-12-25 (#768, #769, #772, #774 and Check my sources), from the approved stories and mockups.
 > Mockups, desktop and phone: `docs/proto/discovery/tmdb-discovery.html`.
 > Starts after #764, which fixed the filter bugs.
 
