@@ -24,6 +24,10 @@ _IMG = "https://image.tmdb.org/t/p"
 # Content here is French (VF/VOSTFR), so prefer French metadata; TMDB falls
 # back to the original language per-field when a translation is missing.
 _LANG = "fr-FR"
+# Where that original language is written in another script, the title can be
+# neither read nor found on the sites: the English one replaces it.
+_FALLBACK_LANG = "en-US"
+_OTHER_SCRIPT = re.compile(r"[\u0370-\u1dff\u2e80-\ud7ff\uf900-\ufaff]")
 _TIMEOUT = 10
 # The only date shape TMDB's discover filters accept.
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -174,6 +178,37 @@ def _client() -> httpx.Client:
 
 def _image(path: str | None, size: str) -> str:
     return f"{_IMG}/{size}{path}" if path else ""
+
+
+def _title_page(client: httpx.Client, path: str, params: dict[str, Any]) -> Any:
+    """One page of titles, named in French, or in English where TMDB only has
+    the original name in another script. Raises on HTTP errors."""
+    resp = client.get(f"{_API}/{path}", params={**params, "language": _LANG})
+    resp.raise_for_status()
+    payload = resp.json()
+    unread = [
+        r
+        for r in payload.get("results") or []
+        if _OTHER_SCRIPT.search(r.get("title") or r.get("name") or "")
+    ]
+    if not unread:
+        return payload
+    try:
+        resp = client.get(
+            f"{_API}/{path}", params={**params, "language": _FALLBACK_LANG}
+        )
+        resp.raise_for_status()
+        english = {r.get("id"): r for r in resp.json().get("results") or []}
+    except httpx.HTTPError as exc:
+        # Not the message: it holds the request's URL, and the key with it.
+        logger.warning("TMDB English titles failed: %s", type(exc).__name__)
+        return payload
+    for r in unread:
+        other = english.get(r.get("id")) or {}
+        for name in ("title", "name"):
+            r[name] = other.get(name) or r.get(name)
+        r["overview"] = r.get("overview") or other.get("overview")
+    return payload
 
 
 def _light_card(r: dict[str, Any], kind: str) -> dict[str, Any]:
@@ -454,12 +489,11 @@ def trending(kind: str, page: int = 1) -> dict[str, Any]:
         raise ValueError(f"Unknown kind {kind!r}")
     try:
         with _client() as client:
-            resp = client.get(
-                f"{_API}/trending/{kind}/week",
-                params={"api_key": key, "language": _LANG, "page": max(1, page)},
+            payload = _title_page(
+                client,
+                f"trending/{kind}/week",
+                {"api_key": key, "page": max(1, page)},
             )
-            resp.raise_for_status()
-            payload = resp.json()
     except httpx.HTTPError as exc:
         # Not the message: it holds the request's URL, and the key with it.
         logger.warning("TMDB trending failed: %s", type(exc).__name__)
@@ -608,12 +642,14 @@ def discover(
     page: int = 1,
     original_language: str = "",
     without_genres: str = "",
+    without_keywords: str = "",
 ) -> dict[str, Any]:
     """Browse the TMDB catalogue with the filters the TMDB site itself offers.
 
     `genres` is a list of TMDB genre ids: comma-separated for titles in all of
     them, pipe-separated for titles in any; `without_genres` leaves out titles
-    in any of its own. `from_date`/`to_date`
+    in any of its own, `without_keywords` titles with any of its keyword ids.
+    `original_language` takes several, pipe-separated. `from_date`/`to_date`
     bound the release date as ``YYYY-MM-DD``, "" meaning "open". Not cached:
     discover pages are cheap, paginated and change with every filter tweak.
     """
@@ -627,7 +663,6 @@ def discover(
 
     params: dict[str, Any] = {
         "api_key": key,
-        "language": _LANG,
         "sort_by": sort_by,
         "page": max(1, min(page, 500)),  # TMDB caps discover at 500 pages
     }
@@ -635,6 +670,8 @@ def discover(
         params["with_genres"] = genres
     if without_genres:
         params["without_genres"] = without_genres
+    if without_keywords:
+        params["without_keywords"] = without_keywords
     if original_language:
         params["with_original_language"] = original_language
     if min_score > 0:
@@ -654,9 +691,7 @@ def discover(
         params[f"{date_field}.lte"] = to_date
     try:
         with _client() as client:
-            resp = client.get(f"{_API}/discover/{kind}", params=params)
-            resp.raise_for_status()
-            payload = resp.json()
+            payload = _title_page(client, f"discover/{kind}", params)
     except httpx.HTTPError as exc:
         logger.warning("TMDB discover failed: %s", exc)
         raise TmdbUnavailable("TMDB didn't answer") from None

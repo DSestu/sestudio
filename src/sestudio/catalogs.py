@@ -229,6 +229,28 @@ _TMDB_LANGUAGES = [
     ("th", "Thai"),
     ("tr", "Turkish"),
 ]
+# TMDB has no anime category: here it is animation made in one of these. Asking
+# by country instead would add Western cartoons drawn in Asia.
+_ANIME_LANGUAGES = [
+    ("", "Any"),
+    ("ja", "Japanese"),
+    ("zh", "Chinese"),
+    ("ko", "Korean"),
+    ("th", "Thai"),
+]
+# TMDB files Cantonese under a code of its own.
+_ANIME_ORIGINS = "|".join([*(v for v, _ in _ANIME_LANGUAGES if v), "cn"])
+_ANIMATION = "16"
+# Without this, Korean anime is mostly cartoons for toddlers. Films have no such
+# genre, only Family, which Ghibli's are in too.
+_KIDS = "10762"
+# TMDB's own "anime" tag. Too few Chinese and Korean titles carry it to list
+# anime by, but it keeps the best known out of the Animation genre.
+_ANIME_KEYWORD = "210024"
+_ANIME_GENRES = {
+    "movie": [28, 878, 14, 18, 10749],
+    "tv": [10759, 35, 10765, 18, 9648],
+}
 _RECENT_MONTHS = (3, 6, 12)
 _GOOD_AND_RECENT = {"years": "last:12", "score": "7,10"}
 
@@ -253,6 +275,12 @@ def _recent_months(years: str) -> int:
     return int(n) if n != years and n in map(str, _RECENT_MONTHS) else 0
 
 
+def _tmdb_kind(values: dict[str, str]) -> tuple[str, bool]:
+    """TMDB's own kind for the type chosen, and whether it is the anime one."""
+    kind = values.get("kind", "")
+    return "tv" if kind.endswith("tv") else "movie", kind.startswith("anime-")
+
+
 def _tmdb_sort(kind: str, sort: str) -> str:
     """The generic sort names mapped onto TMDB's per-kind field names."""
     if sort.startswith("date."):
@@ -266,7 +294,7 @@ def _tmdb_sort(kind: str, sort: str) -> str:
 class TmdbCatalog(Catalog):
     id = "tmdb"
     label = "TMDB"
-    description = "Every film & series · rated"
+    description = "Every film, series & anime · rated"
     home_url = "https://www.themoviedb.org"
 
     def __init__(self) -> None:
@@ -283,14 +311,22 @@ class TmdbCatalog(Catalog):
         filter: it is one only on its own, from its shelf."""
         if values.get("release") == "upcoming":
             return _UPCOMING_SORTS
-        if values.get("sort") == "trending" and not set(values) - {"kind", "sort"}:
+        if (
+            values.get("sort") == "trending"
+            and not set(values) - {"kind", "sort"}
+            and not _tmdb_kind(values)[1]
+        ):
             return [("trending", "Trending this week"), *_TMDB_SORTS]
         return _TMDB_SORTS
 
     # Every field reloads the schema: the orders depend on what else is set.
     def schema(self, values: dict[str, str]) -> list[FilterField]:
-        kind = values.get("kind") if values.get("kind") in ("movie", "tv") else "movie"
-        genres = tmdb.genres(kind)
+        kind, anime = _tmdb_kind(values)
+        genres = [
+            g for g in tmdb.genres(kind) if not (anime and str(g["id"]) == _ANIMATION)
+        ]
+        common = (_ANIME_GENRES if anime else _TMDB_COMMON_GENRES)[kind]
+        languages = _ANIME_LANGUAGES if anime else _TMDB_LANGUAGES
         last = self._last_year()
         offered = {g["id"] for g in genres}
         top_votes = (
@@ -298,7 +334,8 @@ class TmdbCatalog(Catalog):
             if _recent_months(values.get("years", ""))
             else _RATING_SORT_MIN_VOTES
         )
-        # How several genres combine is only a question once there are several.
+        # How several genres combine is only a question once there are several, and
+        # not for anime: TMDB can't ask for animation and any of the others.
         match = (
             [
                 FilterField(
@@ -313,7 +350,7 @@ class TmdbCatalog(Catalog):
                     modifies="genres",
                 )
             ]
-            if len(split(values.get("genres", ""))) > 1
+            if len(split(values.get("genres", ""))) > 1 and not anime
             else []
         )
         return [
@@ -324,6 +361,8 @@ class TmdbCatalog(Catalog):
                 [
                     {"value": "movie", "label": "Films"},
                     {"value": "tv", "label": "Series"},
+                    {"value": "anime-tv", "label": "Anime series"},
+                    {"value": "anime-movie", "label": "Anime films"},
                 ],
                 default="movie",
                 reload=True,
@@ -358,7 +397,8 @@ class TmdbCatalog(Catalog):
                 [{"value": str(g["id"]), "label": g["name"]} for g in genres],
                 quick=True,
                 reload=True,
-                common=[str(g) for g in _TMDB_COMMON_GENRES[kind] if g in offered],
+                common=[str(g) for g in common if g in offered],
+                hint="Titles in all the genres you pick." if anime else "",
             ),
             *match,
             FilterField(
@@ -383,8 +423,8 @@ class TmdbCatalog(Catalog):
                 "language",
                 "Language",
                 "select",
-                [{"value": v, "label": label} for v, label in _TMDB_LANGUAGES],
-                common=[v for v, _ in _TMDB_LANGUAGES[:7]],
+                [{"value": v, "label": label} for v, label in languages],
+                common=[v for v, _ in languages[:7]],
                 hint="The language it was made in.",
                 reload=True,
             ),
@@ -443,8 +483,10 @@ class TmdbCatalog(Catalog):
             for r in results
         ]
 
-    def _request(self, kind: str, sort: str, values: dict[str, str]) -> dict[str, Any]:
-        """What the filters ask of `tmdb.discover`, page aside."""
+    def _request(self, sort: str, values: dict[str, str]) -> tuple[dict[str, Any], str]:
+        """What the filters ask of `tmdb.discover`, page aside, and a line on what
+        that leaves out."""
+        kind, anime = _tmdb_kind(values)
         genres = split(values.get("genres", ""))
         years = values.get("years", "")
         score = values.get("score", "")
@@ -473,29 +515,53 @@ class TmdbCatalog(Catalog):
                 min_votes = _SCORE_MIN_VOTES
             if sort.startswith("vote_average."):
                 min_votes = _SCORE_MIN_VOTES if recent else _RATING_SORT_MIN_VOTES
-        left_out = (
+        language = values.get("language", "")
+        if language not in dict(_ANIME_LANGUAGES if anime else _TMDB_LANGUAGES):
+            language = ""
+        without_genres = without_keywords = note = ""
+        if anime:
+            if kind == "tv" and _KIDS not in genres:
+                without_genres = _KIDS
+                note = "Kids' series are left out. Pick the Kids genre to see them."
+            genres = [_ANIMATION, *(g for g in genres if g != _ANIMATION)]
+            language = language or _ANIME_ORIGINS
+        elif (
             kind == "tv"
             and (
                 sort == "popularity.desc"
                 or _GOOD_AND_RECENT == {"years": years, "score": score}
             )
             and not set(genres) & set(_TMDB_DAILY_GENRES)
-        )
-        language = values.get("language", "")
+        ):
+            without_genres = "|".join(_TMDB_DAILY_GENRES)
+            note = (
+                "News, talk shows and soaps are left out. Pick their genre to see them."
+            )
+        # Animation made in Japanese, asked for in so many words, is anime.
+        if (
+            not anime
+            and _ANIMATION in genres
+            and language not in dict(_ANIME_LANGUAGES[1:])
+        ):
+            without_keywords = _ANIME_KEYWORD
+            note = f"{note} Anime has its own type, beside Series.".strip()
         return {
             "kind": kind,
             "sort_by": _tmdb_sort(kind, sort),
-            "genres": ("," if values.get("match") == "all" else "|").join(genres),
+            "genres": ("," if anime or values.get("match") == "all" else "|").join(
+                genres
+            ),
             "min_score": float(min_score),
             "min_votes": min_votes,
             "from_date": from_date,
             "to_date": to_date,
-            "original_language": language if language in dict(_TMDB_LANGUAGES) else "",
-            "without_genres": "|".join(_TMDB_DAILY_GENRES) if left_out else "",
-        }
+            "original_language": language,
+            "without_genres": without_genres,
+            "without_keywords": without_keywords,
+        }, note
 
     def discover(self, values: dict[str, str], page: int) -> dict[str, Any]:
-        kind = values.get("kind") if values.get("kind") in ("movie", "tv") else "movie"
+        kind, _ = _tmdb_kind(values)
         sort = values.get("sort", "")
         if sort not in dict(self._sorts(values)):  # one an old link still carries
             sort = "popularity.desc"
@@ -509,12 +575,7 @@ class TmdbCatalog(Catalog):
             }
         upcoming = values.get("release") == "upcoming"
         # Coming soon takes the most awaited, whatever order it shows them in.
-        request = self._request(kind, "popularity.desc" if upcoming else sort, values)
-        note = (
-            "News, talk shows and soaps are left out. Pick their genre to see them."
-            if request["without_genres"]
-            else ""
-        )
+        request, note = self._request("popularity.desc" if upcoming else sort, values)
         if upcoming:
             return {**self._upcoming(request, sort), "note": note}
         res = tmdb.discover(**request, page=page)
@@ -563,8 +624,9 @@ class TmdbCatalog(Catalog):
         values = values or {}
         if not values.get("landing"):
             return self._shelves.get("trending", self._trending_shelf)
-        kind = "tv" if values.get("kind") == "tv" else "movie"
-        return self._shelves.get(kind, lambda: self._fetch_shelves(kind))
+        kind, anime = _tmdb_kind(values)
+        chosen = f"anime-{kind}" if anime else kind
+        return self._shelves.get(chosen, lambda: self._fetch_shelves(chosen))
 
     def _trending_shelf(self) -> list[dict[str, Any]]:
         """Films and series together, for a row outside Discover."""
@@ -580,21 +642,32 @@ class TmdbCatalog(Catalog):
             }
         ]
 
-    def _fetch_shelves(self, kind: str) -> list[dict[str, Any]]:
+    def _fetch_shelves(self, chosen: str) -> list[dict[str, Any]]:
+        kind, anime = _tmdb_kind({"kind": chosen})
         names = {g["id"]: g["name"] for g in tmdb.genres(kind)}
         rows: list[tuple[str, str, dict[str, str]]] = [
             ("good-recent", "Good and recent", _GOOD_AND_RECENT),
-            ("trending", "Trending this week", {"sort": "trending"}),
+            # TMDB cannot tell which trending titles are anime.
+            ("new", "New in the last 3 months", {"years": "last:3"})
+            if anime
+            else ("trending", "Trending this week", {"sort": "trending"}),
             ("upcoming", "Coming soon", {"release": "upcoming"}),
-        ] + [
+        ]
+        if anime:
+            # Japanese titles fill the top of every mixed list.
+            rows += [
+                ("chinese", "Chinese anime", {"language": "zh"}),
+                ("korean", "Korean anime", {"language": "ko"}),
+            ]
+        rows += [
             (f"genre-{g}", names[g], {"genres": str(g)})
-            for g in _TMDB_SHELF_GENRES[kind]
+            for g in (_ANIME_GENRES if anime else _TMDB_SHELF_GENRES)[kind]
             if g in names
         ]
         # Each one is the first of the list "See all" opens.
         pages = parallel(
             [
-                lambda values=values: self.discover({"kind": kind, **values}, 1)
+                lambda values=values: self.discover({"kind": chosen, **values}, 1)
                 for _, _, values in rows
             ]
         )
@@ -603,7 +676,7 @@ class TmdbCatalog(Catalog):
                 "id": id_,
                 "title": title,
                 "cards": page["cards"][:_SHELF_SIZE],
-                "values": {"kind": kind, **values},
+                "values": {"kind": chosen, **values},
             }
             for (id_, title, values), page in zip(rows, pages)
             if page and page["cards"]
