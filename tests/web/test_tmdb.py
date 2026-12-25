@@ -370,6 +370,8 @@ def _discover_params(client, httpx_mock: HTTPXMock, **params):
     [
         # Unfloored, Top rated lists titles rated 10 by a single vote.
         ({"sort": "vote_average.desc"}, "200"),
+        ({"sort": "vote_average.asc"}, "200"),
+        ({"sort": "vote_average.asc", "years": "last:12"}, "50"),
         ({"sort": "vote_average.desc", "score": "7,10"}, "200"),
         ({"score": "7,10"}, "50"),
         # Good & recent asks for 50, whatever the sort or the kind.
@@ -394,8 +396,14 @@ def test_ratings_only_count_with_enough_votes(
 
 
 def test_a_removed_sort_falls_back_to_popular(client, httpx_mock: HTTPXMock):
-    sent, _ = _discover_params(client, httpx_mock, sort="vote_average.asc")
+    sent, _ = _discover_params(client, httpx_mock, sort="vote_count.desc")
     assert sent["sort_by"] == "popularity.desc"
+
+
+@pytest.mark.parametrize("kind", ["movie", "tv"])
+def test_lowest_rated_lists_the_worst_first(client, httpx_mock: HTTPXMock, kind: str):
+    sent, _ = _discover_params(client, httpx_mock, kind=kind, sort="vote_average.asc")
+    assert sent["sort_by"] == "vote_average.asc"
 
 
 @pytest.mark.parametrize(

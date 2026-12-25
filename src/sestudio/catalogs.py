@@ -174,6 +174,7 @@ class TtlCache:
 _TMDB_SORTS = [
     ("popularity.desc", "Most popular"),
     ("vote_average.desc", "Top rated"),
+    ("vote_average.asc", "Lowest rated"),
     ("date.desc", "Newest"),
     ("date.asc", "Oldest"),
     ("title.asc", "Title A–Z"),
