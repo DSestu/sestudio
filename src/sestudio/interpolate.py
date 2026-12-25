@@ -233,11 +233,15 @@ def _install_runtime(
         _failed("Could not install the interpolation runtime", exc, state)
         return False
     if result.returncode != 0:
-        _failed(
-            "Could not install the interpolation runtime",
-            result.stderr.strip()[-500:],
-            state,
-        )
+        error = result.stderr.strip()[-500:]
+        # uv's words for "no wheel for this Python": uvx takes the newest one.
+        if "Python ABI tag" in result.stderr:
+            error = (
+                f"it has no build for Python {sys.version_info.major}."
+                f"{sys.version_info.minor}. On a computer, start sestudio with "
+                "`uvx --python 3.13 sestudio`; on Android, update the app."
+            )
+        _failed("Could not install the interpolation runtime", error, state)
         shutil.rmtree(building, ignore_errors=True)
         return False
     (building / ".complete").write_text(" ".join(packages), encoding="utf-8")

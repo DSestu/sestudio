@@ -20,18 +20,19 @@ Three ways to run it. Each one is the whole sestudio, server included.
 
 | On a computer | On an Android phone | On Google Colab |
 | --- | --- | --- |
-| `uvx sestudio` | The sestudio app, scan below | One notebook cell |
+| `uvx --python 3.13 sestudio` | The sestudio app, scan below | One notebook cell |
 | Windows, macOS, Linux | No computer needed | No machine needed, with a GPU |
 | [Details](#on-a-computer) | [Details](#the-android-app) | [Details](#on-google-colab-1) |
 
 ### On a computer
 
 ```bash
-uvx sestudio
+uvx --python 3.13 sestudio
 ```
 
 That is the whole install — [uv](https://github.com/astral-sh/uv) brings its own
-Python, and ffmpeg ships in the wheel.
+Python, and ffmpeg ships in the wheel. Plain `uvx sestudio` works too: uv may take a
+newer Python there, and sestudio then starts itself again on 3.13, a little slower.
 
 It prints two URLs:
 
@@ -285,9 +286,9 @@ back into the browser where the TV left off. See
 ## Running it
 
 ```bash
-uvx sestudio                       # no install
-uvx sestudio --https_port 9443     # same, on another port
-uv sync && uv run sestudio         # from a source checkout
+uvx --python 3.13 sestudio                       # no install
+uvx --python 3.13 sestudio --https_port 9443     # same, on another port
+uv sync && uv run sestudio                       # from a source checkout
 ```
 
 `sestudio` starts the web UI — it is the only command.
@@ -417,7 +418,7 @@ the Android app):
 Start the server so other devices can reach it (this is the default):
 
 ```bash
-uvx sestudio --host 0.0.0.0
+uvx --python 3.13 sestudio --host 0.0.0.0
 ```
 
 | Target | Needs | Notes |
@@ -431,9 +432,9 @@ sestudio terminates HTTPS itself, with a self-signed certificate covering your
 LAN IP — no reverse proxy needed.
 
 ```bash
-uvx sestudio                # both: http://…:8080 and https://…:8443
-uvx sestudio --no_https     # HTTP only
-uvx sestudio --no_http      # HTTPS only
+uvx --python 3.13 sestudio                # both: http://…:8080 and https://…:8443
+uvx --python 3.13 sestudio --no_https     # HTTP only
+uvx --python 3.13 sestudio --no_http      # HTTPS only
 ```
 
 Trust `~/.config/sestudio/cert.pem` on whichever device uses the HTTPS site:

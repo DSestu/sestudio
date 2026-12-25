@@ -45,7 +45,7 @@ termux-wake-lock
 # only-managed: Termux's own Python is visible inside Debian and reports
 # Android, which would make uv build every dependency from source.
 exec proot-distro login debian -- env UV_PYTHON_PREFERENCE=only-managed UV_LINK_MODE=copy \
-  /root/.local/bin/uvx sestudio@latest
+  /root/.local/bin/uvx --python 3.13 sestudio@latest
 EOF
   chmod +x ~/.shortcuts/sestudio
 
