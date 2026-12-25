@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { edgeColours, Envelope, layRound, ownColours, posterColours, STEPS, TINY, type Lit } from './aiAura'
+import { edgeColours, Envelope, layRound, ownColours, posterColours, savedLight, STEPS, TINY, type Lit } from './aiAura'
 
 const lit = (s: Partial<Lit> = {}): Lit => ({ on: true, jumped: false, behind: false, paused: false, full: false, ...s })
 /** *seconds* of frames at 50 fps. */
@@ -84,4 +84,11 @@ describe('posterColours', () => {
     expect(layRound(posterColours(image(60, 90, () => [90, 90, 90])), 0)).toEqual(ownColours())
     expect(ownColours()).toHaveLength(STEPS * 3)
   })
+})
+
+it('is lit from the start by frames saved in the file, and out on a seek or a stall', () => {
+  expect(savedLight({ started: true, seeking: false, waiting: false }).on).toBe(true)
+  expect(savedLight({ started: false, seeking: false, waiting: false }).on).toBe(false)
+  expect(savedLight({ started: true, seeking: true, waiting: false })).toEqual({ on: false, jumped: true, behind: false })
+  expect(savedLight({ started: true, seeking: false, waiting: true }).on).toBe(false)
 })

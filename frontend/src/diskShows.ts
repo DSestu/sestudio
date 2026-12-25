@@ -1,4 +1,5 @@
 import type { DownloadedFile, DownloadedTitle } from './api'
+import { videosOf } from './downloadedLibrary'
 import { matchKey } from './topMatch'
 import type { WatchEntry } from './watchState'
 
@@ -83,7 +84,7 @@ function unitOf(title: DownloadedTitle): Unit {
     season: release ? 0 : title.season,
     isFilm: title.is_film && !release,
     release: !!release,
-    copies: title.files.map(file => ({ number: release ? Number(release[2] ?? release[3]) : file.number, copy: { title, file } })),
+    copies: videosOf(title).map(file => ({ number: release ? Number(release[2] ?? release[3]) : file.number, copy: { title, file } })),
   }
 }
 
@@ -234,3 +235,7 @@ export function episodeHits(shows: DiskShow[], query: string): { show: DiskShow;
     }))
     .filter(g => g.hits.length > 0)
 }
+
+/** Whether AI frames are saved in one of its files, for the badge. */
+export const showHasAi = (show: DiskShow): boolean =>
+  show.seasons.some(s => s.episodes.some(e => e.copies.some(c => c.file.ai_fps)))

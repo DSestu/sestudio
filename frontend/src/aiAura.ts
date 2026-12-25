@@ -124,6 +124,11 @@ export interface Lit {
   full: boolean
 }
 
+/** The light of a file with AI frames saved in it: nothing is waited for, so it
+ *  is on whenever the picture moves (docs/SPEC-improved-downloads.md, D7). */
+export const savedLight = (p: { started: boolean; seeking: boolean; waiting: boolean }): Pick<Lit, 'on' | 'jumped' | 'behind'> =>
+  ({ on: p.started && !p.seeking && !p.waiting, jumped: p.seeking, behind: false })
+
 /** Seconds after which the ring has become the steady light. */
 export const SETTLED = 2.6
 

@@ -1,7 +1,9 @@
 import type { CSSProperties } from 'react'
+import { fileFor, useDownloadedLibrary } from '../../downloadedLibrary'
 import { minutesLeft } from '../../rowItems'
 import type { WatchingItem } from '../../watchState'
 import { episodeLabel, watchingContext } from '../library/watchingLabels'
+import AiBadge from '../AiBadge'
 import { VersionChip } from './PosterStrip'
 import Widget from './Widget'
 
@@ -40,6 +42,9 @@ interface Props {
 /** Continue watching (L): the lead series as a hero over its blurred poster,
  *  then a few compact rows. The frame's top edge is the lead's timeline. */
 export default function ContinueWidget({ items, onOpen, onSeeAll, style }: Props) {
+  const library = useDownloadedLibrary()
+  /** Its file on disk, the one that would play, has AI frames saved in it. */
+  const ai = (i: WatchingItem) => Boolean(fileFor(library, i.series, i.season, i.resume.number, i.lang)?.ai_fps)
   const [lead, ...rest] = items
   const started = fraction(lead) > 0
   const leadArt = artFor(lead)
@@ -75,6 +80,7 @@ export default function ContinueWidget({ items, onOpen, onSeeAll, style }: Props
           )}
           <p className="mt-1.5 flex items-center gap-1.5 text-xs text-base-content/70">
             {lead.lang && <VersionChip lang={lead.lang} />}
+            {ai(lead) && <AiBadge />}
             {timeLeft(lead)}
           </p>
           <button type="button" onClick={() => onOpen(lead)} className="btn btn-primary btn-sm gap-1.5 mt-2.5">
@@ -96,6 +102,7 @@ export default function ContinueWidget({ items, onOpen, onSeeAll, style }: Props
                   <span className="block text-sm font-medium truncate">{item.series}</span>
                   <span className="mt-0.5 flex items-center gap-1.5 text-xs text-base-content/50 min-w-0">
                     {item.lang && <VersionChip lang={item.lang} />}
+                    {ai(item) && <AiBadge />}
                     <span className="truncate">
                       {[item.season > 0 && episodeLabel(item.season, item.resume.number), timeLeft(item)].filter(Boolean).join(' · ')}
                     </span>

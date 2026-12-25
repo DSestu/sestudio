@@ -42,6 +42,7 @@ import WatchView from './views/WatchView'
 import LanWarningModal from './components/LanWarningModal'
 import { isLoopback, useServerLan } from './serverLan'
 import { useActiveServerWatch } from './servers'
+import { versionParam } from './downloadedLibrary'
 
 type WatchFields = Record<string, string | number | undefined>
 
@@ -144,6 +145,7 @@ export default function App() {
       lang: route.params.get('lang') || settings.lang,
       ep: route.params.has('ep') ? Number(route.params.get('ep')) : undefined,
       f: route.params.get('f') ?? undefined,
+      v: route.params.get('v') ?? undefined,
       alt: route.params.get('alt') ?? undefined,
       src: route.params.get('src') ?? undefined,
       altsrc: route.params.get('altsrc') ?? undefined,
@@ -258,6 +260,7 @@ export default function App() {
       p: title.poster_url || (title.files[0] ? downloadedThumbUrl(title.files[0].path) : ''),
       lang: file?.lang || title.langs[0] || settings.lang,
       ep: file?.number || undefined,
+      v: file && versionParam(title, file),
       src: remote ? title.source || undefined : DOWNLOADED_SOURCE,
     })
   }
@@ -422,6 +425,7 @@ export default function App() {
               lang={String(rec.lang || settings.lang)}
               episode={rec.ep !== undefined ? Number(rec.ep) : undefined}
               file={rec.f ? String(rec.f) : undefined}
+              openVersion={rec.v ? String(rec.v) : undefined}
               visible={visible}
               playerNode={owner ? playerNode : null}
               onRequestPlayback={ep => setPlayingWatch(ep === undefined ? rec : { ...rec, ep })}

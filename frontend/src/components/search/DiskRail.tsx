@@ -3,6 +3,7 @@ import { downloadedThumbUrl } from '../../api'
 import { type DiskCopy, type DiskEpisode, type DiskResume, type DiskSeason, type DiskShow, plainCopy } from '../../diskShows'
 import { matchKey } from '../../topMatch'
 import type { WatchEntry } from '../../watchState'
+import AiBadge from '../AiBadge'
 
 interface Props {
   show: DiskShow
@@ -112,6 +113,7 @@ export default function DiskRail({ show, history, at, onPlay }: Props) {
                     <span className="absolute top-1.5 right-1.5 badge badge-sm badge-success" aria-label="Watched">✓</span>
                   )}
                   {resume && <span className="absolute top-1.5 left-1.5 badge badge-sm badge-primary">{at.resume ? 'Resume' : 'Start'}</span>}
+                  {Boolean(copy.file.ai_fps) && <span className="absolute bottom-1.5 left-1.5"><AiBadge /></span>}
                   {ep.copies.length > 1 && (
                     <span className="absolute bottom-1.5 right-1.5 badge badge-sm badge-ghost bg-base-100/80">{ep.copies.length} copies</span>
                   )}

@@ -12,6 +12,8 @@ export interface DownloadRow {
   poster_url: string
   /** "S2·E1 · 64%" while running, "S2·E3, E4 ready" once on disk. */
   text: string
+  /** AI frames are saved in what just came. */
+  ai?: boolean
 }
 
 const running = (j: DownloadJob) => j.status === 'queued' || j.status === 'downloading'
@@ -38,12 +40,13 @@ export function downloadRows(jobs: DownloadJob[], downloaded: DownloadedTitle[],
   for (const title of downloaded) {
     const fresh = title.files.filter(f => f.mtime > lastVisit / 1000).sort((a, b) => a.number - b.number)
     if (!fresh.length) continue
-    const eps = fresh.filter(f => f.number > 0).map(f => `E${f.number}`)
+    const eps = [...new Set(fresh.filter(f => f.number > 0).map(f => `E${f.number}`))]
     rows.push({
       key: title.key,
       title: title.series,
       poster_url: title.poster_url || downloadedThumbUrl(fresh[0].path),
       text: eps.length ? `S${title.season}·${eps.join(', ')} ready` : 'Ready',
+      ai: fresh.some(f => f.ai_fps),
     })
   }
   return rows

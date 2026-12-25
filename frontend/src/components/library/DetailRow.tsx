@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react'
 import RatingBadge from '../RatingBadge'
+import AiBadge from '../AiBadge'
 
 interface Props {
   poster_url: string
   /** Why it cannot play right now ("On NAS films · offline"): the artwork greys. */
   away?: string
+  /** AI frames are saved in one of its files. */
+  ai?: boolean
   /** A 16:9 video thumbnail rather than a 2:3 poster. */
   wide?: boolean
   title: string
@@ -39,7 +42,7 @@ interface Props {
  * stretch to fill the row, above it they size to their content.
  */
 export default function DetailRow({
-  poster_url, wide = false, title, meta, submeta, rating, genres, synopsis, away,
+  poster_url, wide = false, title, meta, submeta, rating, genres, synopsis, away, ai,
   progress, onOpen, actions, overflow, selection,
 }: Props) {
   // In selection mode both tap targets select, and the row's own actions step aside.
@@ -70,7 +73,7 @@ export default function DetailRow({
       <div className="flex-1 min-w-0 flex flex-col gap-1">
         <div className="flex items-start gap-2">
           <button onClick={activate} className="min-w-0 flex-1 text-left">
-            <p className="font-medium leading-tight truncate">{title}</p>
+            <p className="flex items-center gap-1.5 font-medium leading-tight"><span className="truncate">{title}</span>{ai && <AiBadge />}</p>
             {meta && <p className="text-sm text-base-content/70 truncate mt-0.5">{meta}</p>}
             {away && <p className="text-xs font-semibold text-error mt-0.5">{away}</p>}
           </button>

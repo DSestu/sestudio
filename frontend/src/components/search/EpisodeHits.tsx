@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { downloadedThumbUrl } from '../../api'
 import { type DiskCopy, type DiskShow, type EpisodeHit, episodeCode } from '../../diskShows'
+import AiBadge from '../AiBadge'
 
 interface Props {
   groups: { show: DiskShow; hits: EpisodeHit[] }[]
@@ -39,7 +40,7 @@ function HitRow({ hit, onPlay }: { hit: EpisodeHit; onPlay: Props['onPlay'] }) {
       <button type="button" onClick={() => onPlay(hit.copy)} className="group flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-base-300/60">
         <Thumb copy={hit.copy} className="w-20 aspect-video shrink-0" />
         <span className="w-16 shrink-0 font-mono text-xs text-base-content/50">{code(hit)}</span>
-        <span className="min-w-0 flex-1 truncate text-sm">{hit.copy.file.title}</span>
+        <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm"><span className="truncate">{hit.copy.file.title}</span>{Boolean(hit.copy.file.ai_fps) && <AiBadge />}</span>
         <span className="btn btn-ghost btn-xs btn-circle text-primary opacity-60 group-hover:opacity-100" aria-hidden="true">
           <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
         </span>

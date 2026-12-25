@@ -61,7 +61,8 @@ export default function PlaybackPickers({ screen, url, enabled = true, playing, 
     const timer = window.setInterval(() => { void ask() }, ASK_EVERY_MS)
     return () => { live = false; window.clearInterval(timer); setChromecastShows(false) }
   }, [asks, url])
-  const onScreen = now === 'ai' && (!tv ? browser.aiShown : asks ? chromecastShows : true)
+  // Saved in the file, they show however it is sent.
+  const onScreen = (tv && Boolean(options?.saved_fps)) || (now === 'ai' && (!tv ? browser.aiShown : asks ? chromecastShows : true))
   useEffect(() => {
     onAiShown?.(onScreen)
     return () => onAiShown?.(false)

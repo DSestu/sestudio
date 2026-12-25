@@ -235,7 +235,11 @@ export default function PlaybackPanel({ source, failed, hold, onHold, onChooseSo
           {(measured || !options) && controls && (
             <div className="relative mt-2">
               <AiHill pieces={pieces ?? NO_PIECES} speed={cur?.speed ?? 0} controls={controls} bad={verdict.kind === 'link'} />
-              {measured && !c.drawn && <p className="absolute inset-x-0 top-3.5 text-center text-xs text-base-content/75">Original frames only</p>}
+              {measured && !c.drawn && (
+                <p className="absolute inset-x-0 top-3.5 text-center text-xs text-base-content/75">
+                  {options?.saved_fps ? `${options.saved_fps} fps, AI frames saved in this file` : 'Original frames only'}
+                </p>
+              )}
               <div aria-hidden="true" className="relative h-4.5 pt-0.5 text-xs text-base-content/75 tabular-nums">
                 <span className="absolute left-0 text-base-content">Now</span>
                 <span className="absolute left-1/3 -translate-x-1/2">10 s</span>

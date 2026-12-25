@@ -4,6 +4,7 @@ import RatingBadge from '../RatingBadge'
 import SaveToggles from '../SaveToggles'
 import SourcesBadge from '../SourcesBadge'
 import { kindLabel, saveEntry, seasonsLabel } from '../resultMeta'
+import AiBadge from '../AiBadge'
 
 interface Props {
   card: SeasonCard
@@ -12,7 +13,7 @@ interface Props {
   posters: boolean
   onOpen: (card: SeasonCard) => void
   /** Set when the title is on disk: what is there, and Play picks it up from disk. */
-  disk?: { line: string; play: string; onPlay: () => void }
+  disk?: { line: string; ai: boolean; play: string; onPlay: () => void }
   /** Under the card: the seasons and episodes on disk. */
   children?: ReactNode
 }
@@ -75,6 +76,7 @@ export default function TopMatchHero({ card, meta, posters, onOpen, disk, childr
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4 7v10c0 1.1.9 2 2 2h12a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H6a2 2 0 00-2 2z" />
               </svg>
               <span><span className="font-semibold">On disk</span> · {disk.line}</span>
+              {disk.ai && <AiBadge />}
             </p>
           )}
           {meta?.overview && (

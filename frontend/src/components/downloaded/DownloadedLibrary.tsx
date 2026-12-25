@@ -3,7 +3,7 @@ import type { AppSettings, DownloadedFile, DownloadedTitle, SeasonCard } from '.
 import {
   DOWNLOADED_SOURCE, deleteDownloadedFile, downloadedPageUrl, downloadedThumbUrl,
 } from '../../api'
-import { fmtSize, refreshDownloadedLibrary, useDownloadedLibrary } from '../../downloadedLibrary'
+import { fmtSize, hasAi, refreshDownloadedLibrary, useDownloadedLibrary } from '../../downloadedLibrary'
 import { matchesAllGenres } from '../../genreFilter'
 import GenreChips from '../GenreChips'
 import ResponsiveModal from '../ResponsiveModal'
@@ -30,6 +30,7 @@ import { StorageGlyph } from './StorageSwitcher'
 import {
   ALL_STORAGES, offlineIds, onStorage, setStorageChoice, sinceLabel, useStorageChoice, useStorages, videoStorages,
 } from '../../storageChoice'
+import AiBadge from '../AiBadge'
 
 /** One shelf entry: the merged card, and every downloaded season behind it. */
 interface Group {
@@ -430,6 +431,7 @@ export default function DownloadedLibrary({
               title: nameFor(g),
               subtitle: describe(g.parts),
               away: awayLabel(g.parts),
+              badge: g.parts.some(hasAi) && <AiBadge />,
               poster_url: posterFor(g),
               rating: metas.get(g.key)?.rating,
               genres: metas.get(g.key)?.genres,
@@ -461,6 +463,7 @@ export default function DownloadedLibrary({
                 title={nameFor(g)}
                 meta={describe(g.parts)}
                 away={awayLabel(g.parts)}
+                ai={g.parts.some(hasAi)}
                 submeta={
                   g.parts.length > 1
                     ? `${g.parts.length} seasons downloaded`
