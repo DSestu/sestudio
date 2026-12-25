@@ -1,4 +1,4 @@
-import { useId, type ReactNode, type SelectHTMLAttributes } from 'react'
+import { useId, useState, type ReactNode, type SelectHTMLAttributes } from 'react'
 
 /**
  * The pieces every Settings category is built from (docs/SPEC-settings.md §2):
@@ -134,5 +134,17 @@ export function ExternalLink({ href, children, className = '' }: { href: string;
       </svg>
       <span className="sr-only">(opens in a new tab)</span>
     </a>
+  )
+}
+
+export function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <button
+      className="btn btn-sm btn-ghost"
+      onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true)).catch(() => {})}
+    >
+      {copied ? 'Copied' : 'Copy'}
+    </button>
   )
 }
