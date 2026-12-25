@@ -1149,11 +1149,18 @@ def cancellable(stop: threading.Event, build: Callable[[], Any]) -> Any:
     *stop* is set. For a segment no player wants any more."""
     if stop.is_set():
         return None
-    _stop.event = stop
+    _stop.event, _stop.drew = stop, False
     try:
         return build()
     finally:
         _stop.event = None
+
+
+def drew() -> bool:
+    """Whether the build running on this thread drew its frames, rather than
+    finding them already on disk: only then does its time say how fast this
+    machine draws."""
+    return getattr(_stop, "drew", False)
 
 
 def run_pipeline(
@@ -1173,6 +1180,7 @@ def run_pipeline(
     True when the encoder finished cleanly. Both are killed past *timeout*, as
     a plain segment encode would be. *hold* and *before* as :func:`frames_at`.
     """
+    _stop.drew = True
     dec = subprocess.Popen(decode, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     enc = subprocess.Popen(encode, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
     watchdog = threading.Timer(timeout, lambda: (dec.kill(), enc.kill()))

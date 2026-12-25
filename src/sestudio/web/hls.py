@@ -373,7 +373,7 @@ async def serve_segment(
             finally:
                 DRAWING.pop(media, None)
             took = time.monotonic() - start
-            if path is not None and took > 0:
+            if path is not None and took > 0 and interpolate.drew():
                 DRAW_SPEED[media] = (
                     hls_encode.HLS_SEGMENT_SECONDS / took,
                     time.monotonic(),
