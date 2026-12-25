@@ -81,7 +81,7 @@ def _detail_payload():
 
 
 def test_enrich_normalises_the_payload(client, httpx_mock: HTTPXMock):
-    httpx_mock.add_response(url=SEARCH, json={"results": [{"id": 42}]})
+    httpx_mock.add_response(url=SEARCH, json={"results": [{"id": 42, "name": "Dark"}]})
     httpx_mock.add_response(url=DETAIL, json=_detail_payload())
 
     resp = client.get("/api/tmdb/enrich", params={"title": "Dark", "year": 2017})
@@ -104,7 +104,7 @@ def test_enrich_normalises_the_payload(client, httpx_mock: HTTPXMock):
 
 
 def test_second_lookup_is_served_from_cache(client, httpx_mock: HTTPXMock):
-    httpx_mock.add_response(url=SEARCH, json={"results": [{"id": 42}]})
+    httpx_mock.add_response(url=SEARCH, json={"results": [{"id": 42, "name": "Dark"}]})
     httpx_mock.add_response(url=DETAIL, json=_detail_payload())
 
     first = client.get("/api/tmdb/enrich", params={"title": "Dark", "year": 2017})
@@ -115,6 +115,17 @@ def test_second_lookup_is_served_from_cache(client, httpx_mock: HTTPXMock):
     assert second.json() == first.json()
     # No further TMDB traffic: the cache answered it.
     assert len(httpx_mock.get_requests()) == before
+
+
+def test_entries_of_older_versions_are_dropped_on_load(client):
+    current = f"v{tmdb._CACHE_VERSION}:tv:dark:2017"
+    kept = {current: {"tmdb_id": 42}, "tvid:v2: the return": 7}
+    path = tmdb._cache_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({**kept, "v1:tv:dark:2017": {"tmdb_id": 1}}))
+    tmdb._memory = None
+
+    assert tmdb._load_disk_cache() == kept
 
 
 def test_no_match_returns_null_and_is_cached(client, httpx_mock: HTTPXMock):
@@ -135,7 +146,7 @@ def test_no_match_returns_null_and_is_cached(client, httpx_mock: HTTPXMock):
 def test_year_is_dropped_when_it_finds_nothing(client, httpx_mock: HTTPXMock):
     """A scraped year can be wrong, so a failed search retries without it."""
     httpx_mock.add_response(url=SEARCH, json={"results": []})
-    httpx_mock.add_response(url=SEARCH, json={"results": [{"id": 42}]})
+    httpx_mock.add_response(url=SEARCH, json={"results": [{"id": 42, "name": "Dark"}]})
     httpx_mock.add_response(url=DETAIL, json=_detail_payload())
 
     resp = client.get("/api/tmdb/enrich", params={"title": "Dark", "year": 1911})
@@ -143,6 +154,28 @@ def test_year_is_dropped_when_it_finds_nothing(client, httpx_mock: HTTPXMock):
     assert resp.json()["tmdb_id"] == 42
     assert "year=1911" in str(httpx_mock.get_requests()[0].url)
     assert "year=" not in str(httpx_mock.get_requests()[1].url)
+
+
+@pytest.mark.parametrize(
+    ("title", "names", "expected"),
+    [
+        # The exact name wins over the more popular first hit, at any length.
+        ("H", ["M*A*S*H", "H"], 1),
+        ("Bad Trip", ["The Hangover Part III", "Bad Trip"], 1),
+        ("B'TX", ["Other", "B'T X"], 1),
+        # A short title takes no other name than one it starts.
+        ("Up", ["Keeping Up with the Kardashians", "Shake It Up!"], None),
+        ("VF", ["VfB inTeam"], None),
+        ("Magi", ["Magi: The Labyrinth of Magic"], 0),
+        # A longer one keeps TMDB's first hit, often its translation.
+        ("Hero Tales", ["Juushin Enbu"], 0),
+        ("Nope", [], None),
+    ],
+)
+def test_best_match(title, names, expected):
+    results = [{"id": i, "original_name": name} for i, name in enumerate(names)]
+    found = tmdb._best_match(title, results)
+    assert (found and found["id"]) == expected
 
 
 def test_api_error_degrades_to_null(client, httpx_mock: HTTPXMock):
