@@ -27,11 +27,18 @@ _LANG = "fr-FR"
 _TIMEOUT = 10
 # The only date shape TMDB's discover filters accept.
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+# A cache key that belongs to one version of the cache.
+_VERSIONED = re.compile(r"v\d+:")
 _CAST_LIMIT = 8
 _RECOMMENDATION_LIMIT = 12
 # Bumped whenever _normalise gains fields, so stale disk-cache entries
-# (missing the new fields) are refetched instead of served.
-_CACHE_VERSION = 4
+# (missing the new fields) are refetched instead of served. Also when a title
+# may now match another entry.
+_CACHE_VERSION = 5
+
+# Up to this many letters, a title is in too many others for TMDB's first hit to
+# be trusted on its own: "Up" finds "Keeping Up with the Kardashians".
+_SHORT_TITLE = 4
 
 # The sort orders the TMDB website itself offers on its discover pages.
 _MOVIE_SORTS = frozenset(
@@ -99,8 +106,14 @@ def _load_disk_cache() -> dict[str, Any]:
     except Exception as exc:  # noqa: BLE001 — a corrupt cache must not break search
         logger.warning("Ignoring unreadable TMDB cache at %s: %s", path, exc)
         loaded = {}
-    _memory = loaded
-    return loaded
+    # No later version reads these, and the whole file is rewritten on each save.
+    current = f"v{_CACHE_VERSION}:"
+    _memory = {
+        key: value
+        for key, value in loaded.items()
+        if key.startswith(current) or not _VERSIONED.match(key)
+    }
+    return _memory
 
 
 _FLUSH_EVERY = 5.0  # seconds: a burst of lookups writes the cache file once
@@ -247,6 +260,33 @@ def _normalise(detail: dict[str, Any], kind: str) -> dict[str, Any]:
     }
 
 
+def _best_match(title: str, results: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The search result that is *title*, or None when none can be trusted.
+
+    TMDB sorts by popularity as much as by name ("H" finds "M*A*S*H" first), so
+    a result named exactly *title*, in French or originally, beats its first hit.
+    """
+    names = [
+        [
+            _fold(r.get(field) or "")
+            for field in ("title", "name", "original_title", "original_name")
+        ]
+        for r in results
+    ]
+    wanted = _fold(title)
+    letters = wanted.replace(" ", "")
+    for result, known in zip(results, names, strict=True):
+        if letters in (name.replace(" ", "") for name in known if name):
+            return result
+    if not results:
+        return None
+    if len(letters) <= _SHORT_TITLE and not any(
+        name.startswith(f"{wanted} ") for name in names[0]
+    ):
+        return None
+    return results[0]
+
+
 def enrich(title: str, year: int = 0, is_film: bool = False) -> dict[str, Any] | None:
     """Look up *title* on TMDB and return normalised metadata, or None.
 
@@ -284,11 +324,12 @@ def enrich(title: str, year: int = 0, is_film: bool = False) -> dict[str, Any] |
                 found = client.get(f"{_API}/search/{kind}", params=params)
                 found.raise_for_status()
                 results = found.json().get("results") or []
-            if not results:
+            match = _best_match(title, results)
+            if match is None:
                 result: dict[str, Any] | None = None
             else:
                 detail = client.get(
-                    f"{_API}/{kind}/{results[0]['id']}",
+                    f"{_API}/{kind}/{match['id']}",
                     params={
                         "api_key": key,
                         "language": _LANG,

@@ -22,7 +22,7 @@ function key(title: string, year: number, isFilm: boolean): string {
 // recommendations, so the whole listing would not fit in the ~5 MB a browser
 // allows. The most recent MAX_STORED are kept — the titles being browsed now —
 // and the rest fall back to a request, which still hits the server's cache.
-const STORE_KEY = 'tmdb-cache-v1'
+const STORE_KEY = 'tmdb-cache-v2'
 const MAX_STORED = 200
 const TTL_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -36,6 +36,8 @@ let persisting = true
 
 function hydrate(): void {
   try {
+    // Its short titles could be matched to the wrong entry.
+    localStorage.removeItem('tmdb-cache-v1')
     const raw = localStorage.getItem(STORE_KEY)
     if (!raw) return
     const stored: Record<string, StoredEntry> = JSON.parse(raw)
