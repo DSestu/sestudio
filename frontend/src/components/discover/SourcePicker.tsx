@@ -279,7 +279,7 @@ export function DiscoverMenu({
                 </div>
               )}
               <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-4">
-                <CreatorLinks variant="menu" onPick={closeDiscoverMenu} />
+                <CreatorLinks variant="menu" onPick={href => closeDiscoverMenuThen(() => { window.location.hash = href })} />
                 <SectionTitle>Browse a source</SectionTitle>
                 {/* Tiles that look like what they open onto: each shows the
                     first posters of that source's Discover page. */}

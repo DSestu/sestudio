@@ -431,7 +431,7 @@ def test_a_segment_is_read_alone_with_its_key_and_header(tmp_path):
         "http://h/x/v.m3u8",
     )
     assert (target, ended, [p.seq for p in pieces]) == (4, False, [9, 10])
-    text = hls_encode._alone(pieces[1], tmp_path / "v.m3u8").read_text()
+    text = hls_encode._written([pieces[1]], tmp_path / "v.m3u8").read_text()
     assert 'URI="http://h/x/k?t=1"' in text and 'URI="http://h/x/i.mp4"' in text
     # A key that gives no IV is applied with the segment's number.
     assert "#EXT-X-MEDIA-SEQUENCE:10" in text and "http://h/x/b.m4s" in text

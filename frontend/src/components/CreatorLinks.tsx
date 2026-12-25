@@ -11,7 +11,8 @@ const CREATORS = [
 interface Props {
   /** `rail`: the desktop sidebar's rows; `menu`: the phone's Discover menu tiles. */
   variant: 'rail' | 'menu'
-  onPick?: () => void
+  /** Navigates instead of the link, for a menu that must fold first. */
+  onPick?: (href: string) => void
 }
 
 /**
@@ -43,11 +44,12 @@ export default function CreatorLinks({ variant, onPick }: Props) {
             ? [`${followed} followed`, onAir ? `${onAir} live` : null].filter(Boolean).join(' · ')
             : 'Paste a link to start'
           const isOn = onPage && current === c.id
+          const href = `#/creators?src=${c.id}`
           return (
             <a
               key={c.id}
-              href={`#/creators?src=${c.id}`}
-              onClick={onPick}
+              href={href}
+              onClick={onPick && (e => { e.preventDefault(); onPick(href) })}
               aria-current={isOn ? 'page' : undefined}
               className={`flex items-center gap-2 rounded-box text-left transition-colors ${
                 rail
