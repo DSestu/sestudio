@@ -67,10 +67,13 @@ class Runtime(private val context: Context) {
     private fun installPackages(progress: (step: Int, done: Long, total: Long) -> Unit) {
         if (arch.packages.isNotEmpty()) {
             progress(STEP_PACKAGES, -1, -1)
-            // proot's fake root can't drop to apt's sandbox user.
+            // proot's fake root can't drop to apt's sandbox user. Release files are still
+            // signature-checked, but a stale mirror or a phone clock off by a few hours
+            // must not fail setup with "Release file ... is expired".
             val apt = command(
                 "sh", "-c",
-                "export DEBIAN_FRONTEND=noninteractive; apt-get -o APT::Sandbox::User=root update && " +
+                "export DEBIAN_FRONTEND=noninteractive; " +
+                    "apt-get -o APT::Sandbox::User=root -o Acquire::Check-Valid-Until=false update && " +
                     "apt-get -o APT::Sandbox::User=root install -y --no-install-recommends ${arch.packages.joinToString(" ")}",
             ).start()
             val log = apt.inputStream.bufferedReader().readText()
