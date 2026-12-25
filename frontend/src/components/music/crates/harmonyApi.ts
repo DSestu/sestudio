@@ -1,4 +1,5 @@
 import type { Lean } from '../../../blend'
+import { musicCall } from '../../../musicApi'
 import type { Filters, Join } from './proximity'
 
 // The server's proximity and set-builder endpoints (src/sestudio/music/proximity.py,
@@ -23,11 +24,7 @@ export interface BuiltSet {
   tempoJumps: number
 }
 
-async function post<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(`/api/music/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-  if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail ?? `HTTP ${res.status}`)
-  return res.json()
-}
+const post = <T>(path: string, body: unknown) => musicCall<T>(path, `/${path}`, 'POST', body)
 
 export const fetchFitsAfter = (track: string, o: { filters?: Filters; pool?: string[]; exclude?: string[]; limit?: number } = {}) =>
   post<{ track: string; results: { id: string; join: Join }[] }>('proximity/fits-after', { track, ...o })

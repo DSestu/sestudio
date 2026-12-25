@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
+import { musicCall } from './musicApi'
 import { UNKNOWN_ARTIST, type MusicTrack } from './musicLibrary'
 
 // The music libraries (SPEC-music §13.1): this PC, other folders, another
@@ -78,15 +79,7 @@ interface ServerTrack {
   path?: string
 }
 
-async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const res = await fetch(BASE + path, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
-  if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { detail?: string } | null)?.detail ?? `libraries: ${res.status}`)
-  return res.json()
-}
+const call = <T>(path: string, method?: string, body?: unknown) => musicCall<T>('libraries', path, method, body)
 
 export const toMusicTrack = (t: ServerTrack): MusicTrack => ({
   id: t.id,

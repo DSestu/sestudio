@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useMedia } from '../../useMedia'
 import {
   castSeek, castSeekBy, castSetVolume, castStop, castToggleMute,
   castPlayPause, castReplaceMedia, castVolumeBy,
@@ -84,13 +85,7 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
   }, [changed])
   // Desktop (≥ md) hovers to expand + clicks to open the series; mobile taps
   // the bar to expand. Viewport-based so it matches the md-only chevron.
-  const [desktop, setDesktop] = useState(() => window.matchMedia('(min-width: 768px)').matches)
-  useEffect(() => {
-    const mq = window.matchMedia('(min-width: 768px)')
-    const onChange = () => setDesktop(mq.matches)
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
+  const desktop = useMedia('(min-width: 768px)')
 
   // Only one target is ever connected; DLNA takes precedence if both somehow are.
   const target: 'dlna' | 'chromecast' | null =

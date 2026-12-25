@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMedia } from '../useMedia'
 import { createPortal } from 'react-dom'
 import SaveQueueDialog from '../components/music/SaveQueueDialog'
 import AddToPlaylist from '../components/music/crates/AddToPlaylist'
@@ -62,11 +63,7 @@ function LinkCard({ url }: { url: string }) {
   )
 }
 
-const WIDE = '(min-width: 64rem)'
-const useWide = () => useSyncExternalStore(
-  cb => { const m = matchMedia(WIDE); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb) },
-  () => matchMedia(WIDE).matches,
-)
+const useWide = () => useMedia('(min-width: 64rem)')
 
 export default function MusicView({ params, navigate }: { params: URLSearchParams; navigate: Navigate }) {
   const titles = useDownloadedLibrary()

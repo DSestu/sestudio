@@ -1,3 +1,4 @@
+import { fmtTime } from './components/music/format'
 import type { DownloadedFile, DownloadedTitle } from './api'
 
 // The Music tab's views of the downloaded listing: audio folders are albums,
@@ -82,9 +83,7 @@ function topArtist(tracks: MusicTrack[]): string {
 }
 
 export function formatDuration(seconds: number): string {
-  if (!seconds) return ''
-  const s = Math.round(seconds)
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+  return seconds ? fmtTime(Math.round(seconds)) : ''
 }
 
 /** Initials for a generated cover: first letters of the first two words. */

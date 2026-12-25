@@ -24,6 +24,7 @@ describe('browse paths', () => {
   it('formats a resume point', () => {
     expect(clock(95)).toBe('1:35')
     expect(clock(3725)).toBe('1:02:05')
+    expect(clock(18728)).toBe('5:12:08')
     expect(clock(-3)).toBe('0:00')
   })
 })

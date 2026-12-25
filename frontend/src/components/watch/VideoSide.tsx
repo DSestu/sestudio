@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { VideoInfo } from '../../api'
 import type { VideoNext } from '../../useVideoNext'
-import { videoDuration } from '../../videoLinks'
+import { clock } from '../../browsePath'
 import { useWatchers } from '../../watchers'
 import { Segmented } from '../PageHeader'
 import { VideoRows } from './SideLists'
@@ -51,7 +51,7 @@ export function VideoSide({ layout, upNext, channel, channelLink, channelVideos,
             ? <img src={upNext.next.thumbnail} alt="" className="w-full aspect-video rounded-md object-cover bg-base-300" />
             : <span className="block w-full aspect-video rounded-md bg-base-300" />}
           {upNext.next.duration > 0 && (
-            <span className="absolute right-1 bottom-1 rounded bg-black/80 px-1 text-[10px] tabular-nums text-white">{videoDuration(upNext.next.duration)}</span>
+            <span className="absolute right-1 bottom-1 rounded bg-black/80 px-1 text-[10px] tabular-nums text-white">{clock(upNext.next.duration)}</span>
           )}
         </span>
         <span className="min-w-0 text-xs leading-snug">

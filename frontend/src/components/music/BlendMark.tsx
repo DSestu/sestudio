@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useMedia } from '../../useMedia'
 import { createPortal } from 'react-dom'
 import { blendWord, colourOf, LAYERS, type Blend, type BlendTrack, type Layer, type Lean } from '../../blend'
 import { BlendRing, blendColor } from './BlendRing'
@@ -58,16 +59,7 @@ export function BlendBreakdown({ b, a, t, into, lean = 'hold', harmony, foot }: 
   )
 }
 
-const usePhone = () => {
-  const [phone, setPhone] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches)
-  useEffect(() => {
-    const m = window.matchMedia('(max-width: 767px)')
-    const on = () => setPhone(m.matches)
-    m.addEventListener('change', on)
-    return () => m.removeEventListener('change', on)
-  }, [])
-  return phone
-}
+const usePhone = () => !useMedia('(min-width: 768px)')
 
 /** A join's ring. Desktop: the breakdown on hover or focus. Phone: a tap opens it in a sheet, with what to do next. */
 export function BlendMark({ b, a, t, into, lean = 'hold', harmony, size = 16, actions, label }: {

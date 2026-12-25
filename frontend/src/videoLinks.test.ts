@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { linkSource, uploadCadence, videoDuration } from './videoLinks'
+import { linkSource, uploadCadence } from './videoLinks'
 
 describe('linkSource', () => {
   it('recognises YouTube and Twitch links', () => {
@@ -10,13 +10,6 @@ describe('linkSource', () => {
   it('leaves titles and other sites to the search', () => {
     expect(linkSource('dune')).toBeNull()
     expect(linkSource('https://notyoutube.com/watch')).toBeNull()
-  })
-})
-
-describe('videoDuration', () => {
-  it('reads like a player clock', () => {
-    expect(videoDuration(184)).toBe('3:04')
-    expect(videoDuration(18728)).toBe('5:12:08')
   })
 })
 

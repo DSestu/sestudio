@@ -13,6 +13,7 @@ import { useTvNow } from '../../tvNow'
 import { castMediaBase } from '../../serverLan'
 import { loadPlayerPrefs, savePlayerPrefs, type PlayerPrefs } from '../../playerPrefs'
 import type { PlayableEpisode } from '../../providers'
+import { fmtTime } from '../music/format'
 import PlaybackPickers from '../PlaybackPickers'
 import BottomSheet from './BottomSheet'
 
@@ -236,7 +237,7 @@ export default function OutputSwitcher({
       startCastSession(ep, mode, label)
       // Handoff: continue on the TV from where the browser player was.
       if (handoffAt > 5) {
-        step(`Jumping to ${Math.floor(handoffAt / 60)}:${String(Math.floor(handoffAt % 60)).padStart(2, '0')} on the TV…`)
+        step(`Jumping to ${fmtTime(handoffAt)} on the TV…`)
         await seekTv(mode, handoffAt)
       }
       // Register the playlist so the controller can autoplay the next episode.

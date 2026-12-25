@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { musicCall } from '../../../musicApi'
 import { Term } from '../Term'
 import type { MusicTrack } from '../../../musicLibrary'
 import { useAnyLoading } from '../../../musicMeta'
@@ -18,11 +19,7 @@ import { MARK_COLOR } from './tapeLayout'
 
 const PROBLEM_TITLE: Record<string, string> = { clash: 'Clash', tempo: 'Tempo jump', energy: 'Energy jump' }
 
-const post = async <T,>(path: string, body: unknown): Promise<T> => {
-  const r = await fetch(`/api/music/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-  if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { detail?: string } | null)?.detail ?? `${path}: ${r.status}`)
-  return r.json()
-}
+const post = <T,>(path: string, body: unknown) => musicCall<T>(path, `/${path}`, 'POST', body)
 const fail = (e: Error) => toast(e.message)
 
 function Diamond({ j }: { j?: Join }) {

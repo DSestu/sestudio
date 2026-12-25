@@ -1,6 +1,7 @@
 import type { Layer, Lean } from './blend'
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { downloadedFileUrl, getDownloadedLibrary } from './api'
+import { musicJson } from './musicApi'
 import { fetchLibraryTracks, libraryAudioUrl, useLibraryTracks } from './musicLibraries'
 import { albumNameOf, type MusicTrack } from './musicLibrary'
 import { pickTrackInfo } from './pickTrackInfo'
@@ -393,8 +394,7 @@ export interface OnlineLink {
 }
 export async function resolveLink(url: string): Promise<OnlineLink> {
   const res = await fetch(`${BASE}/online/link?${new URLSearchParams({ url })}`)
-  if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { detail?: string } | null)?.detail ?? `link: ${res.status}`)
-  return res.json()
+  return musicJson('link', res)
 }
 
 export const addToQueue = (t: MusicTrack) => post(addPayload([t], 'append'))

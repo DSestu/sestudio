@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
+import { useMedia } from '../../useMedia'
 import { useBarsHidden } from '../../barsHidden'
 import { useCastState } from '../../cast'
 import { useDlnaState } from '../../dlnaControl'
@@ -33,13 +34,7 @@ export default function PlayerBar({ onMusicPage }: { onMusicPage: boolean }) {
   const dlnaUp = useDlnaState().connected
   const casting = castUp || dlnaUp
   const away = useBarsHidden()
-  const [desktop, setDesktop] = useState(() => window.matchMedia('(min-width: 768px)').matches)
-  useEffect(() => {
-    const mq = window.matchMedia('(min-width: 768px)')
-    const onChange = () => setDesktop(mq.matches)
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
+  const desktop = useMedia('(min-width: 768px)')
   const { heard, stopped } = useBarMemory()
   const self = useRef<HTMLDivElement>(null)
   // On a phone the Now-Casting bar holds the dock's strip slot (it carries the music when that's on the TV).
