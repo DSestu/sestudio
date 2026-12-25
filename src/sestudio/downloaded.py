@@ -713,6 +713,43 @@ class MediaTracks:
     video_height: int = 0
     #: Its frame rate, 0 when unknown.
     video_fps: float = 0.0
+    #: The rate sestudio drew it up to with AI, 0 when it did not (`version_mark`).
+    ai_fps: int = 0
+
+
+def version_suffix(fps: int, height: int) -> str:
+    """What an improved file's name ends with: " (60 fps AI, 720p)"."""
+    parts = [f"{fps} fps AI"] if fps else []
+    parts += [f"{height}p"] if height else []
+    return f" ({', '.join(parts)})" if parts else ""
+
+
+_VERSION_RE = re.compile(r" \((?:(\d+) fps AI(?:, (\d+)p)?|(\d+)p)\)$")
+
+
+def version_of(stem: str) -> tuple[str, int, int]:
+    """*stem* without what :func:`version_suffix` added, and the AI rate and the
+    height that said; both 0 for a name with no such ending."""
+    found = _VERSION_RE.search(stem)
+    if not found:
+        return stem, 0, 0
+    fps, height, only = (int(x or 0) for x in found.groups())
+    return stem[: found.start()], fps, height or only
+
+
+def version_mark(source_fps: float, ai_fps: int) -> str:
+    """The comment inside a file sestudio improved. It outlives a new name, and is
+    what says the frames are AI's: a name can be anyone's."""
+    drawn = f", AI frames to {ai_fps} fps" if ai_fps else ""
+    return f"sestudio: from {source_fps:g} fps{drawn}"
+
+
+_MARK_RE = re.compile(
+    r"^\s+comment\s*:\s*sestudio: from [\d.]+ fps, AI frames to (\d+) fps",
+    re.IGNORECASE,
+)
+# `Display Matrix: rotation of -90.00 degrees`: a phone clip, stored lying down.
+_ROTATED_RE = re.compile(r"rotation of -?(?:90|270)\.")
 
 
 def _parse_streams(text: str) -> MediaTracks:
@@ -729,6 +766,7 @@ def _parse_streams(text: str) -> MediaTracks:
     hdr = False
     width = height = 0
     fps = 0.0
+    ai_fps = 0
     current: Track | None = None
 
     for line in text.splitlines():
@@ -742,6 +780,10 @@ def _parse_streams(text: str) -> MediaTracks:
                 fps = float(rate.group(1))
             current = None  # a title after it belongs to the video, not a track
             continue
+        if not video and (mark := _MARK_RE.match(line)):
+            ai_fps = int(mark.group(1))
+        if video and not audio and _ROTATED_RE.search(line):
+            width, height = height, width  # as ffmpeg decodes it, and players show it
         match = _STREAM_RE.match(line)
         if match:
             kind = match.group("kind")
@@ -775,6 +817,7 @@ def _parse_streams(text: str) -> MediaTracks:
         video_width=width,
         video_height=height,
         video_fps=fps,
+        ai_fps=ai_fps,
     )
 
 

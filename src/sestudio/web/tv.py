@@ -156,8 +156,11 @@ class _TvRun:
             yield frame
 
     def read(self, size: int) -> bytes:
+        from sestudio import interpolate
+
         assert self._enc.stdout is not None
-        return self._enc.stdout.read(size)
+        with interpolate.live():
+            return self._enc.stdout.read(size)
 
     def stop(self) -> None:
         for proc in (self._enc, self._dec):
