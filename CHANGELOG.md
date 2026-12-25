@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.32.3](https://github.com/DSestu/sestudio/compare/v1.32.2...v1.32.3) (2026-12-25)
+
+
+### Bug fixes
+
+* **colab:** the link opens again instead of answering "Host not allowed" ([#785](https://github.com/DSestu/sestudio/issues/785)) ([4c5fe72](https://github.com/DSestu/sestudio/commit/4c5fe722041fec09cccb80bc97f582c6f0c10069))
+* **search:** results show as each source answers instead of after the slowest ([#786](https://github.com/DSestu/sestudio/issues/786)) ([9833c32](https://github.com/DSestu/sestudio/commit/9833c320a59a3f232788d697cc456941d8b1ab38))
+
+
+### Code refactoring
+
+* one helper each for screen width, music API calls and queueing ([#784](https://github.com/DSestu/sestudio/issues/784)) ([2b278d5](https://github.com/DSestu/sestudio/commit/2b278d5d72ed5eb860d81fddb2d65941d149c9d3))
+* remove dead code across the app and server ([#782](https://github.com/DSestu/sestudio/issues/782)) ([9948301](https://github.com/DSestu/sestudio/commit/9948301dbe43677e4fc669ee2fbd7756817fa35f))
+
 ## [1.32.2](https://github.com/DSestu/sestudio/compare/v1.32.1...v1.32.2) (2026-12-25)
 
 
