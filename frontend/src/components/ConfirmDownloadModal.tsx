@@ -116,7 +116,7 @@ export default function ConfirmDownloadModal({
   const { fps, height } = picked ?? inPlayer ?? firstImprove(options)
   const improve = useMemo(() => (improved ? { fps, height } : undefined), [improved, fps, height])
   const changes = !improve || improve.fps > 0 || improve.height > 0
-  const work = improve && playing && improveTime(options, improve, totalLength(items, playing.secondsOf, playing.seconds))
+  const work = improve && playing && improveTime(options, improve, totalLength(items, playing.secondsOf, playing.seconds || options?.length || 0))
 
   // What is there already goes by the name of the file about to be made.
   const [madeFiles, setMadeFiles] = useState<{ improve: Improve; names: Set<string> } | null>(null)
@@ -329,7 +329,7 @@ export default function ConfirmDownloadModal({
                 <p className="mt-3 text-[13px] text-base-content/85" aria-live="polite">
                   {!changes ? 'Pick a frame rate or a resolution: this is the original.' : (
                     <>
-                      {work ? `About ${workTime(work)}${items.length > 1 ? ` for ${summaryLabel()}, one at a time` : ''}.` : 'Time shown once it starts.'}
+                      {work ? `${work < 30 ? 'Under a minute' : `About ${workTime(work)}`}${items.length > 1 ? ` for ${summaryLabel()}, one at a time` : ''}.` : 'Time shown once it starts.'}
                       {' '}It pauses while someone is watching.
                       {dest === 'server' && ` Your original${items.length > 1 ? 's are' : ' is'} kept.`}
                     </>

@@ -730,6 +730,8 @@ export interface MediaOptions {
   /** Per rate in `drawable_rates`, per height: times real time making a file goes
    *  at; null at a rate not drawn. Empty without a GPU. */
   file_speeds?: (number | null)[][]
+  /** Seconds it plays, 0 when not known. */
+  length?: number
   /** The rate of the AI frames saved in the file, 0 for none. */
   saved_fps?: number
 }

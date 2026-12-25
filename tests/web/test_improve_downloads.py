@@ -234,9 +234,9 @@ def test_an_mkv_stays_one_on_the_server_only():
 
 
 def test_options_say_how_long_a_file_takes_at_rates_too_slow_to_watch(
-    client, root, short, monkeypatch
+    client, root, monkeypatch
 ):
-    shutil.copy(short, root / "Film.mp4")
+    clip(root / "Film.mp4", seconds=3)
     monkeypatch.setattr(interpolate, "costs", lambda: (1.0, 1.0))  # a slow GPU
     got = client.get(
         "/api/media/options", params={"url": "/api/downloaded/file?path=Film.mp4"}
@@ -245,6 +245,7 @@ def test_options_say_how_long_a_file_takes_at_rates_too_slow_to_watch(
     assert got["drawable_rates"][:2] == [30, 60]
     assert len(got["file_speeds"]) == len(got["drawable_rates"])
     assert 0 < got["file_speeds"][1][0] < 2
+    assert abs(got["length"] - 3) < 0.1
 
 
 def test_a_server_without_a_gpu_never_measures_its_speed(
