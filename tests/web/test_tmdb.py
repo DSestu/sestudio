@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
 from pytest_httpx import HTTPXMock
 
 from sestudio import config, tmdb
+from sestudio.catalogs import months_before
 from sestudio.web.app import create_app
 
 # Matched as regexes so the query string (api key, language, …) is ignored.
@@ -343,34 +345,135 @@ def test_catalogue_maps_generic_filters_onto_tmdb(client, httpx_mock: HTTPXMock)
 
 def _discover_params(client, httpx_mock: HTTPXMock, **params):
     """What TMDB is sent for one page of the catalogue, and the page itself."""
-    httpx_mock.add_response(url=DISCOVER, json=_discover_page())
+    url = re.compile(
+        DISCOVER.pattern.replace("/movie", f"/{params.get('kind', 'movie')}")
+    )
+    httpx_mock.add_response(url=url, json=_discover_page())
     data = client.get("/api/catalogs/tmdb/discover", params=params).json()
     return httpx_mock.get_requests()[-1].url.params, data
-
-
-@pytest.mark.parametrize("sort", ["vote_average.desc", "vote_average.asc"])
-def test_rating_sorts_get_a_vote_floor(client, httpx_mock: HTTPXMock, sort):
-    """Unfloored, they list titles rated 10 or 0 by a single vote."""
-    sent, data = _discover_params(client, httpx_mock, sort=sort)
-    assert sent["vote_count.gte"] == "200"
-    assert "200+ votes" in data["note"]
 
 
 @pytest.mark.parametrize(
     ("params", "floor"),
     [
-        ({"sort": "vote_average.desc", "votes": "50"}, "50"),
+        # Unfloored, Top rated lists titles rated 10 by a single vote.
+        ({"sort": "vote_average.desc"}, "200"),
+        ({"sort": "vote_average.desc", "score": "7,10"}, "200"),
+        ({"score": "7,10"}, "50"),
+        # Good & recent asks for 50, whatever the sort or the kind.
+        ({"score": "7,10", "years": "last:12"}, "50"),
+        ({"score": "7,10", "years": "last:12", "kind": "tv"}, "50"),
+        (
+            {"score": "7,10", "years": "last:12", "sort": "vote_average.desc"},
+            "50",
+        ),
         ({"sort": "popularity.desc"}, None),
-        # Nothing upcoming has 200 votes yet.
+        # Nothing upcoming has votes yet.
         ({"sort": "vote_average.desc", "release": "upcoming"}, None),
+        # Filters an old link still carries.
+        ({"votes": "1000"}, None),
     ],
 )
-def test_vote_floor_leaves_other_requests_alone(
+def test_ratings_only_count_with_enough_votes(
     client, httpx_mock: HTTPXMock, params, floor
 ):
-    sent, data = _discover_params(client, httpx_mock, **params)
+    sent, _ = _discover_params(client, httpx_mock, **params)
     assert sent.get("vote_count.gte") == floor
-    assert data["note"] == ""
+
+
+def test_a_removed_sort_falls_back_to_popular(client, httpx_mock: HTTPXMock):
+    sent, _ = _discover_params(client, httpx_mock, sort="vote_average.asc")
+    assert sent["sort_by"] == "popularity.desc"
+
+
+@pytest.mark.parametrize(
+    ("day", "months", "before"),
+    [
+        (date(2026, 12, 25), 12, date(2025, 12, 25)),
+        (date(2026, 2, 10), 3, date(2025, 11, 10)),
+        (date(2026, 5, 31), 3, date(2026, 2, 28)),
+        (date(2028, 2, 29), 12, date(2027, 2, 28)),
+    ],
+)
+def test_months_before(day, months, before):
+    assert months_before(day, months) == before
+
+
+def test_a_recent_period_ends_today(client, httpx_mock: HTTPXMock):
+    today = date.today()
+    sent, _ = _discover_params(client, httpx_mock, years="last:12", release="all")
+    assert (
+        sent["primary_release_date.gte"],
+        sent["primary_release_date.lte"],
+    ) == (months_before(today, 12).isoformat(), today.isoformat())
+
+
+@pytest.mark.parametrize(("sent_as", "expected"), [("ko", "ko"), ("xx&y=1", None)])
+def test_language_is_the_original_one(client, httpx_mock: HTTPXMock, sent_as, expected):
+    sent, _ = _discover_params(client, httpx_mock, language=sent_as)
+    assert sent.get("with_original_language") == expected
+
+
+@pytest.mark.parametrize(
+    ("params", "left_out"),
+    [
+        ({"kind": "tv"}, True),
+        ({"kind": "tv", "genres": "18"}, True),
+        ({"kind": "tv", "genres": "10767"}, False),
+        ({"kind": "tv", "sort": "vote_average.desc"}, False),
+        (
+            {
+                "kind": "tv",
+                "sort": "date.desc",
+                "years": "last:12",
+                "score": "7,10",
+            },
+            True,
+        ),
+        ({"kind": "movie"}, False),
+    ],
+)
+def test_daily_shows_are_left_out_of_popular_series(
+    client, httpx_mock: HTTPXMock, params, left_out
+):
+    sent, data = _discover_params(client, httpx_mock, **params)
+    assert ("without_genres" in sent) is left_out
+    assert bool(data["note"]) is left_out
+
+
+@pytest.mark.parametrize(
+    ("kind", "total", "label"),
+    [
+        ("movie", 561, "561 films"),
+        ("movie", 1, "1 film"),
+        ("movie", 20001, "20,000+ films"),
+        ("tv", 1234, "1,234 series"),
+    ],
+)
+def test_a_page_says_how_many_titles_match(
+    client, httpx_mock: HTTPXMock, kind, total, label
+):
+    httpx_mock.add_response(json={**_discover_page(), "total_results": total})
+    data = client.get("/api/catalogs/tmdb/discover", params={"kind": kind}).json()
+    assert (data["total"], data["total_label"]) == (total, label)
+
+
+def test_the_schema_offers_the_new_filters(client, httpx_mock: HTTPXMock):
+    httpx_mock.add_response(url=GENRES, json={"genres": [{"id": 28, "name": "Action"}]})
+    fields = {f["key"]: f for f in client.get("/api/catalogs/tmdb/schema").json()}
+    assert list(fields) == [
+        "kind",
+        "sort",
+        "good-recent",
+        "genres",
+        "years",
+        "language",
+        "score",
+        "release",
+    ]
+    assert fields["genres"]["common"] == ["28"]  # only genres TMDB still has
+    for key, value in fields["good-recent"]["sets"].items():
+        assert value in [o["value"] for o in fields[key]["options"]]
 
 
 @pytest.mark.parametrize(

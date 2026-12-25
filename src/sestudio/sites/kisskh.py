@@ -230,13 +230,18 @@ class KisskhSite(ContentSite, Catalog):
     # --- Catalog ------------------------------------------------------------
 
     def schema(self, values: dict[str, str]) -> list[FilterField]:
-        def select(key: str, label: str, pairs: list[tuple[int, str]]) -> FilterField:
+        def select(
+            key: str, label: str, pairs: list[tuple[int, str]], lead: str = ""
+        ) -> FilterField:
             options = [{"value": str(v), "label": t} for v, t in pairs]
-            return FilterField(key, label, "select", options, default=str(pairs[0][0]))
+            default = str(pairs[0][0])
+            return FilterField(
+                key, label, "select", options, default=default, lead=lead
+            )
 
         return [
-            select("type", "Type", _KINDS),
-            select("sort", "Sort", _SORTS),
+            select("type", "Type", _KINDS, "menu"),
+            select("sort", "Sort", _SORTS, "menu"),
             select("country", "Country", _COUNTRIES),
             select("status", "Status", _STATUSES),
         ]
