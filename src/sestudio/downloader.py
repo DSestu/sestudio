@@ -308,7 +308,8 @@ def download(
             if audio_file(output_path) is not None:
                 return True
         elif proc.returncode == 0:
-            _MIN_SIZE = 64 * 1024  # 64 KB: only an empty file is a failure
+            # 64 KB: only an empty file is a failure. A GIF can be a few KB.
+            _MIN_SIZE = 1024 if source.loop else 64 * 1024
             if output_path.exists() and output_path.stat().st_size >= _MIN_SIZE:
                 # Only once the video is known good, so a discarded attempt does
                 # not leave orphaned subtitles behind.

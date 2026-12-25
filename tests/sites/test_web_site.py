@@ -71,6 +71,10 @@ class _Pages(BaseHTTPRequestHandler):
                 status, body = 206, body[:1]
                 size = 900 if "big" in self.path else 90
                 extra = {"Content-Range": f"bytes 0-0/{size}"}
+        elif self.path == "/moving.gif":
+            kind, body = "image/gif", (self.server.files / "moving.gif").read_bytes()
+        elif self.path == "/named.gif":  # a page, whatever its name
+            body = b"<title>About a GIF</title>Nothing to watch"
         elif self.path == "/feed":
             kind = "application/rss+xml"
             items = "".join(
@@ -243,7 +247,9 @@ def _all_pieces(client: TestClient, playlist: str) -> bytes:
     for n, url in enumerate(urls):
         size, at = ranges[n] if n < len(ranges) else (None, None)
         asked = {"Range": f"bytes={at}-{int(at) + int(size) - 1}"} if size else {}
-        data += client.get(url, headers=asked).content
+        answer = client.get(url, headers=asked)
+        assert answer.is_success, (n, answer.status_code, answer.text[:300], playlist)
+        data += answer.content
     return data
 
 
@@ -374,3 +380,63 @@ def test_a_feed_keeps_its_order_and_its_first_fifty(client, pages, lengths):
 
     stream = _resolve(client, episodes[1]["embed_urls"]["web"])
     assert client.get(stream).content.startswith(b"/v/2")
+
+
+def test_a_gif_plays_over_and_over_as_a_video(client, pages, tmp_path):
+    pages.files = tmp_path
+    source = ["-f", "lavfi", "-i", "testsrc=size=101x75:rate=10:duration=2"]
+    make = [ffmpeg_binary(), "-loglevel", "error", *source, tmp_path / "moving.gif"]
+    subprocess.run(make, check=True)
+    url = f"{pages.base}/moving.gif"
+    card = client.get("/api/link", params={"url": url}).json()
+    assert card["title"] == "moving · 127.0.0.1"
+
+    body = {"embed_urls": {"web": url}, "source": "web"}
+    found = client.post("/api/stream/resolve", json=body).json()
+    assert (found["loop"], found["kind"]) == (True, "mp4")
+
+    whole = client.get(found["url"])
+    assert whole.headers["content-type"] == "video/mp4"
+    part = client.get(found["url"], headers={"Range": "bytes=4-7"})
+    assert (part.status_code, part.content) == (206, b"ftyp")
+    end = client.get(found["url"], headers={"Range": "bytes=99999999-"})
+    assert end.status_code == 416
+    assert (
+        pages.asked.count(f"{urlsplit(url).netloc}/moving.gif") <= 5
+    )  # converted once
+
+    (tmp_path / "made.mp4").write_bytes(whole.content)
+    report = subprocess.run(
+        [ffmpeg_binary(), "-i", tmp_path / "made.mp4"], capture_output=True, text=True
+    ).stderr
+    assert "h264" in report and "102x76" in report
+    assert re.search(r"Duration: 00:00:0(1\.9|2\.)", report), report
+
+
+def test_a_page_named_like_a_gif_is_still_a_page(client, pages):
+    answer = client.get("/api/link", params={"url": f"{pages.base}/named.gif"})
+    assert answer.json()["detail"] == web.NO_VIDEO
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://giphy.com/gifs/happy-cat-JIX9t2j0ZTN9S",
+        "https://giphy.com/embed/JIX9t2j0ZTN9S",
+        "https://media.giphy.com/media/JIX9t2j0ZTN9S/giphy.gif",
+        "https://media3.giphy.com/media/v1.Y2lk/JIX9t2j0ZTN9S/200w.gif?ep=v1",
+    ],
+)
+def test_a_giphy_link_names_its_own_video(url):
+    info = web._giphy(url)
+    assert info["formats"][0]["url"].endswith("/media/JIX9t2j0ZTN9S/giphy.mp4")
+    assert info["title"].endswith("Giphy JIX9t2j0ZTN9S")
+    assert web._giphy("https://giphy.com/explore/cats") is None
+    assert web._giphy("https://notgiphy.com/gifs/a-b") is None
+
+
+def test_the_guard_says_it_closes_a_plain_connection(pages):
+    """Unsaid, the next request could go out on it just as it closed."""
+    with httpx.Client(proxy=guard.proxy_url(False)) as client:
+        answer = client.get(f"{pages.base}/text")
+    assert answer.headers["connection"] == "close"

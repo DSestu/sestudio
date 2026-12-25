@@ -596,6 +596,8 @@ export default function VideoPane({
       {displaySource && (
         <MediaPlayer
           ref={playerRef}
+          // In a series, Next comes after it instead.
+          loop={!!source?.loop && !nextTitle}
           onProviderChange={provider => {
             if (isHLSProvider(provider)) {
               provider.config = {

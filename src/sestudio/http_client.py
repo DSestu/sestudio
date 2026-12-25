@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import http.cookiejar
+import re
 import threading
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlsplit
@@ -117,8 +118,9 @@ class Upstream:
     cookies: http.cookiejar.CookieJar
     impersonate: bool = False
     warp: bool = False
-    # Playlists the server wrote itself, by the address they are asked for at.
-    playlists: dict[str, str] = field(default_factory=dict)
+    # What the server makes itself, by the address it is asked for at: a playlist,
+    # or the MP4 of a GIF, made when it is read.
+    made: dict[str, str | Callable[[], bytes]] = field(default_factory=dict)
     # What the stream proxy's tokens name it by.
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     _client: httpx.Client | None = field(default=None, repr=False)
@@ -132,9 +134,9 @@ class Upstream:
             "proxy": guard.proxy_url(self.warp),
             "cookies": self.cookies,
         }
-        if self.playlists:
-            host = urlsplit(next(iter(self.playlists))).hostname
-            options["mounts"] = {f"all://{host}": httpx.MockTransport(self._written)}
+        if self.made:
+            host = urlsplit(next(iter(self.made))).hostname
+            options["mounts"] = {f"all://{host}": httpx.MockTransport(self._serve)}
         # curl_cffi sessions are not meant to be shared between threads.
         if self.impersonate:
             return new_client(impersonate=True, **options)
@@ -143,12 +145,25 @@ class Upstream:
                 self._client = new_client(**options)
             return self._client
 
-    def _written(self, request: httpx.Request) -> httpx.Response:
-        text = self.playlists.get(str(request.url))
-        if text is None:
+    def _serve(self, request: httpx.Request) -> httpx.Response:
+        made = self.made.get(str(request.url))
+        if made is None:
             return httpx.Response(404)
-        kind = {"Content-Type": "application/vnd.apple.mpegurl"}
-        return httpx.Response(200, text=text, headers=kind)
+        if isinstance(made, str):
+            kind = {"Content-Type": "application/vnd.apple.mpegurl"}
+            return httpx.Response(200, text=made, headers=kind)
+        data = made()
+        headers = {"Content-Type": "video/mp4", "Accept-Ranges": "bytes"}
+        asked = re.fullmatch(r"bytes=(\d+)-(\d*)", request.headers.get("Range", ""))
+        if not asked:
+            return httpx.Response(200, content=data, headers=headers)
+        first = int(asked[1])
+        last = min(int(asked[2] or len(data)), len(data) - 1)
+        if first > last:
+            headers["Content-Range"] = f"bytes */{len(data)}"
+            return httpx.Response(416, headers=headers)
+        headers["Content-Range"] = f"bytes {first}-{last}/{len(data)}"
+        return httpx.Response(206, content=data[first : last + 1], headers=headers)
 
     def release(self, client: httpx.Client) -> None:
         if client is not self._client:

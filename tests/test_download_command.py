@@ -168,6 +168,27 @@ def test_a_short_clip_is_kept(tmp_path, monkeypatch):
     assert downloader.download(source, out) is True
 
 
+def test_a_gif_of_a_few_kilobytes_is_kept(tmp_path, monkeypatch):
+    out = tmp_path / "v.mp4"
+
+    def fake_popen(cmd, **_k):
+        out.write_bytes(b"x" * 40_000)
+        proc = _FakeProc()
+        proc.returncode = 0
+        return proc
+
+    monkeypatch.setattr(downloader, "check_yt_dlp", lambda: "yt-dlp")
+    monkeypatch.setattr(downloader, "ffmpeg_location", lambda: None)
+    monkeypatch.setattr(downloader.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(downloader.time, "sleep", lambda _s: None)
+    source = StreamSource(
+        url="https://c.test/a.mp4", referer="https://e.test/", provider="web", loop=True
+    )
+    assert downloader.download(source, out) is True
+    source.loop = False
+    assert downloader.download(source, out) is False
+
+
 import sys  # noqa: E402
 
 import pytest  # noqa: E402

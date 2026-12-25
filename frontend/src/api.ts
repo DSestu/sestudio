@@ -508,6 +508,8 @@ export interface StreamSource {
   /** Already known to load (a stored file the server has just read), so it
    *  is played without the check every other source gets first. */
   ready?: boolean
+  /** A GIF: played over and over. */
+  loop?: boolean
 }
 
 /** *url* with the cast token a private file's URLs carry (a Chromecast has no cookie); unchanged without one. */

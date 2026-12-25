@@ -93,6 +93,14 @@ Reading a length with ffmpeg took about 0.6 s per file, 8 at a time.
 - Progress is kept per video address, as folder seasons do per file, so a new video on the page moves
   episode numbers without moving anyone's progress.
 
+### 3.6 GIFs
+- A link to a GIF, or to a page whose video is a GIF, plays as a video, over and over, without sound.
+  In a series it plays once, then Next.
+- Giphy, Tenor and Imgur serve GIFs as MP4s: those are played. Any other GIF (100 MB at most) is made
+  into an MP4 by the server when it is played, so it also seeks, casts and downloads.
+- A `.gif` address is one only if its file is: some pages are named that way.
+- GIFs lying about in an ordinary page are not listed: most are buttons and thumbnails.
+
 ## 4. Design
 
 - `sites/creators.py`: a third `_YtDlpSite`, id `web`, registered last. It owns any http(s) URL no
