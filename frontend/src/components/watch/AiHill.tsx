@@ -34,6 +34,44 @@ void main() {
   o = mix(o, vec4(pink, 1.0), line * (1.0 - 0.6 * inside.y));
 }`
 
+/** The shader's hill without WebGL (a browser with no GPU), on a 2D canvas. */
+function draw2d(ctx: CanvasRenderingContext2D, w: number, h: number, dpr: number, pieces: Float32Array) {
+  const r = w * 0.048
+  const edge = (d: number) => { const t = Math.max(0, Math.min(1, (d + r) / (2 * r))); return t * t * (3 - 2 * t) }
+  // How high the outline (1) or the fill (2) is at each pixel, 0..1.
+  const heights = (right: 1 | 2) => Array.from({ length: Math.ceil(w) + 1 }, (_, x) => {
+    let sum = 0
+    for (let i = 0; i < pieces.length; i += 3) sum += edge(x - pieces[i]) - edge(x - pieces[i + right])
+    return sum
+  })
+  const y = (up: number) => h - up * (h - 1.5)
+  const under = (ups: number[]) => {
+    const path = new Path2D()
+    path.moveTo(0, h)
+    ups.forEach((up, x) => path.lineTo(x, y(up)))
+    path.lineTo(ups.length - 1, h)
+    return path
+  }
+  const drawn = heights(1), line = new Path2D()
+  drawn.forEach((up, x) => { if (up > 0.02) line[drawn[x - 1] > 0.02 ? 'lineTo' : 'moveTo'](x, y(up) + 0.7) })
+  const filled = ctx.createLinearGradient(0, 0, w, 0)
+  filled.addColorStop(0, '#7c3aed')
+  filled.addColorStop(1, '#db2777')
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  ctx.clearRect(0, 0, w, h)
+  ctx.fillStyle = 'rgb(217 70 239 / 0.13)'
+  ctx.fill(under(drawn))
+  ctx.lineWidth = 1.4
+  ctx.strokeStyle = '#d946ef'
+  ctx.stroke(line)
+  ctx.fillStyle = filled
+  ctx.fill(under(heights(2)))
+  // Fainter over the fill.
+  ctx.strokeStyle = 'rgb(217 70 239 / 0.4)'
+  ctx.stroke(line)
+}
+
 /** The Playback panel's frame buffer (docs/SPEC-playback-panel.md): flat at
  *  the source's frame rate, a hill where the frames are AI's. Outlined: ready
  *  on the server; filled: in the browser. The left edge is what plays now. */
@@ -57,9 +95,12 @@ export default function AiHill({ pieces, speed, controls, bad }: {
     const canvas = document.createElement('canvas')
     canvas.className = 'absolute inset-0 size-full'
     const gl = canvas.getContext('webgl2', { antialias: false, depth: false, stencil: false })
+    const ctx2d = gl ? null : canvas.getContext('2d')
+    let was = '' // what is on the canvas
     let at: Record<'size' | 'dpr' | 'pieces', WebGLUniformLocation | null> | null = null
     const init = () => {
       if (!gl) return
+      was = '' // restored, it comes back empty: drawn again even with nothing moving
       const p = program(gl, VS, FS)
       gl.useProgram(p)
       at = { size: gl.getUniformLocation(p, 'size'), dpr: gl.getUniformLocation(p, 'dpr'), pieces: gl.getUniformLocation(p, 'pieces') }
@@ -72,7 +113,7 @@ export default function AiHill({ pieces, speed, controls, bad }: {
 
     const still = window.matchMedia('(prefers-reduced-motion: reduce)')
     let shown: Poured[] | null = null
-    let last = performance.now(), was = '', raf = 0
+    let last = performance.now(), raf = 0
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame)
       const { pieces, speed, controls, at: heard } = said.current
@@ -91,10 +132,12 @@ export default function AiHill({ pieces, speed, controls, bad }: {
       if (!base.current) return
       base.current.style.transform = `scaleX(${Math.max(0, Math.min(1, buffered / WINDOW))})`
       const key = `${w} ${h} ${dpr} ${data.map(v => Math.round(v * 20))}`
-      if (!gl || !at || !w || key === was) return
+      if (!(ctx2d || at) || !w || key === was) return
       was = key
       const W = Math.round(w * dpr), H = Math.round(h * dpr)
       if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H }
+      if (ctx2d) draw2d(ctx2d, w, h, dpr, data)
+      if (!gl || !at) return
       gl.viewport(0, 0, W, H)
       gl.uniform2f(at.size, w, h)
       gl.uniform1f(at.dpr, dpr)

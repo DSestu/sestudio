@@ -14,6 +14,7 @@ import type { PlayableEpisode } from '../../providers'
 import { episodeKey, getProgress, saveProgress, setWatched } from '../../watchState'
 import { endBrowserPlayback, sameEpisode, startBrowserPlayback, updateBrowserPlayback, useCastSession } from '../../playbackSession'
 import { savedLight } from '../../aiAura'
+import { swapDue } from '../../aiSwap'
 import { setBrowserPlayerControls, type BrowserPlayerControls } from '../../browserPlayerControls'
 import { loadPlayerPrefs, savePlayerPrefs } from '../../playerPrefs'
 import { applySubtitleStyle } from '../../subtitleStyle'
@@ -93,10 +94,6 @@ function pickQuality(player: MediaPlayerInstance, height: number): void {
   pick.selected = true
   player.qualities.switch = 'current'
 }
-
-/** Least time between two swaps: a segment's length (the server's 6 s), so
- *  the first refetch has landed before a second is asked for. */
-const SWAP_EVERY_MS = 6000
 
 /** Seconds of AI frames ready past the segment playing under which the GPU is
  *  falling behind: less than a segment. */
@@ -257,6 +254,8 @@ export default function VideoPane({
   // refilled. But asked again after: a swap whose refetch came back at the
   // source's rate (the next one not drawn in time) is otherwise never retried,
   // and AI frames pile up on the server unsent.
+  // Paused too: a pause is when the server gets ahead, and the player is to
+  // hold the AI frames by the time it plays on.
   const drawing = mode === 'ai'
   // The light round the picture (see `PictureAura`): AI frames on screen, but out the
   // moment playback jumps, until the server has answered for the new place.
@@ -267,10 +266,10 @@ export default function VideoPane({
       return
     }
     let live = true
-    let swappedAt = -Infinity
+    let swapped: Parameters<typeof swapDue>[2] = null
     const tell = async () => {
       const p = playerRef.current
-      if (!p || p.paused) return
+      if (!p || !p.state.canPlay) return
       const at = p.currentTime
       const { swap, ready, shown } = await mediaPlayhead(playUrl, at)
       if (!live) return
@@ -283,8 +282,8 @@ export default function VideoPane({
         })
       }
       setReadAhead(p, Math.min(30, Math.max(8, ready - 6)))
-      if (swap && performance.now() - swappedAt > SWAP_EVERY_MS) {
-        swappedAt = performance.now()
+      if (swap && swapDue(performance.now(), p.paused ? at : null, swapped)) {
+        swapped = { when: performance.now(), at }
         refetchAhead(p)
       }
     }
