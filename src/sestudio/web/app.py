@@ -48,6 +48,7 @@ from sestudio.web.routes import (
     music,
     music_libraries,
     plan,
+    race,
     private as private_routes,
     search,
     seasons,
@@ -326,6 +327,7 @@ def create_app(live_domain: str | None = None) -> FastAPI:
     app.include_router(music_playlists.router, prefix="/api")
     app.include_router(music_flows.router, prefix="/api")
     app.include_router(stream.router, prefix="/api")
+    app.include_router(race.router, prefix="/api")
     app.include_router(cast.router, prefix="/api")
     app.include_router(plan.router, prefix="/api")
     app.include_router(tmdb.router, prefix="/api")

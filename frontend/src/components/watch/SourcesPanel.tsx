@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { siteLink } from '../../api'
 import { animate, EASE_IN, reducedMotion } from '../../motion'
-import type { ProviderStatus } from '../../providers'
+import { DOWNLOADED_PROVIDER, type ProviderStatus } from '../../providers'
 import type { SourceListing } from '../../useSourceListings'
-import { isOtherTitle, sameName } from '../../titleMatch'
+import { rivalId } from '../../sourceRace'
+import { isOtherListing } from '../../titleMatch'
 import Roll from './Roll'
 
 /** A language family the toggle offers: VF, or VOST. */
@@ -25,6 +26,7 @@ interface Props {
   loading: boolean
   /** Hosts of the open listing, in the order they are probed. */
   currentHosts: string[]
+  /** By name for the open listing's hosts, by `rivalId` for another's. */
   hostStatus: Record<string, ProviderStatus>
   activeHost: string | null
   /** Nothing is left to play. */
@@ -34,8 +36,10 @@ interface Props {
   /** The host that stopped while playing, and the one taking over after a countdown. */
   lost: string | null
   next: string | null
+  /** The one that stopped, as in `hostStatus`. */
+  lostHost: string | null
   onCancelNext: () => void
-  /** Pick another host on the open listing. */
+  /** Play a host that was tried, on any listing. */
   onSelectHost: (host: string) => void
   /** Move to another site's listing. */
   onSelectSource: (listing: SourceListing) => void
@@ -244,7 +248,7 @@ function NextUp({ lost, next, onCancel }: { lost: string | null; next: string | 
  */
 export default function SourcesPanel({
   listings, episodeNumber, lang, cats, cat, onCat, seriesName, loading,
-  currentHosts, hostStatus, activeHost, failed, failure, lost, next, onCancelNext,
+  currentHosts, hostStatus, activeHost, failed, failure, lost, next, lostHost, onCancelNext,
   onSelectHost, onSelectSource, onRetryHosts, downloadedActive,
 }: Props) {
   const [showOther, setShowOther] = useState(false)
@@ -276,17 +280,13 @@ export default function SourcesPanel({
     onCat(id)
   }
 
-  const open = listings.find(l => l.current)
   const catLabel = cats.find(c => c.id === cat)?.label ?? lang.toUpperCase()
   const keyOf = (l: SourceListing) => `${l.source}|${l.page_url}`
   // Per episode when the site said so, else what the listing has at all: no
   // entry means unknown, not none (a film, or a site that can't answer per episode).
   const langsOf = (l: SourceListing) =>
     (episodeNumber !== null && l.epLangs[episodeNumber]) || l.langs
-  const other = (l: SourceListing) => !l.current && isOtherTitle(
-    l.series_name, l.year, seriesName, open?.year ?? 0,
-    listings.some(o => o !== l && o.source === l.source && sameName(o.series_name, seriesName)),
-  )
+  const other = (l: SourceListing) => isOtherListing(l, listings, seriesName)
   // Two listings from one site are told apart by their own title.
   const nameOf = (l: SourceListing) =>
     listings.some(o => o !== l && o.label === l.label) ? `${l.label} · ${l.series_name}` : l.label
@@ -304,14 +304,14 @@ export default function SourcesPanel({
 
   const siteRow = (l: SourceListing, warn = false) => {
     const hosts = hostsOf(l)
-    const playing = l.current && !downloadedActive && !failed && activeHost && hostStatus[activeHost] !== 'failed' ? activeHost : null
-    const stopped = l.current && !downloadedActive && (lost ?? (failed ? activeHost : null))
-    const stOf = (h: string): ChipState => !l.current ? 'idle'
-      : h === playing ? 'playing'
-      : hostStatus[h] === 'ok' ? 'ok'
-      : hostStatus[h] === 'failed' ? 'failed'
-      : hostStatus[h] === 'loading' ? 'loading'
-      : 'idle'
+    const idOf = (h: string) => (l.current ? h : rivalId(l, h))
+    const playing = !downloadedActive && !failed
+      ? hosts.find(h => idOf(h) === activeHost && hostStatus[idOf(h)] !== 'failed') ?? null : null
+    const stopped = !downloadedActive && (lost
+      // The copy on disk is no site's: the open one says it stopped.
+      ? hosts.find(h => idOf(h) === lostHost) ?? (l.current && lostHost === DOWNLOADED_PROVIDER ? lost : null)
+      : failed ? hosts.find(h => idOf(h) === activeHost) : null)
+    const stOf = (h: string): ChipState => (h === playing ? 'playing' : hostStatus[idOf(h)] ?? 'idle')
     const subText = stopped
       ? `${stopped} didn't play`
       : l.current && failed && !downloadedActive ? 'No host played'
@@ -333,7 +333,7 @@ export default function SourcesPanel({
             host: h,
             st,
             title: st === 'failed' ? `${h} didn't play · try again` : st === 'ok' ? `${h} plays` : st === 'playing' ? `Playing from ${h}` : `${h}, not tried yet`,
-            onPick: () => (!l.current ? onSelectSource(l) : st === 'failed' ? onRetryHosts() : onSelectHost(h)),
+            onPick: () => (!l.current && !hostStatus[idOf(h)] ? onSelectSource(l) : st === 'failed' ? onRetryHosts() : onSelectHost(idOf(h))),
           }
         })}
         link={l.page_url && (

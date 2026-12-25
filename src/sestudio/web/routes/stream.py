@@ -22,6 +22,7 @@ from sestudio import downloaded
 from sestudio import hls_encode
 from sestudio import tv_encode
 from sestudio.media import is_hls
+from sestudio.models import StreamSource
 from sestudio.http_client import BROWSER_UA, IMPERSONATE_PROVIDERS, new_client
 from sestudio.providers.subtitles import is_srt_url, srt_to_vtt
 from sestudio.sites import site_for
@@ -234,6 +235,31 @@ class ResolveRequest(BaseModel):
     source: str = "fstream"
 
 
+def described(secret: bytes, provider: str, source: StreamSource) -> dict[str, Any]:
+    """*source* as the player takes it, its real URLs sealed in proxy tokens."""
+    proxy_url = _proxy_url(secret, source.url, source.referer, source.provider)
+    return {
+        "url": proxy_url,
+        # The same, by the name apps up to 1.26 read it.
+        "proxy_url": proxy_url,
+        "kind": "hls" if is_hls(source.url) else "mp4",
+        "provider": provider,
+        # Sidecar subtitles go through the same proxy: they are fetched from
+        # the stream host and need its Referer just as the segments do.
+        "subtitles": [
+            {
+                "proxy_url": _proxy_url(
+                    secret, sub.url, source.referer, source.provider
+                ),
+                "lang": sub.lang,
+                "label": sub.label,
+                "default": sub.default,
+            }
+            for sub in source.subtitles
+        ],
+    }
+
+
 @router.post("/stream/resolve")
 async def resolve_stream(body: ResolveRequest, request: Request) -> dict[str, Any]:
     """Resolve an episode's providers to a proxied, playable descriptor.
@@ -259,28 +285,8 @@ async def resolve_stream(body: ResolveRequest, request: Request) -> dict[str, An
             logger.debug("Provider %s failed to resolve: %s", cand.provider, exc)
             errors.append(f"{cand.provider}: {exc}")
             continue
-        kind = "hls" if is_hls(source.url) else "mp4"
-        proxy_url = _proxy_url(secret, source.url, source.referer, source.provider)
-        result = {
-            "url": proxy_url,
-            # The same, by the name apps up to 1.26 read it.
-            "proxy_url": proxy_url,
-            "kind": kind,
-            "provider": cand.provider,
-            # Sidecar subtitles go through the same proxy: they are fetched from
-            # the stream host and need its Referer just as the segments do.
-            "subtitles": [
-                {
-                    "proxy_url": _proxy_url(
-                        secret, sub.url, source.referer, source.provider
-                    ),
-                    "lang": sub.lang,
-                    "label": sub.label,
-                    "default": sub.default,
-                }
-                for sub in source.subtitles
-            ],
-        }
+        result = described(secret, cand.provider, source)
+        kind = result["kind"]
         # With a preferred kind, remember the first working source but keep
         # looking for one of the requested kind.
         if body.prefer_kind and kind != body.prefer_kind:

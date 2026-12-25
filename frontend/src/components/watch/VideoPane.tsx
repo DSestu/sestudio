@@ -144,8 +144,13 @@ export default function VideoPane({
   // and frame rate picked. Kept until the next answer, so the video plays on
   // through a change, and through the search for the next episode's source.
   const [shown, setShown] = useState<{ source: StreamSource; plan: MediaPlan } | null>(null)
+  // Paused by hand as its source changes: the new one waits too, where it was.
+  const [still, setStill] = useState(false)
+  const playedKey = useRef('')
   const [planFailure, setPlanFailure] = useState<string | null>(null)
   const refusedRef = useRef<() => void>(() => {})
+  const epRef = useRef(ep)
+  useEffect(() => { epRef.current = ep })
   useEffect(() => {
     refusedRef.current = () => { if (shown?.source !== source) onSourceError() }
   })
@@ -157,6 +162,8 @@ export default function VideoPane({
     mediaPlan({ url: source.url, screen: 'browser', quality: quality ?? 0, auto: quality === 0, fps }, asked.signal)
       .then(plan => {
         if (asked.signal.aborted) return
+        const was = playerRef.current?.state
+        setStill(!!was && was.started && was.paused && !was.ended && playedKey.current === episodeKey(epRef.current))
         setShown({ source, plan })
         setPlanFailure(null)
       })
@@ -579,7 +586,7 @@ export default function VideoPane({
             src: mediaUrl,
             type: mediaKind === 'hls' ? 'application/x-mpegurl' : 'video/mp4',
           }}
-          autoPlay={!castedSameEp}
+          autoPlay={!castedSameEp && !still}
           playsInline
           // Shortcuts (k/space, f, m, c for captions, arrows to seek) default to
           // firing only once the player itself has focus. On `document` they work
@@ -588,7 +595,7 @@ export default function VideoPane({
           keyTarget="document"
           onQualitiesChange={handleQualitiesChange}
           onCanPlay={handleCanPlay}
-          onPlay={() => setPaused(false)}
+          onPlay={() => { playedKey.current = epKey; setStill(false); setPaused(false) }}
           onPause={() => setPaused(true)}
           onSeeking={() => setLight(was => (was.on ? { on: false, jumped: true, behind: false } : was))}
           onTimeUpdate={handleTimeUpdate}

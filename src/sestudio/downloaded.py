@@ -1048,6 +1048,34 @@ def stream_input_opts(probe: StreamProbe | None, *, hls: bool) -> list[str]:
     return opts
 
 
+def _open_command(url: str, hls: bool) -> list[str]:
+    """ffmpeg only opening *url*, which has it report what is inside."""
+    opts = stream_input_opts(None, hls=hls)
+    return [ffmpeg_binary(), "-nostdin", "-hide_banner", *opts, "-i", url]
+
+
+def glance_stream(
+    url: str, *, hls: bool, stop: threading.Event, limit: float = 30
+) -> StreamProbe | None:
+    """What *url* says of itself on opening, never measured further as
+    `probe_stream` does; None when unreadable, or killed by *stop*."""
+    try:
+        with subprocess.Popen(
+            _open_command(url, hls), stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
+        ) as proc:
+            until = time.monotonic() + limit
+            while True:
+                try:
+                    _out, report = proc.communicate(timeout=0.2)
+                    break
+                except subprocess.TimeoutExpired:
+                    if stop.is_set() or time.monotonic() > until:
+                        proc.kill()
+    except (RuntimeError, OSError):
+        return None
+    return _parse_stream_probe(report.decode("utf-8", "replace"), hls)
+
+
 def probe_stream(url: str, *, hls: bool) -> StreamProbe | None:
     """Length, picture size and best streams of *url*; None when unreadable.
 
@@ -1067,14 +1095,7 @@ def _probe_stream(url: str, hls: bool) -> StreamProbe | None:
     found = None
     try:
         result = subprocess.run(
-            [
-                ffmpeg_binary(),
-                "-nostdin",
-                "-hide_banner",
-                *stream_input_opts(None, hls=hls),
-                "-i",
-                url,
-            ],
+            _open_command(url, hls),
             timeout=60,
             check=False,
             stdout=subprocess.DEVNULL,
