@@ -254,7 +254,7 @@ export function Segmented<T extends string>({ tabs, tab, onTab }: { tabs: Header
     >
       <span
         aria-hidden="true"
-        className="absolute inset-y-0.75 left-0.75 rounded-[9px] bg-primary/24 transition-transform duration-300 ease-smooth motion-reduce:transition-none"
+        className="absolute inset-y-0.75 left-0.75 rounded-[9px] bg-primary/24 transition-transform duration-[180ms] ease-smooth motion-reduce:transition-none"
         style={{ width: `calc((100% - 0.375rem) / ${tabs.length})`, transform: `translateX(${index * 100}%)` }}
       />
       {tabs.map((t, i) => (

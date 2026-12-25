@@ -52,12 +52,12 @@ export default function DropCard({ open, anchor, cardRef, onClose, label, id, ch
     const card = cardRef.current
     const folded = `inset(${rect.above ? '100% 0 0' : '0 0 100%'} 0 round 14px)`
     if (open) {
-      animate(scrim.current, [{ opacity: 0 }, { opacity: 1 }], 240)
+      animate(scrim.current, [{ opacity: 0 }, { opacity: 1 }], 180)
       animate(card, [
         { clipPath: folded, opacity: reducedMotion() ? 0 : 1 },
         { clipPath: 'inset(0 0 0 0 round 14px)', opacity: 1 },
-      ], 280)
-      animate(inner.current, [{ transform: `translateY(${rect.above ? 8 : -8}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], 260, { delay: 40 })
+      ], 180)
+      animate(inner.current, [{ transform: `translateY(${rect.above ? 8 : -8}px)`, opacity: .4 }, { transform: 'none', opacity: 1 }], 180)
       return
     }
     animate(scrim.current, [{ opacity: 1 }, { opacity: 0 }], 180, { fill: 'forwards' })

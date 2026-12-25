@@ -1,5 +1,9 @@
 # Spec: the watch page (single items, seasons on one page, collapsed playlist)
 
+> **Motion since 2026-12-25:** everything here runs in 180 ms or less, with no stagger or delay: the
+> playlist's rows (`.follow-row`) come with their sheet, and `.ep-in` starts visible (140 ms). The
+> longer timings below are the original build's.
+
 > Agreed through mockups, 2026-11-01 and 2026-11-02, after the glass nav redesign
 > (docs/SPEC-nav-redesign.md) shipped. The approved mockup is
 > [`docs/assets/watch-page-mockup.html`](assets/watch-page-mockup.html): open it in a browser

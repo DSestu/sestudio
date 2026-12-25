@@ -6,6 +6,7 @@ import { defaultLayoutIcons, DefaultVideoLayout } from '@vidstack/react/player/l
 import '@vidstack/react/player/styles/default/theme.css'
 import '@vidstack/react/player/styles/default/layouts/video.css'
 import { castLive, mediaPlan, mediaPlayhead, type MediaPlan, type StreamSource } from '../../api'
+import { isDocumentPiPSupported } from '../../documentPiP'
 import { useMediaOptions } from '../../useMediaOptions'
 import { setBrowserAiShown, useBrowserAiShown, useBrowserFps, useBrowserQuality } from '../../browserFps'
 import { withFps } from '../../frameRates'
@@ -633,6 +634,8 @@ export default function VideoPane({
               most controls, leaving only a centre play button. */}
           <DefaultVideoLayout
             icons={defaultLayoutIcons}
+            // The page's own Pop out keeps the captions; the player's button is for browsers without it.
+            slots={isDocumentPiPSupported() ? { pipButton: null } : undefined}
 
             smallLayoutWhen={pipWindow ? false : undefined}
           />

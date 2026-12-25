@@ -67,11 +67,11 @@ export default function BottomSheet({ title, open, onClose, children, className 
         className={`glass absolute inset-x-0 bottom-0 rounded-t-[20px] px-4 pt-2.5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] ${below ? 'max-h-full overscroll-contain' : 'max-h-[85dvh]'} overflow-y-auto outline-none ${className}`}
       >
         <Held open={open}>
-          <span aria-hidden="true" className="block mx-auto mb-2.5 w-9 h-1 rounded-full bg-base-content/25" />
+          <span aria-hidden="true" className={`block mx-auto mb-2.5 w-9 h-1 rounded-full bg-base-content/25 ${below ? '' : 'md:hidden'}`} />
           {!below && (
             <div className="flex items-center mb-3">
               <h2 className="flex-1 font-semibold tracking-tight">{title}</h2>
-              <button type="button" onClick={onClose} aria-label="Close" className="btn btn-sm btn-ghost btn-square">
+              <button type="button" onClick={onClose} aria-label="Close" className="btn btn-sm btn-ghost btn-square relative hit">
                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
                   <path d="M18 6 6 18M6 6l12 12" />
                 </svg>

@@ -115,7 +115,7 @@ export default function TitleHeader({ meta, navigate }: Props) {
                 <button type="button" onClick={() => navigate('search', { q: r.title })} className="group w-full text-left">
                   <span className="relative block">
                     {r.poster_url ? (
-                      <img src={r.poster_url} alt="" loading="lazy" className="w-full aspect-2/3 rounded-box object-cover bg-base-300 transition-transform duration-200 ease-smooth group-hover:-translate-y-0.5" />
+                      <img src={r.poster_url} alt="" loading="lazy" className="w-full aspect-2/3 rounded-box object-cover bg-base-300 transition-transform duration-[180ms] ease-smooth group-hover:-translate-y-0.5" />
                     ) : (
                       <span className="block w-full aspect-2/3 rounded-box bg-base-300" />
                     )}

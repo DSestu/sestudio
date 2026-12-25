@@ -60,7 +60,7 @@ export default function MissingVersions({ langs, episode, activeLang, where, wat
       {langs.map(lang => {
         const code = lang.toUpperCase()
         return (
-          <li key={lang} className="rounded-box border border-dashed border-base-content/25 px-4 py-4 text-center animate-[sheet-fade_250ms_ease-out] motion-reduce:animate-none">
+          <li key={lang} className="rounded-box border border-dashed border-base-content/25 px-4 py-4 text-center animate-[sheet-fade_150ms_ease-out] motion-reduce:animate-none">
             <p className="font-semibold tracking-tight">No site has {code} for {episode ?? 'this film'}</p>
             {where[lang] && <p className="mt-1 text-sm text-base-content/60">{where[lang]}</p>}
             <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
