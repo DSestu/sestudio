@@ -112,6 +112,22 @@ async def _pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> N
         await writer.drain()
 
 
+async def _answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    """A plain answer, saying the connection ends with it: a client that kept it
+    could ask again just as it closes."""
+    try:
+        head = await reader.readuntil(b"\r\n\r\n")
+    except asyncio.IncompleteReadError as exc:
+        writer.write(exc.partial)
+        return
+    except asyncio.LimitOverrunError:  # headers over 64 KB: passed on as they are
+        return await _pipe(reader, writer)
+    status, *headers = head[:-4].split(b"\r\n")
+    kept = [h for h in headers if not h.lower().startswith(b"connection:")]
+    writer.write(b"\r\n".join([status, *kept, b"Connection: close", b"", b""]))
+    await _pipe(reader, writer)
+
+
 async def _handle(
     reader: asyncio.StreamReader, writer: asyncio.StreamWriter, through_warp: bool
 ) -> None:
@@ -148,7 +164,7 @@ async def _handle(
             upstream.write("\r\n".join([*lines, "", ""]).encode("latin-1"))
         pipes = [
             asyncio.ensure_future(_pipe(reader, upstream)),
-            asyncio.ensure_future(_pipe(up_reader, writer)),
+            asyncio.ensure_future((_pipe if tunnel else _answer)(up_reader, writer)),
         ]
         await asyncio.wait(pipes, return_when=asyncio.FIRST_COMPLETED)
         for pipe in pipes:

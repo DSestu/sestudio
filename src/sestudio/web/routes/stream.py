@@ -286,6 +286,7 @@ def described(secret: bytes, provider: str, source: StreamSource) -> dict[str, A
         "proxy_url": proxy_url,
         "kind": "hls" if is_hls(source.url) else "mp4",
         "provider": provider,
+        **({"loop": True} if source.loop else {}),
         # Sidecar subtitles go through the same proxy: they are fetched from
         # the stream host and need its Referer just as the segments do.
         "subtitles": [
