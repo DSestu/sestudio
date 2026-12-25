@@ -635,6 +635,9 @@ def test_a_python_without_wheels_says_how_to_start_on_another(no_runtime, monkey
 
 def test_status_never_waits_and_prepares_only_once(monkeypatch):
     started: list[bool] = []
+    monkeypatch.setattr(
+        interpolate, "load_config", lambda: AppConfig(frame_interpolation=True)
+    )
     monkeypatch.setattr(interpolate, "_session_cache", [])
     monkeypatch.setattr(interpolate, "_prepared_at", [])
     monkeypatch.setattr(interpolate, "_prepare", lambda: started.append(True))

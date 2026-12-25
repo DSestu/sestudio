@@ -138,9 +138,9 @@ class AppConfig:
     # media folder holds a collection built over years, and one misclick there
     # is not undoable.
     allow_file_deletion: bool = False
-    # Frame rates above the source's, drawn by AI on the GPU. On by default;
-    # off, nothing of it is fetched or offered.
-    frame_interpolation: bool = True
+    # Frame rates above the source's, drawn by AI on the GPU. Off by default:
+    # on, the first video fetches GBs of GPU runtime and times the GPU.
+    frame_interpolation: bool = False
     # Anime holds each drawing for a few frames: with this above 0, a drawing
     # repeated for up to that many frames is drawn across as one, so AI frames
     # smooth it out; held longer, it is a pause and stays still. 0, off.
@@ -285,7 +285,7 @@ def load_config() -> AppConfig:
             callmebot_apikey=str(data.get("callmebot_apikey", "")),
             sources_through_warp=bool(data.get("sources_through_warp", False)),
             allow_file_deletion=bool(data.get("allow_file_deletion", False)),
-            frame_interpolation=bool(data.get("frame_interpolation", True)),
+            frame_interpolation=bool(data.get("frame_interpolation", False)),
             ai_max_hold=int(data.get("ai_max_hold", 4)),
             music_libraries=[
                 d for d in data.get("music_libraries", []) or [] if isinstance(d, dict)
