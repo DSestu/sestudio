@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.28.0](https://github.com/DSestu/sestudio/compare/v1.27.2...v1.28.0) (2026-12-25)
+
+
+### New features
+
+* **watch:** the Player card shows AI frames coming, ready and held ([#750](https://github.com/DSestu/sestudio/issues/750)) ([8e11173](https://github.com/DSestu/sestudio/commit/8e111731e6a3ca19f5d6d83297d50520f1eebeb3))
+
+
+### Bug fixes
+
+* **android:** setup no longer fails when Debian's Release files look expired ([#752](https://github.com/DSestu/sestudio/issues/752)) ([f103755](https://github.com/DSestu/sestudio/commit/f1037559a7780d59d57d4af06f5705a02d3e25f9))
+
 ## [1.27.2](https://github.com/DSestu/sestudio/compare/v1.27.1...v1.27.2) (2026-12-24)
 
 
