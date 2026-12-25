@@ -559,6 +559,7 @@ def test_a_stream_segment_reads_through_the_proxy_at_the_best_variant(
     monkeypatch.setattr(downloaded, "_extension_picky", lambda: True)
     monkeypatch.setattr(hls_encode, "_hls_dir", lambda: tmp_path / "hls")
     monkeypatch.setattr(hls_encode, "ffmpeg_binary", lambda: "ffmpeg")
+    monkeypatch.setattr(hls_encode, "_near", lambda *_: None)  # not fragmented MP4
     commands: list[list[str]] = []
 
     def fake_run(command, **_kwargs):
@@ -599,6 +600,57 @@ def test_a_stream_segment_reads_through_the_proxy_at_the_best_variant(
     assert commands[3].count("-ss") == 1
     assert hls_encode.stream_segment(url, 999, 0, hls=True) is None
     assert hls_encode.stream_segment(url, 0, 1080, hls=True) is None
+
+
+def _serve(monkeypatch, pages: dict[str, str]) -> None:
+    client = hls_encode.httpx.Client
+    answer = hls_encode.httpx.MockTransport(
+        lambda request: hls_encode.httpx.Response(200, text=pages[request.url.path])
+    )
+    monkeypatch.setattr(
+        hls_encode.httpx, "Client", lambda **_: client(transport=answer)
+    )
+
+
+def _media(seconds: float, count: int, name: str, head: str = "") -> str:
+    pieces = "".join(f"#EXTINF:{seconds},\n{name}{i}\n" for i in range(count))
+    return f"#EXTM3U\n{head}{pieces}#EXT-X-ENDLIST\n"
+
+
+def test_fragmented_mp4_is_cut_from_its_own_pieces_not_sought(tmp_path, monkeypatch):
+    """ffmpeg never finds where it seeks to in these (Twitch, YouTube) and reads
+    the whole video: no AI frames, and nothing else built meanwhile."""
+    head = '#EXT-X-MAP:URI="init"\n'
+    _serve(
+        monkeypatch,
+        {
+            "/m": "#EXTM3U\n"
+            '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="fr",URI="/a"\n'
+            '#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO="a"\n/v\n',
+            "/v": _media(10, 20, "v", head),
+            "/a": _media(4, 50, "a"),  # as YouTube's, not fragmented
+        },
+    )
+
+    near = hls_encode._near("http://host/m", 24.0, 6.0, tmp_path)
+
+    # Picture from 20 s, sound from 20 s (a second kept on each side).
+    assert near == (tmp_path / "master.m3u8", 4.0)
+    assert near[0].read_text().splitlines()[1:] == [
+        '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="fr",URI="0.m3u8"',
+        '#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO="a"',
+        "1.m3u8",
+    ]
+    picture = (tmp_path / "1.m3u8").read_text()
+    assert [x for x in picture.splitlines() if x.startswith("http")] == [
+        "http://host/v2",
+        "http://host/v3",
+    ]
+    assert picture.count('#EXT-X-MAP:URI="http://host/init"') == 1
+
+    monkeypatch.undo()
+    _serve(monkeypatch, {"/v": _media(10, 20, "v")})
+    assert hls_encode._near("http://host/v", 24.0, 6.0, tmp_path) is None
 
 
 def test_segments_and_audio_copies_share_one_budget_and_the_new_file_stays(

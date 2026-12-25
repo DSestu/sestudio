@@ -12,8 +12,12 @@ import re
 import subprocess
 import tempfile
 import threading
+import urllib.parse
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Protocol
+
+import httpx
 
 from sestudio import downloaded, private
 from sestudio.config import config_dir, load_config
@@ -368,14 +372,17 @@ def _encode_segment(
     source_fps: float = 0.0,
     lead: float = 0.0,
     hdr: bool = False,
+    into: float | None = None,
 ) -> Path | None:
     """Segment *index* of *source* (a file, or a URL ffmpeg reads), cached
     under *key*, at *fps* if that is below *source_fps* (frames dropped).
 
     *lead* is how far before the segment to start reading a source whose seek
     lands on the first keyframe *after* the time asked (see ``HLS_SEEK_LEAD``);
-    what is read before the segment is decoded and dropped. An *hdr* source is
-    converted to SDR, last, so a lighter rung converts fewer pixels.
+    what is read before the segment is decoded and dropped. *into* is for a
+    source already cut near the segment (see ``_near``): how far into it the
+    segment starts. An *hdr* source is converted to SDR, last, so a lighter rung
+    converts fewer pixels.
 
     Each is encoded on its own from the source, which is what makes a seek cheap
     and is why they are independently decodable: a fresh encode opens on a
@@ -407,7 +414,9 @@ def _encode_segment(
     # shifts that segment's video two seconds late and its audio a second early.
     seek = ["-ss", f"{start:.3f}"] if start else []
     trim: list[str] = []
-    if start and lead:
+    if into is not None:
+        seek, trim = [], ["-ss", f"{into:.3f}"]
+    elif start and lead:
         before = max(0.0, start - lead)
         seek = ["-ss", f"{before:.3f}"] if before else []
         trim = ["-ss", f"{start - before:.3f}"]
@@ -769,20 +778,103 @@ def stream_segment(
         f"{'|sdr' if probe.hdr else ''}".encode()
     ).hexdigest()
     maps = ["-map", f"0:v:{probe.video}", "-map", f"0:a:{probe.audio}?"]
-    return _encode_segment(
-        downloaded.stream_input_opts(probe, hls=hls),
-        url,
-        maps,
-        key,
-        index,
-        durations[index],
-        rung,
-        kbps,
-        fps,
-        probe.fps,
-        HLS_SEEK_LEAD if hls else 0.0,
-        probe.hdr,
-    )
+    opts = downloaded.stream_input_opts(probe, hls=hls)
+    with tempfile.TemporaryDirectory(
+        prefix="sestudio-cut-", ignore_cleanup_errors=True
+    ) as folder:
+        source, into = url, None
+        if hls and index and not (_hls_dir() / f"{key}.ts").is_file():
+            try:
+                near = _near(
+                    url, index * HLS_SEGMENT_SECONDS, durations[index], Path(folder)
+                )
+            except (httpx.HTTPError, OSError, ValueError):
+                return None
+            if near is not None:
+                source, into = str(near[0]), near[1]
+                opts = [*opts, *_WRITTEN_PLAYLIST]
+        return _encode_segment(
+            opts,
+            source,
+            maps,
+            key,
+            index,
+            durations[index],
+            rung,
+            kbps,
+            fps,
+            probe.fps,
+            HLS_SEEK_LEAD if hls else 0.0,
+            probe.hdr,
+            into,
+        )
+
+
+#: Seconds read on each side of a segment by ``_near``: the lengths a playlist
+#: states are rounded, and a piece may start a little later than they add up to.
+_NEAR_MARGIN = 1.0
+
+
+def _near(
+    url: str, start: float, seconds: float, folder: Path
+) -> tuple[Path, float] | None:
+    """The HLS stream at *url* cut down to its pieces around *start*, as a
+    playlist written in *folder*, and how far into it *start* is. None for one
+    with no fragmented MP4 in it (no ``#EXT-X-MAP``): YouTube's sound is not.
+
+    ffmpeg cannot seek those: it drops every packet it reads after the seek,
+    down to the end of the video, and the segment is never made. Twitch and
+    YouTube both send them. Every playlist of a master is kept, in its order,
+    so the streams keep the numbers the probe gave them.
+    """
+    from sestudio.web.live_hls import parse_media
+
+    # The server's own proxy, which may be its self-signed HTTPS front.
+    with httpx.Client(verify=False, timeout=30, follow_redirects=True) as client:
+
+        def read(address: str) -> tuple[str, str]:
+            found = client.get(address).raise_for_status()
+            return found.text, str(found.url)
+
+        opened: list[float] = []
+        fragmented = False
+
+        def cut(text: str, base: str) -> str:
+            nonlocal fragmented
+            pieces, at, first = [], 0.0, 0.0
+            for piece in parse_media(text, base)[0]:
+                end = at + piece.seconds
+                if end > start - _NEAR_MARGIN and at < start + seconds + _NEAR_MARGIN:
+                    first = first if pieces else at
+                    pieces.append(piece)
+                at = end
+            if not pieces:
+                raise ValueError(f"nothing at {start} s")
+            fragmented |= any("#EXT-X-MAP" in x for p in pieces for x in p.head)
+            into = _written(pieces, folder / f"{len(opened)}.m3u8")
+            opened.append(first)
+            return into.name
+
+        text, base = read(url)
+        if "#EXT-X-STREAM-INF" not in text:
+            name = cut(text, base)
+            return (folder / name, start - opened[0]) if fragmented else None
+        lines = []
+        for line in filter(None, map(str.strip, text.splitlines())):
+            uri = re.search(r'URI="([^"]*)"', line)
+            if line.startswith("#EXT-X-MEDIA:") and "TYPE=SUBTITLES" in line:
+                continue
+            address = line if line[0] != "#" else uri and uri.group(1)
+            if address:
+                name = cut(*read(urllib.parse.urljoin(base, address)))
+                line = line.replace(address, name)
+            lines.append(line)
+    if not fragmented:
+        return None
+    master = folder / "master.m3u8"
+    master.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    # ffmpeg counts from the earliest of the streams it opens.
+    return master, start - min(opened)
 
 
 def stream_drawn(
@@ -811,20 +903,34 @@ def stream_drawn(
     )  # fmt: skip
 
 
-def _alone(piece: LivePiece, into: Path) -> Path:
-    """A playlist of one segment, written to *into*: how ffmpeg reads it with
-    its key and its header, which a segment opened by itself lacks."""
+#: How ffmpeg is let read a playlist written here (see ``_written``), whose
+#: pieces are still read over HTTP.
+_WRITTEN_PLAYLIST = [
+    "-protocol_whitelist",
+    "file,http,https,tcp,tls,crypto,data",
+    "-allowed_extensions",
+    "ALL",
+]
+
+
+def _written(pieces: Sequence[LivePiece], into: Path) -> Path:
+    """A playlist of *pieces*, which follow each other, written to *into*: how
+    ffmpeg reads them with their key and their header, which a segment opened by
+    itself lacks."""
     lines = [
         "#EXTM3U",
         "#EXT-X-VERSION:7",
-        f"#EXT-X-TARGETDURATION:{int(piece.seconds) + 1}",
+        f"#EXT-X-TARGETDURATION:{int(max(p.seconds for p in pieces)) + 1}",
         # Its own number: a key without an IV is applied with it.
-        f"#EXT-X-MEDIA-SEQUENCE:{piece.seq}",
-        *piece.head,
-        f"#EXTINF:{piece.seconds:.6f},",
-        piece.uri,
-        "#EXT-X-ENDLIST",
+        f"#EXT-X-MEDIA-SEQUENCE:{pieces[0].seq}",
     ]
+    said: tuple[str, ...] = ()
+    for piece in pieces:
+        # A header or a key stands until the next one; a byte range does not.
+        lines += [x for x in piece.head if x not in said or "BYTERANGE:" in x]
+        lines += [f"#EXTINF:{piece.seconds:.6f},", piece.uri]
+        said = piece.head
+    lines.append("#EXT-X-ENDLIST")
     into.write_text("\n".join(lines) + "\n")
     return into
 
@@ -862,9 +968,9 @@ def live_segment(
     )
     try:
         with tempfile.TemporaryDirectory(prefix="sestudio-live-") as folder:
-            source = _alone(video, Path(folder) / "v.m3u8")
+            source = _written([video], Path(folder) / "v.m3u8")
             if audio is not None:
-                _alone(audio, Path(folder) / "a.m3u8")
+                _written([audio], Path(folder) / "a.m3u8")
                 source = Path(folder) / "m.m3u8"
                 source.write_text(
                     "#EXTM3U\n"
@@ -876,8 +982,7 @@ def live_segment(
                 [
                     ffmpeg_binary(), "-nostdin", "-hide_banner", "-loglevel", "error",
                     "-copyts",
-                    "-protocol_whitelist", "file,http,https,tcp,tls,crypto,data",
-                    "-allowed_extensions", "ALL",
+                    *_WRITTEN_PLAYLIST,
                     *(["-extension_picky", "0"] if downloaded._extension_picky() else []),
                     "-i", str(source), "-map", "0:v:0", "-map", "0:a:0?", "-sn",
                     *(["-vf", ",".join(filters)] if filters else []),
