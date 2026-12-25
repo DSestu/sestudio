@@ -46,6 +46,9 @@ remembered.
   edge; past that it scrolls inside.
 - It closes with its ✕, Esc, the Playback button, or a press outside. A press
   on the player doesn't close it: you can pause and seek while tuning.
+- Phone: a drag down closes it too, from anywhere on the sheet while it is
+  scrolled to its top. It follows the finger; let go before 30% of its height
+  and it goes back, unless it was a flick. Every `BottomSheet` does this.
 - Focus moves in on open and returns to the button on close. The button's
   `aria-expanded` is right on both layouts.
 - It starts closed on every page. `watch.playbackOpen` goes away.
