@@ -23,6 +23,7 @@ from urllib.parse import urlencode, urlsplit
 # first video opened would otherwise wait for.
 import yt_dlp
 
+from sestudio import warp
 from sestudio.catalogs import TtlCache
 from sestudio.config import config_dir, load_config
 from sestudio.downloader import js_runtime_args
@@ -111,7 +112,7 @@ def _auth_cookie(token: str) -> http.cookiejar.Cookie:
 def _extract(ydl_opts: dict[str, Any], url: str) -> dict[str, Any]:
     token = _twitch_token(url)
     try:
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        with yt_dlp.YoutubeDL({**ydl_opts, "proxy": warp.for_sources()}) as ydl:
             if token:
                 ydl.cookiejar.set_cookie(_auth_cookie(token))
             return ydl.sanitize_info(ydl.extract_info(url, download=False)) or {}

@@ -11,7 +11,9 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
+from sestudio import warp
 from sestudio.http_client import IMPERSONATE_PROVIDERS, new_client
 from sestudio.media import ffmpeg_location
 from sestudio.models import StreamSource, sanitize_path_component
@@ -217,6 +219,9 @@ def download(
         logger.error("Refusing to download a non-http(s) URL: %.80s", url)
         status("failed", "Not an http(s) URL")
         return False
+    # Not for this server's own proxy (`via_proxy` streams), which goes there itself.
+    if urlsplit(url).hostname != "127.0.0.1" and (proxy := warp.for_sources()):
+        cmd += ["--proxy", proxy]
     # `--` so a URL can never be read as a yt-dlp option (e.g. --exec).
     cmd += ["--", url]
     logger.debug("Running: %s", " ".join(cmd))

@@ -90,6 +90,8 @@ export interface AppSettings {
    *  configured, so nothing is ever sent by default. */
   notifications_enabled?: boolean
   /** Whether the downloaded browser may delete files from disk. Off by default. */
+  /** Video sites and hosts are reached through Cloudflare WARP. */
+  sources_through_warp?: boolean
   allow_file_deletion?: boolean
   /** Offer frame rates above the source's, drawn by AI. On by default; off,
    *  the server neither fetches nor offers them. */
