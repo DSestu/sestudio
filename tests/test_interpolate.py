@@ -156,6 +156,7 @@ def test_a_higher_rate_segment_is_drawn_from_the_source_rate_s_on_disk(
     monkeypatch.setattr(hls_encode, "ffmpeg_binary", lambda: "ffmpeg")
     monkeypatch.setattr(hls_encode, "h264_encoder", lambda: "libx264")
     monkeypatch.setattr(interpolate, "status", lambda: {"gpu": True})
+    monkeypatch.setattr(hls_encode, "load_config", lambda: AppConfig(ai_max_hold=0))
     asked: list[tuple[int, int, int]] = []
 
     def raw(_f, _r, index, audio=0, rung=0, fps=0):
