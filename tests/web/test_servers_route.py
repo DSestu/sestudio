@@ -140,4 +140,5 @@ def test_health_tells_its_version(client, monkeypatch):
     from sestudio.web.routes import health
 
     monkeypatch.setattr(health, "_probe", lambda url: None)
-    assert client.get("/api/health").json()["version"] == servers.version()
+    body = client.get("/api/health?test_sites=false").json()
+    assert body["version"] == servers.version()

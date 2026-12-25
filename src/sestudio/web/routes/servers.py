@@ -71,7 +71,7 @@ def check(server: dict[str, Any]) -> dict[str, Any]:
         with httpx.Client(transport=transport, timeout=TIMEOUT, verify=False) as client:
             # Streamed: the TLS socket, and so the certificate, is only there
             # until the body has been read.
-            with client.stream("GET", f"{url}/api/health") as r:
+            with client.stream("GET", f"{url}/api/health?test_sites=false") as r:
                 fingerprint = _fingerprint(r)
                 r.read()
         r.raise_for_status()

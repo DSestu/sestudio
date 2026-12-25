@@ -263,8 +263,8 @@ def test_listing_and_health_and_share_hide_it_without_a_session(c, folder):
     s = _make_private(c, folder)
     assert [x["id"] for x in c.get("/api/storages").json()] == ["local"]
     assert c.get("/api/downloaded").json() == []
-    assert s["id"] not in c.get("/api/health").text
-    assert str(folder) not in c.get("/api/health").text
+    assert s["id"] not in c.get("/api/health?test_sites=false").text
+    assert str(folder) not in c.get("/api/health?test_sites=false").text
     assert c.get("/api/transfers").json() == []
     _session(c)
     rows = {x["id"]: x for x in c.get("/api/storages").json()}

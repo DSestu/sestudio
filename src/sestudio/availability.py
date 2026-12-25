@@ -9,7 +9,7 @@ from time import monotonic
 from typing import Any
 
 from sestudio.models import SeasonCard
-from sestudio.sites.base import ContentSite
+from sestudio.sites.base import ContentSite, SiteBusy, same_name
 
 logger = logging.getLogger(__name__)
 
@@ -17,6 +17,8 @@ logger = logging.getLogger(__name__)
 # left out of the next checks for a while, so it doesn't slow every poster.
 SITE_TIMEOUT_S = 4.0
 _SILENT_S = 600
+# One that only refuses for now (429) gets its next question this much later.
+_BUSY_S = 3.0
 _FOUND_S = 24 * 3600
 _NOT_FOUND_S = 6 * 3600
 _CACHE_MAX = 5000
@@ -38,22 +40,13 @@ _turns: dict[str, asyncio.Lock] = {}
 _next_at: dict[str, float] = {}
 
 
-def _normalise(name: str) -> str:
-    """Loose title identity: case, accents-as-written and punctuation dropped."""
-    return "".join(ch for ch in name.casefold() if ch.isalnum())
-
-
 def same_title(card: SeasonCard, title: str, year: int) -> bool:
     """Whether a site's listing is this title: the same normalised name, and the
     same year give or take one when both sides state it. The site's own text is
     all there is to go on, since no site exposes a TMDB id."""
-    wanted = _normalise(title)
-    if not wanted or wanted not in (
-        _normalise(card.series_name),
-        _normalise(card.title),
-    ):
-        return False
-    return not (year and card.year and abs(card.year - year) > 1)
+    return same_name(card, title) and not (
+        year and card.year and abs(card.year - year) > 1
+    )
 
 
 def _lists(site: ContentSite, title: str, year: int, is_film: bool) -> bool:
@@ -61,7 +54,7 @@ def _lists(site: ContentSite, title: str, year: int, is_film: bool) -> bool:
         same_title(card, title, year)
         # Without a year, a film and a series of the same name look alike.
         and (bool(card.year) or card.is_film == is_film)
-        for card in site.search(title)
+        for card in site.lookup(title)
     )
 
 
@@ -69,7 +62,7 @@ async def _check(
     site: ContentSite, title: str, year: int, is_film: bool
 ) -> bool | None:
     """Whether the site lists the title; None when it didn't answer."""
-    key = (site.id, _normalise(title), year, is_film)
+    key = (site.id, title.casefold(), year, is_film)
     now = monotonic()
     found, expires = _answers.get(key, (False, 0.0))
     if now < expires:
@@ -92,6 +85,9 @@ async def _check(
             ),
             SITE_TIMEOUT_S,
         )
+    except SiteBusy:
+        _next_at[site.id] = monotonic() + _BUSY_S
+        return None
     except Exception as exc:
         logger.warning("Source check: no answer from %s: %r", site.id, exc)
         _silent_until[site.id] = monotonic() + _SILENT_S

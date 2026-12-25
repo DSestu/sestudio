@@ -14,16 +14,19 @@ from sestudio import resolver, scraper
 from sestudio.catalogs import TtlCache
 from sestudio.models import SeasonCard, StreamSource
 from sestudio.providers.base import StreamProvider
-from sestudio.sites.base import ContentSite, PageResult, SiteError, StreamCandidate
+from sestudio.sites.base import (
+    PROBE_QUERY,
+    ContentSite,
+    PageResult,
+    SiteError,
+    StreamCandidate,
+)
 from sestudio.sites.dle_catalog import DleCatalog, Kind, Listings
 
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
-# A search that always finds something on fstream: how refresh() tells the
-# site from the other links on its landing page, and what Health asks it.
-PROBE_QUERY = "star"
 # How many of fstream.top's outside links a lookup tries, the live one first.
 MAX_CANDIDATES = 6
 # The shortest gap between two lookups that a failing request starts.
@@ -146,17 +149,6 @@ class FstreamSite(ContentSite, DleCatalog):
             self._resolved = True
             return
         raise SiteError(f"no link on {resolver.FSTREAM_ENTRYPOINT} is the site")
-
-    def self_test(self) -> str | None:
-        if not self.rotating:
-            return None
-        try:
-            # Through search(), so a site that moved is followed, not reported.
-            if not self.search(PROBE_QUERY):
-                return f"search finds nothing for {PROBE_QUERY!r}"
-        except SiteError as exc:
-            return str(exc)
-        return None
 
     def _retrying(self, call: Callable[[], T]) -> T:
         """call(), and once more if it failed because the site moved."""
