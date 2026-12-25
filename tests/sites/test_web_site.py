@@ -4,6 +4,8 @@ stands for the public web, 127.0.0.2 for the local network."""
 from __future__ import annotations
 
 import base64
+import re
+import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -13,7 +15,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sestudio import guard, warp
-from sestudio.sites import web
+from sestudio.media import ffmpeg_binary
+from sestudio.sites import split, web
 from sestudio.sites.base import SiteError
 from sestudio.web.app import create_app
 
@@ -49,6 +52,13 @@ class _Pages(BaseHTTPRequestHandler):
             status, extra = 302, {"Location": f"{local}/secret"}
         elif self.path == "/local-video":
             body = f'<title>C</title><video src="{local}/secret.mp4"></video>'.encode()
+        elif self.path.startswith("/dash/"):
+            body = (self.server.files / self.path[6:]).read_bytes()
+            kind = "application/dash+xml" if self.path.endswith("mpd") else "video/mp4"
+            if asked := re.match(r"bytes=(\d+)-(\d*)", self.headers["Range"] or ""):
+                first, last = int(asked[1]), int(asked[2] or len(body) - 1)
+                extra = {"Content-Range": f"bytes {first}-{last}/{len(body)}"}
+                status, body = 206, body[first : last + 1]
         elif self.path == "/text":
             body = b"<title>Words</title>Nothing to watch"
         self.send_response(status)
@@ -128,8 +138,7 @@ def test_the_tallest_file_a_browser_plays_is_picked():
     assert web.pick({"formats": [file("avi", 480)]})[1].endswith("/480.avi")
     hls = {"url": "https://cdn.example/a?x=1", "protocol": "m3u8_native"}
     assert web.pick({"formats": [hls, *files]})[1].endswith("#.m3u8")
-    with pytest.raises(SiteError):
-        web.pick({"formats": [silent]})
+    assert web.pick({"formats": [silent]}) is None
 
 
 def test_a_page_plays_with_its_cookies(client, pages):
@@ -151,6 +160,79 @@ def test_a_page_plays_with_its_cookies(client, pages):
 def _unsigned(token: str) -> bytes:
     body = token.split(".")[0]
     return base64.urlsafe_b64decode(body + "=" * (-len(body) % 4))
+
+
+_ONE_FILE_EACH = """<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static"><Period>
+<AdaptationSet mimeType="video/mp4"><Representation id="v" codecs="avc1.42c00d"
+ bandwidth="90000" width="320" height="180"><BaseURL>v.mp4</BaseURL><SegmentBase/>
+</Representation></AdaptationSet><AdaptationSet mimeType="audio/mp4">
+<Representation id="a" codecs="mp4a.40.2" bandwidth="69000"><BaseURL>a.m4a</BaseURL>
+<SegmentBase/></Representation></AdaptationSet></Period></MPD>"""
+
+
+@pytest.mark.parametrize("pieces", [True, False], ids=["many files", "one file"])
+def test_picture_and_sound_apart_play_together(client, pages, tmp_path, pieces):
+    pages.files = tmp_path
+    source = ["-f", "lavfi", "-i", "testsrc=size=320x180:rate=25:duration=4"]
+    source += ["-f", "lavfi", "-i", "sine=duration=4"]
+    codecs = ["-c:v", "libx264", "-g", "25", "-preset", "ultrafast", "-c:a", "aac"]
+    if pieces:
+        out = [*codecs, "-f", "dash", "-seg_duration", "1", str(tmp_path / "a.mpd")]
+    else:
+        (tmp_path / "a.mpd").write_text(_ONE_FILE_EACH)
+        flags = "frag_keyframe+empty_moov+default_base_moof+global_sidx"
+        indexed = [*codecs, "-movflags", flags, "-frag_duration", "1000000"]
+        out = ["-map", "0:v", *indexed, str(tmp_path / "v.mp4")]
+        out += ["-map", "1:a", *indexed, str(tmp_path / "a.m4a")]
+    subprocess.run([ffmpeg_binary(), "-loglevel", "error", *source, *out], check=True)
+    url = f"{pages.base}/dash/a.mpd"
+    assert client.get("/api/link", params={"url": url}).json()["duration"] == (
+        pytest.approx(4, abs=0.2)
+    )
+
+    master = client.get(_resolve(client, url)).text
+    assert "RESOLUTION=320x180" in master
+    sound = re.search(r'TYPE=AUDIO.*URI="([^"]+)"', master)[1]
+    picture = next(x for x in master.splitlines() if x.startswith("/api/"))
+
+    for playlist, codec in ((picture, "h264"), (sound, "aac")):
+        whole = tmp_path / f"{codec}.mp4"
+        whole.write_bytes(_all_pieces(client, client.get(playlist).text))
+        report = subprocess.run(
+            [ffmpeg_binary(), "-i", str(whole)], capture_output=True, text=True
+        ).stderr
+        assert codec in report
+        assert re.search(r"Duration: 00:00:0[34]\.", report), report
+
+
+def _all_pieces(client: TestClient, playlist: str) -> bytes:
+    """What a player downloads of *playlist*, header first, joined."""
+    head = re.search(r'EXT-X-MAP:URI="([^"]+)"(?:,BYTERANGE="(\d+)@(\d+)")?', playlist)
+    ranges = [head.groups()[1:]]
+    ranges += re.findall(r"EXT-X-BYTERANGE:(\d+)@(\d+)", playlist)
+    urls = [head[1], *(x for x in playlist.splitlines() if x.startswith("/api/"))]
+    data = b""
+    for n, url in enumerate(urls):
+        size, at = ranges[n] if n < len(ranges) else (None, None)
+        asked = {"Range": f"bytes={at}-{int(at) + int(size) - 1}"} if size else {}
+        data += client.get(url, headers=asked).content
+    return data
+
+
+def test_two_links_never_share_a_written_playlist():
+    piece = {"fragments": [{"url": "u0"}, {"url": "u1", "duration": 2}]}
+    dash = {"protocol": "http_dash_segments", **piece}
+    picture = {"ext": "mp4", "vcodec": "avc1", "acodec": "none", "height": 720}
+    sound = {"ext": "m4a", "vcodec": "none", "acodec": "mp4a"}
+    info = {"formats": [{**dash, **sound}, {**dash, **picture}]}
+    made = [split.written(info, lambda url, most: b"") for _ in range(2)]
+    # The stream proxy keeps what it reads by address.
+    assert not set(made[0].playlists) & set(made[1].playlists)
+
+
+@pytest.mark.parametrize("data", [b"", b"\0" * 64, b"\0\0\0\x10moofxxxxxxxx", VIDEO])
+def test_a_file_without_an_index_has_none(data):
+    assert split.indexed(data) is None
 
 
 def test_a_site_for_browsers_only_is_asked_as_chrome(client, pages):

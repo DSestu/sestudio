@@ -6,6 +6,7 @@ import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -111,6 +112,8 @@ class Upstream:
     cookies: http.cookiejar.CookieJar
     impersonate: bool = False
     warp: bool = False
+    # Playlists the server wrote itself, by the address they are asked for at.
+    playlists: dict[str, str] = field(default_factory=dict)
     # What the stream proxy's tokens name it by.
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
     _client: httpx.Client | None = field(default=None, repr=False)
@@ -120,7 +123,13 @@ class Upstream:
         """A client for one request; give it back to `release`."""
         from sestudio import guard
 
-        options = {"proxy": guard.proxy_url(self.warp), "cookies": self.cookies}
+        options: dict[str, Any] = {
+            "proxy": guard.proxy_url(self.warp),
+            "cookies": self.cookies,
+        }
+        if self.playlists:
+            host = urlsplit(next(iter(self.playlists))).hostname
+            options["mounts"] = {f"all://{host}": httpx.MockTransport(self._written)}
         # curl_cffi sessions are not meant to be shared between threads.
         if self.impersonate:
             return new_client(impersonate=True, **options)
@@ -128,6 +137,13 @@ class Upstream:
             if self._client is None:
                 self._client = new_client(**options)
             return self._client
+
+    def _written(self, request: httpx.Request) -> httpx.Response:
+        text = self.playlists.get(str(request.url))
+        if text is None:
+            return httpx.Response(404)
+        kind = {"Content-Type": "application/vnd.apple.mpegurl"}
+        return httpx.Response(200, text=text, headers=kind)
 
     def release(self, client: httpx.Client) -> None:
         if client is not self._client:
