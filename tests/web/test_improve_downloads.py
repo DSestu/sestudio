@@ -237,6 +237,7 @@ def test_options_say_how_long_a_file_takes_at_rates_too_slow_to_watch(
     client, root, short, monkeypatch
 ):
     shutil.copy(short, root / "Film.mp4")
+    monkeypatch.setattr(interpolate, "status", lambda: {"gpu": True})
     monkeypatch.setattr(interpolate, "costs", lambda: (1.0, 1.0))  # a slow GPU
     got = client.get(
         "/api/media/options", params={"url": "/api/downloaded/file?path=Film.mp4"}
@@ -245,3 +246,16 @@ def test_options_say_how_long_a_file_takes_at_rates_too_slow_to_watch(
     assert got["drawable_rates"][:2] == [30, 60]
     assert len(got["file_speeds"]) == len(got["drawable_rates"])
     assert 0 < got["file_speeds"][1][0] < 2
+
+
+def test_options_time_the_gpu_only_once_ai_can_draw(client, root, short, monkeypatch):
+    shutil.copy(short, root / "Film.mp4")
+    timed = []
+    monkeypatch.setattr(interpolate, "costs", lambda: timed.append(1))
+    for status in ({"disabled": True}, {"preparing": True}, {"gpu": False}):
+        monkeypatch.setattr(interpolate, "status", lambda found=status: found)
+        got = client.get(
+            "/api/media/options", params={"url": "/api/downloaded/file?path=Film.mp4"}
+        ).json()
+        assert got["file_speeds"] == []
+    assert timed == []
