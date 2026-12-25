@@ -137,8 +137,8 @@ Check my sources and removal hints appear only where the catalogue can give them
 - **Sources:** a new read-only route takes a title, year and type, and returns which sites have it
   and which didn't answer. The name-matching rule moves out of `watchers/criteria.py` so that both
   share it.
-- **Frontend:** `components/discover/` holds the row, menus and sheets. Desktop menus reuse
-  `DropCard` and phone sheets `ResponsiveModal`. Filters stay in the URL.
+- **Frontend:** `components/discover/` holds the row, menus and sheets. Desktop menus use
+  `Popover` (added by #762) and phone sheets `ResponsiveModal`. Filters stay in the URL.
 - **`ResponsiveModal`** gains Esc, a dialog role and focus handling. Every sheet in the app uses it.
 
 Style follows the code around it: filters are data the backend declares, not TMDB special cases in

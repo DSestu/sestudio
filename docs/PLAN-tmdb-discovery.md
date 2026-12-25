@@ -42,8 +42,8 @@ leaves `main` working.
 **How this serves the primary goal:** filters open in them, so they must work by touch and by keyboard.
 
 - **Implement:** a shared hook gives a dialog its focus (moves in, wraps, returns) and Esc, top-most
-  dialog only. `ResponsiveModal` uses it and gets `role="dialog"`. `DropCard` gets a plain variant:
-  no dimming, its own width, 180 ms at most.
+  dialog only. `ResponsiveModal` uses it and gets `role="dialog"`. `Popover` (added by #762) can sit
+  under its own button, at any width.
 - **Copy from:** the Esc and outside-press handling around `sourcesOpen` in `views/WatchView.tsx`.
 - **Verify:** vitest on the hook; in the browser, Esc, Tab, outside click and phone Back on a filter
   sheet and on two other sheets of the app.
