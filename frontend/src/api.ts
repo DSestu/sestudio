@@ -322,8 +322,10 @@ export interface FilterField {
   lead: '' | 'switch' | 'menu'
   /** The options to show before the rest ([] = all). */
   common: string[]
-  /** The multi this select says how to combine: drawn with it. */
+  /** The multi this select says how to combine, "any" or "all": drawn with it. */
   modifies: string
+  /** Each of its values has shelves of its own: setting it leaves them in view. */
+  shelves: boolean
   /** One line under the choices. */
   hint: string
   /** preset: the values one tap sets, or removes, by field key. */
@@ -397,8 +399,11 @@ export async function getCatalogSchema(id: string, values: CatalogValues): Promi
   return res.json()
 }
 
-export async function getShelves(id: string): Promise<Shelf[]> {
-  const res = await fetch(`${BASE}/catalogs/${id}/shelves`)
+/** A catalogue's shelves. *landing* asks for all the ones its Discover page
+ *  opens on, under these values; without it, for a row to show elsewhere. */
+export async function getShelves(id: string, landing?: CatalogValues): Promise<Shelf[]> {
+  const params = landing ? `?${new URLSearchParams({ ...landing, landing: '1' })}` : ''
+  const res = await fetch(`${BASE}/catalogs/${id}/shelves${params}`)
   if (!res.ok) throw new Error(await errorDetail(res))
   return res.json()
 }

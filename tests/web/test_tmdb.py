@@ -4,6 +4,7 @@ import json
 import re
 from datetime import date
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from pytest_httpx import HTTPXMock
@@ -276,7 +277,7 @@ def test_discover_rejects_unknown_sort():
 
 def test_catalogue_maps_generic_filters_onto_tmdb(client, httpx_mock: HTTPXMock):
     """The catalogue speaks generic sorts and a release choice; TMDB gets its
-    own per-kind field names and a request bounded to the chosen side of today."""
+    own per-kind field names."""
     httpx_mock.add_response(
         url=re.compile(r"https://api\.themoviedb\.org/3/genre/tv/list\?.*"),
         json={"genres": [{"id": 18, "name": "Drame"}]},
@@ -302,8 +303,8 @@ def test_catalogue_maps_generic_filters_onto_tmdb(client, httpx_mock: HTTPXMock)
         params={
             "kind": "tv",
             "sort": "date.desc",
-            "release": "upcoming",
-            "years": "1900,2010",
+            "release": "all",
+            "years": "1950,2010",
         },
     )
     assert resp.status_code == 200
@@ -318,7 +319,7 @@ def test_catalogue_maps_generic_filters_onto_tmdb(client, httpx_mock: HTTPXMock)
     ).url.params
     assert sent["sort_by"] == "first_air_date.desc"
     assert sent["first_air_date.lte"] == "2010-12-31"
-    assert sent["first_air_date.gte"] > "2020-01-01"  # tomorrow, not 1900
+    assert sent["first_air_date.gte"] == "1950-01-01"
 
 
 def _discover_params(client, httpx_mock: HTTPXMock, **params):
@@ -326,7 +327,7 @@ def _discover_params(client, httpx_mock: HTTPXMock, **params):
     url = re.compile(
         DISCOVER.pattern.replace("/movie", f"/{params.get('kind', 'movie')}")
     )
-    httpx_mock.add_response(url=url, json=_discover_page())
+    httpx_mock.add_response(url=url, json=_discover_page(), is_reusable=True)
     data = client.get("/api/catalogs/tmdb/discover", params=params).json()
     return httpx_mock.get_requests()[-1].url.params, data
 
@@ -488,14 +489,146 @@ def test_a_tmdb_outage_is_an_error_not_an_empty_list(
     assert resp.json() == {"detail": "TMDB didn't answer"}
 
 
-def test_shelves_that_all_fail_are_an_error_and_not_cached(
+def _title(n: int, day: str, name: str = "") -> dict:
+    return {
+        "id": n,
+        "title": name or f"T{n}",
+        "name": name or f"T{n}",
+        "release_date": day,
+        "first_air_date": day,
+    }
+
+
+def _fake_tmdb(httpx_mock: HTTPXMock, total: int = 40, down: str = "") -> None:
+    """Answers any list with two titles per page, unless its path has *down*."""
+
+    def respond(request):
+        path, q = request.url.path, request.url.params
+        if down and down in path:
+            return httpx.Response(500)
+        if "/genre/" in path:
+            ids = [28, 35] if "movie" in path else [80, 18]
+            return httpx.Response(
+                200, json={"genres": [{"id": i, "name": f"G{i}"} for i in ids]}
+            )
+        page = int(q.get("page", 1))
+        return httpx.Response(
+            200,
+            json={
+                "page": page,
+                "total_pages": 9,
+                "total_results": total,
+                # Later pages hold the sooner titles, and one repeats.
+                "results": [
+                    _title(page, f"2999-01-{20 - page:02}", f"Z{9 - page}"),
+                    _title(page + 1, f"2999-01-{19 - page:02}", f"Z{8 - page}"),
+                ],
+            },
+        )
+
+    httpx_mock.add_callback(respond, is_reusable=True)
+
+
+@pytest.mark.parametrize(
+    ("kind", "genres"),
+    [("movie", ["genre-28", "genre-35"]), ("tv", ["genre-80", "genre-18"])],
+)
+def test_each_kind_has_its_own_shelves(client, httpx_mock: HTTPXMock, kind, genres):
+    _fake_tmdb(httpx_mock)
+    shelves = client.get(
+        "/api/catalogs/tmdb/shelves", params={"kind": kind, "landing": "1"}
+    ).json()
+    assert [s["id"] for s in shelves] == [
+        "good-recent",
+        "trending",
+        "upcoming",
+        *genres,
+    ]
+    assert all(s["values"]["kind"] == kind for s in shelves)
+
+
+def test_see_all_opens_the_shelf_s_own_list(client, httpx_mock: HTTPXMock):
+    _fake_tmdb(httpx_mock)
+    for shelf in client.get("/api/catalogs/tmdb/shelves?landing=1").json():
+        page = client.get("/api/catalogs/tmdb/discover", params=shelf["values"]).json()
+        assert page["cards"][: len(shelf["cards"])] == shelf["cards"], shelf["id"]
+
+
+def test_a_row_outside_discover_keeps_films_and_series_together(
     client, httpx_mock: HTTPXMock
 ):
-    httpx_mock.add_response(url=GENRES, json={"genres": [{"id": 28, "name": "Action"}]})
-    httpx_mock.add_response(url=TRENDING, status_code=500, is_reusable=True)
-    httpx_mock.add_response(url=DISCOVER, status_code=500, is_reusable=True)
-    assert client.get("/api/catalogs/tmdb/shelves").status_code == 502
-    assert client.get("/api/catalogs/tmdb/shelves").status_code == 502
+    httpx_mock.add_response(url=GENRES, json={"genres": []})
+    httpx_mock.add_response(
+        url=TRENDING,
+        json={"results": [{**_title(1, "2024-01-01"), "media_type": "movie"}]},
+    )
+    [shelf] = client.get("/api/catalogs/tmdb/shelves").json()
+    assert shelf["id"] == "trending"
+
+
+@pytest.mark.parametrize(
+    ("total", "sort", "label"),
+    [
+        (40, "", "40 films"),
+        (900, "", "100 most awaited"),
+        # Not an order Coming soon offers.
+        (900, "vote_average.desc", "100 most awaited"),
+    ],
+)
+def test_coming_soon_is_the_most_awaited_by_date(
+    client, httpx_mock: HTTPXMock, total, sort, label
+):
+    _fake_tmdb(httpx_mock, total)
+    data = client.get(
+        "/api/catalogs/tmdb/discover", params={"release": "upcoming", "sort": sort}
+    ).json()
+    asked = [r for r in httpx_mock.get_requests() if "/discover/" in r.url.path]
+    assert {r.url.params["sort_by"] for r in asked} == {"popularity.desc"}
+    assert [c["title"] for c in data["cards"]] == ["Z3", "Z4", "Z5", "Z6", "Z7", "Z8"]
+    assert all(c["badge"] for c in data["cards"])  # each one dated
+    assert (data["total_label"], data["has_more"]) == (label, False)
+
+
+def test_trending_has_more_pages_and_stands_alone(client, httpx_mock: HTTPXMock):
+    _fake_tmdb(httpx_mock)
+    data = client.get("/api/catalogs/tmdb/discover?sort=trending&kind=tv&page=2").json()
+    sent = httpx_mock.get_requests()[0].url
+    assert (sent.path, sent.params["page"]) == ("/3/trending/tv/week", "2")
+    assert data["has_more"] is True
+    # TMDB cannot filter it: with a filter, it is no longer on offer.
+    client.get("/api/catalogs/tmdb/discover?sort=trending&genres=28")
+    [sent] = [r.url for r in httpx_mock.get_requests() if "/discover/" in r.url.path]
+    assert sent.params["sort_by"] == "popularity.desc"
+
+    def sorts(query: str) -> list[str]:
+        fields = client.get(f"/api/catalogs/tmdb/schema?{query}").json()
+        return [o["value"] for f in fields if f["key"] == "sort" for o in f["options"]]
+
+    assert "trending" in sorts("sort=trending")
+    assert "trending" not in sorts("sort=trending&genres=28")
+    assert "trending" not in sorts("")
+
+
+@pytest.mark.parametrize("query", ["", "?landing=1"])
+def test_shelves_that_all_fail_are_an_error_and_not_cached(
+    client, httpx_mock: HTTPXMock, query
+):
+    httpx_mock.add_callback(
+        lambda r: (
+            httpx.Response(200, json={"genres": []})
+            if "/genre/" in r.url.path
+            else httpx.Response(500)
+        ),
+        is_reusable=True,
+    )
+    assert client.get(f"/api/catalogs/tmdb/shelves{query}").status_code == 502
+    assert client.get(f"/api/catalogs/tmdb/shelves{query}").status_code == 502
+
+
+def test_one_shelf_failing_hides_only_itself(client, httpx_mock: HTTPXMock):
+    _fake_tmdb(httpx_mock, down="trending")
+    ids = [s["id"] for s in client.get("/api/catalogs/tmdb/shelves?landing=1").json()]
+    assert ids == ["good-recent", "upcoming", "genre-28", "genre-35"]
 
 
 def test_genres_are_cached_per_process(client, httpx_mock: HTTPXMock):

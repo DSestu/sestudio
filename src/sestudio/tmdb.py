@@ -404,6 +404,32 @@ def catalog() -> list[dict[str, Any]]:
     ]
 
 
+def trending(kind: str, page: int = 1) -> dict[str, Any]:
+    """One page of the films or series trending this week, as `discover` gives."""
+    key = tmdb_key()
+    if not key:
+        raise TmdbDisabled("No TMDB API key configured")
+    if kind not in ("movie", "tv"):
+        raise ValueError(f"Unknown kind {kind!r}")
+    try:
+        with _client() as client:
+            resp = client.get(
+                f"{_API}/trending/{kind}/week",
+                params={"api_key": key, "language": _LANG, "page": max(1, page)},
+            )
+            resp.raise_for_status()
+            payload = resp.json()
+    except httpx.HTTPError as exc:
+        # Not the message: it holds the request's URL, and the key with it.
+        logger.warning("TMDB trending failed: %s", type(exc).__name__)
+        raise TmdbUnavailable("TMDB didn't answer") from None
+    return {
+        "page": payload.get("page") or 1,
+        "total_pages": payload.get("total_pages") or 1,
+        "results": [_light_card(r, kind) for r in payload.get("results") or []],
+    }
+
+
 _PEOPLE_LIMIT = 12
 
 

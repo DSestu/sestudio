@@ -8,7 +8,8 @@ import { currentParams, patchParams } from '../nav'
 import BrowseList from './BrowseList'
 import CatalogFilters from './discover/CatalogFilters'
 import SourcePicker from './discover/SourcePicker'
-import { offered } from './discover/values'
+import { landingValues, matchOf, offered, setValues as setFilters, valueOf, withValue } from './discover/values'
+import WaysOut from './discover/WaysOut'
 import LayoutToggle from './LayoutToggle'
 import MediaRow from './MediaRow'
 import PosterGrid from './PosterGrid'
@@ -63,10 +64,14 @@ export default function DiscoverPanel({ catalogs, catalogId, onOpenCard, onSearc
   })
   // "See all" on a shelf whose filters are all defaults still means the grid.
   const [seeAll, setSeeAll] = useState(() => currentParams().has('all'))
-  const browsing = seeAll || Object.keys(values).length > 0
-
   const [schema, setSchema] = useState<{ key: string; fields: FilterField[] } | null>(null)
-  const [shelves, setShelves] = useState<Shelf[] | null>(null)
+  const fields = schema?.fields ?? []
+  // Films and Series have shelves of their own; any other filter means the
+  // list. Only the schema tells which is which.
+  const landing = landingValues(fields, values)
+  const browsing = seeAll || Object.keys(landing).length < Object.keys(values).length
+  const decided = schema !== null || Object.keys(values).length === 0
+  const [shelves, setShelves] = useState<{ key: string; rows: Shelf[] } | null>(null)
   const [fetched, setFetched] = useState<Fetched | null>(null)
   const [error, setError] = useState('')
   // Bumped by Retry, to re-run whichever fetch failed.
@@ -115,6 +120,8 @@ export default function DiscoverPanel({ catalogs, catalogId, onOpenCard, onSearc
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catalogId, schemaKey, attempt])
 
+  const valuesKey = JSON.stringify(values)
+
   // Persist into the URL, clearing every filter no longer set.
   const sheetOpenedAt = useRef<string | null>(null)
   useEffect(() => {
@@ -136,17 +143,18 @@ export default function DiscoverPanel({ catalogs, catalogId, onOpenCard, onSearc
   }, [values, seeAll, catalogId])
 
   useEffect(() => {
-    if (browsing || shelves) return
+    if (!decided || browsing || shelves?.key === valuesKey) return
     let cancelled = false
-    getShelves(catalogId)
-      .then(s => { if (!cancelled) setShelves(s) })
+    getShelves(catalogId, values)
+      .then(rows => { if (!cancelled) setShelves({ key: valuesKey, rows }) })
       .catch(e => { if (!cancelled) setError(String(e.message ?? e)) })
     return () => { cancelled = true }
-  }, [catalogId, browsing, shelves, attempt])
+    // valuesKey captures every field of values.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalogId, decided, browsing, shelves, valuesKey, attempt])
 
-  const valuesKey = JSON.stringify(values)
   useEffect(() => {
-    if (!browsing) return
+    if (!decided || !browsing) return
     let cancelled = false
     discoverCatalog(catalogId, values, 1)
       .then(res => {
@@ -156,14 +164,14 @@ export default function DiscoverPanel({ catalogs, catalogId, onOpenCard, onSearc
     return () => { cancelled = true }
     // valuesKey captures every field of values.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [catalogId, valuesKey, browsing, attempt])
+  }, [catalogId, valuesKey, decided, browsing, attempt])
   const current = fetched?.key === valuesKey ? fetched : null
 
   // A site's own cards are matched on TMDB, whose rating then leads: the
   // sites rate titles on scales of their own, when at all. TMDB's catalogue
   // exists exactly when a key is set, and its cards are TMDB's already.
   const matchOnTmdb = catalogId !== 'tmdb' && catalogs.some(c => c.id === 'tmdb')
-  const shown = browsing ? current?.cards ?? [] : shelves?.flatMap(s => s.cards) ?? []
+  const shown = browsing ? fetched?.cards ?? [] : shelves?.rows.flatMap(s => s.cards) ?? []
   const refs: TitleRef[] = shown.flatMap(c =>
     c.open.card ? [{ key: c.key, name: c.open.card.series_name, isFilm: c.open.card.is_film }] : [],
   )
@@ -220,10 +228,25 @@ export default function DiscoverPanel({ catalogs, catalogId, onOpenCard, onSearc
 
   function showShelves() {
     setSeeAll(false)
-    change({})
+    // Else the next list would open on this one's posters.
+    setFetched(null)
+    change(landing)
   }
 
-  const fields = schema?.fields ?? []
+  function openShelf(shelf: Shelf) {
+    setSeeAll(true)
+    setFetched(null)
+    change(fields.reduce((v, f) => (f.key in shelf.values ? withValue(v, f, shelf.values[f.key]) : v), {} as CatalogValues))
+  }
+
+  const match = matchOf(fields)
+  const anySet = setFilters(fields, values).length > 0
+  // What was there stays, dimmed and out of reach, until its successor arrives.
+  const waiting = (stale: boolean) => ({
+    'aria-busy': stale,
+    inert: stale,
+    className: `transition-opacity duration-150 ${stale ? 'opacity-40' : ''}`,
+  })
   const label = catalogs.find(c => c.id === catalogId)?.label ?? catalogId
 
   return (
@@ -236,11 +259,16 @@ export default function DiscoverPanel({ catalogs, catalogId, onOpenCard, onSearc
           fields={fields}
           values={values}
           onChange={change}
-          onClear={() => change({})}
+          onClear={showShelves}
           count={current?.count ?? ''}
           onOpenSheet={() => { sheetOpenedAt.current = window.location.hash }}
         />
       )}
+
+      {/* Always here, so that a new count is read out. */}
+      <p role="status" className="sr-only">
+        {browsing && current ? current.count || (current.cards.length ? '' : 'Nothing matches these filters.') : ''}
+      </p>
 
       {error ? (
         <div role="alert" className="flex flex-col items-center gap-3 py-10 text-sm text-base-content/60">
@@ -253,38 +281,68 @@ export default function DiscoverPanel({ catalogs, catalogId, onOpenCard, onSearc
         shelves === null ? (
           <Spinner />
         ) : (
-          <div className="flex flex-col gap-8">
-            {shelves.map(s => (
-              <MediaRow
-                key={s.id}
-                title={s.title}
-                items={s.cards.map(c => item(enrich(c)))}
-                onSeeAll={() => { setSeeAll(true); change(s.values) }}
-              />
-            ))}
+          <div {...waiting(shelves.key !== valuesKey)}>
+            <div className="flex flex-col gap-8">
+              {shelves.rows.map(s => (
+                <MediaRow
+                  key={s.id}
+                  title={s.title}
+                  items={s.cards.map(c => item(enrich(c)))}
+                  onSeeAll={() => openShelf(s)}
+                />
+              ))}
+            </div>
           </div>
         )
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="flex items-center gap-3">
-            <button onClick={showShelves} className="btn btn-ghost btn-sm -ml-2">
-              <span aria-hidden="true">←</span> Shelves
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 min-h-8">
+            {fetched?.count && (
+              <p className={`text-lg font-semibold tabular-nums ${current ? '' : 'opacity-40'}`} aria-hidden="true">{fetched.count}</p>
+            )}
+            {match && (
+              <label className="flex items-center gap-2 text-sm text-base-content/70 max-md:hidden">
+                Match
+                <select
+                  value={valueOf(match.field, values)}
+                  onChange={e => change(withValue(values, match.field, e.target.value))}
+                  className="select select-sm w-auto text-base-content"
+                >
+                  {match.ways.map(w => <option key={w.value} value={w.value}>{w.label}</option>)}
+                </select>
+              </label>
+            )}
+            <button onClick={showShelves} className="btn btn-ghost btn-sm max-md:h-11 -mx-3 text-base-content/80">
+              {anySet ? 'Clear all' : <><span aria-hidden="true">←</span> Shelves</>}
             </button>
-            {current?.note && <p className="text-xs text-base-content/50 mr-auto">{current.note}</p>}
-            <div className="ml-auto">
+            {/* A phone shows posters; one that was left on details can still go back. */}
+            <div className={`ml-auto ${layout === 'detail' ? '' : 'max-md:hidden'}`}>
               <LayoutToggle layout={layout} onChange={next => setLibraryLayout('browse', next)} />
             </div>
           </div>
-          {!current ? (
+          {fetched?.note && <p className="-mt-2 text-xs text-base-content/70">{fetched.note}</p>}
+          {!fetched ? (
             <Spinner />
-          ) : current.cards.length === 0 ? (
-            <p role="status" className="text-sm text-base-content/50 py-8 text-center">
-              Nothing matches these filters.
-            </p>
-          ) : layout === 'detail' ? (
-            <BrowseList cards={current.cards.map(enrich)} onSelect={open} />
           ) : (
-            <PosterGrid items={current.cards.map(c => item(enrich(c)))} />
+            <div {...waiting(!current)}>
+              {fetched.cards.length > 0 ? (
+                layout === 'detail'
+                  ? <BrowseList cards={fetched.cards.map(enrich)} onSelect={open} />
+                  : <PosterGrid items={fetched.cards.map(c => item(enrich(c)))} />
+              ) : fetched.count ? (
+                <WaysOut
+                  key={fetched.key}
+                  catalogId={catalogId}
+                  fields={fields}
+                  values={JSON.parse(fetched.key)}
+                  count={fetched.count}
+                  onChange={change}
+                  onClear={showShelves}
+                />
+              ) : (
+                <p className="text-sm text-base-content/70 py-8 text-center">Nothing matches these filters.</p>
+              )}
+            </div>
           )}
           {current?.hasMore && current.cards.length > 0 && (
             <div ref={sentinelRef} className="flex justify-center py-4" aria-hidden="true">

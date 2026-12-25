@@ -23,7 +23,7 @@ class FakeCatalog(Catalog):
             )
         ]
 
-    def shelves(self) -> list[dict[str, Any]]:
+    def shelves(self, values: dict[str, str] | None = None) -> list[dict[str, Any]]:
         return [{"id": "s", "title": "Shelf", "cards": [], "values": {}}]
 
     def discover(self, values: dict[str, str], page: int) -> dict[str, Any]:

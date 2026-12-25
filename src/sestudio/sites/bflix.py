@@ -57,6 +57,7 @@ VIDNEST = "https://vidnest.fun"
 API = "https://promox.vidnest.fun"
 TMDB = "https://api.themoviedb.org/3"
 _SORTS = [*_TMDB_SORTS[:2], ("vote_average.asc", "Lowest rated"), *_TMDB_SORTS[2:]]
+_SHELF_GENRES = [28, 35, 878, 27, 16, 18]
 _VOTES = ["0", "50", "100", "200", "500", "1000"]
 # The constant vidnest's bundle shipped when this was written; refresh() keeps it current.
 DEFAULT_SECRET = "K3p8vQ2mX9rL5wZ0fN7bG1sH4tJ6dC9_y8S3wM1nQ5pL2"
@@ -260,6 +261,45 @@ class BflixSite(ContentSite, TmdbCatalog):
             "has_more": res["page"] < res["total_pages"],
             "note": note,
         }
+
+    def shelves(self, values: dict[str, str] | None = None) -> list[dict[str, Any]]:
+        return self._shelves.get("all", self._fetch_shelves)
+
+    def _fetch_shelves(self) -> list[dict[str, Any]]:
+        names = {g["id"]: g["name"] for g in tmdb.genres("movie")}
+        picked = [g for g in _SHELF_GENRES if g in names]
+        trending, *rows = parallel(
+            [tmdb.catalog]
+            + [
+                (
+                    lambda g=g: tmdb.discover(
+                        "movie", genres=str(g), to_date=date.today().isoformat()
+                    )["results"][:12]
+                )
+                for g in picked
+            ]
+        )
+        shelves = [
+            {
+                "id": "trending",
+                "title": "Trending this week",
+                "cards": self._cards(trending or []),
+                "values": {},
+            }
+        ] + [
+            {
+                "id": f"genre-{g}",
+                "title": names[g],
+                "cards": self._cards(row or []),
+                "values": {"kind": "movie", "genres": str(g)},
+            }
+            for g, row in zip(picked, rows)
+        ]
+        found = [s for s in shelves if s["cards"]]
+        if not found:
+            # Every row failed: an error offers a retry, and isn't cached.
+            raise tmdb.TmdbUnavailable("TMDB didn't answer")
+        return found
 
     def _cards(self, results: list[dict[str, Any]]) -> list[dict[str, Any]]:
         out = [r for r in results if _aired(r["release_date"])]

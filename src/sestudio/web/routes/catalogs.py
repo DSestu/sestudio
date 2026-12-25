@@ -74,7 +74,7 @@ async def catalog_schema(catalog_id: str, request: Request) -> list[dict[str, An
 
 @router.get("/catalogs/{catalog_id}/shelves")
 async def catalog_shelves(catalog_id: str, request: Request) -> list[dict[str, Any]]:
-    return await _call(_catalog(request, catalog_id).shelves)
+    return await _call(_catalog(request, catalog_id).shelves, _values(request))
 
 
 @router.get("/catalogs/{catalog_id}/discover")
