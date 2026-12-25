@@ -92,7 +92,10 @@ def test_the_local_set_and_the_frontend_stay_here(switched):
     assert switched.get("/api/servers").json()["active"] == switched.server["id"]
     assert switched.get("/api/cast/http-port").status_code == 200
     assert switched.get("/api/server/lan").status_code == 200
-    assert switched.get("/api/health").json()["version"] == servers.version()
+    assert (
+        switched.get("/api/health?test_sites=false").json()["version"]
+        == servers.version()
+    )
     assert all(r.url.host != "pc.test" for r in switched.seen)
     assert forward.is_local("/api/cast/dlna/renderers")
     assert forward.is_local("/api/share/bridge/nearby")  # a bridge serves this machine
@@ -133,7 +136,7 @@ def test_a_changed_certificate_is_refused(switched):
 def test_switching_back_stops_forwarding(switched):
     switched.put("/api/servers/active", json={"id": None})
     switched.seen.clear()
-    assert switched.get("/api/health").status_code == 200
+    assert switched.get("/api/health?test_sites=false").status_code == 200
     assert switched.get("/api/settings").status_code == 200
     assert switched.seen == []
 

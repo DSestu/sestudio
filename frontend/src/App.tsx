@@ -176,6 +176,11 @@ export default function App() {
   ]
 
   const openCatalog = (id: string) => navigate('search', { cat: id })
+  /** The rail's Discover: TMDB with Good & recent on, whatever was browsed last.
+   *  The two filters are the preset's own (`_GOOD_AND_RECENT` in catalogs.py). */
+  const openDiscover = () => catalogs.some(c => c.id === 'tmdb')
+    ? navigate('search', { cat: 'tmdb', years: 'last:12', score: '7,10' })
+    : navigate('search')
 
   /** Open a title in the watch view. Identity travels in the URL so the route
    *  is self-contained (SeasonDetail carries no series name or poster). */
@@ -281,7 +286,7 @@ export default function App() {
     <>
       <AppShell
         view={route.view}
-        onNavigate={navigate}
+        onNavigate={v => (v === 'search' ? openDiscover() : navigate(v))}
         downloadBadge={downloads.activeCount}
         unreadBadge={unread}
         onOpenSettings={() => navigate('settings')}

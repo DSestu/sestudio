@@ -20,6 +20,7 @@ router = APIRouter()
 # Home asks on every visit; the sites shouldn't hear from us that often.
 SITE_TTL_SECONDS = 600
 PROBE_TIMEOUT_SECONDS = 5
+SEARCH_TIMEOUT_SECONDS = 8  # as long as a search on the page waits for a site
 LOW_DISK_BYTES = 10 * 10**9
 LOW_DISK_RATIO = 0.05
 
@@ -49,12 +50,23 @@ def _self_test(site: Any) -> str | None:
     return site.self_test()
 
 
+async def _search_fault(site: Any) -> str | None:
+    try:
+        return await asyncio.wait_for(
+            asyncio.to_thread(_self_test, site), SEARCH_TIMEOUT_SECONDS
+        )
+    except TimeoutError:
+        return f"search didn't answer in {SEARCH_TIMEOUT_SECONDS} s"
+    except Exception as exc:  # one site's parser must not fail the whole page
+        return str(exc) or type(exc).__name__
+
+
 async def _check_site(request: Request, site: Any) -> dict[str, Any]:
     now = time.time()
     error = await asyncio.to_thread(_probe, site.home_url)
     # A front page that answers can still be a landing page with no search
     # behind it: fstream.top once was, and Health said FStream was up.
-    broken = None if error else await asyncio.to_thread(_self_test, site)
+    broken = None if error else await _search_fault(site)
     entry = {
         "id": site.id,
         "label": site.display_name,
@@ -142,10 +154,11 @@ def _storages() -> list[dict[str, Any]]:
 
 
 @router.get("/health")
-async def get_health(request: Request) -> dict[str, Any]:
+async def get_health(request: Request, test_sites: bool = True) -> dict[str, Any]:
     """What Home's Health widget and footer line show: sites up, watchers
-    failing, disk free, and the issues among them, worst first."""
-    sites = await _sites(request)
+    failing, disk free, and the issues among them, worst first. Another sestudio
+    asking whether this one is up skips the sites, which can take seconds."""
+    sites = await _sites(request) if test_sites else []
     watchers = await asyncio.to_thread(_watchers)
     rows = await asyncio.to_thread(_storages)
     target = next(r for r in rows if r["download"])

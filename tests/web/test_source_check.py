@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from sestudio import availability
 from sestudio.models import SeasonCard
+from sestudio.sites.base import SiteBusy
 from sestudio.web.app import create_app
 
 
@@ -24,6 +25,9 @@ class FakeSite:
     def search(self, q: str) -> list[SeasonCard]:
         self.asked += 1
         return list(self.cards)
+
+    def lookup(self, title: str) -> list[SeasonCard]:
+        return self.search(title)
 
 
 def _card(name: str, year: int = 0, is_film: bool = True) -> SeasonCard:
@@ -122,6 +126,24 @@ def test_a_site_that_hangs_is_named_and_left_out(sites, monkeypatch):
         release.set()  # or closing the loop waits for it
 
     asyncio.run(both())
+
+
+def test_a_site_that_refuses_for_now_makes_the_next_title_wait(sites, monkeypatch):
+    monkeypatch.setattr(availability, "_BUSY_S", 0.2)
+    starts: list[float] = []
+
+    class BusyOnce(FakeSite):
+        def search(self, q):
+            starts.append(time.perf_counter())
+            if len(starts) == 1:
+                raise SiteBusy("429")
+            return super().search(q)
+
+    client = sites(BusyOnce("one", _card("Dune")))
+    answers = [client.get("/api/sources/check?title=Dune").json() for _ in range(2)]
+    assert [_ids(a["silent"]) for a in answers] == [["one"], []]
+    assert _ids(answers[1]["found"]) == ["one"]
+    assert starts[1] - starts[0] > 0.19
 
 
 def test_a_site_is_asked_one_title_at_a_time_and_apart(sites, monkeypatch):

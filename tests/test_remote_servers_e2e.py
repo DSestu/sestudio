@@ -120,10 +120,11 @@ class Server:
             stdout=self.log,
             stderr=subprocess.STDOUT,
         )
+        health = "/api/health?test_sites=false"
         for _ in range(120):
             try:
-                if httpx.get(f"{self.http}/api/health", timeout=2).status_code == 200:
-                    httpx.get(f"{self.https}/api/health", timeout=2, verify=False)
+                if httpx.get(self.http + health, timeout=2).status_code == 200:
+                    httpx.get(self.https + health, timeout=2, verify=False)
                     return
             except httpx.HTTPError:
                 time.sleep(0.5)

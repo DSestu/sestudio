@@ -8,6 +8,8 @@ from pytest_httpx import HTTPXMock
 from sestudio.providers import jsdecode
 from sestudio.providers.subtitles import srt_to_vtt
 from sestudio.sites import StreamCandidate
+from sestudio.sites import kisskh
+from sestudio.sites.base import SiteBusy
 from sestudio.sites.kisskh import API, KisskhSite, _KeyConfig
 from tests.sites.contract import SiteContractMixin
 
@@ -59,6 +61,36 @@ def test_search_tags_each_type_and_drops_duplicates(httpx_mock: HTTPXMock):
         2021,
     )
     assert cards["26"].page_url == "https://kisskh.do/Drama/Goblin?id=26"
+
+
+def test_a_check_asks_for_more_only_for_a_title_of_that_name(httpx_mock: HTTPXMock):
+    hits = [_hit(1, "The Goblin Bride"), _hit(9, "Goblin", episodes=1)]
+    httpx_mock.add_response(url=f"{API}/DramaList/Search?q=bride", json=hits)
+    assert KisskhSite().lookup("bride") == []
+    assert len(httpx_mock.get_requests()) == 1
+
+    httpx_mock.add_response(url=f"{API}/DramaList/Search?q=goblin", json=hits)
+    httpx_mock.add_response(
+        url=f"{API}/DramaList/Search?q=goblin&type=2", json=hits[1:]
+    )
+    assert [(c.newsid, c.is_film) for c in KisskhSite().lookup("goblin")] == [
+        ("9", True)
+    ]
+
+
+def test_a_refused_request_is_tried_once_more(
+    httpx_mock: HTTPXMock, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(kisskh, "_BUSY_WAIT_S", 0.0)
+    httpx_mock.add_response(status_code=429)
+    httpx_mock.add_response(json=[])
+    assert KisskhSite().lookup("dune") == []
+
+    httpx_mock.add_response(status_code=429, is_reusable=True)
+    with pytest.raises(SiteBusy):
+        KisskhSite().lookup("dune")
+    # Refusing for now isn't broken.
+    assert KisskhSite().self_test() is None
 
 
 def test_fetch_page_orders_episodes_and_keeps_specials(httpx_mock: HTTPXMock):
