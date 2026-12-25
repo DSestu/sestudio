@@ -10,6 +10,8 @@ from dataclasses import replace
 from typing import Any, TypeVar
 from urllib.parse import parse_qs, urlsplit, urlunsplit
 
+import httpx
+
 from sestudio import resolver, scraper
 from sestudio.catalogs import TtlCache
 from sestudio.models import SeasonCard, StreamSource
@@ -18,6 +20,7 @@ from sestudio.sites.base import (
     PROBE_QUERY,
     ContentSite,
     PageResult,
+    SiteBusy,
     SiteError,
     StreamCandidate,
 )
@@ -61,8 +64,18 @@ def unwrap(embed_url: str) -> str:
         return embed_url
 
 
+def _refused(exc: Exception) -> bool:
+    return isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429
+
+
 class FstreamSite(ContentSite, DleCatalog):
     """DLE-CMS site adapter covering fstream and its anime sibling french-manga."""
+
+    # Each site takes 20 searches in 60 s, then answers 429 until those 60 s are
+    # over (measured 2026-12-25). The rest is for the user's own searches. Another
+    # sestudio at the same address counts too, so a refusal can still come; being
+    # refused doesn't prolong it, hence the short pause in search().
+    checks_a_minute = 15
 
     def __init__(
         self,
@@ -98,6 +111,8 @@ class FstreamSite(ContentSite, DleCatalog):
                 lambda: scraper.search_one(query, self.base_url, is_anime=self.is_anime)
             )
         except Exception as exc:
+            if _refused(exc):
+                raise SiteBusy(f"{self.id} is refusing searches (429)", 20) from exc
             raise SiteError(f"{self.id} search failed: {exc}") from exc
         for card in cards:
             card.source = self.id
@@ -155,8 +170,8 @@ class FstreamSite(ContentSite, DleCatalog):
         before = self.base_url
         try:
             return call()
-        except Exception:
-            if not self.rotating:
+        except Exception as exc:
+            if not self.rotating or _refused(exc):
                 raise
             self._follow(before)
             if self.base_url == before:

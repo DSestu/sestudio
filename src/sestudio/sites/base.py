@@ -56,7 +56,12 @@ class SiteError(Exception):
 
 
 class SiteBusy(SiteError):
-    """The site works but refuses us for now: too many requests (429)."""
+    """The site works but refuses us for now: too many requests (429).
+    *wait* is how long, in seconds, before it is worth asking again."""
+
+    def __init__(self, message: str, wait: float = 3.0) -> None:
+        super().__init__(message)
+        self.wait = wait
 
 
 # A search that always finds something: how Health tells a working site from
@@ -92,6 +97,9 @@ class ContentSite(ABC):
     is_anime: bool = False
     # Whether the title search asks this site at all.
     searchable: bool = True
+    # How many titles a minute a check over many may ask, for a site that
+    # counts searches; None is no limit but the usual gap.
+    checks_a_minute: int | None = None
     # Download folder for standalone films (season == 0).
     films_dirname: str = "sestudio_films"
 
