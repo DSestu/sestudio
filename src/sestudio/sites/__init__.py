@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from sestudio.sites.base import (
     DEFAULT_PROVIDER_ORDER,
-    BrowseRow,
     ContentSite,
     PageResult,
     SiteError,
@@ -11,7 +10,6 @@ from sestudio.sites.base import (
 
 __all__ = [
     "DEFAULT_PROVIDER_ORDER",
-    "BrowseRow",
     "ContentSite",
     "PageResult",
     "SiteError",

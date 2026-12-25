@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countAnswered, dominantGenre, factsLine, genreColor, genreShort, metaLine, pending } from './musicMeta'
+import { countAnswered, dominantGenre, genreColor, genreShort, metaLine, pending } from './musicMeta'
 
 describe('pending', () => {
   it('is true until the harmony is read', () => {
@@ -24,10 +24,7 @@ describe('track facts', () => {
     expect(genreColor('Polka')).not.toBe(genreColor('Dubstep'))
     expect(metaLine({ bpm: 174, genre: 'Drum & Bass' })).toBe('174 · DnB')
   })
-  it('sums an album up as a tempo range and its commonest genre', () => {
-    const list = [{ bpm: 172, genre: 'Liquid' }, { bpm: 175.2, genre: 'Liquid' }, { bpm: 174, genre: 'Neuro' }, undefined]
-    expect(factsLine(list)).toBe('172–175 BPM · Liquid')
-    expect(factsLine([undefined])).toBe('')
+  it('finds the commonest genre', () => {
     expect(dominantGenre([{ genre: 'A' }])).toBe('A')
   })
 })

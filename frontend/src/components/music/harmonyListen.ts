@@ -38,9 +38,6 @@ const emit = () => { version++; listeners.forEach(l => l()) }
 export const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }
 export const snapshot = () => version
 
-/** Whether a track's harmony step is playing out (its row shows the strip instead of the meter). */
-export const listening = (id: string) => heardAt.has(id)
-
 /** The server sent the notes heard so far (by tenths) of a track it is analysing. */
 export function heard(id: string, steps: number[][]) {
   if (heardAt.has(id) || steps.length === 0) return

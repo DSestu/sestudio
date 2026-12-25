@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DownloadedFile, DownloadedTitle } from './api'
-import { albumsOf, artistsOf, matchTracks } from './musicLibrary'
+import { albumsOf } from './musicLibrary'
 import { addPayload } from './musicQueue'
 
 const file = (id: string, title: string, artist: string, album = ''): DownloadedFile =>
@@ -36,21 +36,6 @@ describe('albums', () => {
 
   it('take the majority artist, else Various artists', () => {
     expect(albums.map(a => a.artist)).toEqual(['X', 'Various artists'])
-  })
-})
-
-describe('artists', () => {
-  it('group tracks by name, sorted', () => {
-    const artists = artistsOf(albumsOf(titles).flatMap(a => a.tracks))
-    expect(artists.map(a => [a.name, a.tracks.length])).toEqual([['P', 1], ['Q', 1], ['X', 2], ['Y', 1]])
-  })
-})
-
-describe('search', () => {
-  const tracks = albumsOf(titles).flatMap(a => a.tracks)
-  it('needs every word in title, artist or album', () => {
-    expect(matchTracks(tracks, 'x tw').map(t => t.id)).toEqual(['b'])
-    expect(matchTracks(tracks, '  ')).toHaveLength(5)
   })
 })
 

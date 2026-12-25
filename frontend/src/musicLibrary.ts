@@ -1,6 +1,4 @@
 import type { DownloadedFile, DownloadedTitle } from './api'
-import type { Summary } from './musicMeta'
-import { matchWords } from './musicSearch'
 
 // The Music tab's views of the downloaded listing: audio folders are albums,
 // and the same tracks regrouped by artist or filtered by a search.
@@ -30,11 +28,6 @@ export interface MusicAlbum {
   folder: string
   name: string
   artist: string
-  tracks: MusicTrack[]
-}
-
-export interface MusicArtist {
-  name: string
   tracks: MusicTrack[]
 }
 
@@ -80,49 +73,12 @@ export function albumsOf(titles: DownloadedTitle[]): MusicAlbum[] {
   return out
 }
 
-/** Albums of tracks that did not come with the downloads listing: one per library and folder. */
-export function albumsOfTracks(tracks: MusicTrack[]): MusicAlbum[] {
-  const byFolder = new Map<string, MusicAlbum>()
-  for (const t of tracks) {
-    const key = `${t.crate ?? t.library}|${t.folder}`
-    const album = byFolder.get(key) ?? { folder: t.folder, name: '', artist: '', tracks: [] }
-    album.tracks.push(t)
-    byFolder.set(key, album)
-  }
-  const out = [...byFolder.values()]
-  for (const a of out) {
-    a.artist = topArtist(a.tracks)
-    a.name = albumNameOf(a.tracks.map(t => t.albumName || t.album), a.folder, a.tracks[0].libraryLabel)
-  }
-  return out
-}
-
 /** The artist on most of the tracks; 'Various artists' when none holds a majority. */
 function topArtist(tracks: MusicTrack[]): string {
   const counts = new Map<string, number>()
   for (const t of tracks) counts.set(t.artist, (counts.get(t.artist) ?? 0) + 1)
   const [name, n] = [...counts].sort((a, b) => b[1] - a[1])[0]
   return n * 2 > tracks.length ? name : 'Various artists'
-}
-
-export function artistsOf(tracks: MusicTrack[]): MusicArtist[] {
-  const byName = new Map<string, MusicArtist>()
-  for (const t of tracks) {
-    const a = byName.get(t.artist) ?? { name: t.artist, tracks: [] }
-    a.tracks.push(t)
-    byName.set(t.artist, a)
-  }
-  return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name))
-}
-
-/** Tracks matching every word of the query in title, artist or album, or in the analysis (key, mood, energy, genre, tempo). */
-export function matchTracks(tracks: MusicTrack[], query: string, summary?: (id: string) => Summary | undefined): MusicTrack[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  if (!words.length) return tracks
-  return tracks.filter(t => {
-    const hay = `${t.title} ${t.artist} ${t.album}`.toLowerCase()
-    return matchWords(words, hay, summary?.(t.id))
-  })
 }
 
 export function formatDuration(seconds: number): string {

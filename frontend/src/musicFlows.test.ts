@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dialFlow, energyShape, eventDots, eventsLine, firstPath, futures, outline, type Chunk } from './musicFlows'
+import { dialFlow, energyShape, eventDots, firstPath, futures, type Chunk } from './musicFlows'
 
 const chunk = (id: string, next: string[], layers: Chunk['layers'] = {}, share = 1): Chunk => ({ id, share, next, layers })
 const NIGHT = {
@@ -16,7 +16,6 @@ describe('flow cards', () => {
     expect(firstPath(NIGHT).map(c => c.id)).toEqual(['warm-up', 'peak', 'come-down'])
     expect(futures(NIGHT)).toBe(2)
     expect(futures({ chunks: [chunk('a', [])] })).toBe(1)
-    expect(outline(NIGHT)).toBe('warm-up · peak or deep · come-down')
   })
   it('place the energy and the events on the whole flow', () => {
     const shape = energyShape(NIGHT)!
@@ -24,7 +23,6 @@ describe('flow cards', () => {
     expect(shape[2]).toEqual([0.25, 0.6]) // peak starts a quarter in (shares 1, 2, 1)
     expect(shape.at(-1)).toEqual([1, 0.1])
     expect(eventDots(NIGHT)).toEqual([{ at: 0.5, kind: 'up' }, { at: 0.75, kind: 'break' }])
-    expect(eventsLine(NIGHT)).toBe('Up a fifth, Break')
     expect(energyShape({ chunks: [chunk('a', [])] })).toBeNull()
   })
   it('Right now starts near its level and tempo, then holds', () => {

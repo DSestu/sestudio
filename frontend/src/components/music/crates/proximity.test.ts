@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bridgePath, bridges, cost, fitsAfter, join, type ProxTrack } from './proximity'
+import { bridges, cost, fitsAfter, join, type ProxTrack } from './proximity'
 
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 const STEPS: Record<string, [number[], number]> = {
@@ -43,7 +43,7 @@ describe('join', () => {
   })
 })
 
-describe('fitsAfter, bridges, bridgePath', () => {
+describe('fitsAfter, bridges', () => {
   const a = trk('a', 'A', 'Aeolian')
   const pool = [
     a,
@@ -67,9 +67,6 @@ describe('fitsAfter, bridges, bridgePath', () => {
     const y = trk('y', 'D', 'Ionian', 174, 'Drum & Bass', [90, 90, 90])  // 5 notes shared, another mode: a clash
     const mid = trk('mid', 'E', 'Aeolian', 174, 'Drum & Bass', [50, 50, 50])
     expect(bridges(x, y, [x, y, mid, trk('other', 'G', 'Ionian', 174, 'Drum & Bass', [20, 20, 20])])[0].id).toBe('mid')
-    expect(bridgePath(x, y, [x, y, mid])).toEqual(['mid'])
-    expect(bridgePath(x, trk('c', 'A', 'Aeolian'), [mid])).toEqual([])
-    expect(bridgePath(x, y, [x, y])).toBeNull()
   })
 })
 

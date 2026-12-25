@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SORTS_FOR, defaultSortFor, isSortKey, sortItems } from './sortItems'
+import { SORTS_FOR, defaultSortFor, sortItems } from './sortItems'
 
 const rows = [
   { title: 'Zodiac', year: 2007, rating: 7.7, addedAt: 300, updatedAt: 10 },
@@ -67,11 +67,5 @@ describe('surfaces', () => {
     expect(search).not.toContain('watched.desc')
     expect(SORTS_FOR.credits.map(o => o.value)).not.toContain('added.desc')
     expect(SORTS_FOR.watching.map(o => o.value)).toContain('watched.desc')
-  })
-
-  it('validates keys against the surface offering them', () => {
-    expect(isSortKey('added.desc', 'saved')).toBe(true)
-    expect(isSortKey('added.desc', 'search')).toBe(false)
-    expect(isSortKey('nonsense', 'search')).toBe(false)
   })
 })

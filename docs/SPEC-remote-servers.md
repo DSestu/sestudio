@@ -70,7 +70,7 @@ included, no buffering (the music queue's `EventSource` at `musicQueue.ts:229` m
 The certificate is verified against the pinned fingerprint only.
 
 Local set, never forwarded: `/api/servers*`, `/api/cast/dlna/*`, `/api/cast/http-port`,
-`/api/server/lan`, `/api/tls-permission`, `/api/health`.
+`/api/server/lan`, `/api/health`.
 
 The frontend (`/`, `/assets`) is always served locally, so the Servers page and "switch back"
 exist whatever the remote runs. A version mismatch is shown on the row and is a warning, not

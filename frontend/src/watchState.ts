@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { batchLibrary, deletePrivateWatch, deleteWatchEntry, putPrivateWatch, putWatchEntry } from './api'
+import { batchLibrary, putPrivateWatch, putWatchEntry } from './api'
 import type { PlayableEpisode } from './providers'
 import { privateOpenNow } from './privateMode'
 
@@ -195,15 +195,6 @@ export function dismissSeries(series: string, season: number): void {
   }
 }
 
-export function removeEntry(entry: WatchEntry): void {
-  const key = entry.file_key ?? watchKey(entry.series, entry.season, entry.number)
-  const next = { ...store }
-  delete next[key]
-  store = next
-  persist()
-  void (entry.private ? deletePrivateWatch : deleteWatchEntry)(key).catch(() => {})
-}
-
 /** Replace the whole store from a server snapshot (startup hydration, #24). */
 export function hydrateWatch(snapshot: Store): void {
   store = snapshot
@@ -236,34 +227,6 @@ export async function dismissMany(series: { series: string; season: number }[]):
   try {
     await Promise.all(privateWrites)
     await batchLibrary({ watch_put: writes })
-  } catch (err) {
-    store = previous
-    persist()
-    throw err
-  }
-}
-
-/** Forget several series entirely — history included. */
-export async function forgetMany(series: { series: string; season: number }[]): Promise<void> {
-  if (!series.length) return
-  const wanted = new Set(series.map(s => `${s.series}|S${s.season}`))
-  const previous = store
-
-  const next = { ...store }
-  const keys: string[] = []
-  const privateWrites: Promise<void>[] = []
-  for (const [key, entry] of Object.entries(store)) {
-    if (!wanted.has(`${entry.series}|S${entry.season}`)) continue
-    delete next[key]
-    if (entry.private) privateWrites.push(deletePrivateWatch(key))
-    else keys.push(key)
-  }
-  store = next
-  persist()
-
-  try {
-    await Promise.all(privateWrites)
-    await batchLibrary({ watch_delete: keys })
   } catch (err) {
     store = previous
     persist()

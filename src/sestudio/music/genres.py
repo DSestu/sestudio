@@ -47,7 +47,6 @@ LABELS_FILE = (
     "discogs-effnet-bsdynamic-1.json",
     "a2e85b2e7372d5f8e0f35bdd6aeae1139f101087d183d0b2fb60b0ea0f01a0ff",
 )
-SIZE_MB = 18
 
 RATE = 16000
 FRAME, HOP, BANDS, PATCH = 512, 256, 96, 128

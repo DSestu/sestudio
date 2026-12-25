@@ -53,8 +53,6 @@ export const TEMPO_TOL = 0.06
 const STEP_WORD = { lift: 'lifts', hold: 'holds', ease: 'eases off' } as const
 /** Blend 0..1 to a cost on the old scale (0 best, about 20 for a clash), which the gap finders add up. */
 export const COST_SCALE = 20
-/** Candidates tried at each step of a path. */
-export const BEAM = 30
 
 export interface Join {
   shared: number | null
@@ -236,31 +234,4 @@ export function bridges(a: ProxTrack, b: ProxTrack, pool: ProxTrack[], limit = 1
     }
   }
   return out.sort(byKey).slice(0, limit).map(({ id, before, after }) => ({ id, before, after }))
-}
-
-/** The fewest in-between track ids (at most `steps`) leading safely from a to b; [] when already safe, null when no path. */
-export function bridgePath(a: ProxTrack, b: ProxTrack, pool: ProxTrack[], steps = 3, exclude: Iterable<string> = []): string[] | null {
-  const skip = new Set([a.id, b.id, ...exclude])
-  const rest = pool.filter(t => !skip.has(t.id))
-  const ok = (x: ProxTrack, y: ProxTrack) => {
-    const j = join(x, y)
-    return j.safe && tempoOk(j)
-  }
-  const walk = (cur: ProxTrack, left: number, seen: string[]): string[] | null => {
-    if (left === 0) return ok(cur, b) ? [] : null
-    const near = rest
-      .filter(t => !seen.includes(t.id) && ok(cur, t))
-      .map(t => ({ k: [-(join(t, b).shared ?? 0), cost(join(cur, t)), t.id], t }))
-      .sort(byKey)
-    for (const { t } of near.slice(0, BEAM)) {
-      const tail = walk(t, left - 1, [...seen, t.id])
-      if (tail) return [t.id, ...tail]
-    }
-    return null
-  }
-  for (let k = 0; k <= steps; k++) {
-    const p = walk(a, k, [])
-    if (p) return p
-  }
-  return null
 }

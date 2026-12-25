@@ -24,7 +24,6 @@ export function clearCastQueue() { queue = null }
 export function getCastQueue(): { episodes: PlayableEpisode[]; index: number } | null {
   return queue ? { episodes: queue.episodes, index: queue.index } : null
 }
-export function setCastAutoplay(on: boolean) { if (queue) queue.autoplay = on }
 
 /** Called by a controller when the current cast media ends. Advances if able. */
 export async function castEnded(): Promise<void> {

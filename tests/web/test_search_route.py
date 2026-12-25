@@ -73,34 +73,6 @@ def test_search_empty_result(client, httpx_mock: HTTPXMock):
     assert resp.json()["cards"] == []
 
 
-def test_browse_returns_site_rows_and_skips_a_failing_site(client):
-    from sestudio.models import SeasonCard
-    from sestudio.sites import BrowseRow
-    from tests.web.conftest import FakeSite
-
-    card = SeasonCard(
-        "1", "Goblin", "Goblin", 1, "", "https://fake.example/1", source="fake"
-    )
-
-    class Rows(FakeSite):
-        def browse(self):
-            return [BrowseRow("Popular", [card])]
-
-    class Broken(FakeSite):
-        id = "broken"
-
-        def browse(self):
-            raise RuntimeError("down")
-
-    client.app.state.sites.update(fake=Rows(), broken=Broken())
-    resp = client.get("/api/browse")
-    assert resp.status_code == 200
-    rows = resp.json()
-    # fstream offers no rows; the broken site is skipped, not fatal.
-    assert [(r["source"], r["title"]) for r in rows] == [("fake", "Popular")]
-    assert rows[0]["cards"][0]["title"] == "Goblin"
-
-
 def test_search_reports_each_sites_status(client, httpx_mock: HTTPXMock, monkeypatch):
     """Every site gets a line: ok with its count, empty, failed or timed out."""
     import time

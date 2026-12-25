@@ -11,7 +11,6 @@ from typing import Any
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from async_upnp_client.profiles.dlna import TransportState
@@ -58,18 +57,6 @@ def _local_ip_for(host: str) -> str:
         return sock.getsockname()[0]
     finally:
         sock.close()
-
-
-@router.get("/tls-permission")
-async def tls_permission() -> Response:
-    """Allow-any permission endpoint for Caddy's on-demand TLS (see start.bat).
-
-    Caddy calls this before minting a self-signed cert for whatever host/IP a
-    client connects by, so the HTTPS front works over a port-forward regardless
-    of the address used. This is a trusted single-user LAN tool, so any host is
-    allowed (a 200 response means "issue the cert").
-    """
-    return Response(status_code=200)
 
 
 @router.get("/cast/http-port")

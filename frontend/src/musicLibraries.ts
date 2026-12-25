@@ -109,27 +109,6 @@ export const libraryAudioUrl = (t: Pick<ServerTrack, 'library' | 'id'>) =>
 
 export const fetchLibraryTracks = () => call<ServerTrack[]>('/libraries/tracks')
 
-/** "offline since 14:05", "needs sign-in", "indexing 12/40", else what kind of library it is. */
-export function stateLine(l: LibraryStatus, locale?: string): string {
-  if (l.state === 'needs_signin') return 'needs sign-in'
-  if (l.state === 'offline') {
-    const at = l.since ? new Date(l.since * 1000).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) : ''
-    return at ? `offline since ${at}` : 'offline'
-  }
-  if (l.indexing && l.indexed !== null) return `indexing ${l.indexed}/${l.count}`
-  return KIND_LINE[l.kind]
-}
-
-const KIND_LINE: Record<LibraryKind, string> = {
-  local: 'this machine',
-  local_folder: 'folder',
-  remote_sestudio: 'sestudio server',
-  ytmusic_account: 'likes',
-  ftp: 'FTP server',
-  sftp: 'SFTP server',
-  smb: 'SMB share',
-}
-
 // --- shared copy -----------------------------------------------------------------
 
 let libraries: LibraryStatus[] = []

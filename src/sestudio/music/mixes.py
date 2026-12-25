@@ -395,22 +395,3 @@ def render_mix(
         mix.get("pins"),
         **scope,
     )
-
-
-def read_as_flow(mid: str, name: str, lib: list[dict[str, Any]]) -> dict[str, Any]:
-    """Give a hand list its flow: inferred from its tracks, every track pinned, then live (§7)."""
-    mix = mix_get(mid)
-    tracks_ids = mix.get("frozen") or [
-        mix["pins"][k] for k in sorted(mix.get("pins") or {}, key=int)
-    ]
-    by = {t["id"]: t for t in lib}
-    tracks = [by[t] for t in tracks_ids if t in by]
-    if not tracks:
-        raise Invalid("no analysed track to read")
-    flow = flow_create(name, flows.read(tracks))
-    return mix_update(
-        mid,
-        flow=flow["id"],
-        frozen=None,
-        pins={str(i): t for i, t in enumerate(tracks_ids)},
-    )

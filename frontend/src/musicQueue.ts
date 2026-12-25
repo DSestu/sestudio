@@ -447,8 +447,6 @@ function loadTracks(): Promise<void> {
   return tracksLoading
 }
 
-export const trackInfo = (id: string | undefined) => (id ? tracks.get(id) : undefined)
-
 /** Track metadata by id, reloaded when the queue holds one it has not seen. */
 export function useTrackInfo(q: QueueState): (id: string) => TrackInfo | undefined {
   useSyncExternalStore(l => { trackListeners.add(l); return () => trackListeners.delete(l) }, () => tracks)

@@ -72,10 +72,6 @@ export function defaultSortFor(surface: SortSurface): SortKey {
   return SORTS_FOR[surface][0].value
 }
 
-export function isSortKey(value: string, surface: SortSurface): value is SortKey {
-  return SORTS_FOR[surface].some(o => o.value === value)
-}
-
 /** Locale-aware, so accented French titles collate as a reader expects. */
 const collator = new Intl.Collator('fr', { sensitivity: 'base', numeric: true })
 

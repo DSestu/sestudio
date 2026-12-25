@@ -185,12 +185,3 @@ export function dominantGenre(list: (Summary | undefined)[]): string | undefined
   for (const s of list) if (s?.genre) n.set(s.genre, (n.get(s.genre) ?? 0) + 1)
   return [...n].sort((a, b) => b[1] - a[1])[0]?.[0]
 }
-
-/** "172–175 BPM · Liquid" for a card's subline; '' when nothing is analysed. */
-export function factsLine(list: (Summary | undefined)[], fallback: (number | undefined)[] = []): string {
-  const bpms = list.map((s, i) => s?.bpm || fallback[i]).filter((b): b is number => !!b).map(Math.round)
-  const lo = Math.min(...bpms)
-  const hi = Math.max(...bpms)
-  const range = bpms.length ? `${lo === hi ? lo : `${lo}–${hi}`} BPM` : ''
-  return [range, dominantGenre(list)].filter(Boolean).join(' · ')
-}

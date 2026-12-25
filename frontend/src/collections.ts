@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { batchLibrary, deleteCollectionEntry, putCollectionEntry } from './api'
+import { deleteCollectionEntry, putCollectionEntry } from './api'
 
 // Saved lists: "watchlist" (want to watch) and "favourites" (loved). Both hold
 // whole titles only — an individual episode carries no "I want to watch this"
@@ -162,50 +162,6 @@ export function unsave(list: ListName, ref: CollectionRef): void {
 export function hydrateCollections(snapshot: Store): void {
   store = { watchlist: snapshot.watchlist ?? {}, favourites: snapshot.favourites ?? {} }
   persist()
-}
-
-/**
- * Remove several entries at once, in one request (#26). Applies optimistically
- * and reverts the whole store if the server rejects it, since a half-applied
- * bulk removal is worse than none.
- */
-export async function unsaveMany(list: ListName, keys: string[]): Promise<void> {
-  if (!keys.length) return
-  const previous = store
-  const next = { ...store[list] }
-  for (const key of keys) delete next[key]
-  store = { ...store, [list]: next }
-  persist()
-  try {
-    await batchLibrary({ collections_delete: keys.map(key => ({ list, key })) })
-  } catch (err) {
-    store = previous
-    persist()
-    throw err
-  }
-}
-
-/** Move several entries between lists in one transaction, so it can't half-apply. */
-export async function moveMany(from: ListName, to: ListName, keys: string[]): Promise<void> {
-  if (!keys.length) return
-  const previous = store
-  const moving = keys.map(key => store[from][key]).filter(Boolean)
-  const fromNext = { ...store[from] }
-  for (const key of keys) delete fromNext[key]
-  const toNext = { ...store[to] }
-  for (const entry of moving) toNext[refKey(entry)] = entry
-  store = { ...store, [from]: fromNext, [to]: toNext }
-  persist()
-  try {
-    await batchLibrary({
-      collections_delete: keys.map(key => ({ list: from, key })),
-      collections_put: moving.map(entry => ({ list: to, key: refKey(entry), entry })),
-    })
-  } catch (err) {
-    store = previous
-    persist()
-    throw err
-  }
 }
 
 /** Add or remove, depending on whether it's already saved. */

@@ -195,28 +195,6 @@ export function eventDots(flow: Pick<Flow, 'chunks'>): { at: number; kind: strin
   return out
 }
 
-/** "warm-up · peak or deep · come-down": the chunks in order, a fork's futures joined by "or". */
-export function outline(flow: Pick<Flow, 'chunks'>): string {
-  const by = new Map(flow.chunks.map(c => [c.id, c]))
-  const parts: string[] = []
-  let layer = flow.chunks.slice(0, 1)
-  const seen = new Set<string>()
-  while (layer.length && parts.length < 8) {
-    layer.forEach(c => seen.add(c.id))
-    parts.push(layer.map(c => c.id).join(' or '))
-    const next = [...new Set(layer.flatMap(c => c.next))].filter(id => by.has(id) && !seen.has(id))
-    layer = next.map(id => by.get(id)!)
-  }
-  return parts.join(' · ')
-}
-
-/** "Upcoming events": a short readable line for a card. */
-export function eventsLine(flow: Pick<Flow, 'chunks'>): string {
-  const dots = eventDots(flow)
-  if (!dots.length) return 'matches only'
-  return dots.map(d => KINDS[d.kind] ?? d.kind).join(', ')
-}
-
 /** A fork the queue reaches within this many tracks is asked about (board 2). */
 const AHEAD = 2
 

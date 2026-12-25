@@ -187,21 +187,6 @@ export function findNode(nodes: GroupNode[], key: string): GroupNode | undefined
   return undefined
 }
 
-/** The leaves in tree order: what the tape shows as groups. */
-export function leavesOf(nodes: GroupNode[]): GroupNode[] {
-  const out: GroupNode[] = []
-  const walk = (ns: GroupNode[]) => ns.forEach(n => {
-    if (n.files?.length) out.push({ ...n, all: n.files, kids: null })
-    if (n.kids) walk(n.kids)
-    else if (!n.files) out.push(n)
-  })
-  walk(nodes)
-  return out
-}
-
-/** The filter's words: lower case, split on spaces. */
-export const filterWords = (text: string): string[] => text.toLowerCase().split(/\s+/).filter(Boolean)
-
 const hasAll = (text: string, words: string[]) => { const low = text.toLowerCase(); return words.every(w => low.includes(w)) }
 
 /** A track matches when every word is in its title, artist, album or file name. */

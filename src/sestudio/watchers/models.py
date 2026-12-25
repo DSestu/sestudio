@@ -77,10 +77,6 @@ class Watcher:
         fields = {f for f in cls.__dataclass_fields__}
         return cls(**{k: v for k, v in row.items() if k in fields})
 
-    @property
-    def is_baselined(self) -> bool:
-        return self.baselined_at is not None
-
 
 def _clean_codes(value: Any) -> list[str]:
     """Normalise a list of ids (languages, site ids) to lowercase; [] means "any"."""

@@ -502,27 +502,3 @@ def fits(layers: dict[str, Any], a: float, b: float, lib: list[Track]) -> list[T
         for t in lib
         if any(not score(t, None, layers, f, None)["blocked"] for f in probe)
     ]
-
-
-def read(tracks: list[Track]) -> dict[str, Any]:
-    """A flow inferred from a hand list (§7): curves through its values, the modulations it makes."""
-    n = max(1, len(tracks) - 1)
-    tempo = [[k / n, float(t["bpm"])] for k, t in enumerate(tracks) if t.get("bpm")]
-    en = [
-        [k / n, round(energy(t), 2)]
-        for k, t in enumerate(tracks)
-        if energy(t) is not None
-    ]
-    events = [
-        {"at": round(k / n, 3), "kind": kind}
-        for k, (a, b) in enumerate(zip(tracks, tracks[1:]), start=1)
-        if (kind := join(a, b)) in MODULATIONS
-    ]
-    layers: dict[str, Any] = {"harmony": events}
-    if len(tempo) >= 2:
-        layers["tempo"] = tempo
-    if len(en) >= 2:
-        layers["energy"] = en
-    return {
-        "chunks": [{"id": "all", "share": 1, "next": [], "layers": upgrade(layers)}]
-    }

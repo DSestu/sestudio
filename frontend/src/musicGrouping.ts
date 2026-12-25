@@ -23,7 +23,6 @@ const set = (patch: Partial<Grouping>) => {
 }
 
 export const useGrouping = (): Grouping => useSyncExternalStore(l => { listeners.add(l); return () => listeners.delete(l) }, () => state)
-export const getGrouping = () => state
 export const setGrouping = set
 export const applyPreset = (id: Preset) => set({ files: id === 'files', dims: id === 'files' ? state.dims : PRESETS.find(p => p.id === id)!.dims })
 /** Custom: click stacks a level at the end, click again removes it. */

@@ -336,28 +336,3 @@ def reroute(body: RerouteBody) -> dict[str, Any]:
         "started": started,
     }
     return queue.future(items, source)
-
-
-class ReadBody2(BaseModel):
-    name: str = "Queue"
-
-
-@router.post("/queue/read")
-def read_queue(body: ReadBody2) -> dict[str, Any]:
-    """Give a hand-made queue a flow read from its tracks, every track pinned; it then plays that mix (§7)."""
-    state = queue.get_state()
-    ids = [it["track_id"] for it in state["items"]]
-    if not ids:
-        raise HTTPException(400, "the queue is empty")
-    mix = mixes.mix_create(body.name, None, tracks=ids)
-    pool = _pool()
-    mix = mixes.read_as_flow(mix["id"], body.name, pool)
-    # Long enough for every pinned track: they all stay, now with what each join does.
-    dur = {t["id"]: t.get("duration") or 240 for t in pool}
-    minutes = sum(dur.get(t, 240) for t in ids) / 60 + 1
-    rendered = mixes.render_flow(
-        mixes.flow_get(mix["flow"]), pool, {}, minutes, 1, mix["pins"]
-    )
-    source = _source(rendered, flow=mix["flow"], mix=mix["id"], choices={}, seed=1)
-    keep = state["current"] + 1
-    return queue.future(_items(rendered, pool)[keep : len(ids)], source)
