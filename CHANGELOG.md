@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.34.0](https://github.com/DSestu/sestudio/compare/v1.33.0...v1.34.0) (2026-12-25)
+
+
+### New features
+
+* **links:** play videos whose picture and sound come apart ([#795](https://github.com/DSestu/sestudio/issues/795)) ([1fb6758](https://github.com/DSestu/sestudio/commit/1fb67589cfdfb20f7d57fcdfb249cafcee2c363e))
+
+
+### Bug fixes
+
+* **discover:** open TMDB with Good & recent on from the desktop rail ([#793](https://github.com/DSestu/sestudio/issues/793)) ([fd3674a](https://github.com/DSestu/sestudio/commit/fd3674a305670ce5f2f2c16eab3ba809ef77d705))
+* KissKH answers every source check, and Health tests each site's search ([#792](https://github.com/DSestu/sestudio/issues/792)) ([131c600](https://github.com/DSestu/sestudio/commit/131c600bb0e44f77970e83007ead451e0911c9da))
+
 ## [1.33.0](https://github.com/DSestu/sestudio/compare/v1.32.3...v1.33.0) (2026-12-25)
 
 
