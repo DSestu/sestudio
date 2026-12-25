@@ -154,3 +154,46 @@ export function shownValue(field: FilterField, values: CatalogValues): string {
   const value = valueOf(field, values)
   return value === field.default && field.lead !== 'menu' ? '' : labelOf(field, value)
 }
+
+/** The values that leave the shelves in view: the ones that have their own. */
+export function landingValues(fields: FilterField[], values: CatalogValues): CatalogValues {
+  return Object.fromEntries(Object.entries(values).filter(([k]) => fields.some(f => f.shelves && f.key === k)))
+}
+
+/** The select saying how a multi's picked values combine, and its two ways as
+ *  they read: "any genre", "all genres". */
+export function matchOf(fields: FilterField[]): { field: FilterField; ways: { value: string; label: string }[] } | null {
+  const field = fields.find(f => f.modifies)
+  const multi = fields.find(f => f.key === field?.modifies)
+  if (!field || !multi) return null
+  const plural = multi.label.toLowerCase()
+  return {
+    field,
+    ways: field.options.map(o => ({ value: o.value, label: o.value === 'any' ? `any ${plural.replace(/s$/, '')}` : `${o.value} ${plural}` })),
+  }
+}
+
+/** One change that may bring titles back to an empty list. */
+export interface WayOut {
+  /** What to do, then to what: "Remove" "1980s". */
+  verb: string
+  label: string
+  values: CatalogValues
+}
+
+/** The ways out of an empty list to try: a match on any first, then each set
+ *  filter less. */
+export function waysOut(fields: FilterField[], values: CatalogValues): WayOut[] {
+  const match = matchOf(fields)
+  const loosen = match && valueOf(match.field, values) !== match.field.default
+    ? [{
+        verb: 'Match',
+        label: `${match.ways.find(w => w.value === match.field.default)?.label}, not all`,
+        values: withValue(values, match.field, match.field.default),
+      }]
+    : []
+  return [
+    ...loosen,
+    ...setValues(fields, values).map(s => ({ verb: 'Remove', label: s.label, values: withValue(values, s.field, s.without) })),
+  ]
+}
