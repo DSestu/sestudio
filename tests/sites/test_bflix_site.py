@@ -119,8 +119,9 @@ def test_search_keeps_relevance_order_and_expands_aired_seasons(
     assert site.owns_url(cards[2].page_url)
     assert (
         site.web_url(cards[2].page_url)
-        == "https://bflixs.cx/details.html?id=1399&type=tv"
+        == "https://bflix.gd/details.html?id=1399&type=tv"
     )
+    assert site.owns_url("https://bflix.gd/details?id=1399&type=tv")
 
 
 def test_fetch_page_lists_aired_episodes_on_every_server(site, httpx_mock: HTTPXMock):
@@ -152,11 +153,11 @@ def test_fetch_page_rejects_foreign_urls(site):
         site.fetch_page("https://bflixs.cx/home")
 
 
-def _subtitle_lists(httpx_mock: HTTPXMock, vdrk: list, wyzie: list) -> None:
-    httpx_mock.add_response(url="https://sub.vdrk.site/v2/tv/1399/1/1", json=vdrk)
-    httpx_mock.add_response(
-        url="https://vidcore.io/wyzie?id=1399&season=1&episode=1", json=wyzie
-    )
+def _subtitle_lists(httpx_mock: HTTPXMock, v2: list, v1: list) -> None:
+    for version, listed in (("v2", v2), ("v1", v1)):
+        httpx_mock.add_response(
+            url=f"https://sub.vdrk.site/{version}/tv/1399/1/1", json=listed
+        )
 
 
 def test_resolve_decrypts_the_stream_and_merges_subtitles(site, httpx_mock: HTTPXMock):
@@ -178,18 +179,15 @@ def test_resolve_decrypts_the_stream_and_merges_subtitles(site, httpx_mock: HTTP
     )
     _subtitle_lists(
         httpx_mock,
-        vdrk=[
-            {"label": "English", "file": "https://cache.vdrk.site/en.vtt"},
+        v2=[
+            {"label": "English - English", "file": "https://cache.vdrk.site/en.vtt"},
+            {"label": "French - Forced", "file": "https://cache.vdrk.site/signs.vtt"},
             {"label": "Arabic", "file": "https://cache.vdrk.site/ar.vtt"},
         ],
-        wyzie=[
-            {
-                "language": "fr",
-                "url": "https://vidcore.io/wyzie/hi",
-                "isHearingImpaired": True,
-            },
-            {"language": "fr", "url": "https://vidcore.io/wyzie/fr"},
-            {"language": "en", "url": "https://vidcore.io/wyzie/en"},
+        v1=[
+            {"label": "French Hi2", "file": "https://cache.vdrk.site/hi.vtt"},
+            {"label": "French3", "file": "https://cache.vdrk.site/fr.vtt"},
+            {"label": "English", "file": "https://cache.vdrk.site/en-v1.vtt"},
         ],
     )
     httpx_mock.add_response(url="https://cdn.test/master.m3u8", text=MASTER)
@@ -199,9 +197,9 @@ def test_resolve_decrypts_the_stream_and_merges_subtitles(site, httpx_mock: HTTP
         "https://moviesapi.to/",
         "allmovies",
     )
-    # French first and on; vdrk's WebVTT wins over wyzie's SubRip for English.
+    # French first and on; v2 wins over v1 for English.
     assert [(s.lang, s.url, s.default) for s in source.subtitles] == [
-        ("fr", "https://vidcore.io/wyzie/fr#srt", True),
+        ("fr", "https://cache.vdrk.site/fr.vtt", True),
         ("en", "https://cache.vdrk.site/en.vtt", False),
     ]
 
@@ -214,7 +212,7 @@ def test_resolve_takes_a_top_level_url_and_survives_subtitle_failures(
         json=_sealed({"status": "success", "url": "https://w.test/hls/x.m3u8"}),
     )
     httpx_mock.add_response(url="https://sub.vdrk.site/v2/movie/550", status_code=500)
-    httpx_mock.add_response(url="https://vidcore.io/wyzie?id=550", status_code=500)
+    httpx_mock.add_response(url="https://sub.vdrk.site/v1/movie/550", status_code=500)
     httpx_mock.add_response(url="https://w.test/hls/x.m3u8", text=MASTER)
     source = site.resolve_candidate(StreamCandidate("flixhq", "movie/550"), {})
     assert (source.url, source.referer, source.subtitles) == (
@@ -239,7 +237,7 @@ def test_a_rotated_secret_is_reread_from_the_bundle(site, httpx_mock: HTTPXMock)
         text=f'let r="{secret}",n="{API}";',
     )
     httpx_mock.add_response(url="https://sub.vdrk.site/v2/movie/550", json=[])
-    httpx_mock.add_response(url="https://vidcore.io/wyzie?id=550", json=[])
+    httpx_mock.add_response(url="https://sub.vdrk.site/v1/movie/550", json=[])
     httpx_mock.add_response(url="https://w.test/x.m3u8", text=MASTER)
     source = site.resolve_candidate(StreamCandidate("flixhq", "movie/550"), {})
     assert source.url == "https://w.test/x.m3u8"
@@ -263,7 +261,7 @@ def test_a_moved_api_host_is_reread_from_the_bundle(site, httpx_mock: HTTPXMock)
         json=_sealed({"url": "https://w.test/x.m3u8"}),
     )
     httpx_mock.add_response(url="https://sub.vdrk.site/v2/movie/550", json=[])
-    httpx_mock.add_response(url="https://vidcore.io/wyzie?id=550", json=[])
+    httpx_mock.add_response(url="https://sub.vdrk.site/v1/movie/550", json=[])
     httpx_mock.add_response(url="https://w.test/x.m3u8", text=MASTER)
     source = site.resolve_candidate(StreamCandidate("flixhq", "movie/550"), {})
     assert (source.url, site._api) == ("https://w.test/x.m3u8", moved)
@@ -383,3 +381,37 @@ def test_yflix_s_master_txt_is_a_playlist(httpx_mock: HTTPXMock, site: BflixSite
     httpx_mock.add_response(url=url, text=MASTER)
     httpx_mock.add_response(is_reusable=True, is_optional=True, json=[])
     assert site.resolve_candidate(StreamCandidate("yflix", "movie/550"), {}).url == url
+
+
+def test_refresh_follows_the_site_to_its_new_domain(site, httpx_mock: HTTPXMock):
+    httpx_mock.add_response(
+        url="https://bflix.gd",
+        status_code=301,
+        headers={"Location": "https://bflix.new/"},
+    )
+    httpx_mock.add_response(url="https://bflix.new/", text="<html>")
+    httpx_mock.add_response(url="https://bflix.new/home", text="image.tmdb.org")
+    site._follow_site()
+    assert site.home_url == "https://bflix.new/home"
+    saved = "https://bflixs.cx/details.html?id=550&type=movie"
+    assert site.web_url(saved) == "https://bflix.new/details.html?id=550&type=movie"
+    assert site.owns_url(site.web_url(saved)) and site.owns_url(saved)
+
+
+def test_a_parked_domain_is_not_the_site(site, httpx_mock: HTTPXMock):
+    httpx_mock.add_response(text="bflix is for sale", is_reusable=True)
+    site._follow_site()
+    assert site.home_url == "https://bflix.gd/home"
+
+
+def test_primesrc_plays_its_original_stream(site, httpx_mock: HTTPXMock):
+    url = "https://w.test/hls/prime.m3u8"
+    httpx_mock.add_response(
+        url=_vidnest("primesrc/movie/550"),
+        json=_sealed({"streams": [{"url": url, "language": "Original"}]}),
+    )
+    httpx_mock.add_response(url=url, text=MASTER)
+    httpx_mock.add_response(url="https://sub.vdrk.site/v2/movie/550", json=[])
+    httpx_mock.add_response(url="https://sub.vdrk.site/v1/movie/550", json=[])
+    source = site.resolve_candidate(StreamCandidate("primesrc", "movie/550"), {})
+    assert source.url == url

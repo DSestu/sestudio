@@ -41,6 +41,7 @@ except ImportError:
 # fallback, after these.
 DEFAULT_DOWNLOAD_ORDER: list[str] = [
     "flixhq",
+    "primesrc",
     "allmovies",
     "yflix",
     "ophim",

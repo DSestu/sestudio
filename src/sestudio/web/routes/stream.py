@@ -40,6 +40,7 @@ from sestudio.web.proxy import (
     lists_itself,
     rewrite_playlist,
     sign,
+    stand_ins,
     verify,
 )
 from sestudio.web import live_hls
@@ -404,6 +405,7 @@ def _rewritten_playlist(
         raise HTTPException(
             status_code=502, detail="The source sent a playlist that loops"
         )
+    _remember_qualities(raw.decode("utf-8", errors="replace"), str(upstream.url))
     if best or height:
         raw = best_variant(raw.decode("utf-8", errors="replace"), height).encode()
     secret_bytes = request.app.state.proxy_secret
@@ -513,6 +515,51 @@ def _ask(client: httpx.Client, req: httpx.Request) -> httpx.Response:
     return upstream
 
 
+# One quality of a master can be dead while the others play (vidnest's 480p
+# hung, its 1080p answered), and players or ffmpeg given that one show nothing.
+# quality's playlist URL -> itself and its stand-ins, in the order to ask.
+_QUALITY_TIMEOUT = 4.0
+_QUALITIES_KEPT = 2000
+_qualities: OrderedDict[str, list[str]] = OrderedDict()
+_qualities_lock = threading.Lock()
+
+
+def _remember_qualities(text: str, base_url: str) -> None:
+    with _qualities_lock:
+        for url, others in stand_ins(text, base_url).items():
+            if others:
+                _qualities[url] = [url, *others]
+                _qualities.move_to_end(url)
+        while len(_qualities) > _QUALITIES_KEPT:
+            _qualities.popitem(last=False)
+
+
+def _ask_quality(
+    client: httpx.Client, url: str, headers: dict[str, str]
+) -> httpx.Response:
+    """*url* asked; when it is a quality whose playlist hangs or fails, the
+    nearest one that answers instead."""
+    order = _qualities.get(url, [])
+    for i, candidate in enumerate(order):
+        req = client.build_request(
+            "GET", candidate, headers=headers, timeout=_QUALITY_TIMEOUT
+        )
+        try:
+            upstream = _ask(client, req)
+        except HTTPException:
+            continue
+        # 429 is the host refusing us, whatever the quality: asking more is worse.
+        if upstream.is_success or upstream.status_code == 429:
+            if i:
+                logger.info("A quality did not answer; playing its nearest instead")
+                # Asked first from now on, until the master is read again.
+                with _qualities_lock:
+                    _qualities[url] = order[i:] + order[:i]
+            return upstream
+        upstream.close()
+    return _ask(client, client.build_request("GET", url, headers=headers))
+
+
 def _cached_proxy(
     request: Request,
     payload: dict[str, Any],
@@ -533,8 +580,7 @@ def _cached_proxy(
             return _cached_response(request, *hit)
         client = _upstream_client(payload["p"], via)
         try:
-            req = client.build_request("GET", target_url, headers=upstream_headers)
-            upstream = _ask(client, req)
+            upstream = _ask_quality(client, target_url, upstream_headers)
             try:
                 content_type = upstream.headers.get("content-type", "")
                 playlist = _is_playlist(str(upstream.url), content_type) or (
@@ -672,9 +718,8 @@ def proxy_stream(
         upstream_headers["Range"] = range_header
 
     client = _upstream_client(provider, via)
-    req = client.build_request("GET", target_url, headers=upstream_headers)
     try:
-        upstream = _ask(client, req)
+        upstream = _ask_quality(client, target_url, upstream_headers)
     except HTTPException:
         _release(client, via)
         raise
