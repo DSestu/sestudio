@@ -45,14 +45,15 @@ a genre, and every filter can be understood, changed and removed where it is sho
 | Filter | Values | Default | Notes |
 |---|---|---|---|
 | Type | Films, Series, Anime series, Anime films (§10) | Films | A switch, always visible |
-| Sort | Most popular, Top rated, Newest, Oldest, Title A–Z | Most popular | Top rated keeps the 200-vote minimum of #764, or 50 over a recent period, and says so in the menu |
+| Sort | Most popular, Top rated, Lowest rated, Newest, Oldest, Title A–Z | Most popular | Top rated and Lowest rated keep the 200-vote minimum of #764, or 50 over a recent period, and say so in the menu |
 | Genres | TMDB's list, several at once | none | Any of these / All of these, offered from two genres |
 | Years | Last 3, 6 or 12 months; 2020s to 1970s; Before 1970; or From–To | any | One choice at a time. A recent period is counted back from today, each time the list opens |
 | Language | Any, French, English, Korean, Japanese, Spanish, Italian, then more | Any | The original language (`with_original_language`), one at a time |
 | Score | Any, 6+, 7+, 8+, 9+ | Any | A minimum only. Setting one also asks for 50+ votes, and the menu says so |
 | Release | Out now, Coming soon, Both | Out now | |
 
-- Votes and Lowest rated are removed. An old link that carries them opens without them.
+- Votes is removed. An old link that carries it opens without it. Lowest rated was removed too, then brought
+  back on 2026-12-25 to find very bad films and series.
 - Films ↔ Series keeps every filter that exists on both sides. A genre with no equivalent is
   dropped, as today.
 
