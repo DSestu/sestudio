@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import json
+import re
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -39,6 +43,15 @@ def test_env_hosts_are_allowed(client, monkeypatch):
     assert (
         client.get("/api/settings", headers={"Host": "Media.Home"}).status_code == 200
     )
+
+
+def test_the_colab_tunnel_sends_a_host_that_passes(client):
+    notebook = Path(__file__).parents[2] / "colab" / "sestudio.ipynb"
+    cells = json.loads(notebook.read_text(encoding="utf-8"))["cells"]
+    code = "".join("".join(c["source"]) for c in cells)
+    host = re.search(r'"--http-host-header", "([^"]+)"', code)
+    assert host, "cloudflared would pass on its trycloudflare.com name"
+    assert client.get("/api/settings", headers={"Host": host[1]}).status_code == 200
 
 
 def test_a_cross_site_post_is_refused(client):
