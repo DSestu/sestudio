@@ -65,6 +65,18 @@ export default function Sources({ settings, onUpdate }: SettingsProps) {
         ))}
       </SettingsGroup>
 
+      <SettingsGroup
+        title="Connection"
+        footnote="Searches, videos and downloads then go through Cloudflare WARP, a free tunnel needing no account. When it can't connect, they go direct."
+      >
+        <ToggleRow
+          label="Reach sources through WARP"
+          help="For when no source plays: video hosts can refuse a server's own address, on Google Colab or a rented server"
+          checked={settings.sources_through_warp === true}
+          onChange={on => onUpdate({ sources_through_warp: on })}
+        />
+      </SettingsGroup>
+
       <SettingsGroup title="Results">
         <SettingRow
           label="Preferred source"
