@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.32.2](https://github.com/DSestu/sestudio/compare/v1.32.1...v1.32.2) (2026-12-25)
+
+
+### Bug fixes
+
+* **android:** setup installs sestudio again, with uv pinned to a version that works in proot ([#780](https://github.com/DSestu/sestudio/issues/780)) ([a760f5e](https://github.com/DSestu/sestudio/commit/a760f5e1da8e0368d807b900556185d8acfb9e5b))
+
 ## [1.32.1](https://github.com/DSestu/sestudio/compare/v1.32.0...v1.32.1) (2026-12-25)
 
 
