@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.28.1](https://github.com/DSestu/sestudio/compare/v1.28.0...v1.28.1) (2026-12-25)
+
+
+### Bug fixes
+
+* **watch:** AI frames speed no longer counts pieces already on disk ([#753](https://github.com/DSestu/sestudio/issues/753)) ([a168854](https://github.com/DSestu/sestudio/commit/a168854802fc0109e91113a020f22e6355a7d0c0))
+
 ## [1.28.0](https://github.com/DSestu/sestudio/compare/v1.27.2...v1.28.0) (2026-12-25)
 
 
