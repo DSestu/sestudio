@@ -8,23 +8,41 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import httpx
 
 from sestudio import private, storage
 from sestudio.media import is_hls
 from sestudio.config import load_config
+from sestudio.downloaded import media_type_for
 from sestudio.http_client import BROWSER_UA, new_client
 from sestudio.models import sanitize_path_component
 from sestudio.sites import site_for
-from sestudio.web.download_service import DownloadSpec, episode_path, queue_download
+from sestudio.web.download_service import (
+    DownloadSpec,
+    NoOriginal,
+    episode_path,
+    improved_name,
+    improved_path,
+    on_disk,
+    queue_download,
+)
 from sestudio.web.proxy import TokenError, verify
+from sestudio.web.routes.downloaded import check_fps
 from sestudio.web.routes.stream import upstream_of
 from sestudio.web.streaming import ClosingStreamingResponse
 from sestudio.web.worker import DownloadJob
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+
+class ImproveRequest(BaseModel):
+    """A new file made of the whole video: with AI frames up to *fps*, scaled down
+    to *height*, 0 for its own."""
+
+    fps: int = 0
+    height: int = Field(default=0, ge=0)
 
 
 class DownloadRequest(BaseModel):
@@ -48,9 +66,16 @@ class DownloadRequest(BaseModel):
     audio_only: bool = False
     # A private storage to save to (needs a live private session).
     storage: str | None = None
+    improve: ImproveRequest | None = None
+    # The video already on disk, as `/downloaded` names it: improved from there.
+    original: str = ""
 
     def to_spec(self) -> DownloadSpec:
-        return DownloadSpec(**self.model_dump())
+        asked = self.improve
+        return DownloadSpec(
+            **self.model_dump(exclude={"improve"}),
+            improve=(asked.fps, asked.height) if asked else None,
+        )
 
 
 def _job_to_dict(job: DownloadJob) -> dict[str, Any]:
@@ -74,6 +99,11 @@ def _job_to_dict(job: DownloadJob) -> dict[str, Any]:
         "series": job.series,
         "season": job.season,
         "poster_url": job.poster_url,
+        "improve": (
+            {"fps": job.improve.fps, "height": job.improve.height}
+            if job.improve
+            else None
+        ),
     }
 
 
@@ -108,7 +138,7 @@ def download_job_file(job_id: str, request: Request) -> FileResponse:
         raise HTTPException(status_code=410, detail="File is no longer available")
     return FileResponse(
         job.output_path,
-        media_type="video/mp4",
+        media_type=media_type_for(job.output_path),
         headers=_attachment_headers(job.episode_name),
     )
 
@@ -193,11 +223,24 @@ async def check_downloads(items: list[DownloadRequest], request: Request) -> lis
     """Return episode_names that already exist on disk."""
     root = storage.download_target()["path"]
     sites = request.app.state.sites
+    cfg = load_config()
+    live = private.session(request)
 
     def scan() -> list[str]:  # stat() can block on a sleeping disk
         existing: list[str] = []
         for item in items:
-            out_path = episode_path(root, item.to_spec(), site_for(sites, item.source))
+            spec = item.to_spec()
+            out_path = episode_path(root, spec, site_for(sites, item.source))
+            if spec.improve:
+                try:
+                    found = on_disk(spec, sites, cfg, live)
+                except NoOriginal:
+                    continue
+                out_path = (
+                    improved_path(*found, spec.improve)
+                    if found
+                    else out_path.with_name(improved_name(out_path.name, spec.improve))
+                )
             if out_path.exists() and out_path.stat().st_size > 0:
                 existing.append(item.episode_name)
         return existing
@@ -215,6 +258,10 @@ async def post_downloads(
     sites = request.app.state.sites
     live = private.session(request)
     for item in items:
+        if item.improve:
+            check_fps(item.improve.fps)
+            if not (item.improve.fps or item.improve.height):
+                raise HTTPException(422, "Nothing to improve: pass fps or height")
         # A private id without a session is as unknown as any other id.
         if item.storage and not (live and item.storage in storage.private_ids()):
             raise storage.Invalid(f"unknown storage: {item.storage}")
@@ -228,7 +275,7 @@ async def post_downloads(
         spec = item.to_spec()
         key = (
             ("device", i)
-            if spec.to_device
+            if spec.to_device or spec.original
             else episode_path(root, spec, site_for(sites, spec.source))
         )
         if key not in first:
@@ -243,7 +290,12 @@ async def post_downloads(
     async def queue(item: DownloadRequest) -> Any:
         async with gate:
             return await queue_download(
-                item.to_spec(), store=store, sites=sites, cfg=cfg, lane="user"
+                item.to_spec(),
+                store=store,
+                sites=sites,
+                cfg=cfg,
+                lane="user",
+                live=live,
             )
 
     done = dict(zip(unique, await asyncio.gather(*(queue(items[i]) for i in unique))))

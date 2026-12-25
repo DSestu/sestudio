@@ -3,11 +3,12 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import logging
+import os
 import shutil
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from sestudio import downloaded, library, private, storage
 from sestudio.config import AppConfig, load_config
@@ -16,7 +17,7 @@ from sestudio.downloader import audio_file
 from sestudio.models import StreamSource, sanitize_path_component
 from sestudio.providers.base import ProviderError
 from sestudio.sites import ContentSite, SiteError, StreamCandidate, site_for
-from sestudio.web.worker import DownloadJob, JobStore
+from sestudio.web.worker import DownloadJob, Improve, JobStore
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +49,11 @@ class DownloadSpec:
     # A private storage to save to instead of the download storage; the route
     # checks the session before it gets here (SPEC-private-mode P7).
     storage: str | None = None
+    # The frame rate to draw up to with AI and the height to scale down to, 0 for
+    # the source's own; None keeps the video as it is (SPEC-improved-downloads).
+    improve: tuple[int, int] | None = None
+    # The video on disk already, by its key in the listing: improved from there.
+    original: str = ""
 
 
 @dataclass
@@ -77,6 +83,16 @@ def episode_path(root: str, spec: DownloadSpec, site: ContentSite) -> Path:
     if spec.lang:
         parts.append(sanitize_path_component(spec.lang.upper()))
     return Path(*parts) / safe_ep
+
+
+def improved_name(name: str, improve: tuple[int, int], keep_mkv: bool = False) -> str:
+    """What the improved version of the file *name* is called: "Film (60 fps AI).mp4"."""
+    path = Path(name)
+    stem = path.stem if path.suffix.lower() in downloaded._VIDEO_SUFFIXES else name
+    kind = ".mkv" if keep_mkv and path.suffix.lower() == ".mkv" else ".mp4"
+    return (
+        f"{downloaded.version_of(stem)[0]}{downloaded.version_suffix(*improve)}{kind}"
+    )
 
 
 def config_storages(cfg: AppConfig) -> list[dict]:
@@ -185,6 +201,108 @@ def _ordered_candidates(
     return candidates
 
 
+class NoOriginal(Exception):
+    """There is no such video on disk to improve."""
+
+
+def on_disk(
+    spec: DownloadSpec, sites: dict[str, ContentSite], cfg: AppConfig, private_: bool
+) -> tuple[dict, str, Any] | None:
+    """The original of a video to improve, when it is on disk: its storage, its
+    path there, and the file. Named by the caller, or where a download of it
+    would have gone. Raises :class:`NoOriginal` for one named and not there."""
+    from fastapi import HTTPException
+
+    from sestudio.web.routes.downloaded import _resolved, _split
+
+    if spec.original:
+        on, rel = _split(spec.original, storage.LOCAL, private_)
+        try:
+            return storage.get(on, private_), rel, _resolved(rel, on, private_)
+        except (HTTPException, storage.Invalid) as exc:
+            raise NoOriginal(str(getattr(exc, "detail", exc))) from None
+    target = next(
+        s
+        for s in config_storages(cfg)
+        if (s["id"] == spec.storage if spec.storage else s["download"])
+    )
+    if target["kind"] != storage.FOLDER:
+        return None
+    path = episode_path(target["path"], spec, site_for(sites, spec.source))
+    if not path.is_file() or not path.stat().st_size:
+        return None
+    return target, path.relative_to(target["path"]).as_posix(), path
+
+
+def improved_path(target: dict, rel: str, file: Any, improve: tuple[int, int]) -> Path:
+    """Where the improved version of the file *rel* of *target* is written: beside
+    it, or for a server in the same folder of the staging one."""
+    name = improved_name(file.name, improve, keep_mkv=True)
+    if target["kind"] == storage.FOLDER:
+        return Path(file).with_name(name)
+    return Path(storage.get(storage.LOCAL)["path"], *Path(rel).parts[:-1], name)
+
+
+def _queue_from_disk(
+    spec: DownloadSpec, found: tuple[dict, str, Any], store: JobStore
+) -> QueueResult:
+    """Queue improving a video that is on disk already."""
+    assert spec.improve is not None
+    target, rel, file = found
+    move_to = ""
+    if spec.to_device:
+        folder = Path(tempfile.mkdtemp(prefix="sestudio-device-"))
+        out = folder / improved_name(file.name, spec.improve)
+    else:
+        if storage.is_read_only(target) or (
+            target["kind"] == storage.FOLDER and not os.access(file.parent, os.W_OK)
+        ):
+            return QueueResult(
+                spec.episode_name,
+                "error",
+                error=f"{target['label']} cannot be written to: save it to this device",
+            )
+        out = improved_path(target, rel, file, spec.improve)
+        if target["kind"] != storage.FOLDER:
+            move_to = target["id"]
+        new = Path(rel).with_name(out.name).as_posix()
+        if (
+            out.exists()
+            or (move_to and _on_target(target, new))
+            or _writing(store, out)
+        ):
+            return QueueResult(spec.episode_name, "skipped")
+        prefix = "" if target["id"] == storage.LOCAL else f"{target['id']}:"
+        kept = library.downloaded_files(True).get(f"{prefix}{rel}")
+        if kept:  # the same title, poster and page as the original
+            library.set_downloaded_file(f"{prefix}{new}", kept)
+    fps, height = spec.improve
+    stem = downloaded.version_of(Path(file.name).stem)[0]
+    job = store.submit(
+        StreamSource(url="", referer="", provider=""),
+        out,
+        out.name,
+        to_device=spec.to_device,
+        site_id=spec.source,
+        series=spec.series_name,
+        season=spec.season,
+        poster_url=spec.poster_url,
+        move_to=move_to,
+        storage_id=target["id"],
+        improve=Improve(fps, height, stem, original=file),
+    )
+    return QueueResult(spec.episode_name, "queued", job=job)
+
+
+def _writing(store: JobStore, path: Path) -> bool:
+    """Whether a job under way is to write *path*. Two watchers can cover the same
+    title, and the user can queue one a watcher is fetching."""
+    return any(
+        job.output_path == path and job.status not in ("done", "failed", "cancelled")
+        for job in store.all_jobs()
+    )
+
+
 async def queue_download(
     spec: DownloadSpec,
     *,
@@ -192,14 +310,22 @@ async def queue_download(
     sites: dict[str, ContentSite],
     cfg: AppConfig | None = None,
     lane: Lane = "user",
+    live: bool = False,
 ) -> QueueResult:
     """Resolve a stream and queue it, or say why not.
 
     *lane* separates background work from what the user asked for: watcher jobs
     are admitted a couple at a time so they cannot fill the pool and stall an
-    interactive download.
+    interactive download. *live*: private storages may be read from.
     """
     cfg = cfg or load_config()
+    if spec.improve:
+        try:
+            found = await asyncio.to_thread(on_disk, spec, sites, cfg, live)
+        except NoOriginal as exc:
+            return QueueResult(spec.episode_name, "error", error=str(exc))
+        if found:
+            return await asyncio.to_thread(_queue_from_disk, spec, found, store)
     site = site_for(sites, spec.source)
     # What logs say: a private download names no title, path or storage id.
     name = private.short(spec.storage) if spec.storage else spec.episode_name
@@ -234,7 +360,12 @@ async def queue_download(
         logger.warning("Could not resolve %s: %s", name, last_error)
         return QueueResult(spec.episode_name, "error", error=last_error)
 
-    audio = spec.audio_only and not spec.to_device and bool(source.extract_url)
+    audio = (
+        spec.audio_only
+        and not spec.improve
+        and not spec.to_device
+        and bool(source.extract_url)
+    )
     if audio:
         source = dataclasses.replace(source, audio_only=True)
 
@@ -251,6 +382,9 @@ async def queue_download(
         out_path = Path(tempfile.mkdtemp(prefix="sestudio-device-")) / safe_ep
     else:
         out_path = episode_path(target["path"], spec, site)
+    plain = out_path
+    if spec.improve:
+        out_path = plain.with_name(improved_name(plain.name, spec.improve))
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     if not spec.to_device:
@@ -277,14 +411,9 @@ async def queue_download(
             )
             return QueueResult(spec.episode_name, "skipped")
 
-        # Two watchers can cover the same title, and the user can queue a title a
-        # watcher is already fetching. Writing the same path twice would have both
-        # yt-dlp processes fighting over one file.
-        if any(
-            job.output_path == out_path
-            and job.status not in ("done", "failed", "cancelled")
-            for job in store.all_jobs()
-        ):
+        # Writing the same path twice would have both yt-dlp processes fighting
+        # over one file.
+        if _writing(store, out_path):
             logger.info("Skipping %s: already downloading", name)
             return QueueResult(spec.episode_name, "skipped")
 
@@ -292,12 +421,19 @@ async def queue_download(
         if out_path.exists():
             out_path.unlink()
 
+    improve = None
+    if spec.improve:
+        # The original goes to a folder of its own, gone with the job.
+        fetch_to = Path(tempfile.mkdtemp(prefix="sestudio-improve-")) / safe_ep
+        stem = downloaded.version_of(plain.stem)[0]
+        improve = Improve(*spec.improve, stem, fetch_to=fetch_to, plain_path=plain)
+
     # Pass the untried providers so the worker can fall back if this one fails.
     remaining = {k: v for k, v in spec.all_providers.items() if k not in tried}
     job = store.submit(
         source,
         out_path,
-        safe_ep,
+        out_path.name if improve else safe_ep,
         all_providers=remaining,
         to_device=spec.to_device,
         site_id=site.id,
@@ -307,5 +443,6 @@ async def queue_download(
         poster_url=spec.poster_url,
         move_to=move_to,
         storage_id=spec.storage,
+        improve=improve,
     )
     return QueueResult(spec.episode_name, "queued", job=job)

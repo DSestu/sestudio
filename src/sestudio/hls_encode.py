@@ -461,29 +461,32 @@ def _encode_segment(
         filters.append(f"fps={fps}")
     if hdr:
         filters.append(TONEMAP)
+    from sestudio import interpolate
+
     try:
-        result = subprocess.run(
-            [
-                *head,
-                *seek,
-                *input_opts,
-                "-i",
-                source,
-                *trim,
-                "-t",
-                f"{seconds:.3f}",
-                *maps,
-                "-sn",
-                *(["-vf", ",".join(filters)] if filters else []),
-                *tail,
-            ],
-            # A segment is a second of work; a minute means something is
-            # wrong and the player is better told so than left waiting.
-            timeout=120,
-            check=False,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
+        with interpolate.live():
+            result = subprocess.run(
+                [
+                    *head,
+                    *seek,
+                    *input_opts,
+                    "-i",
+                    source,
+                    *trim,
+                    "-t",
+                    f"{seconds:.3f}",
+                    *maps,
+                    "-sn",
+                    *(["-vf", ",".join(filters)] if filters else []),
+                    *tail,
+                ],
+                # A segment is a second of work; a minute means something is
+                # wrong and the player is better told so than left waiting.
+                timeout=120,
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
         if result.returncode == 0 and tmp.is_file() and tmp.stat().st_size > 0:
             os.replace(tmp, out)
             _prune_video_cache(keep=out)
@@ -706,10 +709,11 @@ def _draw_segment(
     try:
         # Generous: drawn frames cost far more than encoded ones, and a GPU that
         # cannot keep up should still finish rather than leave a hole.
-        ok = interpolate.run_pipeline(
-            decode, encode, width, height, source_fps, fps,
-            round(seconds * fps), timeout=600, hold=hold, before=before,
-        )  # fmt: skip
+        with interpolate.live():
+            ok = interpolate.run_pipeline(
+                decode, encode, width, height, source_fps, fps,
+                round(seconds * fps), timeout=600, hold=hold, before=before,
+            )  # fmt: skip
         if ok and tmp.is_file() and tmp.stat().st_size > 0:
             os.replace(tmp, out)
             _prune_video_cache(keep=out)
@@ -947,6 +951,8 @@ def live_segment(
     whose name starts with *name*. Its timestamps are the source's: segments
     made apart follow each other as the source's do, and its sound, kept as it
     is where a browser plays it, is never cut."""
+    from sestudio import interpolate
+
     kbps = _rung_kbps(rung, probe.height)
     if kbps is None:
         return None
@@ -978,7 +984,8 @@ def live_segment(
                     'URI="a.m3u8"\n'
                     '#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO="a"\nv.m3u8\n'
                 )
-            result = subprocess.run(
+            with interpolate.live():
+                result = subprocess.run(
                 [
                     ffmpeg_binary(), "-nostdin", "-hide_banner", "-loglevel", "error",
                     "-copyts",

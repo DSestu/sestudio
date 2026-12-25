@@ -24,6 +24,7 @@ first fetch runs in the background (see :func:`status`), so nothing waits on it.
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import itertools
 import logging
@@ -1037,7 +1038,7 @@ def read_frames(stdout: Any, width: int, height: int) -> Iterator[Any]:
 _BENCH_SIZE = (1920, 1080)
 # shortcut: one flat 25% margin for decoding, encoding and the segments built
 # while one is drawn; measure the whole pipeline if offered rates still stutter.
-_HEADROOM = 0.75
+HEADROOM = 0.75
 
 #: Seconds to encode a frame and to draw one in-between at :data:`_BENCH_SIZE`:
 #: a split RIFE (see :func:`split`) does the first once per frame, the second
@@ -1117,7 +1118,7 @@ def sustains(fps: float, source_fps: float, width: int, height: int) -> bool:
     encoded and *fps* − *source_fps* drawn, at a cost that grows with the
     picture's area."""
     found = realtime(fps, source_fps, width, height)
-    return found is not None and found >= 1 / _HEADROOM
+    return found is not None and found >= 1 / HEADROOM
 
 
 def offered(fps: int, source_fps: float, width: int, height: int) -> int:
@@ -1167,6 +1168,32 @@ def drew() -> bool:
     return getattr(_stop, "drew", False)
 
 
+#: Seconds after the last picture made for a screen before a whole file goes on
+#: being improved: a player asks for its next segment well within them.
+_LIVE_GRACE = 10.0
+_live_lock = threading.Lock()
+_live = {"running": 0, "ended": float("-inf")}
+
+
+@contextlib.contextmanager
+def live() -> Iterator[None]:
+    """Around work done for a screen someone watches: it goes first, and a file
+    being improved waits meanwhile (see :func:`watched`)."""
+    with _live_lock:
+        _live["running"] += 1
+    try:
+        yield
+    finally:
+        with _live_lock:
+            _live["running"] -= 1
+            _live["ended"] = time.monotonic()
+
+
+def watched() -> bool:
+    """Whether the server is drawing or encoding for a screen, or just was."""
+    return bool(_live["running"]) or time.monotonic() - _live["ended"] < _LIVE_GRACE
+
+
 def run_pipeline(
     decode: list[str],
     encode: list[str],
@@ -1178,26 +1205,47 @@ def run_pipeline(
     timeout: float,
     hold: int = 0,
     before: Sequence[Any] = (),
+    step: Callable[[int], bool] | None = None,
 ) -> bool:
     """Decode with one ffmpeg, interpolate, and feed another that encodes.
 
     True when the encoder finished cleanly. Both are killed past *timeout*, as
     a plain segment encode would be. *hold* and *before* as :func:`frames_at`.
+
+    *step* is for a whole file, which has no time limit of its own: called ahead
+    of each frame with how many are written, it may block for as long as it
+    likes, and False stops the run. *timeout* is then how long the run may make
+    no frame outside of it.
     """
     _stop.drew = True
     dec = subprocess.Popen(decode, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     enc = subprocess.Popen(encode, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    watchdog = threading.Timer(timeout, lambda: (dec.kill(), enc.kill()))
-    watchdog.start()
+
+    give_up = time.monotonic() + timeout
+    over = threading.Event()
+
+    def watch() -> None:
+        while not over.wait(min(1.0, timeout)):
+            if time.monotonic() > give_up:
+                dec.kill()
+                enc.kill()
+                return
+
+    threading.Thread(target=watch, daemon=True).start()
     drawn: Iterator[Any] | None = None
     try:
         assert dec.stdout is not None and enc.stdin is not None
         frames = ahead(read_frames(dec.stdout, width, height))
         drawn = ahead(frames_at(frames, src_fps, out_fps, count, hold, before))
         stop = getattr(_stop, "event", None)
-        for frame in drawn:
+        for written, frame in enumerate(drawn):
             if stop is not None and stop.is_set():
                 return False
+            if step is not None:
+                give_up = float("inf")
+                if not step(written):
+                    return False
+                give_up = time.monotonic() + timeout
             enc.stdin.write(frame.tobytes())
         enc.stdin.close()
         return enc.wait() == 0
@@ -1206,7 +1254,7 @@ def run_pipeline(
     finally:
         if drawn is not None:
             drawn.close()
-        watchdog.cancel()
+        over.set()
         dec.kill()
         dec.wait()
         if enc.poll() is None:

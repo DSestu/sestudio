@@ -2,15 +2,16 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+import shutil
 import threading
 import time
 import uuid
 from collections import deque
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from sestudio import private
 from sestudio.downloader import ProgressEvent, download
@@ -21,6 +22,23 @@ from sestudio.sites import ContentSite, SiteError, StreamCandidate
 logger = logging.getLogger(__name__)
 
 JobStatus = Literal["queued", "downloading", "done", "failed", "cancelled"]
+
+
+@dataclass
+class Improve:
+    """What to make of the original (SPEC-improved-downloads), and where it is."""
+
+    #: The rate to draw up to and the height to scale down to, 0 for its own.
+    fps: int
+    height: int
+    #: The new file's name without what was changed: "S01E02 - Title".
+    stem: str
+    #: The original when it is on disk already. Only ever read.
+    original: Any = None
+    #: Else where it is downloaded to: alone in a temporary folder.
+    fetch_to: Path | None = None
+    #: Where the original goes when there turns out to be nothing to change.
+    plain_path: Path | None = None
 
 
 @dataclass
@@ -42,7 +60,9 @@ class DownloadJob:
     eta: str = ""
     error: str | None = None
     # Verbosity: what the job is doing beyond the percentage.
-    phase: str = ""  # downloading | processing | retrying | resolving
+    # downloading | processing | retrying | resolving, then for one to improve
+    # waiting | improving | paused
+    phase: str = ""
     detail: str = ""  # human-readable note for the current phase
     total_size: str = ""  # e.g. "412.53MiB", as reported by yt-dlp
     fragment: str = ""  # HLS fragment counter, e.g. "42/318"
@@ -61,6 +81,8 @@ class DownloadJob:
     # The private storage it was asked to save to (SPEC-private-mode P7): the
     # queue hides it, and logs name its hash instead of the title.
     storage_id: str | None = None
+    # Improved once it is here, rather than kept as it is.
+    improve: Improve | None = None
 
     @property
     def log_name(self) -> str:
@@ -92,6 +114,10 @@ class JobStore:
         self._cancel_events: dict[str, threading.Event] = {}
         self._lock = threading.Lock()
         self._pool = ThreadPoolExecutor(max_workers=max_workers)
+        # Improving runs one job at a time, apart from the downloads: it fills the
+        # GPU, and one waiting its turn must not hold a download worker.
+        self._improver = ThreadPoolExecutor(1, thread_name_prefix="improve")
+        self._improving: dict[str, Future[None]] = {}
         self._providers: dict[str, StreamProvider] = provider_registry or {}
         self._sites: dict[str, ContentSite] = sites or {}
         # Watcher jobs are throttled on *admission* rather than inside _run: a
@@ -117,6 +143,7 @@ class JobStore:
         poster_url: str = "",
         move_to: str = "",
         storage_id: str | None = None,
+        improve: Improve | None = None,
     ) -> DownloadJob:
         job = DownloadJob(
             id=str(uuid.uuid4()),
@@ -133,12 +160,15 @@ class JobStore:
             poster_url=poster_url,
             move_to=move_to,
             storage_id=storage_id,
+            improve=improve,
         )
         cancel_event = threading.Event()
         with self._lock:
             self._jobs[job.id] = job
             self._cancel_events[job.id] = cancel_event
-        if lane == "user":
+        if improve and improve.original is not None:
+            self._queue_improving(job)
+        elif lane == "user":
             self._pool.submit(self._run, job.id)
         else:
             with self._lock:
@@ -192,7 +222,10 @@ class JobStore:
         if event:
             event.set()
         if job:
-            _cleanup(job.output_path)
+            if not job.improve:
+                _cleanup(job.output_path)
+            elif (waiting := self._improving.get(job_id)) and waiting.cancel():
+                self._drop_fetched(job)  # else the thread at work on it does
             logger.info("Cancelled job %s (%s)", job_id, job.log_name)
         return True
 
@@ -204,6 +237,7 @@ class JobStore:
         for event in events:
             event.set()
         self._pool.shutdown(wait=False, cancel_futures=True)
+        self._improver.shutdown(wait=False, cancel_futures=True)
 
     def clear_terminal(self) -> int:
         """Remove done/failed/cancelled jobs from the store. Returns count removed."""
@@ -221,6 +255,7 @@ class JobStore:
                         logger.debug("Could not remove %s: %s", job.output_path, exc)
                 del self._jobs[jid]
                 self._cancel_events.pop(jid, None)
+                self._improving.pop(jid, None)
         logger.info("Cleared %d terminal jobs", len(to_remove))
         return len(to_remove)
 
@@ -233,15 +268,157 @@ class JobStore:
             return list(self._jobs.values())
 
     def _run(self, job_id: str) -> None:
+        job = self.get(job_id)
+        if job is None or not job.improve:
+            self._fetch(job_id)
+            return
+        handed_over = False
+        try:
+            if self._fetch(job_id):
+                self._queue_improving(job)
+                handed_over = True
+        finally:
+            if not handed_over:
+                self._drop_fetched(job)
+
+    def _queue_improving(self, job: DownloadJob) -> None:
+        with self._lock:
+            if job.status == "cancelled":
+                self._drop_fetched(job)
+                return
+            job.status = "downloading"  # non-terminal: what every reader knows
+            job.phase, job.detail = "waiting", ""
+            job.progress, job.speed, job.eta, job.fragment = 0.0, "", "", ""
+            self._improving[job.id] = self._improver.submit(self._improve, job)
+
+    @staticmethod
+    def _drop_fetched(job: DownloadJob) -> None:
+        """Remove the original downloaded only to be improved, folder and all."""
+        if job.improve and job.improve.fetch_to:
+            shutil.rmtree(job.improve.fetch_to.parent, ignore_errors=True)
+
+    def _improve(self, job: DownloadJob) -> None:
+        """Make the improved file of a job whose original is here."""
+        from sestudio import downloaded, improve
+
+        cancel = self._cancel_events.get(job.id)
+        assert job.improve is not None and cancel is not None
+        try:
+            if cancel.is_set():
+                return
+            notes = self._make(job, cancel)
+            if notes is None or cancel.is_set():
+                return
+            downloaded.invalidate()
+            with self._lock:
+                job.phase, job.eta, job.detail = "", "", ". ".join(notes)
+            self._set_status(job.id, "done", progress=100.0)
+            if job.move_to and job.output_path.exists():
+                self._move(job)
+        except improve.Failed as exc:
+            self._set_status(job.id, "failed", error=str(exc))
+        except Exception as exc:
+            logger.exception("Improving %s failed", job.log_name)
+            self._set_status(job.id, "failed", error=str(exc))
+        finally:
+            self._drop_fetched(job)
+
+    def _make(self, job: DownloadJob, cancel: threading.Event) -> list[str] | None:
+        """Write a job's improved file. What to tell of it, or None once cancelled."""
+        from sestudio import improve
+        from sestudio.web.download_service import MIN_FREE_BYTES
+
+        asked = job.improve
+        assert asked is not None
+        original = asked.original if asked.original is not None else asked.fetch_to
+        work = improve.work_for(original, asked.fps, asked.height)
+        if work.nothing:
+            return self._keep_original(job, original)
+        # Named by what is really done: a source may have the rate asked already.
+        out = job.output_path.with_name(
+            f"{asked.stem}{work.suffix}{job.output_path.suffix}"
+        )
+        if out.exists():
+            raise improve.Failed(f"{out.name} is already there")
+        with self._lock:
+            job.output_path, job.episode_name = out, out.name
+        out.parent.mkdir(parents=True, exist_ok=True)
+        free = shutil.disk_usage(out.parent).free
+        if free < original.stat().st_size + MIN_FREE_BYTES:
+            raise improve.Failed(f"Not enough room: {free // 10**6} MB free")
+        return improve.make(original, out, work, self._stepper(job, cancel))
+
+    def _stepper(
+        self, job: DownloadJob, cancel: threading.Event
+    ) -> Callable[[float], bool]:
+        """What `improve.make` calls ahead of each frame: gives way to whoever is
+        watching, says how far it is, and False once cancelled."""
+        from sestudio import interpolate
+
+        worked = shown = 0.0
+        since = time.monotonic()
+
+        def say(phase: str) -> None:
+            with self._lock:
+                job.phase = phase
+
+        say("improving")
+
+        def step(done: float) -> bool:
+            nonlocal worked, shown, since
+            if interpolate.watched():
+                worked += time.monotonic() - since
+                say("paused")
+                while interpolate.watched():
+                    if cancel.wait(0.25):
+                        return False
+                say("improving")
+                since = time.monotonic()
+            now = time.monotonic()
+            if now - shown > 0.5:
+                shown = now
+                spent = worked + now - since
+                with self._lock:
+                    job.progress = round(100 * done, 1)
+                    # Its first seconds load the model, and say little of the rest.
+                    if spent > 5 and done:
+                        job.eta = _about(spent * (1 - done) / done)
+            return not cancel.is_set()
+
+        return step
+
+    def _keep_original(self, job: DownloadJob, original: Any) -> list[str]:
+        """Save the original where the improved file would have gone."""
+        asked = job.improve
+        assert asked is not None
+        why = "Already as asked: this is the original"
+        if asked.original is not None and not job.to_device:
+            return ["Already as asked: nothing to make"]
+        suffix = Path(original.name).suffix
+        out = asked.plain_path or job.output_path.with_name(asked.stem + suffix)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        if asked.fetch_to:
+            for file in asked.fetch_to.parent.iterdir():  # its subtitles too
+                shutil.move(file, out.parent / file.name)
+        else:
+            with original.open("rb") as source, open(out, "wb") as copy:
+                shutil.copyfileobj(source, copy, 1 << 20)
+        with self._lock:
+            job.output_path, job.episode_name = out, out.name
+        return [why]
+
+    def _fetch(self, job_id: str) -> bool:
+        """Download a job's file. True once it is there: the job is then done,
+        unless it is still to be improved."""
         with self._lock:
             job = self._jobs.get(job_id)
             cancel_event = self._cancel_events.get(job_id)
         if job is None:
-            return
+            return False
 
         # Job may have been cancelled before it even started
         if cancel_event and cancel_event.is_set():
-            return
+            return False
 
         self._set_status(job_id, "downloading")
 
@@ -271,7 +448,7 @@ class JobStore:
 
         while True:
             if cancel_event and cancel_event.is_set():
-                return
+                return False
 
             source = job.source
             if (
@@ -285,7 +462,9 @@ class JobStore:
             try:
                 ok = download(
                     source,
-                    job.output_path,
+                    fetching.fetch_to
+                    if (fetching := job.improve) and fetching.fetch_to
+                    else job.output_path,
                     on_progress=on_progress,
                     cancel_event=cancel_event,
                     on_status=on_status,
@@ -296,8 +475,10 @@ class JobStore:
                 ok = False
 
             if cancel_event and cancel_event.is_set():
-                return
+                return False
 
+            if ok and job.improve:
+                return True
             if ok:
                 with self._lock:
                     j = self._jobs.get(job_id)
@@ -307,7 +488,7 @@ class JobStore:
                 self._set_status(job_id, "done", progress=100.0)
                 if job.move_to:
                     self._move(job)
-                return
+                return True
 
             # Try the next untried provider
             with self._lock:
@@ -322,7 +503,7 @@ class JobStore:
                     "failed",
                     error=f"All providers failed ({tried}){reason}",
                 )
-                return
+                return False
 
             logger.warning(
                 "Provider %s failed for %s, falling back to %s",
@@ -412,3 +593,12 @@ class JobStore:
                     job.progress = progress
                 if error is not None:
                     job.error = error
+
+
+def _about(seconds: float) -> str:
+    """*seconds* as a person says it: "18 min", "2 h 5 min"."""
+    minutes = round(seconds / 60)
+    if minutes < 1:
+        return "under a minute"
+    hours, rest = divmod(minutes, 60)
+    return f"{hours} h {rest} min" if hours else f"{minutes} min"
