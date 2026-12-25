@@ -19,7 +19,6 @@ dependencies = [
     "fastapi>=0.115",
     "httpx[socks]>=0.28.1",
     "imageio-ffmpeg>=0.5.1",
-    "python-multipart>=0.0.20",
     # Sandboxed JS engine used to execute embeds' own inline src: decoders
     # instead of reimplementing their rotating obfuscation — see
     # providers/jsdecode.py. Optional at runtime: the import is guarded and the

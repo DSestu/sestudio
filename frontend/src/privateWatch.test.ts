@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { withPt } from './api'
 import type { PlayableEpisode } from './providers'
-import { removeEntry, saveProgress, watchKey } from './watchState'
+import { saveProgress, watchKey } from './watchState'
 
 const ok = (body: unknown = {}) => vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status: 200 }))
 const ep = (over: Partial<PlayableEpisode> = {}) => ({
@@ -29,16 +29,12 @@ describe('private watch progress', () => {
     expect(f.mock.calls.map(c => c[0] as string)).toEqual([`/api/library/watch/${encodeURIComponent(watchKey('Plain', 1, 1))}`])
   })
 
-  it('stays private once marked, and removal goes to the private endpoint', () => {
+  it('stays private once marked', () => {
     const f = ok()
     vi.stubGlobal('fetch', f)
     saveProgress(ep({ series_name: 'Marked', private: true }), 120, 1000)
     saveProgress(ep({ series_name: 'Marked' }), 240, 1000) // a caller without the flag
     expect(f.mock.calls.every(c => (c[0] as string).startsWith('/api/private/watch/'))).toBe(true)
-    f.mockClear()
-    removeEntry({ series: 'Marked', season: 1, number: 1, private: true } as never)
-    expect(f.mock.calls[0][0]).toContain('/api/private/watch/')
-    expect(f.mock.calls[0][1].method).toBe('DELETE')
   })
 })
 

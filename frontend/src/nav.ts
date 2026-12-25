@@ -92,11 +92,6 @@ export function useRoute(): [Route, Navigate] {
   return [route, navigate]
 }
 
-/** Params for opening a title in the watch view. */
-export function watchParams(pageUrl: string, lang: string, episode?: number, source?: string) {
-  return { u: pageUrl, lang, ep: episode, src: source }
-}
-
 /**
  * Rewrite the current entry's params without adding a history entry or firing
  * hashchange. Lets a view persist live state (query text, filters) into the

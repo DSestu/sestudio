@@ -222,20 +222,6 @@ def test_fork_resolution():
     assert [c["id"] for c in path] == ["a", "b"] and auto == {}
 
 
-def test_read_a_hand_list_as_a_flow():
-    tracks = [
-        trk(1, 170, "F", e=20),
-        trk(2, 172, "F", e=40),
-        trk(3, 174, "C", e=60),
-        trk(4, 174, "C", e=80),
-    ]
-    flow = flows.read(tracks)
-    layers = flow["chunks"][0]["layers"]
-    assert layers["start"] == {"tempo": 170.0, "energy": 0.2}
-    assert layers["energy"] == [{"from": 0.0, "to": 1.0, "lean": "lift"}]
-    assert layers["harmony"] == [{"at": round(2 / 3, 3), "kind": "up"}]
-
-
 @pytest.fixture
 def db(tmp_path, monkeypatch):
     monkeypatch.setenv("SESTUDIO_DB", str(tmp_path / "library.db"))
@@ -317,22 +303,6 @@ def test_frozen_mix_ignores_a_flow_change(db):
     ] == frozen_ids
     thawed = mixes.mix_update(m["id"], frozen=None)
     assert [x["track_id"] for x in mixes.render_mix(thawed, LIB)["mix"]] != frozen_ids
-
-
-def test_hand_list_becomes_a_live_mix_with_pins(db):
-    m = mixes.mix_create("neuro 2024", None, tracks=["1", "2", "3"])
-    assert m["frozen"] == ["1", "2", "3"] and m["flow"] is None
-    m = mixes.read_as_flow(m["id"], "neuro 2024 flow", LIB)
-    assert (
-        m["flow"]
-        and m["frozen"] is None
-        and m["pins"] == {"0": "1", "1": "2", "2": "3"}
-    )
-    assert [x["track_id"] for x in mixes.render_mix(m, LIB)["mix"][:3]] == [
-        "1",
-        "2",
-        "3",
-    ]
 
 
 def test_branch_conditions_hold_when_the_fork_is_reached():

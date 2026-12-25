@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sestudio import library
-from sestudio.music import mixes, queue
+from sestudio.music import queue
 from sestudio.music.modes import NAMES
 from sestudio.web.app import create_app
 from sestudio.web.routes import music_flows as route
@@ -103,20 +103,6 @@ def test_a_hand_made_queue_has_no_source_and_cannot_reroute(client):
     r = client.post("/api/music/queue/reroute", json={})
     assert r.status_code == 400
     assert client.get("/api/music/queue").json()["source"] is None
-
-
-def test_read_the_queue_as_a_flow(client):
-    f = flow(client)
-    s = client.post(f"/api/music/flows/{f['id']}/play", json={}).json()
-    before = [i["track_id"] for i in s["items"]]
-    # A hand-made queue: replace it without a source (the synthetic tracks are not on disk, so not via the route).
-    queue.add([{"library": "local", "track_id": t} for t in before[:4]], replace=True)
-    assert client.get("/api/music/queue").json()["source"] is None
-    s = client.post("/api/music/queue/read", json={"name": "Mine"}).json()
-    assert s["source"]["flow"] and s["source"]["mix"]
-    assert [i["track_id"] for i in s["items"]] == before[:4]
-    mix = mixes.mix_get(s["source"]["mix"])
-    assert mix["pins"] == {str(k): t for k, t in enumerate(before[:4])}
 
 
 def test_a_draft_renders_with_its_fork_choice(client):

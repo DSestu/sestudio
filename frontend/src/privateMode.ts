@@ -13,7 +13,6 @@ const IDLE_MS = 30 * 60 * 1000
 let state: PrivateState = { set: false, open: false }
 let sheet: SheetMode | null = null
 const listeners = new Set<() => void>()
-const forgetHooks = new Set<() => void>()
 const openHooks = new Set<() => void>()
 let idleTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -26,12 +25,6 @@ export const useSheetMode = () => useSyncExternalStore(subscribe, () => sheet, (
 
 /** Whether the device is in private mode right now (for non-React callers). */
 export const privateOpenNow = () => state.open
-
-/** Register a cleanup to run when private mode closes, before the reload. */
-export function onForget(cb: () => void): () => void {
-  forgetHooks.add(cb)
-  return () => { forgetHooks.delete(cb) }
-}
 
 /** Register a refetch to run when private mode opens in this page, so what the session now shows appears without a reload. */
 export function onOpen(cb: () => void): void { openHooks.add(cb) }
@@ -49,7 +42,6 @@ function set(next: PrivateState) {
   emit()
   if (!wasOpen && next.open) openHooks.forEach(h => h())
   if (wasOpen && !next.open) {
-    forgetHooks.forEach(h => h())
     if (typeof location !== 'undefined') location.reload()
   }
 }

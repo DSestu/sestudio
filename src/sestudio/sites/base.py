@@ -43,14 +43,6 @@ class StreamCandidate:
     embed_url: str
 
 
-@dataclass
-class BrowseRow:
-    """A named list of titles a site offers without a query (Home rows)."""
-
-    title: str
-    cards: list[SeasonCard]
-
-
 @dataclass(frozen=True)
 class ProxyFix:
     """Extra request headers and a body rewrite for one proxied resource."""
@@ -114,10 +106,6 @@ class ContentSite(ABC):
         is gone checks the search here.
         """
         return None
-
-    def browse(self) -> list[BrowseRow]:
-        """Rows of titles to show on Home; most sites have none to offer."""
-        return []
 
     def provider_order(self) -> tuple[str, ...]:
         return DEFAULT_PROVIDER_ORDER

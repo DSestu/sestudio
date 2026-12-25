@@ -16,7 +16,6 @@ export type Lanes = Record<LaneKind, Brick[]> & {
   start?: Layers['start']
 }
 export const KINDS: LaneKind[] = ['energy', 'genre', 'colour']
-export const SETTING_KINDS: SettingKind[] = ['energy', 'tempo', 'genre', 'colour']
 
 /** Energy bricks: which way each pick leans from the one before. */
 export const LEANS: Record<string, Lean> = { Lift: 'lift', Hold: 'hold', Ease: 'ease' }

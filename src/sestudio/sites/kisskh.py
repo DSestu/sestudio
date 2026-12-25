@@ -29,7 +29,6 @@ from sestudio.models import Episode, SeasonCard, StreamSource, Subtitle
 from sestudio.providers import jsdecode
 from sestudio.providers.base import StreamProvider
 from sestudio.sites.base import (
-    BrowseRow,
     ContentSite,
     PageResult,
     SiteError,
@@ -69,7 +68,6 @@ _SORTS = [(_POPULAR, "Most popular"), (_UPDATED, "Last updated")]
 # Search fans out per type; each answers up to ~100 hits, more than a results
 # page (and its per-card TMDB lookups) should carry.
 _SEARCH_PER_TYPE = 20
-_ROW_SIZE = 20
 
 # How long the scraped key inputs are trusted before the next use re-reads them.
 _CONFIG_TTL = 6 * 3600.0
@@ -202,30 +200,6 @@ class KisskhSite(ContentSite, Catalog):
                 seen.add(card.newsid)
                 cards.append(card)
         return cards
-
-    def browse(self) -> list[BrowseRow]:
-        rows = [
-            ("KissKH · Popular K-dramas", _DRAMA, _SOUTH_KOREA, _POPULAR),
-            ("KissKH · Popular anime", _ANIME, 0, _POPULAR),
-            ("KissKH · Just updated", _DRAMA, 0, _UPDATED),
-        ]
-
-        def one(spec: tuple[str, int, int, int]) -> BrowseRow:
-            title, kind, country, order = spec
-            data = self._get_json(
-                "DramaList/List",
-                page=1,
-                type=kind,
-                sub=0,
-                country=country,
-                status=0,
-                order=order,
-                pageSize=_ROW_SIZE,
-            )
-            return BrowseRow(title, [self._card(i, kind) for i in data.get("data", [])])
-
-        with ThreadPoolExecutor(max_workers=len(rows)) as pool:
-            return [r for r in pool.map(one, rows) if r.cards]
 
     # --- Catalog ------------------------------------------------------------
 

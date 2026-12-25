@@ -49,7 +49,6 @@ export function useBrowserSession(): BrowserSession | null {
     () => browser,
   )
 }
-export function getBrowserSession(): BrowserSession | null { return browser }
 
 export function startBrowserPlayback(episode: PlayableEpisode): void {
   browser = { episode, position: 0, duration: 0 }

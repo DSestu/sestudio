@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { isPrivateCommand, lock, onForget, privateOpenNow, submitSearch, tryUnlock } from './privateMode'
+import { isPrivateCommand, lock, privateOpenNow, submitSearch, tryUnlock } from './privateMode'
 import { setStorageChoice } from './storageChoice'
 import { saveProgress } from './watchState'
 import type { PlayableEpisode } from './providers'
@@ -73,14 +73,5 @@ describe('memory only while open', () => {
     await lock()
     setStorageChoice('local')
     expect(localStorage.length).toBe(1)
-  })
-  it('runs the forget hooks when it closes', async () => {
-    vi.stubGlobal('fetch', reply(200))
-    await tryUnlock('velvet')
-    const hook = vi.fn()
-    const off = onForget(hook)
-    await lock()
-    off()
-    expect(hook).toHaveBeenCalledOnce()
   })
 })

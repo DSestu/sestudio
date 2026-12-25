@@ -29,7 +29,6 @@ LOCAL = (
     "/api/cast/dlna",
     "/api/cast/http-port",
     "/api/server/lan",
-    "/api/tls-permission",
     "/api/health",
     "/api/docs",
     "/api/openapi.json",

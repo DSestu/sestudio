@@ -37,7 +37,6 @@ import LabMusicView from './views/LabMusicView'
 import MusicView from './views/MusicView'
 import HarmonyBasics from './components/music/harmony/HarmonyBasics'
 import KeyCard from './components/music/harmony/KeyCard'
-import UnsureMode from './components/music/harmony/UnsureMode'
 import SettingsView from './views/settings/SettingsView'
 import WatchView from './views/WatchView'
 import LanWarningModal from './components/LanWarningModal'
@@ -470,7 +469,6 @@ export default function App() {
 
       <MusicPlayer onMusicPage={route.view === 'music'} />
       <HarmonyBasics />
-      <UnsureMode />
       <KeyCard />
 
       {/* Minimised browser player — shown whenever the playing title is not the

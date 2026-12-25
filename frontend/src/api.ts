@@ -380,19 +380,6 @@ export async function getCatalogs(): Promise<CatalogInfo[]> {
   return res.json()
 }
 
-/** A Home row a content site offers on its own (no TMDB needed). */
-export interface BrowseRow {
-  source: string
-  title: string
-  cards: SeasonCard[]
-}
-
-export async function getBrowseRows(): Promise<BrowseRow[]> {
-  const res = await fetch(`${BASE}/browse`)
-  if (!res.ok) return []
-  return res.json()
-}
-
 export async function getCatalogSchema(id: string, values: CatalogValues): Promise<FilterField[]> {
   const res = await fetch(`${BASE}/catalogs/${id}/schema?${new URLSearchParams(values)}`)
   if (!res.ok) throw new Error(await errorDetail(res))
@@ -1116,14 +1103,6 @@ export async function putPrivateWatch(key: string, entry: WatchEntry): Promise<v
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(entry),
   })
-}
-
-export async function deletePrivateWatch(key: string): Promise<void> {
-  await fetch(`${BASE}/private/watch/${encodeURIComponent(key)}`, { method: 'DELETE' })
-}
-
-export async function deleteWatchEntry(key: string): Promise<void> {
-  await fetch(`${BASE}/library/watch/${encodeURIComponent(key)}`, { method: 'DELETE' })
 }
 
 export async function putCollectionEntry(list: ListName, key: string, entry: CollectionEntry): Promise<void> {

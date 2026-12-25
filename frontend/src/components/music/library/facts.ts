@@ -67,7 +67,3 @@ export const factsFrom = (get: (id: string) => Summary | undefined, byId?: Reado
     const f = factsOf(get(id), byId?.get(id))
     return isLoading(id) ? { ...f, loading: true } : f
   }
-
-/** A track's colour: its mood by default, else a quiet grey until its key is read. */
-export const UNREAD_COLOR = 'oklch(45% .02 240)'
-export const moodColor = (f: TrackFacts) => f.mood?.color ?? UNREAD_COLOR
