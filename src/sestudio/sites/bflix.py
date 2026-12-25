@@ -1,17 +1,17 @@
-"""BFlix (bflixs.cx): films and series by TMDB id, streamed through vidnest.
+"""BFlix (bflix.gd): films and series by TMDB id, streamed through vidnest.
 
-bflixs.cx is only a TMDB front end: its player iframes third-party embeds keyed
+BFlix is only a TMDB front end: its player iframes third-party embeds keyed
 by TMDB id. Of those, vidnest (vidnest.fun) is the one that resolves without a
 browser, so titles come from TMDB and streams from vidnest's own API:
 ``GET <api>/<server>/movie/<id>`` (or ``/tv/<id>/<s>/<e>``) with a random
 ``_n`` nonce answers ``{"v": 2, "n", "d"}``, where ``d`` is AES-GCM under
 SHA-256(n + "|" + a constant from vidnest's JS bundle). The bundle names the
-API host next to that constant; refresh() re-reads both, so a redeploy that
+API host next to that constant; _read_bundle() re-reads both, so a redeploy that
 rotates the constant or moves the API heals on its own.
 
 Every server carries the original audio only (English for most titles), so the
-site is VOSTFR at best: French subtitles come from two aggregators, and many
-titles have none.
+site is VOSTFR at best: French subtitles come from vdrk, and some titles have
+none.
 
 Its catalogue lists TMDB's titles, but its cards open on BFlix itself and only
 titles already out are listed.
@@ -22,6 +22,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import logging
 import os
 import re
 from datetime import date
@@ -51,33 +52,43 @@ from sestudio.providers.base import StreamProvider
 from sestudio.media import is_hls
 from sestudio.sites.base import ContentSite, PageResult, SiteError, StreamCandidate
 
+logger = logging.getLogger(__name__)
+
+# Where the site lived when last checked; refresh() follows a move.
+WEB = "https://bflix.gd"
+# Its former domain, which now sends every page to WEB's front page. Titles stay
+# keyed by it, so what was saved before the move still matches.
 BASE = "https://bflixs.cx"
 VIDNEST = "https://vidnest.fun"
-# The API host its bundle named when last checked; refresh() follows a move.
+# The API host its bundle named when last checked; _read_bundle() follows a move.
 API = "https://promox.vidnest.fun"
 TMDB = "https://api.themoviedb.org/3"
 _SORTS = [*_TMDB_SORTS[:2], ("vote_average.asc", "Lowest rated"), *_TMDB_SORTS[2:]]
 _SHELF_GENRES = [28, 35, 878, 27, 16, 18]
 _VOTES = ["0", "50", "100", "200", "500", "1000"]
-# The constant vidnest's bundle shipped when this was written; refresh() keeps it current.
+# The constant vidnest's bundle shipped when this was written; _read_bundle() keeps it current.
 DEFAULT_SECRET = "K3p8vQ2mX9rL5wZ0fN7bG1sH4tJ6dC9_y8S3wM1nQ5pL2"
 # vidnest's backends that play without a browser, best first: flixhq goes up
-# to 2160p, allmovies to 1080p (its English stream, listed after Hindi and
-# Tamil dubs), yflix 720p. ophim is last: HEVC, and its relays answer 429 in
+# to 2160p, primesrc 720p (VOE's copy), allmovies to 1080p (its English stream,
+# listed after Hindi and Tamil dubs), yflix 720p. ophim is last: HEVC, and its relays answer 429 in
 # bursts. Left out: Hindi-first MKV (vidzee), and backends that answered 502
 # when tested (nextgencloudfabric, rpmvid, onehd, klikxxi, vidlink; rogflix
 # for episodes).
-SERVERS = ("flixhq", "allmovies", "yflix", "ophim")
+SERVERS = ("flixhq", "primesrc", "allmovies", "yflix", "ophim")
 # Masters the browser plays as they are, picking among their own qualities:
 # H.264 at every height. ophim's HEVC goes through the server's re-encode. See
 # routes/stream.py.
 SOURCE_QUALITIES = ("flixhq", "allmovies", "yflix")
 # The stream to take when a backend lists several dubs: the original audio.
-_ORIGINAL = (None, "English", "Original Audio")
+_ORIGINAL = (None, "English", "Original Audio", "Original")
 # shortcut: only French and English subtitles are kept; widen if another
 # language is ever wanted.
 _SUB_LANGS = {"fr": "Français", "en": "English"}
-_VDRK_LABELS = {"French": "fr", "English": "en"}
+_VDRK_LANGS = {"French": "fr", "English": "en"}
+# "French", "French2", "French 2", "French - French [SDH]", "French Hi2".
+_VDRK_LABEL = re.compile(r"(French|English)(?![a-z])")
+# Hearing-impaired and Canadian tracks, taken when there is no other.
+_VDRK_LAST = re.compile(r"SDH|\bHi\d*\b|Canad")
 _SEARCH_SERIES = 8
 _SEARCH_MOVIES = 10
 _SECRET_RE = re.compile(r'"([A-Za-z0-9_-]{32,})",\w+="(https://[\w.-]+\.vidnest\.fun)"')
@@ -142,7 +153,7 @@ def title_url(tmdb_id: int | str, kind: str, season: int = 0) -> str:
 class BflixSite(ContentSite, TmdbCatalog):
     id = "bflix"
     display_name = "BFlix"
-    home_url = f"{BASE}/home"
+    home_url = f"{WEB}/home"
     label = "BFlix"
     description = "Films & series · original audio, French subtitles"
     source_qualities = SOURCE_QUALITIES
@@ -151,6 +162,7 @@ class BflixSite(ContentSite, TmdbCatalog):
         super().__init__()
         self._secret = DEFAULT_SECRET
         self._api = API
+        self._web = WEB
 
     # --- Catalog --------------------------------------------------------------
 
@@ -363,7 +375,7 @@ class BflixSite(ContentSite, TmdbCatalog):
             if resp is None:
                 # The API host is gone: vidnest moved it, so look it up again.
                 old = self._api
-                self.refresh()
+                self._read_bundle()
                 resp = self._vidnest_get(path) if self._api != old else None
                 if resp is None:
                     raise SiteError(f"vidnest {path}: API {self._api} unreachable")
@@ -375,13 +387,35 @@ class BflixSite(ContentSite, TmdbCatalog):
             return decrypt(payload, self._secret)
         except InvalidTag:
             # The bundle's constant rotated: pick up the new one and retry once.
-            self.refresh()
+            self._read_bundle()
             try:
                 return decrypt(payload, self._secret)
             except InvalidTag as exc:
                 raise SiteError(f"vidnest {path}: cannot decrypt") from exc
 
     def refresh(self) -> None:
+        self._follow_site()
+        self._read_bundle()
+
+    def _follow_site(self) -> None:
+        """Move to where the site lives now: a domain it leaves redirects there."""
+        with new_client(headers={"User-Agent": BROWSER_UA}, timeout=8) as client:
+            for start in (self._web, BASE):
+                try:
+                    url = urlsplit(str(client.get(start).url))
+                    live = f"{url.scheme}://{url.netloc}"
+                    home = client.get(f"{live}/home")
+                except httpx.HTTPError:
+                    continue
+                # A parked domain answers too, but lists no TMDB titles.
+                if home.is_success and "tmdb" in home.text.lower():
+                    if live != self._web:
+                        logger.warning("BFlix moved from %s to %s", self._web, live)
+                    self._web, self.home_url = live, f"{live}/home"
+                    return
+        logger.warning("BFlix: no live domain found, keeping %s", self._web)
+
+    def _read_bundle(self) -> None:
         with new_client(headers={"User-Agent": BROWSER_UA}) as client:
             page = client.get(f"{VIDNEST}/movie/550").text
             for chunk in dict.fromkeys(_CHUNK_RE.findall(page)):
@@ -397,11 +431,14 @@ class BflixSite(ContentSite, TmdbCatalog):
         return SERVERS
 
     def owns_url(self, url: str) -> bool:
-        return urlsplit(url).hostname == urlsplit(BASE).hostname
+        return urlsplit(url).hostname in {
+            urlsplit(b).hostname for b in (BASE, WEB, self._web)
+        }
 
     def web_url(self, url: str) -> str:
         query = parse_qs(urlsplit(url).query)
-        return title_url(query.get("id", [""])[0], query.get("type", ["movie"])[0])
+        url = title_url(query.get("id", [""])[0], query.get("type", ["movie"])[0])
+        return url.replace(BASE, self._web, 1)
 
     def _movie_card(self, r: dict[str, Any]) -> SeasonCard:
         title = r.get("title") or r.get("original_title") or ""
@@ -531,40 +568,27 @@ class BflixSite(ContentSite, TmdbCatalog):
         )
 
     def _subtitles(self, path: str) -> list[Subtitle]:
-        """French then English sidecars: vdrk's WebVTT first, then wyzie's
-        SubRip for a language vdrk lacks. Best effort: none is not an error."""
-        parts = path.split("/")
-        wyzie_params = {"id": parts[1]}
-        if parts[0] == "tv":
-            wyzie_params.update(season=parts[2], episode=parts[3])
+        """French then English WebVTT sidecars, from vdrk's v2 list, then its v1
+        for a language v2 lacks. Best effort: none is not an error."""
 
-        def vdrk() -> list[Subtitle]:
+        def listed(version: str) -> list[Subtitle]:
             with new_client(headers={"User-Agent": BROWSER_UA}) as client:
-                listed = client.get(f"https://sub.vdrk.site/v2/{path}").json()
+                found = client.get(f"https://sub.vdrk.site/{version}/{path}").json()
+            labelled = [
+                (s["label"], lang[1], s["file"])
+                for s in found
+                if s.get("file") and (lang := _VDRK_LABEL.match(s.get("label") or ""))
+            ]
+            labelled.sort(key=lambda s: bool(_VDRK_LAST.search(s[0])))
             return [
-                Subtitle(url=s["file"], lang=code, label=_SUB_LANGS[code])
-                for s in listed
-                if (code := _VDRK_LABELS.get(s.get("label") or "")) and s.get("file")
+                Subtitle(url=url, lang=code, label=_SUB_LANGS[code])
+                for label, name, url in labelled
+                if "Forced" not in label  # only the signs, not the dialogue
+                for code in [_VDRK_LANGS[name]]
             ]
 
-        def wyzie() -> list[Subtitle]:
-            with new_client(headers={"User-Agent": BROWSER_UA}) as client:
-                listed = client.get(
-                    "https://vidcore.io/wyzie", params=wyzie_params
-                ).json()
-            # The same order vidcore's player uses: hearing-impaired tracks last.
-            listed.sort(key=lambda s: bool(s.get("isHearingImpaired")))
-            return [
-                Subtitle(
-                    url=f"{s['url']}#srt",
-                    lang=s["language"],
-                    label=_SUB_LANGS[s["language"]],
-                )
-                for s in listed
-                if s.get("language") in _SUB_LANGS and s.get("url")
-            ]
-
-        found = [s for got in parallel([vdrk, wyzie]) for s in got or []]
+        lists = parallel([lambda: listed("v2"), lambda: listed("v1")])
+        found = [s for got in lists for s in got or []]
         kept = list({s.lang: s for s in reversed(found)}.values())  # first per language
         kept.sort(key=lambda s: s.lang != "fr")
         for sub in kept:

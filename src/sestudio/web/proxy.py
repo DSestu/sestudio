@@ -156,6 +156,29 @@ def lists_itself(text: str, base_url: str) -> bool:
     return False
 
 
+def stand_ins(text: str, base_url: str) -> dict[str, list[str]]:
+    """For each quality of a master, the others that can play in its place,
+    nearest height first: same codecs, and sound carried the same way."""
+    lines = text.splitlines()
+    found = []
+    for i, attrs in _variant_lines(text):
+        uri = next((x.strip() for x in lines[i + 1 :] if x.strip()), "#")
+        if not uri.startswith("#"):
+            codecs = attrs.get("CODECS", "").strip('"').split(",")
+            kind = ({c.strip()[:4] for c in codecs}, "AUDIO" in attrs)
+            found.append((urllib.parse.urljoin(base_url, uri), kind, _size(attrs)[1]))
+    return {
+        url: list(
+            dict.fromkeys(
+                u
+                for u, k, _h in sorted(found, key=lambda v: abs(v[2] - height))
+                if u != url and k == kind
+            )
+        )
+        for url, kind, height in found
+    }
+
+
 def _size(attrs: dict[str, str]) -> tuple[int, int, int]:
     width, _, height = attrs.get("RESOLUTION", "0x0").partition("x")
     return int(width or 0), int(height or 0), int(attrs.get("BANDWIDTH", "0") or 0)

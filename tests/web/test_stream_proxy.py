@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import re
 import time
 import urllib.parse
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from pytest_httpx import HTTPXMock
@@ -10,7 +12,7 @@ from pytest_httpx import HTTPXMock
 from sestudio.models import StreamSource
 from sestudio.providers.base import ProviderError
 from sestudio.web.app import create_app
-from sestudio.web.proxy import TokenError, rewrite_playlist, sign, verify
+from sestudio.web.proxy import TokenError, rewrite_playlist, sign, stand_ins, verify
 from sestudio.web.routes import stream as stream_route
 from sestudio.web.routes.stream import short_token
 
@@ -878,3 +880,67 @@ def test_proxy_uncovers_a_stream_hidden_behind_an_image(httpx_mock, hidden, cach
     assert resp.content == (ts if hidden else image)
     kind = "video/mp2t" if hidden else "image/png"
     assert resp.headers["content-type"].startswith(kind)
+
+
+# --------------------------------------------------------------------------- #
+# A dead quality never stops the video
+# --------------------------------------------------------------------------- #
+
+_LADDER = (
+    "#EXTM3U\n"
+    '#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=854x480,CODECS="avc1.a,mp4a.b"\n480.m3u8\n'
+    '#EXT-X-STREAM-INF:BANDWIDTH=2,RESOLUTION=1280x720,CODECS="avc1.c,mp4a.b"\n720.m3u8\n'
+    '#EXT-X-STREAM-INF:BANDWIDTH=3,RESOLUTION=1920x1080,CODECS="mp4a.b,avc1.d"\n1080.m3u8\n'
+    '#EXT-X-STREAM-INF:BANDWIDTH=3,RESOLUTION=854x480,CODECS="hvc1.d,mp4a.b"\nhevc.m3u8\n'
+)
+_MEDIA = "#EXTM3U\n#EXTINF:6,\nseg-1.ts\n#EXT-X-ENDLIST\n"
+
+
+def _read(client, name: str, **params):
+    token = sign(
+        client.app.state.proxy_secret,
+        f"https://cdn.test/{name}",
+        "https://r/",
+        "flixhq",
+    )
+    return client.get("/api/stream/proxy", params={"token": token, **params})
+
+
+def test_stand_ins_are_the_nearest_of_the_same_codecs():
+    base = "https://cdn.test/"
+    found = stand_ins(_LADDER, f"{base}m.m3u8")
+    assert found[f"{base}480.m3u8"] == [f"{base}720.m3u8", f"{base}1080.m3u8"]
+    assert found[f"{base}hevc.m3u8"] == []
+    assert stand_ins(_MEDIA, base) == {}
+
+
+@pytest.mark.parametrize("params", [{}, {"cache": 1}])
+def test_a_quality_that_hangs_or_fails_plays_the_nearest_that_answers(
+    httpx_mock: HTTPXMock, empty_cache, params
+):
+    client = _client()
+    httpx_mock.add_response(url="https://cdn.test/m.m3u8", text=_LADDER)
+    httpx_mock.add_exception(httpx.ReadTimeout("hung"), url="https://cdn.test/480.m3u8")
+    httpx_mock.add_response(url="https://cdn.test/720.m3u8", status_code=502)
+    httpx_mock.add_response(
+        url="https://cdn.test/1080.m3u8", text=_MEDIA, is_reusable=True
+    )
+    _read(client, "m.m3u8", **params)
+    first = _read(client, "480.m3u8", **params)
+    assert first.status_code == 200 and "/api/stream/proxy" in first.text
+    # Remembered: the dead ones are not waited for again (each mock answers once).
+    assert _read(client, "480.m3u8", **params).status_code == 200
+
+
+def test_when_no_quality_answers_the_failure_is_told(
+    httpx_mock: HTTPXMock, empty_cache
+):
+    client = _client()
+    httpx_mock.add_response(url="https://cdn.test/m.m3u8", text=_LADDER)
+    httpx_mock.add_response(
+        url=re.compile(r"https://cdn\.test/\d+\.m3u8"),
+        status_code=404,
+        is_reusable=True,
+    )
+    _read(client, "m.m3u8")
+    assert _read(client, "480.m3u8").status_code == 404
