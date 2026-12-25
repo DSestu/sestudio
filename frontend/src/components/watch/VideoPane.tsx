@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
-  isHLSProvider, MediaPlayer, MediaProvider, Track, type MediaPlayerInstance, type VideoQuality,
+  isHLSProvider, MediaPlayer, MediaProvider, Track, useMediaState, type MediaPlayerInstance, type VideoQuality,
 } from '@vidstack/react'
 import { defaultLayoutIcons, DefaultVideoLayout } from '@vidstack/react/player/layouts/default'
 import '@vidstack/react/player/styles/default/theme.css'
@@ -12,11 +12,12 @@ import { withFps } from '../../frameRates'
 import type { PlayableEpisode } from '../../providers'
 import { episodeKey, getProgress, saveProgress, setWatched } from '../../watchState'
 import { endBrowserPlayback, sameEpisode, startBrowserPlayback, updateBrowserPlayback, useCastSession } from '../../playbackSession'
-import { setBrowserPlayerControls } from '../../browserPlayerControls'
+import { setBrowserPlayerControls, type BrowserPlayerControls } from '../../browserPlayerControls'
 import { loadPlayerPrefs, savePlayerPrefs } from '../../playerPrefs'
 import { applySubtitleStyle } from '../../subtitleStyle'
 import { usePiPWindow } from '../../pipSession'
 import { useActiveServer } from '../../servers'
+import PictureAura from './PictureAura'
 import BufferingInfo, { bufferedAhead } from './BufferingInfo'
 
 /** Persist progress at most every SAVE_INTERVAL ms of playback. */
@@ -81,6 +82,12 @@ function pickQuality(qualities: readonly VideoQuality[], height: number): void {
 /** Least time between two swaps: a segment's length (the server's 6 s), so
  *  the first refetch has landed before a second is asked for. */
 const SWAP_EVERY_MS = 6000
+
+/** Seconds of AI frames ready past the segment playing under which the GPU is
+ *  falling behind: less than a segment. */
+const BEHIND_S = 6
+type Light = BrowserPlayerControls['light']
+const UNLIT: Light = { on: false, jumped: false, behind: false }
 
 /** Drop what hls.js buffered past the next segment and fetch it again: the
  *  same level (or Auto again) asked for, which it takes as a switch. */
@@ -229,6 +236,9 @@ export default function VideoPane({
   // and AI frames pile up on the server unsent.
   const aiShown = useBrowserAiShown()
   const drawing = mode === 'ai'
+  // The light round the picture (see `PictureAura`): `aiShown`, but out the
+  // moment playback jumps, until the server has answered for the new place.
+  const [light, setLight] = useState(UNLIT)
   useEffect(() => {
     if (!drawing) {
       setBrowserAiShown(false)
@@ -239,9 +249,17 @@ export default function VideoPane({
     const tell = async () => {
       const p = playerRef.current
       if (!p || p.paused) return
-      const { swap, ready, shown } = await mediaPlayhead(playUrl, p.currentTime)
+      const at = p.currentTime
+      const { swap, ready, shown } = await mediaPlayhead(playUrl, at)
       if (!live) return
       setBrowserAiShown(shown)
+      if (!p.state.seeking && Math.abs(p.currentTime - at) < 3) {
+        setLight(was => {
+          const on = shown && (was.on || !p.state.waiting)
+          const next = { on, jumped: !on && was.jumped, behind: on && ready < BEHIND_S && p.duration - at > 2 * BEHIND_S }
+          return next.on === was.on && next.jumped === was.jumped && next.behind === was.behind ? was : next
+        })
+      }
       setReadAhead(p, Math.min(30, Math.max(8, ready - 6)))
       if (swap && !aiShown && performance.now() - swappedAt > SWAP_EVERY_MS) {
         swappedAt = performance.now()
@@ -283,6 +301,7 @@ export default function VideoPane({
 
   // Expose play/pause + paused state to out-of-view surfaces (the mini-player).
   const [paused, setPaused] = useState(true)
+  const fullscreen = useMediaState('fullscreen', playerRef)
   const [qualities, setQualities] = useState<number[]>([])
   // The same two dead ends the overlays below show, for the mini-player's own compact state.
   const failed = !displaySource && !probing && !pending && !source
@@ -293,6 +312,7 @@ export default function VideoPane({
   useEffect(() => {
     setBrowserPlayerControls({
       mode,
+      light: drawing ? light : UNLIT,
       qualities,
       failure: failed,
       retry: () => onRetryRef.current(),
@@ -320,7 +340,7 @@ export default function VideoPane({
         return q ? { total: q.totalVideoFrames, dropped: q.droppedVideoFrames } : null
       },
     })
-  }, [paused, qualities, failed, mode])
+  }, [paused, qualities, failed, mode, drawing, light])
   useEffect(() => () => setBrowserPlayerControls(null), [])
 
   // A quality picked while it plays: Auto, or the rendition closest below.
@@ -551,7 +571,8 @@ export default function VideoPane({
               })
             }
           }}
-          className="w-full h-full"
+          // Without its hairline border, a dark seam between the picture and its light.
+          className="w-full h-full [--video-border:none]"
           title={ep.title}
           src={{
             src: mediaUrl,
@@ -568,6 +589,7 @@ export default function VideoPane({
           onCanPlay={handleCanPlay}
           onPlay={() => setPaused(false)}
           onPause={() => setPaused(true)}
+          onSeeking={() => setLight(was => (was.on ? { on: false, jumped: true, behind: false } : was))}
           onTimeUpdate={handleTimeUpdate}
           onVolumeChange={() => {
             const p = playerRef.current
@@ -604,6 +626,7 @@ export default function VideoPane({
               />
             ))}
           </MediaProvider>
+          {fullscreen && <PictureAura box={() => playerRef.current?.el ?? null} full className="absolute inset-0" />}
           {/* In the PiP window the large layout is forced. The default picks
               the small (mobile) layout below a width breakpoint, and a 480px
               PiP window falls under it — that layout drops the timeline and

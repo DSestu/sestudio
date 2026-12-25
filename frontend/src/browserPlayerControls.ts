@@ -10,6 +10,9 @@ export interface BrowserPlayerControls {
   /** How the video plays: as it is, re-encoded by the server, or with AI frames. */
   mode: PlayMode
   isPaused: boolean
+  /** The light round the picture: on while AI frames are on screen, `jumped`
+   *  while a jump put it out, `behind` once the GPU no longer keeps up. */
+  light: { on: boolean; jumped: boolean; behind: boolean }
   playPause: () => void
   /** Seek to a position (seconds) and resume — used to hand a stopped cast's
    *  timestamp back to the local player. */
