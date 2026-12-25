@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { batchLibrary, putPrivateWatch, putWatchEntry } from './api'
+import { type EpisodeDetail, FOLDER_SOURCE, WEB_SOURCE, batchLibrary, putPrivateWatch, putWatchEntry } from './api'
 import type { PlayableEpisode } from './providers'
 import { privateOpenNow } from './privateMode'
 
@@ -49,7 +49,7 @@ export interface WatchEntry {
   watchedCleared?: boolean
   /** Played from a private storage: kept in memory and in the private store only. */
   private?: boolean
-  /** Set on a folder season's entry: its key, so removing it finds it again. */
+  /** Set on a folder season's or a web page's entry: its key, so removing it finds it again. */
   file_key?: string
 }
 
@@ -62,7 +62,14 @@ export function fileKey(storage: string, path: string): string {
   return `file|${storage}|${path}`
 }
 
-/** The key an episode's progress lives under: its file's, else series/season/number. */
+/** The key of an episode whose number moves as its season gains videos: the file
+ *  of a folder season, the video's address on a web page (docs/SPEC-open-links.md). */
+export function ownKey(e: EpisodeDetail, source: string, isFilm: boolean): string | undefined {
+  if (source === FOLDER_SOURCE && e.path) return fileKey(e.storage ?? 'local', e.path)
+  if (source === WEB_SOURCE && !isFilm) return `link|${e.embed_urls[WEB_SOURCE]}`
+}
+
+/** The key an episode's progress lives under: its own, else series/season/number. */
 export function episodeKey(ep: PlayableEpisode): string {
   return ep.file_key ?? watchKey(ep.series_name, ep.season, ep.number)
 }

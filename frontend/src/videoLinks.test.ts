@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { linkHost, linkSource, uploadCadence } from './videoLinks'
+import type { VideoInfo } from './api'
+import { linkHost, linkSource, pageCount, pageMeta, uploadCadence } from './videoLinks'
 
 describe('linkSource', () => {
   it('recognises YouTube and Twitch links', () => {
@@ -27,5 +28,20 @@ describe('uploadCadence', () => {
   })
   it('says nothing with too few dates', () => {
     expect(uploadCadence(at([0, 4]))).toBe('')
+  })
+})
+
+describe('a page of several videos', () => {
+  const page = (v: Partial<VideoInfo>) => ({ duration: 0, ...v }) as VideoInfo
+  it('counts what is read of what is listed', () => {
+    expect(pageCount(page({ count: 5, listed: 5 }))).toBe('5 videos')
+    expect(pageCount(page({ count: 50, listed: 120 }))).toBe('50 of 120 videos')
+  })
+  it('says the order only when it is by length, and the length only when known', () => {
+    expect(pageMeta(page({ longest_first: true, duration: 6960 }))).toBe('Longest first · 1 h 56 in all')
+    expect(pageMeta(page({ duration: 3590 }))).toBe('1 h 00 in all')
+    expect(pageMeta(page({ duration: 95 }))).toBe('2 min in all')
+    expect(pageMeta(page({ longest_first: true }))).toBe('Longest first')
+    expect(pageMeta(page({}))).toBe('')
   })
 })

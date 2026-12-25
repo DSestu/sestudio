@@ -3,6 +3,8 @@ import type { EpisodeDetail } from '../../api'
 import type { ShowSeason } from '../../useShowSeasons'
 import type { SeasonList } from '../../useSeasonLists'
 import LangSwitcher from '../season/LangSwitcher'
+import { clock } from '../../browsePath'
+import { fmtSize } from '../../downloadedLibrary'
 import { ShuffleIcon } from './PlaylistRail'
 
 interface Props {
@@ -196,6 +198,11 @@ export default function EpisodeList({
                   <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-primary shrink-0">
                     <ShuffleIcon />
                     Next
+                  </span>
+                )}
+                {!!(ep.duration || ep.size) && (
+                  <span className="text-xs tabular-nums text-base-content/65 shrink-0">
+                    {ep.duration ? clock(ep.duration) : fmtSize(ep.size ?? 0)}
                   </span>
                 )}
                 {watchedNumbers.has(ep.number) && (

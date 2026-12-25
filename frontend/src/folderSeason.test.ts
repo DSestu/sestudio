@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FOLDER_SOURCE, folderPageUrl, getSeason, parseFolderUrl } from './api'
+import { type EpisodeDetail, FOLDER_SOURCE, WEB_SOURCE, folderPageUrl, getSeason, parseFolderUrl } from './api'
 import { folderOf } from './browsePath'
 import type { PlayableEpisode } from './providers'
-import { episodeKey, fileKey, fileProgress, getProgress, saveProgress, watchKey } from './watchState'
+import { episodeKey, fileKey, fileProgress, getProgress, ownKey, saveProgress, watchKey } from './watchState'
 
 beforeEach(() => localStorage.clear())
 afterEach(() => vi.unstubAllGlobals())
@@ -53,5 +53,15 @@ describe('folder seasons', () => {
   it('finds the folder of a file', () => {
     expect(folderOf('Séries/SP/e1.mkv')).toBe('Séries/SP')
     expect(folderOf('e1.mkv')).toBe('')
+  })
+})
+
+describe('ownKey', () => {
+  const video = { number: 3, embed_urls: { web: 'https://a.org/page#video=x.mp4' } } as unknown as EpisodeDetail
+  it("keeps a web page's video by its address, and other episodes by their number", () => {
+    expect(ownKey(video, WEB_SOURCE, false)).toBe('link|https://a.org/page#video=x.mp4')
+    expect(ownKey(video, WEB_SOURCE, true)).toBeUndefined()
+    expect(ownKey(video, 'fstream', false)).toBeUndefined()
+    expect(ownKey({ ...video, path: 'a/b.mkv' }, FOLDER_SOURCE, false)).toBe(fileKey('local', 'a/b.mkv'))
   })
 })

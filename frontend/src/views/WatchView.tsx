@@ -12,7 +12,7 @@ import {
 import ConfirmDownloadModal from '../components/ConfirmDownloadModal'
 import { pickHost } from '../downloadPrefs'
 import { VIDEO_SOURCES } from '../sourceLook'
-import { channelHref, useLink } from '../videoLinks'
+import { channelHref, linkHost, useLink } from '../videoLinks'
 import { videoSeasonCard, type VideoInfo } from '../api'
 import { privateOpenNow } from '../privateMode'
 import { withStorage } from '../privateLists'
@@ -57,6 +57,7 @@ import { rivalsOf, type Entrant } from '../sourceRace'
 import { useBrowserQuality } from '../browserFps'
 import {
   fileFor, fmtSize, langsFor, sanitizeName, titleFor, UNKNOWN_LANG, useDownloadedLibrary,
+  renumbered,
 } from '../downloadedLibrary'
 import { useStorages } from '../storageChoice'
 import { browseFile, mediaKey } from '../browsePath'
@@ -64,7 +65,7 @@ import { useBrowserPlayerControls } from '../browserPlayerControls'
 import { useTmdb } from '../useTmdb'
 import { shuffleOrder, nextInOrder } from '../shuffleOrder'
 import { useShuffle } from '../useShuffle'
-import { episodeKey, fileKey, setWatched, useWatchState, watchKey } from '../watchState'
+import { episodeKey, ownKey, setWatched, useWatchState, watchKey } from '../watchState'
 
 /** Stable reference — useProviderSources resets on embedUrls identity change. */
 const NO_EMBEDS: Record<string, string> = {}
@@ -161,6 +162,8 @@ export default function WatchView({
   const isVideo = VIDEO_SOURCES.has(sourceId)
   // A folder of videos played as one season: no site, no TMDB, no watcher.
   const isFolder = sourceId === FOLDER_SOURCE
+  // A web page's several videos, a season of their own (docs/SPEC-open-links.md).
+  const isPage = sourceId === WEB_SOURCE && !!detail && !detail.is_film
   // The video's channel, for a way to the rest of it (the server has it cached).
   const videoLink = useLink(isVideo ? sourceUrl : null).info
   const [checked, setChecked] = useState<Set<number>>(new Set())
@@ -249,7 +252,11 @@ export default function WatchView({
   // What is on disk for this title. Read before anything decides what is
   // playable: a title opened from the downloaded library carries no embeds at
   // all, so the file *is* the only source it has.
-  const downloadedTitles = useDownloadedLibrary()
+  const library = useDownloadedLibrary()
+  const downloadedTitles = useMemo(
+    () => (isPage ? renumbered(library, seriesName, season, detail.episodes) : library),
+    [isPage, library, seriesName, season, detail],
+  )
   const downloadedTitle = titleFor(downloadedTitles, seriesName, season)
   const storages = useStorages()
 
@@ -273,7 +280,7 @@ export default function WatchView({
     const wanted = pendingNumber ?? atFile ?? episode
     // A folder shuffled from its row has no episode to start at: any unwatched one.
     const fresh = isFolder && shuffle && wanted === undefined
-      ? playableEps.filter(e => !watch[folderKey(e)]?.watched)
+      ? playableEps.filter(e => !watch[ownKeyOf(e)]?.watched)
       : []
     const target = (wanted !== undefined && wanted !== null
       ? playableEps.find(e => e.number >= wanted)
@@ -290,7 +297,7 @@ export default function WatchView({
   // A film's similar titles sit under its About instead (docs/SPEC-below-player.md).
   const isSingle = !!detail?.is_film
   const moreVideos = useChannelVideos(isVideo ? videoLink?.channel_url : undefined, sourceUrl)
-  const upNext = useVideoNext(isVideo && videoLink ? { title: videoLink.title, page_url: sourceUrl, source: sourceId } : null, moreVideos)
+  const upNext = useVideoNext(isVideo && !isPage && videoLink ? { title: videoLink.title, page_url: sourceUrl, source: sourceId } : null, moreVideos)
   const side = isSingle && (moreVideos.length || upNext.next || upNext.related.length) ? 'more' : null
   // Something for TitleHeader to show (it renders nothing otherwise).
   const about = !!meta && !!(meta.backdrop_url || meta.overview || meta.genres.length || meta.cast.length)
@@ -526,8 +533,8 @@ export default function WatchView({
         ? Math.max(...d.episodes.map(x => x.number))
         : undefined,
       ...(isPrivate && { private: true }),
+      file_key: ownKey(e, sourceId, d.is_film),
       ...(isFolder && e.path && {
-        file_key: fileKey(e.storage ?? 'local', e.path),
         disk_path: mediaKey(e.storage ?? 'local', e.path),
       }),
     }
@@ -577,7 +584,7 @@ export default function WatchView({
     [nextNumber],
   )
   // A video's Up next opens that video's page (stable for the same reason).
-  const nextVideo = isVideo && upNext.autoplay ? upNext.next : null
+  const nextVideo = isVideo && !isPage && upNext.autoplay ? upNext.next : null
   const nextVideoRef = useRef(nextVideo)
   nextVideoRef.current = nextVideo
   const nextVideoUrl = nextVideo?.page_url
@@ -830,22 +837,22 @@ export default function WatchView({
     }
   }
 
-  /** The watch key of a listed episode: its file's in a folder, else series/season/number. */
-  function folderKey(e: EpisodeDetail): string {
-    return isFolder && e.path ? fileKey(e.storage ?? 'local', e.path) : watchKey(seriesName, season, e.number)
+  /** The watch key of a listed episode: its own, else series/season/number. */
+  function ownKeyOf(e: EpisodeDetail): string {
+    return ownKey(e, sourceId, !!detail?.is_film) ?? watchKey(seriesName, season, e.number)
   }
   const watchKeyOf = (s: number, n: number) => {
-    const e = isFolder ? detail?.episodes.find(x => x.number === n) : undefined
-    return e ? folderKey(e) : watchKey(seriesName, s, n)
+    const e = isFolder || isPage ? detail?.episodes.find(x => x.number === n) : undefined
+    return e ? ownKeyOf(e) : watchKey(seriesName, s, n)
   }
   const watchedNumbers = new Set(
     (detail?.episodes ?? [])
-      .filter(e => watch[folderKey(e)]?.watched)
+      .filter(e => watch[ownKeyOf(e)]?.watched)
       .map(e => e.number),
   )
   const progress: Record<number, number> = {}
   for (const e of detail?.episodes ?? []) {
-    const w = watch[folderKey(e)]
+    const w = watch[ownKeyOf(e)]
     if (w && w.duration > 0) progress[e.number] = w.position / w.duration
   }
 
@@ -989,7 +996,7 @@ export default function WatchView({
       checked={checked}
       watchedNumbers={watchedNumbers}
       progress={progress}
-      langs={allLangs}
+      langs={isPage ? [] : allLangs}
       activeLang={activeLang}
       epLangs={allEpLangs}
       epTitles={allEpTitles}
@@ -1275,6 +1282,8 @@ export default function WatchView({
       {[
         detail && (isFolder
           ? `Folder · ${detail.episodes.length} ${detail.episodes.length === 1 ? 'video' : 'videos'}`
+          : isPage
+          ? `${linkHost(sourceUrl)} · ${detail.episodes.length} videos`
           : detail.is_film
           ? (isVideo ? 'Video' : 'Film')
           : showSeasons.length > 1 ? <em key="n">{showSeasons.length} seasons</em> : `Season ${detail.season}`),
@@ -1304,12 +1313,12 @@ export default function WatchView({
             probing={probing}
             pending={openingNotice}
             failure={failure}
-            nextTitle={isVideo ? nextVideo?.title ?? null : nextEp?.title ?? null}
+            nextTitle={isVideo && !isPage ? nextVideo?.title ?? null : nextEp?.title ?? null}
             nextThumb={isVideo ? nextVideo?.thumbnail : undefined}
-            autoplay={isVideo || autoplay}
+            autoplay={(isVideo && !isPage) || autoplay}
             onSourceError={() => { if (active) markFailed(active) }}
             onRetry={retry}
-            onAdvance={isVideo ? advanceVideo : advance}
+            onAdvance={isVideo && !isPage ? advanceVideo : advance}
             onPosition={at => { setPosition(at); if (at > 0) setPlayed(source?.url ?? null) }}
           />
         )}

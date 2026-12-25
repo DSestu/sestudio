@@ -316,6 +316,8 @@ def create_app(live_domain: str | None = None) -> FastAPI:
         )
         return f"http://127.0.0.1:{port}{path}"
 
+    app.state.sites["web"].local_url = local_proxy
+
     app.state.job_store = JobStore(
         provider_registry=_PROVIDERS,
         sites=app.state.sites,

@@ -1,6 +1,6 @@
 # Spec: open any link — V1
 
-> Status: approved 2026-12-25. Decided: local network links refused,
+> Status: shipped 2026-12-25. Decided: local network links refused,
 > catalogue links later, WARP as the last retry, several videos on a page open as a series,
 > playlists keep the site's own order.
 
@@ -104,7 +104,8 @@ Reading a length with ffmpeg took about 0.6 s per file, 8 at a time.
   and route live in server memory and the token carries their id. After a restart the player
   resolves again.
 - `IMPERSONATE_PROVIDERS` stays for vidzy; a `web` stream decides per link.
-- A single `web` video uses the watch page's video layout, several its folder layout; `web` joins the default site and provider orders.
+- A single `web` video uses the watch page's video layout, several its folder layout; `web` joins the default
+  provider order, but not the site ranking: no search finds it.
 
 ### 4.1 Safety
 The server has no login, and its proxy is closed on purpose: it only fetches addresses it signed

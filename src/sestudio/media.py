@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 import shutil
-from pathlib import Path
 from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
@@ -17,7 +16,7 @@ def is_hls(url: str) -> bool:
 def ffmpeg_binary() -> str:
     """Absolute path to an ffmpeg executable (system first, else bundled).
 
-    Unlike :func:`ffmpeg_location` (a directory for yt-dlp's flag), this is the
+    Unlike :func:`ffmpeg_location` (for yt-dlp's flag, None with a system one), this is the
     executable itself, for running ffmpeg directly — e.g. remuxing an HLS
     stream to MP4 on the fly.
     """
@@ -32,7 +31,7 @@ def ffmpeg_binary() -> str:
 
 
 def ffmpeg_location() -> str | None:
-    """Directory to pass to yt-dlp's ``--ffmpeg-location``, or None.
+    """What to pass to yt-dlp's ``--ffmpeg-location``, or None.
 
     Prefer a system ffmpeg when one is on PATH: yt-dlp then also finds a real
     ffprobe and a fuller codec set, and we add no flag (returns None). Otherwise
@@ -47,4 +46,5 @@ def ffmpeg_location() -> str | None:
     except ImportError:
         logger.warning("No system ffmpeg on PATH and imageio-ffmpeg is not installed")
         return None
-    return str(Path(imageio_ffmpeg.get_ffmpeg_exe()).parent)
+    # The file, not its folder: it is named after its version, not "ffmpeg".
+    return imageio_ffmpeg.get_ffmpeg_exe()
