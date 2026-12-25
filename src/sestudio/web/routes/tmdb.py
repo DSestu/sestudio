@@ -36,6 +36,8 @@ async def genre_list(kind: str = "movie") -> list[dict[str, Any]]:
         return await asyncio.to_thread(tmdb.genres, kind)
     except tmdb.TmdbDisabled as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except tmdb.TmdbUnavailable as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
