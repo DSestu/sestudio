@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.29.0](https://github.com/DSestu/sestudio/compare/v1.28.1...v1.29.0) (2026-12-25)
+
+
+### New features
+
+* **settings:** a line to copy gets the Twitch token without developer tools ([#757](https://github.com/DSestu/sestudio/issues/757)) ([c398b9b](https://github.com/DSestu/sestudio/commit/c398b9b02c7007ed2bcc9f3f7c7383183eea5aed))
+* **watch:** a light round the picture and the casting controls while AI frames play ([#759](https://github.com/DSestu/sestudio/issues/759)) ([130a681](https://github.com/DSestu/sestudio/commit/130a681486fa730804d530bb59f9b9b5540f626b))
+
+
+### Bug fixes
+
+* **discover:** the phone menu's YouTube and Twitch tiles open their pages ([#755](https://github.com/DSestu/sestudio/issues/755)) ([0956282](https://github.com/DSestu/sestudio/commit/095628295b152617011ff176d7300ed268ed3c66))
+* **stream:** AI frames show on Twitch and YouTube videos sent as fragmented MP4 ([#756](https://github.com/DSestu/sestudio/issues/756)) ([0ef4010](https://github.com/DSestu/sestudio/commit/0ef4010c76396f82385c22d653188a73b793646f))
+
 ## [1.28.1](https://github.com/DSestu/sestudio/compare/v1.28.0...v1.28.1) (2026-12-25)
 
 
