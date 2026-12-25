@@ -25,7 +25,7 @@ export default function SaveQueueDialog({ initial, taken, onSave, onClose }: {
         className="input input-bordered w-full" aria-label="Playlist name" autoFocus value={name}
         onFocus={e => e.currentTarget.select()}
         onChange={e => { setName(e.target.value); setFail('') }}
-        onKeyDown={e => { if (e.key === 'Enter') submit(); else if (e.key === 'Escape') onClose() }}
+        onKeyDown={e => { if (e.key === 'Enter') submit() }}
       />
       {(name !== initial || fail) && (err || fail) && <p className="-mt-2 text-xs text-error">{fail || err}</p>}
       <div className="flex justify-end gap-2">

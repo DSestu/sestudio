@@ -1,4 +1,28 @@
-import { useEffect, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
+
+/** Moves the focus into *box* while open, unless a field there already took it
+ *  (`autoFocus`), and gives it back to what had it before. */
+export function useDialogFocus(open: boolean, box: RefObject<HTMLElement | null>): void {
+  // Read while rendering: `autoFocus` has moved the focus by the time effects run.
+  const [before, setBefore] = useState<Element | null>(null)
+  const [was, setWas] = useState(false)
+  if (open !== was) {
+    setWas(open)
+    if (open) setBefore(document.activeElement)
+  }
+  const from = useRef(before)
+  useEffect(() => { from.current = before }, [before])
+  useEffect(() => {
+    if (!open) return
+    const el = box.current
+    if (!el?.contains(document.activeElement)) el?.focus({ preventScroll: true })
+    return () => {
+      // Not when the focus has already gone elsewhere, as to a field just pressed.
+      const now = document.activeElement
+      if (from.current instanceof HTMLElement && (!now || now === document.body || el?.contains(now))) from.current.focus({ preventScroll: true })
+    }
+  }, [open, box])
+}
 
 /**
  * What every sheet and popover does: takes the focus when it opens and gives it
@@ -9,17 +33,7 @@ export function useDialog(open: boolean, onClose: () => void, box: RefObject<HTM
   const [mounted, setMounted] = useState(open)
   if (open && !mounted) setMounted(true)
 
-  useEffect(() => {
-    if (!open) return
-    const from = document.activeElement
-    const el = box.current
-    el?.focus({ preventScroll: true })
-    return () => {
-      // Not when the focus has already gone elsewhere, as to a field just pressed.
-      const now = document.activeElement
-      if (from instanceof HTMLElement && (!now || now === document.body || el?.contains(now))) from.focus({ preventScroll: true })
-    }
-  }, [open, box])
+  useDialogFocus(open, box)
 
   useEffect(() => {
     if (!open) return
