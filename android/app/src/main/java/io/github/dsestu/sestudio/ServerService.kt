@@ -120,7 +120,7 @@ class ServerService : Service() {
             |# Written by the Android app on every start.
             |# Nothing runs yet, and Debian's /tmp is never emptied by a reboot.
             |rm -rf /tmp/sestudio-*
-            |uv tool install $source && uv cache clean
+            |uv tool install --python $PYTHON_VERSION $source && uv cache clean
             |export SESTUDIO_RESTART=$START_SCRIPT
             |export SESTUDIO_DEFAULT_TMDB_API_KEY='${BuildConfig.TMDB_API_KEY}'
             |exec /root/.local/bin/sestudio --http_port ${BuildConfig.HTTP_PORT} --https_port ${BuildConfig.HTTPS_PORT}
@@ -228,6 +228,10 @@ class ServerService : Service() {
             private set
 
         private const val MAIN_ARCHIVE = "https://github.com/DSestu/sestudio/archive/refs/heads/main.zip"
+
+        // uv ignores the upper bound of sestudio's requires-python and takes the newest Python, which
+        // onnxruntime (AI frames, music analysis) may have no wheel for yet. Keep within that bound.
+        private const val PYTHON_VERSION = "3.13"
 
         /** Inside Debian: installs or updates sestudio, empties uv's cache, runs it. */
         private const val START_SCRIPT = "/root/start-sestudio.sh"

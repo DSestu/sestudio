@@ -618,6 +618,20 @@ def test_a_failed_install_leaves_nothing_taken_for_finished(no_runtime, monkeypa
     assert not runtime.with_name(f"{runtime.name}.part").exists()
 
 
+def test_a_python_without_wheels_says_how_to_start_on_another(no_runtime, monkeypatch):
+    # uv 0.13's words, cut from a real failure on Python 3.15.
+    said = "onnxruntime>=1.20.0 has no wheels with a matching Python ABI tag"
+    monkeypatch.setattr(
+        interpolate.subprocess,
+        "run",
+        lambda command, **_kwargs: subprocess.CompletedProcess(command, 1, "", said),
+    )
+    state: dict = {}
+
+    assert not interpolate.ensure_runtime(state)
+    assert "uvx --python 3.13 sestudio" in state["error"]
+
+
 def test_status_never_waits_and_prepares_only_once(monkeypatch):
     started: list[bool] = []
     monkeypatch.setattr(interpolate, "_session_cache", [])

@@ -14,7 +14,7 @@ from rich.console import Console
 from sestudio import lan
 from sestudio.logging_config import setup_logging
 from sestudio.resolver import resolve_live_domain
-from sestudio.restart import RESTARTED
+from sestudio.restart import RESTARTED, onto_pinned_python
 
 console = Console()
 logger = logging.getLogger(__name__)
@@ -40,6 +40,7 @@ def serve(
     Chromecast/AirPlay require the HTTPS site (trust the cert once; see README).
     Disable either side with --no-http or --no-https.
     """
+    onto_pinned_python()
     setup_logging(verbose)
 
     import uvicorn

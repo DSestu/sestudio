@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import os
 import shutil
+import signal
 import subprocess
 import sys
+from importlib import metadata
 from pathlib import Path
 
 import psutil
@@ -13,6 +15,10 @@ import psutil
 #: Set in a restarted server's environment: its page is already open in the
 #: browser, so it does not open another.
 RESTARTED = "SESTUDIO_RESTARTED"
+
+#: The Python sestudio runs on. uv ignores the upper bound of our requires-python
+#: and takes the newest, which onnxruntime may have no wheel for yet.
+PYTHON = "3.13"
 
 #: Run by the old server's Python: waits for it (argv[1], a process id) to exit,
 #: then runs the rest of argv. Before the new server, not inside it: `uv run`
@@ -84,8 +90,58 @@ def command() -> tuple[list[str], str, str | None]:
         return found[0], "launcher", found[1]
     args = sys.argv[1:]
     if checkout() is None and (uvx := shutil.which("uvx")):
-        return [uvx, "sestudio@latest", *args], "uvx", None
+        return [uvx, "--python", PYTHON, "sestudio@latest", *args], "uvx", None
     return [sys.executable, "-m", "sestudio", *args], "python", None
+
+
+def onto_pinned_python() -> None:
+    """On a Python newer than sestudio supports, start it again on
+    :data:`PYTHON` in this process's place, the way :func:`command` would. Does
+    nothing where uv did not choose the Python (a checkout, `uv run`, the
+    Android app's script, a `--python` or UV_PYTHON of the user's), or where
+    that Python cannot be had (offline): the server then runs on this one,
+    without AI frames."""
+    if sys.version_info < (3, 14) or "UV_PYTHON" in os.environ:
+        return
+    argv, how, cwd = command()
+    args = sys.argv[1:]
+    tool = argv[: len(argv) - len(args)]
+    # Only a uv command that runs sestudio itself: the launcher found may be
+    # that of another program, which started this one.
+    if (
+        how == "python"
+        or argv[len(tool) :] != args
+        or not tool
+        or not tool[-1].startswith("sestudio")
+        or ("run" in tool and "tool" not in tool)
+        or (how == "launcher" and any(a.startswith(("--python", "-p")) for a in tool))
+    ):
+        return
+    # Installed from git or a file: PyPI's release would be other code.
+    if how == "uvx" and metadata.distribution("sestudio").read_text("direct_url.json"):
+        return
+    # Also what stops the new one from doing this again.
+    env = {**os.environ, "UV_PYTHON": PYTHON}
+    print(f"Starting sestudio on Python {PYTHON}…", file=sys.stderr, flush=True)
+    try:
+        # Installs it all, and shows that it starts, before giving up this one.
+        # `--`: Fire's own help, without its "Showing help" line.
+        probe = subprocess.run(
+            [*tool, "--", "--help"],
+            cwd=cwd,
+            env=env,
+            stdout=subprocess.DEVNULL,
+            check=False,
+        )
+    except OSError:
+        return
+    if probe.returncode != 0:
+        return
+    if sys.platform != "win32":
+        os.execvpe(argv[0], argv, env)
+    # Windows cannot replace a process: wait, and leave Ctrl+C to the server.
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    sys.exit(subprocess.call(argv, cwd=cwd, env=env))
 
 
 def spawn() -> str:
