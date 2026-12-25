@@ -114,7 +114,7 @@ export function verdictOf(s: Situation): Verdict {
   if (cur && s.behind) {
     const other = cells.filter(c => c.height === cur.height && c.rate < cur.rate && fits(c, link)).sort((a, b) => b.rate - a.rate)[0]
     return {
-      kind: 'gpu', tone: 'warn', title: `${rate} fps is too heavy`, line: `Playing at ${src} fps instead.`,
+      kind: 'gpu', tone: 'warn', title: `${rate} fps is too heavy`, line: s.aiShown ? `Shown in stretches, ${src} fps in between.` : `Playing at ${src} fps instead.`,
       fix: other && { to: 'rate', rate: other.rate },
     }
   }
