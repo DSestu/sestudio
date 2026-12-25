@@ -16,9 +16,13 @@ export default function SourceMark({ title, year, film, onSilent }: {
 }) {
   const [answer, setAnswer] = useState<SourceCheck | null | undefined>(() => knownSources({ title, year, film }))
   const box = useRef<HTMLSpanElement>(null)
+  // Some sources only take so many questions a minute: what the others said
+  // shows meanwhile.
+  const waiting = !!answer?.waiting?.length
+  const settled = answer !== undefined && !waiting
 
   useEffect(() => {
-    if (answer !== undefined || !box.current) return
+    if (settled || !box.current) return
     let drop: (() => boolean) | null = null
     let gone = false
     const seen = new IntersectionObserver(([e]) => {
@@ -26,21 +30,22 @@ export default function SourceMark({ title, year, film, onSilent }: {
         drop = askSources({
           title, year, film,
           done: a => {
-            if (gone) return
+            if (gone) return false
             setAnswer(a)
             if (a?.silent.length) onSilent(a.silent.map(s => s.name))
+            return true
           },
         })
       } else if (!e.isIntersecting && drop?.()) drop = null
     })
     seen.observe(box.current)
     return () => { gone = true; seen.disconnect(); drop?.() }
-  }, [answer, title, year, film, onSilent])
+  }, [settled, title, year, film, onSilent])
 
   // Nobody answered: nothing can be said about this title.
   const none = answer === null || (answer && answer.checked === answer.silent.length)
   const n = answer?.found.length ?? 0
-  const missing = answer && !none && n === 0
+  const missing = answer && !none && !waiting && n === 0
   return (
     <span ref={box} className={`absolute inset-0 z-[5] flex items-end p-1.5 transition-colors duration-150 ${missing ? 'bg-base-100/65' : ''}`}>
       {!none && (
@@ -54,7 +59,7 @@ export default function SourceMark({ title, year, film, onSilent }: {
               <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
             </svg>
           )}
-          {answer === undefined ? 'Checking…' : n > 0 ? `${n} source${n > 1 ? 's' : ''}` : 'Not found'}
+          {n > 0 ? `${n} source${n > 1 ? 's' : ''}` : settled ? 'Not found' : 'Checking…'}
         </span>
       )}
     </span>

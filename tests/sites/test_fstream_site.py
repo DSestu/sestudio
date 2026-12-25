@@ -4,7 +4,7 @@ import pytest
 from pytest_httpx import HTTPXMock
 
 from sestudio.sites import build_sites
-from sestudio.sites.base import SiteError
+from sestudio.sites.base import SiteBusy, SiteError
 from sestudio.sites.fstream import FstreamSite
 from tests.conftest import load_fixture
 from tests.sites.contract import SiteContractMixin
@@ -378,4 +378,25 @@ def test_self_test_passes_once_the_site_is_followed(
     _live_site_answers(httpx_mock)
     site = FstreamSite("fstream", "FStream", BASE, rotating=True)
 
+    assert site.self_test() is None
+
+
+def test_too_many_searches_is_busy_not_broken_and_not_a_move(
+    httpx_mock: HTTPXMock, monkeypatch: pytest.MonkeyPatch
+):
+    lookups = _landing_links(monkeypatch, OTHER)
+    httpx_mock.add_response(url=BASE, text="<html></html>", is_reusable=True)
+    httpx_mock.add_response(
+        url=f"{BASE}/engine/ajax/search.php",
+        method="POST",
+        status_code=429,
+        is_reusable=True,
+    )
+    site = FstreamSite("fstream", "FStream", BASE, rotating=True)
+
+    with pytest.raises(SiteBusy) as refused:
+        site.search("dune")
+
+    assert refused.value.wait == 20
+    assert lookups == []
     assert site.self_test() is None

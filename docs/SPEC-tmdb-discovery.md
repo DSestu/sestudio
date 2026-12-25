@@ -120,8 +120,11 @@ a genre, and every filter can be understood, changed and removed where it is sho
 - A source gets 4 seconds. One that doesn't answer is left out for 10 minutes and named beside the
   switch ("UniqueStream didn't answer"), so one slow site doesn't slow every poster. If none
   answer, posters get no mark.
-- A source is asked one title at a time, a second apart. Asked faster, FStream and French-Manga refuse
-  every search for a while, normal ones included (measured 2026-12-25).
+- A source is asked one title at a time, a second apart.
+- FStream and French-Manga each take 20 searches in 60 seconds, then refuse every search until those
+  60 seconds are over, normal ones included (measured 2026-12-25). So each is asked about 15 titles a
+  minute at most. Past that a poster shows what the other sources said, or "Checking…", and asks
+  again every 10 seconds until those two have had their turn.
 - The mark is a count, not languages: a site search doesn't return VF / VOSTFR.
 
 ### 3.8 Other catalogues

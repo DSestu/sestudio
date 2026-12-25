@@ -15,6 +15,7 @@ from sestudio.web.app import create_app
 
 class FakeSite:
     searchable = True
+    checks_a_minute: int | None = None
 
     def __init__(self, id_: str, *cards: SeasonCard):
         self.id = id_
@@ -40,6 +41,7 @@ def sites(monkeypatch):
     monkeypatch.setattr(availability, "_silent_until", {})
     monkeypatch.setattr(availability, "_turns", {})
     monkeypatch.setattr(availability, "_next_at", {})
+    monkeypatch.setattr(availability, "_asked", {})
     monkeypatch.setattr(availability, "_SPACING_S", 0.0)
     app = create_app(live_domain="https://fs03.lol")
     app.state.sites.clear()
@@ -74,6 +76,7 @@ def test_a_site_lists_a_title_by_name_and_year(sites, card, found):
     assert data == {
         "found": [{"id": "one", "name": "One"}] if found else [],
         "silent": [],
+        "waiting": [],
         "checked": 1,
     }
 
@@ -128,22 +131,56 @@ def test_a_site_that_hangs_is_named_and_left_out(sites, monkeypatch):
     asyncio.run(both())
 
 
-def test_a_site_that_refuses_for_now_makes_the_next_title_wait(sites, monkeypatch):
-    monkeypatch.setattr(availability, "_BUSY_S", 0.2)
-    starts: list[float] = []
+def _clock(monkeypatch, client):
+    """Ask about *title* so many seconds after the start."""
+    start = time.monotonic()
 
+    def ask(after: float, title: str) -> dict:
+        monkeypatch.setattr(availability, "monotonic", lambda: start + after)
+        return client.get(f"/api/sources/check?title={title}").json()
+
+    return ask
+
+
+def test_a_site_that_refuses_for_now_is_left_alone_as_long_as_it_says(
+    sites, monkeypatch
+):
     class BusyOnce(FakeSite):
         def search(self, q):
-            starts.append(time.perf_counter())
-            if len(starts) == 1:
-                raise SiteBusy("429")
-            return super().search(q)
+            super().search(q)
+            if self.asked == 1:
+                raise SiteBusy("429", wait=60)
+            return list(self.cards)
 
-    client = sites(BusyOnce("one", _card("Dune")))
-    answers = [client.get("/api/sources/check?title=Dune").json() for _ in range(2)]
-    assert [_ids(a["silent"]) for a in answers] == [["one"], []]
-    assert _ids(answers[1]["found"]) == ["one"]
-    assert starts[1] - starts[0] > 0.19
+    site, other = BusyOnce("busy", _card("Dune")), FakeSite("other", _card("Dune"))
+    ask = _clock(monkeypatch, sites(site, other))
+    for after, asked in ((0, 1), (59, 1)):
+        data = ask(after, "Dune")
+        assert _ids(data["waiting"]) == ["busy"], after
+        assert (_ids(data["found"]), data["silent"]) == (["other"], [])
+        assert site.asked == asked, after
+    assert _ids(ask(61, "Dune")["found"]) == ["busy", "other"]
+
+
+def test_a_site_is_asked_no_more_titles_a_minute_than_it_allows(sites, monkeypatch):
+    site = FakeSite("one")
+    site.checks_a_minute = 2
+    ask = _clock(monkeypatch, sites(site))
+    waited = [
+        bool(ask(after, title)["waiting"])
+        for after, title in (
+            (0, "A"),
+            (10, "B"),
+            (20, "C"),
+            (59, "C"),
+            (61, "C"),
+            (62, "D"),
+            (62, "A"),  # known already: no question
+            (71, "D"),
+        )
+    ]
+    assert waited == [False, False, True, True, False, True, False, False]
+    assert site.asked == 4
 
 
 def test_a_site_is_asked_one_title_at_a_time_and_apart(sites, monkeypatch):
