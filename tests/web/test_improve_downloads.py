@@ -287,3 +287,28 @@ def test_a_season_is_improved_in_order(client, root, short, monkeypatch):
     assert waiting == [j["id"] for j in queued]
     for j in queued:
         client.delete(f"/api/downloads/{j['id']}")
+
+
+def test_it_waits_for_the_ai_to_set_itself_up(client, root, short, monkeypatch):
+    shutil.copy(short, root / "Film.mp4")
+    now: dict = {"preparing": True}
+    monkeypatch.setattr(interpolate, "status", lambda: dict(now))
+
+    def ask():
+        [queued] = client.post(
+            "/api/downloads", json=[item(original="Film.mp4")]
+        ).json()
+        return queued["id"]
+
+    first = ask()
+    time.sleep(0.3)
+    assert job(client, first)["phase"] == "waiting"
+    client.delete(f"/api/downloads/{first}")
+    until(client, first, status="cancelled", within=3)
+    second = ask()
+    now.clear()
+    now["disabled"] = True
+    assert "Settings" in until(client, second, status="failed")["error"]
+    now.clear()
+    now["gpu"] = True
+    until(client, ask())

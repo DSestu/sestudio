@@ -93,7 +93,9 @@ def work_for(file: Any, fps: int, height: int) -> Work:
         fps = 0
     if height and not hls_encode._rung_kbps(height, tracks.video_height):
         height = 0
-    if fps and not interpolate.status().get("gpu"):
+    if fps and (ai := interpolate.status()).get("disabled"):
+        raise Failed("AI frame rates are off: turn them on in Settings, Playback")
+    if fps and not ai.get("gpu"):
         raise Failed("AI frames need a graphics card this server can use")
     return Work(source, fps, height, fps or tracks.ai_fps)
 

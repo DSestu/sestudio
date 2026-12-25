@@ -325,12 +325,18 @@ class JobStore:
 
     def _make(self, job: DownloadJob, cancel: threading.Event) -> list[str] | None:
         """Write a job's improved file. What to tell of it, or None once cancelled."""
-        from sestudio import improve
+        from sestudio import improve, interpolate
         from sestudio.web.download_service import MIN_FREE_BYTES
 
         asked = job.improve
         assert asked is not None
         original = asked.original if asked.original is not None else asked.fetch_to
+        # The AI sets itself up on first use, minutes the first time ever.
+        while asked.fps and interpolate.status().get("preparing"):
+            if cancel.wait(0.5):
+                return None
+            if interpolate.info()["step"] == "failed":
+                break
         work = improve.work_for(original, asked.fps, asked.height)
         if work.nothing:
             return self._keep_original(job, original)
