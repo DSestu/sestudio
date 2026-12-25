@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.32.1](https://github.com/DSestu/sestudio/compare/v1.32.0...v1.32.1) (2026-12-25)
+
+
+### Bug fixes
+
+* **android:** setup tries other routes when a Debian mirror serves an old package list ([#779](https://github.com/DSestu/sestudio/issues/779)) ([42d2a32](https://github.com/DSestu/sestudio/commit/42d2a32aae8a1d8f0eac36401c9f86b121d2073c))
+* **watch:** the Playback panel names the Source quality again ([#777](https://github.com/DSestu/sestudio/issues/777)) ([cba186d](https://github.com/DSestu/sestudio/commit/cba186df32d0b84033eaf514d31d2c41f3d35923))
+
 ## [1.32.0](https://github.com/DSestu/sestudio/compare/v1.31.0...v1.32.0) (2026-12-25)
 
 
