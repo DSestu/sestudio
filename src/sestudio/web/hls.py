@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -42,6 +42,9 @@ class Builds:
         #: qualities; calling off the first answers it 404, it asks again, and
         #: that calls off the second: playback jumps back and forth.
         self.awaited: dict[tuple[str, tuple[int, ...], int], int] = {}
+        #: Per video: the segments last sent at the source's rate instead, not
+        #: drawn in time.
+        self.missed: dict[str, set[int]] = {}
 
     def failing(self, media: str) -> bool:
         """Whether a segment of *media* failed lately: a host refusing, or a
@@ -129,6 +132,28 @@ class Builds:
             if other == media and was != settings and key not in self.awaited:
                 stop.set()
         self.built[media] = (settings, {}, set())
+        self.missed[media] = set()
+
+    def going(self, media: str) -> list[int]:
+        """The segments of *media* being made or in line, in that order."""
+        return [
+            index
+            for (other, _, index), (_, stop) in list(self.pending.items())
+            if other == media and not stop.is_set()
+        ]
+
+    def reorder(self, media: str, wanted: Sequence[int]) -> None:
+        """Call off what is being made of *media*, from the first that is not
+        next in *wanted*: queued again after this, they are made in its order."""
+        going = self.going(media)
+        same = 0
+        while same < min(len(going), len(wanted)) and going[same] == wanted[same]:
+            same += 1
+        for key, (_, stop) in list(self.pending.items()):
+            if key[0] == media and key[2] in going[same:] and not stop.is_set():
+                stop.set()
+                # Or, queued again, it would keep its old place in line.
+                del self.pending[key]
 
     def keep(self, media: str, first: int, last: int) -> None:
         """Call off what is being made of *media* outside *first*..*last*: after
@@ -146,6 +171,7 @@ class Builds:
         """Call off everything being made of *media*, and forget what was."""
         self.keep(media, 0, -1)
         self.built.pop(media, None)
+        self.missed.pop(media, None)
 
     def ready(self, media: str, settings: tuple[int, ...], index: int) -> Path | None:
         """Segment *index* of *media* at *settings*, if built and still there."""
@@ -198,6 +224,20 @@ RETRY_AFTER = 10.0
 READ_AHEAD = 5
 #: And drawn by AI: as many as the GPU can be asked to make before they are due.
 DRAW_AHEAD = 3
+#: On a GPU slower than playback, how far past the one playing it may draw: it
+#: takes that much of a lead for a stretch to land in time.
+SKIP_AHEAD = 12
+#: Segments drawn in a row, at least, where some have to be skipped: shorter
+#: stretches flick between AI frames and the source's rate more often.
+STRETCH = 4
+#: Seconds before it plays that a segment is asked for by a player waiting on
+#: AI frames: VideoPane's shortest read-ahead.
+ASKED_BEFORE = 8.0
+#: Seconds before it plays that one sent at the source's rate can still be
+#: swapped (see ``playhead``).
+SWAPPED_BEFORE = 2.0
+#: Seconds to spare for a stretch started far ahead: its source is made first.
+SKIP_SPARE = 4.0
 
 
 #: Per video, how many times faster than playback its last AI segment was
@@ -222,6 +262,74 @@ def draw_speed(media: str) -> float | None:
 #: The segment of each video AI is drawing now, and since when (monotonic).
 #: One at a time (see ``DRAWN``).
 DRAWING: dict[str, tuple[int, float]] = {}
+
+
+def to_draw(
+    position: float,
+    first: int,
+    last: int,
+    count: int,
+    made: Iterable[int],
+    speed: float | None,
+    drawing: tuple[int, float] | None = None,
+) -> list[int]:
+    """The segments to draw next, from *first* to *last* of *count*, with
+    playback at *position*.
+
+    In order, but for those a GPU drawing at *speed* times playback cannot have
+    ready before they are asked for: drawn all the same, each would be late and
+    make the next one late too, and none would ever show. It goes on from what
+    is *made* while the next lands in time, and otherwise starts where a whole
+    ``STRETCH`` does. *drawing* is the one being drawn and for how long: kept
+    unless it is late already. With no *speed* known: in order, and the one
+    being drawn is finished whatever it is for, to measure one.
+    """
+    step = hls_encode.HLS_SEGMENT_SECONDS
+    have = set(made)
+    index, since = drawing or (None, 0.0)
+    if index in have:
+        index = None
+    if speed is None:
+        order = [] if index is None else [index]
+        return order + [
+            k
+            for k in range(first, last + 1)
+            if k not in have and k != index and position < k * step - SWAPPED_BEFORE
+        ]
+    # Not as fast as last measured, if it is still at it.
+    each = max(step / speed, since)
+    spare = SKIP_SPARE if speed < 1 else 0.0
+    order = []
+    free = 0.0  # seconds from now the GPU is
+    if index is not None and first <= index <= last:
+        left = each - since
+        if left <= index * step - SWAPPED_BEFORE - position:
+            order.append(index)
+            have.add(index)
+            free = left
+
+    def lands(nth: int, due: float) -> bool:
+        return free + (nth + 1) * each <= due - position
+
+    for k in range(first, last + 1):
+        if k in have:
+            continue
+        after = k - 1 in have
+        margin = 0.0 if after else spare
+        # Before it is asked for, going on from the last. Else swapped in, with
+        # the next at least.
+        fits = (after and lands(0, k * step - ASKED_BEFORE)) or (
+            lands(0, k * step - SWAPPED_BEFORE - margin)
+            and all(
+                lands(n, (k + n) * step - ASKED_BEFORE - margin)
+                for n in range(1, min(2 if after else STRETCH, count - k))
+            )
+        )
+        if fits:
+            order.append(k)
+            have.add(k)
+            free += each
+    return order
 
 
 def ai_pieces(media: str, position: float) -> list[dict[str, Any]]:
@@ -268,10 +376,10 @@ def playhead(media: str, position: float) -> tuple[bool, float, bool]:
     """Note that *media* plays at *position*.
 
     Says whether to swap: the two segments after the one playing are drawn by
-    AI, and the player was sent neither so — it is to fetch them again, and
-    show AI frames from the next one on. Neither, not just the first: the
-    player may keep that one as it was and refetch from the one after, and a
-    swap that has happened must not be asked for again. And says how many
+    AI, and the player was sent either at the source's rate — it is to fetch
+    them again, and show AI frames from the next one on. Two, as it may keep
+    the first as it was and refetch from the second. Asked with AI frames on
+    screen too, or they would stop at what it holds. And says how many
     seconds past the one playing are drawn one after another: as far as the
     player can read ahead without outrunning the GPU. And whether the one
     playing was sent drawn: whether AI frames are on screen.
@@ -286,8 +394,8 @@ def playhead(media: str, position: float) -> tuple[bool, float, bool]:
     while DRAWN.ready(media, settings, end) is not None:
         end += 1
     ready = (end - index - 1) * hls_encode.HLS_SEGMENT_SECONDS
-    swap = ready >= 2 * hls_encode.HLS_SEGMENT_SECONDS and not (
-        {index + 1, index + 2} & sent
+    swap = ready >= 2 * hls_encode.HLS_SEGMENT_SECONDS and bool(
+        {index + 1, index + 2} & DRAWN.missed.get(media, set())
     )
     return swap, ready, index in sent
 
@@ -338,11 +446,13 @@ async def serve_segment(
     the player never waits on the GPU, so it never stalls nor reads the wait
     as a slow connection and drops quality. A seek plays at once at the
     source's rate while the frames past it are drawn. The AI one is taken only
-    with the next ready too, unless the last was AI already, so playback does
-    not flick between the two each segment when the GPU barely keeps up.
+    with the next ready too, or on course to be, unless the last was AI already,
+    so playback does not flick between the two each segment when the GPU barely
+    keeps up. One that does not draws only what lands in time (see ``to_draw``).
     """
     last = min(count - 1, index + READ_AHEAD)
-    RAW.keep(media, index - 1, last)
+    # With the sources of what is drawn further ahead.
+    RAW.keep(media, index - 1, max([last, *(j + 1 for j in DRAWN.going(media))]))
     # Drawn at any rate, from the same segments at the source's: switching
     # between AI rates keeps them.
     plain = (*settings[:-1], 0) if draws else settings
@@ -361,11 +471,14 @@ async def serve_segment(
         return await RAW.wait(media, plain, index, asked)
 
     def drawn_build(j: int) -> Callable[[], Path | None]:
-        sources = [raw_build(k) for k in (j, j + 1) if k < count]
+        # The one before too: a drawing held into this one started there.
+        sources = [raw_build(k) for k in (j, j + 1, j - 1) if 0 <= k < count]
 
         def build() -> Path | None:
             for source in sources:
                 source.result()  # on disk, then drawn from there
+            if interpolate.called_off():
+                return None  # while its source was made
             start = time.monotonic()
             DRAWING[media] = (j, start)
             try:
@@ -373,9 +486,14 @@ async def serve_segment(
             finally:
                 DRAWING.pop(media, None)
             took = time.monotonic() - start
-            if path is not None and took > 0 and interpolate.drew():
+            drew = hls_encode.HLS_SEGMENT_SECONDS / took if took > 0 else 0.0
+            if path is not None:
+                measured = interpolate.drew()
+            else:  # called off for being late: no faster than that
+                measured = drew < (draw_speed(media) or 0.0)
+            if drew and measured:
                 DRAW_SPEED[media] = (
-                    hls_encode.HLS_SEGMENT_SECONDS / took,
+                    drew,
                     time.monotonic(),
                     settings,
                 )
@@ -386,12 +504,31 @@ async def serve_segment(
     DRAWN.mark(media, settings)
     # From just past what plays, where the player says (see ``playhead``): it
     # swaps what it buffered at the source's rate for these as they are ready.
-    # Else from just past what it asked for.
+    # Else, or if it has just jumped, from just past what it asked for.
     playing = playing_segment(media)
-    first = (index if playing is None else min(index, playing)) + 1
-    end = index + DRAW_AHEAD
-    DRAWN.keep(media, first, end)
-    for j in range(first, min(count, end + 1)):
+    if playing is not None and playing <= index <= playing + READ_AHEAD + 1:
+        said, at = PLAYHEAD[media]
+        position = said + time.monotonic() - at
+        first = playing + 1
+    else:
+        position = index * hls_encode.HLS_SEGMENT_SECONDS - ASKED_BEFORE
+        first = index + 1
+    speed = draw_speed(media)
+    furthest = index + DRAW_AHEAD
+    if speed is not None and speed < 1:
+        furthest = first + SKIP_AHEAD
+    now = DRAWING.get(media)
+    order = to_draw(
+        position,
+        first,
+        min(count - 1, furthest),
+        count,
+        [j for j in list(DRAWN.built[media][1]) if DRAWN.ready(media, settings, j)],
+        speed,
+        (now[0], time.monotonic() - now[1]) if now else None,
+    )[:READ_AHEAD]
+    DRAWN.reorder(media, order)
+    for j in order:
         DRAWN.queue(media, settings, j, drawn_build(j))
     found = DRAWN.ready(media, settings, index)
     sent = DRAWN.built[media][2]
@@ -399,8 +536,11 @@ async def serve_segment(
         index - 1 in sent
         or index + 1 >= count
         or DRAWN.ready(media, settings, index + 1)
+        or (speed is not None and index + 1 in order)
     ):
         sent.add(index)
+        DRAWN.missed[media].discard(index)
         return found
     sent.discard(index)
+    DRAWN.missed[media].add(index)
     return await RAW.wait(media, plain, index, asked)

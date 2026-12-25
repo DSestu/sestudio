@@ -1033,6 +1033,104 @@ def test_ai_frames_are_drawn_from_the_playhead_and_swapped_in_once_ready(tmp_pat
         hls.DRAWN.built.clear()
 
 
+def test_a_gpu_that_keeps_up_draws_in_order():
+    from sestudio.web import hls
+
+    assert hls.to_draw(1.0, 1, 4, 99, [], 5.0) == [1, 2, 3, 4]
+    # Asked for before it is ready, but swapped in with the next: not skipped.
+    assert hls.to_draw(4.0, 1, 5, 99, [1], 1.6, (2, 0.6))[:3] == [2, 3, 4]
+    # Not measured yet: in order too, to learn how fast it is.
+    assert hls.to_draw(1.0, 1, 4, 99, [1], None) == [2, 3, 4]
+    # The one being drawn is finished for that, though it will be late.
+    assert hls.to_draw(5.0, 1, 4, 99, [], None, (1, 3.0)) == [1, 2, 3, 4]
+
+
+def test_a_gpu_slower_than_playback_draws_only_what_lands_in_time():
+    """Nearest first, each would be late and make the next late too: it skips
+    to where a whole stretch is ready before the player asks for it."""
+    from sestudio.web import hls
+
+    speed, step = 0.7, 6.0
+    order = hls.to_draw(0.0, 1, 13, 99, [], speed)
+    assert order[0] > 1
+    assert order[:4] == list(range(order[0], order[0] + 4))
+    for nth, k in enumerate(order[1:4], start=2):
+        assert nth * step / speed <= k * step - hls.ASKED_BEFORE
+    # One being drawn that is late is dropped, one still in time goes first.
+    assert 1 not in hls.to_draw(5.0, 1, 13, 99, [], speed, (1, 1.0))
+    assert hls.to_draw(5.0, 1, 13, 99, [], speed, (6, 1.0))[0] == 6
+    # Far too slow for any stretch within reach: nothing drawn for nothing.
+    assert hls.to_draw(0.0, 1, 13, 99, [], 0.1) == []
+
+
+def test_a_new_order_is_drawn_in_that_order():
+    """What is called off and asked for again takes its new place in line."""
+    import threading
+
+    from sestudio.web import hls
+
+    builds, gate, drawn = hls.Builds(1, "test"), threading.Event(), []
+
+    def queue(*indices: int) -> None:
+        builds.reorder("film", indices)
+        for i in indices:
+            builds.queue(
+                "film", (0,), i, lambda i=i: (gate.wait(5), drawn.append(i)) and None
+            )
+
+    queue(1, 2, 3)
+    queue(1, 5, 2)
+    assert builds.going("film") == [1, 5, 2]
+    gate.set()
+    builds.pool.shutdown(wait=True)
+    assert drawn == [1, 5, 2]
+
+
+def test_ai_frames_drawn_behind_what_the_player_holds_are_swapped_in(tmp_path):
+    """They piled up drawn and never loaded: with AI on screen, or once swapped
+    with only two ready, the player was left with the source's rate."""
+    import asyncio
+    import time
+
+    from sestudio.web import hls
+
+    path = tmp_path / "ts"
+    path.write_bytes(b"ts")
+    settings = (0, 0, 60)
+
+    def serve(index: int) -> bool:
+        asyncio.run(
+            hls.serve_segment(
+                "film", 20, index, settings, True, lambda i: path, lambda i: path
+            )
+        )
+        return index in hls.DRAWN.built["film"][2]
+
+    try:
+        hls.DRAWN.mark("film", settings)
+        _, made, sent = hls.DRAWN.built["film"]
+        # AI on screen in 3 and next, but 5 was not drawn when it was asked for.
+        made.update({3: path, 4: path, 5: path})
+        sent.update({3, 4})
+        hls.DRAWN.missed["film"].add(5)
+        assert hls.playhead("film", 19.0) == (True, 12.0, True)
+        # Fetched again from 5, kept 4 as it was: 6 is still being drawn, but
+        # will be there in time, so 5 comes drawn.
+        sent.clear()
+        hls.DRAW_SPEED["film"] = (3.0, time.monotonic(), settings)
+        assert serve(5)
+        assert hls.playhead("film", 19.0)[0] is False
+    finally:
+        for future, _stop in list(hls.DRAWN.pending.values()):
+            future.result(timeout=10)
+        hls.PLAYHEAD.clear()
+        hls.DRAW_SPEED.clear()
+        hls.RAW.pending.clear()
+        hls.RAW.built.clear()
+        hls.DRAWN.pending.clear()
+        hls.DRAWN.built.clear()
+
+
 def test_segments_already_on_disk_do_not_count_as_drawing_speed(tmp_path):
     """Watched again, they come back at once: that is the disk's speed, and the
     panel read "400x real time"."""

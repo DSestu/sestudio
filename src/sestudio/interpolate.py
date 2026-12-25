@@ -1161,6 +1161,12 @@ def cancellable(stop: threading.Event, build: Callable[[], Any]) -> Any:
         _stop.event = None
 
 
+def called_off() -> bool:
+    """Whether the build running on this thread is not wanted any more."""
+    stop = getattr(_stop, "event", None)
+    return stop is not None and stop.is_set()
+
+
 def drew() -> bool:
     """Whether the build running on this thread drew its frames, rather than
     finding them already on disk: only then does its time say how fast this

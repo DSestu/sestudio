@@ -8,7 +8,7 @@ import '@vidstack/react/player/styles/default/layouts/video.css'
 import { castLive, mediaPlan, mediaPlayhead, type MediaPlan, type StreamSource } from '../../api'
 import { isDocumentPiPSupported } from '../../documentPiP'
 import { useMediaOptions } from '../../useMediaOptions'
-import { setBrowserAiShown, useBrowserAiShown, useBrowserFps, useBrowserQuality } from '../../browserFps'
+import { setBrowserAiShown, useBrowserFps, useBrowserQuality } from '../../browserFps'
 import { withFps } from '../../frameRates'
 import type { PlayableEpisode } from '../../providers'
 import { episodeKey, getProgress, saveProgress, setWatched } from '../../watchState'
@@ -256,9 +256,8 @@ export default function VideoPane({
   // refilled. But asked again after: a swap whose refetch came back at the
   // source's rate (the next one not drawn in time) is otherwise never retried,
   // and AI frames pile up on the server unsent.
-  const aiShown = useBrowserAiShown()
   const drawing = mode === 'ai'
-  // The light round the picture (see `PictureAura`): `aiShown`, but out the
+  // The light round the picture (see `PictureAura`): AI frames on screen, but out the
   // moment playback jumps, until the server has answered for the new place.
   const [light, setLight] = useState(UNLIT)
   useEffect(() => {
@@ -283,7 +282,7 @@ export default function VideoPane({
         })
       }
       setReadAhead(p, Math.min(30, Math.max(8, ready - 6)))
-      if (swap && !aiShown && performance.now() - swappedAt > SWAP_EVERY_MS) {
+      if (swap && performance.now() - swappedAt > SWAP_EVERY_MS) {
         swappedAt = performance.now()
         refetchAhead(p)
       }
@@ -291,7 +290,7 @@ export default function VideoPane({
     // Each second: LIVE follows within one of a segment's start.
     const timer = window.setInterval(() => { void tell() }, 1000)
     return () => { live = false; window.clearInterval(timer) }
-  }, [drawing, playUrl, aiShown])
+  }, [drawing, playUrl])
 
   // Seconds the player reads ahead: hls.js's own half minute, or little more
   // than a segment to start with while AI frames are asked for — whatever it

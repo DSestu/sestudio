@@ -63,8 +63,10 @@ describe('verdictOf', () => {
   })
 
   it('a GPU behind: the best rate that fits at this quality', () => {
-    expect(say(base(1080, 60, { behind: true })))
+    expect(say(base(1080, 60, { behind: true, aiShown: false })))
       .toEqual(['60 fps is too heavy', 'Playing at 24 fps instead.', { to: 'rate', rate: 30 }])
+    expect(say(base(1080, 60, { behind: true })))
+      .toEqual(['60 fps is too heavy', 'Shown in stretches, 24 fps in between.', { to: 'rate', rate: 30 }])
   })
 
   it('a buffer filling comes before the frames dropped or missing meanwhile', () => {
