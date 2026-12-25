@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CatalogCard, CatalogInfo, CatalogValues, FilterField, SeasonCard, Shelf } from '../api'
 import { discoverCatalog, getCatalogSchema, getShelves } from '../api'
 import type { MediaCardItem } from './MediaCard'
@@ -7,6 +7,7 @@ import { useTitlesMeta, type TitleRef } from '../useTitlesMeta'
 import { currentParams, patchParams } from '../nav'
 import BrowseList from './BrowseList'
 import CatalogFilters from './discover/CatalogFilters'
+import { goToPlace, keepPlace, placeHere, type Fetched } from './discover/place'
 import SourcePicker from './discover/SourcePicker'
 import { landingValues, matchOf, offered, setValues as setFilters, valueOf, withValue } from './discover/values'
 import WaysOut from './discover/WaysOut'
@@ -41,48 +42,45 @@ function day(iso: string): string {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) })
 }
 
-interface Fetched {
-  /** The values these cards belong to — stale results are never shown. */
-  key: string
-  cards: CatalogCard[]
-  page: number
-  hasMore: boolean
-  note: string
-  count: string
-}
-
 /**
  * Discovery for one catalogue, drawn from the filters it declares: shelves
  * while nothing is chosen, a filtered grid once anything is. Filters live in
  * the URL, so back, reload and deep links land on the same list.
  */
 export default function DiscoverPanel({ catalogs, catalogId, onOpenCard, onSearchTerm }: Props) {
+  // Back from a title: the list as it was left, not its first page again.
+  const [place] = useState(placeHere)
+  const panel = useRef<HTMLElement>(null)
+  useLayoutEffect(() => { if (place && panel.current) goToPlace(panel.current, place) }, [place])
+
   const [values, setValues] = useState<CatalogValues>(() => {
+    if (place) return place.values
     const seeded: CatalogValues = {}
     currentParams().forEach((v, k) => { if (!RESERVED.has(k)) seeded[k] = v })
     return seeded
   })
   // "See all" on a shelf whose filters are all defaults still means the grid.
   const [seeAll, setSeeAll] = useState(() => currentParams().has('all'))
-  const [schema, setSchema] = useState<{ key: string; fields: FilterField[] } | null>(null)
+  const [schema, setSchema] = useState<{ key: string; fields: FilterField[] } | null>(place?.schema ?? null)
   const fields = schema?.fields ?? []
   // Films and Series have shelves of their own; any other filter means the
   // list. Only the schema tells which is which.
   const landing = landingValues(fields, values)
   const browsing = seeAll || Object.keys(landing).length < Object.keys(values).length
   const decided = schema !== null || Object.keys(values).length === 0
-  const [shelves, setShelves] = useState<{ key: string; rows: Shelf[] } | null>(null)
-  const [fetched, setFetched] = useState<Fetched | null>(null)
+  const [shelves, setShelves] = useState<{ key: string; rows: Shelf[] } | null>(place?.shelves ?? null)
+  const [fetched, setFetched] = useState<Fetched | null>(place?.fetched ?? null)
   const [error, setError] = useState('')
   // Bumped by Retry, to re-run whichever fetch failed.
   const [attempt, setAttempt] = useState(0)
   const [loadingMore, setLoadingMore] = useState(false)
   const layout = useLibraryLayout().browse
 
-  const open = useCallback((c: CatalogCard) => {
+  const open = (c: CatalogCard) => {
+    if (panel.current) keepPlace(panel.current, { values, schema, shelves, fetched })
     if (c.open.card) onOpenCard(c.open.card)
     else if (c.open.search) onSearchTerm(c.open.search.term, c.open.search.year || undefined)
-  }, [onOpenCard, onSearchTerm])
+  }
 
   const item = (c: CatalogCard): MediaCardItem => ({
     key: c.key,
@@ -154,7 +152,7 @@ export default function DiscoverPanel({ catalogs, catalogId, onOpenCard, onSearc
   }, [catalogId, decided, browsing, shelves, valuesKey, attempt])
 
   useEffect(() => {
-    if (!decided || !browsing) return
+    if (!decided || !browsing || fetched?.key === valuesKey) return
     let cancelled = false
     discoverCatalog(catalogId, values, 1)
       .then(res => {
@@ -162,7 +160,8 @@ export default function DiscoverPanel({ catalogs, catalogId, onOpenCard, onSearc
       })
       .catch(e => { if (!cancelled) setError(String(e.message ?? e)) })
     return () => { cancelled = true }
-    // valuesKey captures every field of values.
+    // valuesKey captures every field of values; fetched is only read, so as not
+    // to ask again for the list Back brought.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catalogId, valuesKey, decided, browsing, attempt])
   const current = fetched?.key === valuesKey ? fetched : null
@@ -250,7 +249,7 @@ export default function DiscoverPanel({ catalogs, catalogId, onOpenCard, onSearc
   const label = catalogs.find(c => c.id === catalogId)?.label ?? catalogId
 
   return (
-    <section aria-label={`Discover ${label}`} className="flex flex-col gap-4">
+    <section ref={panel} aria-label={`Discover ${label}`} className="flex flex-col gap-4">
       {/* Phones have no rail to list catalogues in, so they switch here. */}
       <SourcePicker catalogs={catalogs} catalogId={catalogId} />
 
