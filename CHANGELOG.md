@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.32.0](https://github.com/DSestu/sestudio/compare/v1.31.0...v1.32.0) (2026-12-25)
+
+
+### New features
+
+* **discover:** Check my sources marks which titles you can play ([#775](https://github.com/DSestu/sestudio/issues/775)) ([2d97780](https://github.com/DSestu/sestudio/commit/2d97780026e2602f3e00f737e5225e9b702501fc))
+
 ## [1.31.0](https://github.com/DSestu/sestudio/compare/v1.30.0...v1.31.0) (2026-12-25)
 
 
