@@ -75,6 +75,8 @@ class MediaPlan(Playable):
     duration: float | None = None
     #: The frame rate it is re-encoded at; 0 for the source's own.
     fps: int = 0
+    #: The rate of the AI frames saved in the file itself, 0 for none.
+    saved_fps: int = 0
     #: The token a private file's URLs carry off this browser, else "".
     pt: str = ""
     #: The same video untouched, when it is not and this screen can play it:
@@ -158,7 +160,7 @@ async def _plan_stored(
         variants = hls_encode.hls_variants(target)
         rung = offered_rung(variants, body.quality) if body.quality else 0
         size = tv_encode.tv_frame(rung) if tv else size_at(variants, rung)
-        rate = interpolate.offered(body.fps, tracks.video_fps, *size)
+        rate = interpolate.offered(body.fps, tracks.base_fps, *size)
         return plays, burn, rung, rate, tracks, downloaded.duration_of(target)
 
     plays, burn, rung, rate, tracks, duration = await asyncio.to_thread(look)
@@ -186,7 +188,9 @@ async def _plan_stored(
     asked = burn or rung or rate or voice or (body.auto and not tv)
     # Without a length there is no playlist of segments to make.
     if (plays and not asked) or (not tv and not duration):
-        return MediaPlan(**plain.model_dump(), duration=duration, pt=pt)
+        return MediaPlan(
+            **plain.model_dump(), duration=duration, saved_fps=tracks.ai_fps, pt=pt
+        )
     if tv:
         url = f"/api/downloaded/tv?{base}&audio={audio}"
         if burn and body.lang:
@@ -205,6 +209,7 @@ async def _plan_stored(
         mode=_mode(rate, tracks.video_fps),
         duration=duration,
         fps=rate,
+        saved_fps=tracks.ai_fps,
         pt=pt,
         untouched=plain if plays and not voice else None,
     )
@@ -319,10 +324,11 @@ def _with_steps(own: list[Rendition]) -> tuple[list[Rendition], set[int]]:
 
 async def variants_for(
     request: Request, url: str, private: bool = False
-) -> tuple[list[Rendition], float, set[int], bool | None] | None:
+) -> tuple[list[Rendition], float, set[int], bool | None, int] | None:
     """The renditions of the media at *url*, its own frame rate, which heights
-    the source holds itself (none when it has no qualities of its own), and
-    whether its length is known (None: being measured); None when it is not a
+    the source holds itself (none when it has no qualities of its own), whether
+    its length is known (None: being measured), and the rate of the AI frames
+    saved in it (0: none); None when it is not a
     stored file or a provider's stream, or cannot be read."""
     parsed = urllib.parse.urlparse(url)
     query = urllib.parse.parse_qs(parsed.query)
@@ -334,10 +340,10 @@ async def variants_for(
             private,
         )
         variants = await asyncio.to_thread(hls_encode.hls_variants, target)
-        fps = (await asyncio.to_thread(downloaded.tracks_of, target)).video_fps
+        tracks = await asyncio.to_thread(downloaded.tracks_of, target)
         length = await asyncio.to_thread(downloaded.duration_of, target)
         known = None if downloaded.measuring(target) else bool(length)
-        return variants, fps, set(), known
+        return variants, tracks.video_fps, set(), known, tracks.ai_fps
     if parsed.path.startswith("/api/stream/"):
         token = query.get("token", [""])[0]
         source, hls = transcode_source(request, token)
@@ -349,9 +355,9 @@ async def variants_for(
         if source_qualities(request, token):
             variants, held = _with_steps(await _own_variants(request, token))
             if variants:
-                return variants, probe.fps, held, length
+                return variants, probe.fps, held, length, 0
         ladder = hls_encode.ladder(probe.width, probe.height)
-        return ladder, probe.fps, set(), length
+        return ladder, probe.fps, set(), length, 0
     return None
 
 

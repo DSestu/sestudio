@@ -259,3 +259,31 @@ def test_a_server_without_a_gpu_never_measures_its_speed(
         "/api/media/options", params={"url": "/api/downloaded/file?path=Film.mp4"}
     ).json()
     assert got["file_speeds"] == [] and got["drawable_rates"] and not measured
+
+
+def test_a_title_only_on_disk_can_be_checked_and_improved(client, root, short):
+    """Opened from the library, it comes with no site and no host."""
+    shutil.copy(short, root / "Film.mp4")
+    asked = item("Film.mp4", original="Film.mp4", source="downloaded", season=0) | {
+        "embed_url": "", "provider": "", "all_providers": {},
+    }  # fmt: skip
+    plain = {**asked, "improve": None}
+    assert client.post("/api/downloads/check", json=[plain]).json() == ["Film.mp4"]
+    assert client.post("/api/downloads/check", json=[asked]).json() == []
+    [queued] = client.post("/api/downloads", json=[asked]).json()
+    until(client, queued["id"])
+    assert files(root) == ["Film (60 fps AI).mp4", "Film.mp4"]
+    assert client.post("/api/downloads/check", json=[asked]).json() == ["Film.mp4"]
+
+
+def test_a_season_is_improved_in_order(client, root, short, monkeypatch):
+    monkeypatch.setattr(interpolate, "watched", lambda: True)  # none finishes
+    names = [f"S01E{n:02} - x.mp4" for n in range(1, 9)]
+    for name in names:
+        shutil.copy(short, root / name)
+    asked = [item(n, original=n) for n in names]
+    queued = client.post("/api/downloads", json=asked).json()
+    waiting = list(client.app.state.job_store._improving)
+    assert waiting == [j["id"] for j in queued]
+    for j in queued:
+        client.delete(f"/api/downloads/{j['id']}")

@@ -168,6 +168,10 @@ class DownloadedFile:
     duration: float | None = None
     #: The genre tag; None when not read yet (a listing kept by an older build).
     genre: str | None = None
+    #: What sestudio changed, for a version of a video (`version_of`): the rate
+    #: its AI frames draw it up to, and its height. Both 0 for the original.
+    ai_fps: int = 0
+    height: int = 0
 
     @property
     def is_film(self) -> bool:
@@ -233,17 +237,23 @@ def _episode_of(stem: str) -> tuple[int, int, str] | None:
     return None
 
 
-def _describe(file: Path, root: Path) -> DownloadedFile:
+def _describe(file: Path, root: Path, siblings: set[str]) -> DownloadedFile:
     """Read a file's own path for what it says about itself.
 
     The directories above it are consumed from the bottom up — a version folder,
     then a season folder — and whatever remains directly above names the show. A
     film is named by the file instead: it may sit loose in the root, or inside a
     folder holding a hundred others, and neither names it.
+
+    An improved file goes by the name of what it was made from, so all the
+    versions of a video are one title. *siblings* are the names beside it: "(720p)"
+    alone is common in names from elsewhere, and only means that next to its original.
     """
     rel = file.relative_to(root)
     dirs = list(rel.parts[:-1])
-    stem = file.stem
+    stem, ai_fps, height = version_of(file.stem)
+    if not ai_fps and stem not in siblings:
+        stem, height = file.stem, 0
 
     lang = UNKNOWN_LANG
     if dirs and dirs[-1].lower() in _LANG_DIRS:
@@ -280,6 +290,8 @@ def _describe(file: Path, root: Path) -> DownloadedFile:
         folder="/".join(dirs),
         size=stat.st_size,
         mtime=stat.st_mtime,
+        ai_fps=ai_fps,
+        height=height,
     )
 
 
@@ -379,7 +391,8 @@ def _regroup_run(films: list[DownloadedFile], folder: str) -> None:
     each asking TMDB about a name it has never heard of. Named by the folder
     they are one title, and the lookup is one TMDB actually answers.
     """
-    prefix = _numbered_run([f.title for f in films])
+    # Versions of one film share its title, and are not a run.
+    prefix = _numbered_run(list({f.title for f in films}))
     if prefix is None:
         return
     for index, film in enumerate(films, start=1):
@@ -406,7 +419,8 @@ def _scan_uncached(root: Path) -> list[DownloadedFile]:
             by_folder.setdefault(file.parent, []).append(file)
 
     for folder, files in by_folder.items():
-        described = [_describe(file, root) for file in files]
+        names = {file.stem for file in files}
+        described = [_describe(file, root, names) for file in files]
         # Only files that came out as standalone films are candidates: anything
         # already carrying SxxEyy, or sitting under `Season NN`, has said what
         # it is. Files loose in the root have no folder to be named after.
@@ -716,6 +730,12 @@ class MediaTracks:
     #: The rate sestudio drew it up to with AI, 0 when it did not (`version_mark`).
     ai_fps: int = 0
 
+    @property
+    def base_fps(self) -> float:
+        """What another frame rate may be made from: 0 (none) once AI drew the
+        frames, so that a file with AI frames always plays at its own rate."""
+        return 0.0 if self.ai_fps else self.video_fps
+
 
 def version_suffix(fps: int, height: int) -> str:
     """What an improved file's name ends with: " (60 fps AI, 720p)"."""
@@ -735,6 +755,20 @@ def version_of(stem: str) -> tuple[str, int, int]:
         return stem, 0, 0
     fps, height, only = (int(x or 0) for x in found.groups())
     return stem[: found.start()], fps, height or only
+
+
+def original_name(file: dict) -> str:
+    """The name of a listed file, or for a version of the one it was made from."""
+    name = Path(file["path"].rsplit("/", 1)[-1])
+    if not (file["ai_fps"] or file["height"]):
+        return name.name
+    return version_of(name.stem)[0] + name.suffix
+
+
+def version_rank(ai_fps: int, height: int) -> tuple[int, bool, int]:
+    """Sorts versions of a video, the one that plays by itself first: AI frames,
+    then the original, and a file that is only smaller last."""
+    return -ai_fps, height > 0, -height
 
 
 def version_mark(source_fps: float, ai_fps: int) -> str:

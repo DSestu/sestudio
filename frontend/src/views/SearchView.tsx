@@ -6,6 +6,7 @@ import type {
 import { cachedSearchSources, checkDownloads, getSeason, postDownloads, retrySearchSources, searchPeople, searchSeasonsCached, suggestTitle } from '../api'
 import { privateOpenNow } from '../privateMode'
 import { withStorage } from '../privateLists'
+import type { Improve } from '../improve'
 import SourceChips from '../components/search/SourceChips'
 import SearchProgress from '../components/search/SearchProgress'
 import SourcesPanel from '../components/search/SourcesPanel'
@@ -448,9 +449,9 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
     }
   }
 
-  async function confirmDownload(destination: DownloadDestination, _audioOnly?: boolean, storage?: string) {
+  async function confirmDownload(destination: DownloadDestination, _audioOnly?: boolean, storage?: string, improve?: Improve) {
     if (!pendingItems) return
-    if (destination === 'device') {
+    if (destination === 'device' && !improve) {
       // Progress shows in Downloads — directly for relayed MP4s, or as a
       // server job for HLS (which needs downloading first).
       const items = pendingItems
@@ -460,7 +461,8 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
       return
     }
     const newSkipped: DownloadJob[] = []
-    for (const chunk of chunkBy(withStorage(pendingItems, storage, privateOpenNow()), i => `${i.series_name}__${i.season}`)) {
+    const items = improve ? pendingItems.map(i => ({ ...i, improve, to_device: destination === 'device' })) : pendingItems
+    for (const chunk of chunkBy(withStorage(items, storage, privateOpenNow()), i => `${i.series_name}__${i.season}`)) {
       const jobs = await postDownloads(chunk)
       newSkipped.push(...jobs.filter(r => r.status === 'skipped'))
     }

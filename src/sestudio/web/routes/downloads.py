@@ -230,17 +230,24 @@ async def check_downloads(items: list[DownloadRequest], request: Request) -> lis
         existing: list[str] = []
         for item in items:
             spec = item.to_spec()
-            out_path = episode_path(root, spec, site_for(sites, item.source))
+            if spec.original and not spec.improve and not spec.embed_url:
+                existing.append(item.episode_name)  # only on disk: nothing to fetch
+                continue
+            found = None
             if spec.improve:
                 try:
                     found = on_disk(spec, sites, cfg, live)
                 except NoOriginal:
                     continue
-                out_path = (
-                    improved_path(*found, spec.improve)
-                    if found
-                    else out_path.with_name(improved_name(out_path.name, spec.improve))
-                )
+            if found and spec.improve:
+                out_path = improved_path(*found, spec.improve)
+            else:
+                # A title only on disk has no site, so this is for the others.
+                out_path = episode_path(root, spec, site_for(sites, item.source))
+                if spec.improve:
+                    out_path = out_path.with_name(
+                        improved_name(out_path.name, spec.improve)
+                    )
             if out_path.exists() and out_path.stat().st_size > 0:
                 existing.append(item.episode_name)
         return existing
@@ -285,7 +292,10 @@ async def post_downloads(
     # Resolving a stream is slow network work: a season resolves four at a time.
     # The queueing itself lives in download_service, which the watcher poller
     # shares — one path for resolution, paths, metadata and the skip check.
-    gate = asyncio.Semaphore(4)
+    # Improving files that are here resolves nothing: one by one, so that they are
+    # made in the order asked.
+    here = all(i.improve and i.original for i in items)
+    gate = asyncio.Semaphore(1 if here else 4)
 
     async def queue(item: DownloadRequest) -> Any:
         async with gate:
