@@ -22,6 +22,7 @@ from urllib.parse import parse_qs, urlparse
 
 import yt_dlp
 
+from sestudio import warp
 from sestudio.downloader import js_runtime_args
 from sestudio.media import ffmpeg_location
 from sestudio.music import analysis, genres, runner, store
@@ -205,6 +206,8 @@ def _analyse(tid: str, vid: str) -> None:
         argv = ["--ignore-config", "--quiet", "--no-warnings", "-f", "ba"]
         if ffmpeg := ffmpeg_location():
             argv += ["--ffmpeg-location", ffmpeg]
+        if proxy := warp.for_sources():
+            argv += ["--proxy", proxy]
         argv += [*js_runtime_args(), "-o", str(work / "%(id)s.%(ext)s")]
         url = page_url(vid)
         parsed = yt_dlp.parse_options([*argv, url])

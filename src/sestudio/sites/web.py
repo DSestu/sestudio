@@ -239,6 +239,8 @@ class WebSite(_YtDlpSite):
         for n, (chrome, through_warp) in enumerate(WAYS):
             if n < self._from.get(url, 0):
                 continue
+            if not through_warp and warp.for_sources():
+                continue
             if through_warp and warp.proxy_url() is None:
                 break
             try:

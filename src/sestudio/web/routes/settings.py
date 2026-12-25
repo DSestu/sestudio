@@ -50,6 +50,7 @@ class SettingsBody(BaseModel):
     notifications_enabled: bool | None = None
     callmebot_phone: str | None = None
     callmebot_apikey: str | None = None
+    sources_through_warp: bool | None = None
     allow_file_deletion: bool | None = None
     frame_interpolation: bool | None = None
     ai_max_hold: int | None = Field(default=None, ge=0, le=4)
@@ -184,6 +185,8 @@ def _apply_settings(cfg, body: SettingsBody, request: Request, pulls: list) -> N
             setattr(cfg, f"watcher_interval_{source}", seconds)
             # A shorter default applies now, not after the old interval runs out.
             pulls.append((source, int(time.time()) + seconds))
+    if body.sources_through_warp is not None:
+        cfg.sources_through_warp = body.sources_through_warp
     if body.notifications_enabled is not None:
         cfg.notifications_enabled = body.notifications_enabled
     if body.callmebot_phone is not None:

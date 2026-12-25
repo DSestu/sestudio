@@ -27,7 +27,7 @@ import httpx
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
-from sestudio.config import config_dir
+from sestudio.config import config_dir, load_config
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +58,9 @@ WIREPROXY_BUILDS = {
     ),
 }
 _MACHINES = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}
+
+# Answers "warp=on" to whoever comes through the tunnel.
+TRACE_URL = "https://www.cloudflare.com/cdn-cgi/trace"
 
 _lock = threading.Lock()
 _proc: subprocess.Popen[bytes] | None = None
@@ -173,6 +176,14 @@ def _wait_listening(port: int, proc: subprocess.Popen[bytes], seconds: float) ->
     return False
 
 
+def _check_through(port: int) -> None:
+    """Raise unless the tunnel carries traffic: wireproxy listens even where the
+    network drops WARP's UDP, and every request would then hang."""
+    with httpx.Client(proxy=f"socks5://127.0.0.1:{port}", timeout=10) as client:
+        if "warp=on" not in client.get(TRACE_URL).text:
+            raise RuntimeError("traffic does not go through the tunnel")
+
+
 def _start() -> None:
     global _proc, _port
     build = _build()
@@ -199,9 +210,13 @@ def _start() -> None:
         stderr=subprocess.DEVNULL,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
-    if not _wait_listening(port, proc, 15):
+    try:
+        if not _wait_listening(port, proc, 15):
+            raise RuntimeError("wireproxy did not start")
+        _check_through(port)
+    except Exception:
         proc.kill()
-        raise RuntimeError("wireproxy did not start")
+        raise
     _proc, _port = proc, port
     logger.info("WARP tunnel up on 127.0.0.1:%d", port)
 
@@ -220,6 +235,12 @@ def proxy_url() -> str | None:
                 logger.warning("WARP tunnel unavailable: %s", exc)
                 return None
         return f"socks5://127.0.0.1:{_port}"
+
+
+def for_sources() -> str | None:
+    """The proxy to reach video sites and hosts by: WARP's when the settings ask
+    for it, else None (also when WARP is unavailable: direct beats nothing)."""
+    return proxy_url() if load_config().sources_through_warp else None
 
 
 @atexit.register

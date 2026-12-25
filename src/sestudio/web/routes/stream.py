@@ -21,6 +21,7 @@ from pydantic import BaseModel
 from sestudio import downloaded
 from sestudio import hls_encode
 from sestudio import tv_encode
+from sestudio import warp
 from sestudio.media import is_hls
 from sestudio.models import StreamSource
 from sestudio.http_client import (
@@ -351,30 +352,32 @@ async def resolve_stream(body: ResolveRequest, request: Request) -> dict[str, An
 # against 0.46 s for a Twitch segment). It keeps no cookies, as a fresh client
 # would not. The impersonating one stays per request: curl_cffi sessions are not
 # meant to be shared between threads.
-_shared: httpx.Client | None = None
+# One per way out (`warp.for_sources`), as the setting can change under way.
+_shared: dict[str | None, httpx.Client] = {}
 _shared_lock = threading.Lock()
 
 
 def _upstream_client(provider: str, via: Upstream | None) -> httpx.Client:
-    global _shared
     if via is not None:
         return via.client()
     if provider in IMPERSONATE_PROVIDERS:
         return new_client(impersonate=True)
+    proxy = warp.for_sources()
     with _shared_lock:
-        if _shared is None:
-            _shared = new_client(
+        if proxy not in _shared:
+            _shared[proxy] = new_client(
+                proxy=proxy,
                 cookies=http.cookiejar.CookieJar(
                     http.cookiejar.DefaultCookiePolicy(allowed_domains=[])
-                )
+                ),
             )
-        return _shared
+        return _shared[proxy]
 
 
 def _release(client: httpx.Client, via: Upstream | None) -> None:
     if via is not None:
         via.release(client)
-    elif client is not _shared:
+    elif client not in _shared.values():
         client.close()
 
 

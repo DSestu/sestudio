@@ -8,7 +8,8 @@ import httpx
 import pytest
 from pytest_httpx import HTTPXMock
 
-from sestudio import warp
+from sestudio import downloader, http_client, warp
+from sestudio.models import StreamSource
 
 REG_ANSWER = {
     "config": {
@@ -80,3 +81,60 @@ def test_install_wireproxy_refuses_a_wrong_sum(httpx_mock: HTTPXMock, tmp_path):
     with httpx.Client() as client, pytest.raises(RuntimeError, match="checksum"):
         warp.install_wireproxy(client, tmp_path / "wireproxy", "linux_arm64", "0" * 64)
     assert not (tmp_path / "wireproxy").exists()
+
+
+PROXY = "socks5://127.0.0.1:40123"
+
+
+@pytest.fixture()
+def through_warp(tmp_path, monkeypatch):
+    """The setting on, and a tunnel that is up."""
+    config = tmp_path / "config.json"
+    config.write_text('{"sources_through_warp": true}', encoding="utf-8")
+    monkeypatch.setenv("SESTUDIO_CONFIG", str(config))
+    monkeypatch.setattr(warp, "proxy_url", lambda: PROXY)
+    return config
+
+
+def test_sources_go_through_warp_only_when_asked(through_warp):
+    assert warp.for_sources() == PROXY
+    through_warp.write_text("{}", encoding="utf-8")
+    assert warp.for_sources() is None
+
+
+@pytest.mark.parametrize("asked", [{}, {"proxy": None}, {"proxy": "http://own:1"}])
+def test_a_client_takes_warp_unless_told_its_way(through_warp, monkeypatch, asked):
+    made = {}
+    monkeypatch.setattr(httpx, "Client", lambda **kwargs: made.update(kwargs))
+    http_client.new_client(**asked)
+    assert made["proxy"] == asked.get("proxy", None if asked else PROXY)
+
+
+@pytest.mark.parametrize(
+    ("url", "tunnelled"),
+    [("https://host.example/a.m3u8", True), ("http://127.0.0.1:8080/api/x", False)],
+)
+def test_downloads_take_warp_but_not_to_this_server(
+    through_warp, monkeypatch, tmp_path, url, tunnelled
+):
+    ran = []
+
+    def popen(cmd, **_kwargs):
+        ran.extend(cmd)
+        raise OSError("not run")
+
+    monkeypatch.setattr(downloader, "check_yt_dlp", lambda: "yt-dlp")
+    monkeypatch.setattr(downloader, "ffmpeg_location", lambda: None)
+    monkeypatch.setattr(downloader.subprocess, "Popen", popen)
+    source = StreamSource(url=url, referer="https://host.example/", provider="voe")
+    with pytest.raises(OSError, match="not run"):
+        downloader.download(source, tmp_path / "a.mp4")
+    assert (PROXY in ran) is tunnelled
+
+
+def test_a_tunnel_nothing_gets_through_is_refused(httpx_mock: HTTPXMock):
+    httpx_mock.add_response(url=warp.TRACE_URL, text="ip=1.2.3.4\nwarp=on\n")
+    warp._check_through(40123)
+    httpx_mock.add_exception(httpx.ConnectTimeout("dropped"))
+    with pytest.raises(httpx.ConnectTimeout):
+        warp._check_through(40123)

@@ -131,6 +131,9 @@ class AppConfig:
     # the leading '+', and the key their bot replies with.
     callmebot_phone: str = ""
     callmebot_apikey: str = ""
+    # Reach every video site and host through Cloudflare WARP, for a server whose
+    # own address they refuse (Google Colab, a VPS); see `warp.for_sources`.
+    sources_through_warp: bool = False
     # Lets the downloaded browser delete files from disk. Off by default: the
     # media folder holds a collection built over years, and one misclick there
     # is not undoable.
@@ -280,6 +283,7 @@ def load_config() -> AppConfig:
             notifications_enabled=bool(data.get("notifications_enabled", False)),
             callmebot_phone=str(data.get("callmebot_phone", "")),
             callmebot_apikey=str(data.get("callmebot_apikey", "")),
+            sources_through_warp=bool(data.get("sources_through_warp", False)),
             allow_file_deletion=bool(data.get("allow_file_deletion", False)),
             frame_interpolation=bool(data.get("frame_interpolation", True)),
             ai_max_hold=int(data.get("ai_max_hold", 4)),

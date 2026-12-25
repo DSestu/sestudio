@@ -10,6 +10,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from sestudio import warp
+
 # The upstream streaming domains routinely serve expired or mismatched TLS
 # certificates (e.g. fstream.top presenting a cert for www.fstream.info that
 # expired 2026-07-26). This is a best-effort scraper, not a security boundary:
@@ -91,7 +93,10 @@ def new_client(*, impersonate: bool = False, **kwargs: Any) -> httpx.Client:
 
     *impersonate* routes requests through curl_cffi so the TLS handshake looks
     like Chrome's, for CDNs that fingerprint it (see IMPERSONATE_PROVIDERS).
+    Without a *proxy*, it goes through WARP when the settings ask for that.
     """
+    if "proxy" not in kwargs:
+        kwargs["proxy"] = warp.for_sources()
     kwargs.setdefault("timeout", 15)
     kwargs.setdefault("follow_redirects", True)
     kwargs.setdefault("verify", VERIFY_TLS)
