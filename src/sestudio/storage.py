@@ -904,6 +904,8 @@ def _peer_files(s: dict[str, Any]) -> list[Any]:
             folder=t.get("folder", ""),
             size=int(f.get("size") or 0),
             mtime=float(f.get("mtime") or 0),
+            ai_fps=int(f.get("ai_fps") or 0),
+            height=int(f.get("height") or 0),
         )  # fmt: skip
         for t in r.json()
         if t.get("kind") != "audio"

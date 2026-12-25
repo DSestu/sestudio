@@ -263,7 +263,7 @@ async def media_options(
     found = await variants_for(request, url, mine)
     if found is None:
         return none
-    variants, fps, own, length = found
+    variants, fps, own, length, saved = found
     if not tv and not length:
         # Played as it is: there is no playlist to make without a length.
         fps = 0.0
@@ -300,11 +300,18 @@ async def media_options(
 
     # A thread: the first ask measures the GPU, which runs the model.
     def work() -> tuple[list[int], list[list[float | None]]]:
-        found = [r for r in hls_encode.FRAME_RATES if interpolate.offered(r, fps, *at)]
+        # Frames AI already drew play at their own rate: none go on top of them.
+        found = [
+            r
+            for r in hls_encode.FRAME_RATES
+            if not saved and interpolate.offered(r, fps, *at)
+        ]
         return found, [speeds(rate) for rate in found]
 
     rates, ai_speeds = await asyncio.to_thread(work)
-    drawable = [r for r in hls_encode.FRAME_RATES if fps and r > fps + 0.5]
+    drawable = [
+        r for r in hls_encode.FRAME_RATES if fps and not saved and r > fps + 0.5
+    ]
     # With the same margin as playback: decoding and encoding cost too. Only with
     # a GPU: measuring runs the model, for minutes on a CPU.
     file_speeds = await asyncio.to_thread(
@@ -330,6 +337,8 @@ async def media_options(
         # Bits a second each needs at the source's rate, as the master lists.
         "bandwidths": [bits for _step, _w, height, bits in variants if height],
         "fps": fps,
+        # The rate of the AI frames saved in the file, 0 for none.
+        "saved_fps": saved,
         "frame_rates": rates,
         # Per rate offered, per height: how many times faster than playback
         # the GPU draws it, as measured once (see `interpolate.realtime`).
