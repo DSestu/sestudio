@@ -76,7 +76,8 @@ Reading a length with ffmpeg took about 0.6 s per file, 8 at a time.
 - A link offering only separate picture and sound plays with both, and can be sought.
 - yt-dlp lists every DASH fragment with its length, so the server writes an HLS playlist from them:
   no ffmpeg, no re-encoding, and seeking works. To be proven first, in the browser and on a TV.
-- Two whole files (no fragments) are joined with `ffmpeg -c copy`.
+- Two whole files (no fragments) get the same playlist, written from the index such files start
+  with: they seek too, which `ffmpeg -c copy` would not. A pair without an index is not joined.
 
 ### 3.5 Several videos on a page
 - One season, one episode per video, on the page a folder season already uses: episode list, Next,

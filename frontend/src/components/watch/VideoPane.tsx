@@ -69,15 +69,28 @@ interface Props {
  * autoplay transition preserves fullscreen (the browser won't let us re-enter
  * fullscreen without a user gesture on `ended`).
  */
-/** Play the rendition of *qualities* at *height*, or the closest below it (the
- *  lightest if none is). Setting `selected` switches without a request event. */
-function pickQuality(qualities: readonly VideoQuality[], height: number): void {
-  if (!qualities.length) return
+/** The one of *qualities* at *height*, or the closest below it (the lightest if
+ *  none is). */
+function closest<Q extends { height: number }>(qualities: readonly Q[], height: number): Q {
   const fits = qualities.filter(q => q.height <= height)
-  const pick = fits.length
+  return fits.length
     ? fits.reduce((a, b) => (b.height > a.height ? b : a))
     : qualities.reduce((a, b) => (b.height < a.height ? b : a))
-  if (!pick.selected) pick.selected = true
+}
+
+/** Play *player*'s rendition closest to *height*. Setting `selected` switches
+ *  without a request event. */
+function pickQuality(player: MediaPlayerInstance, height: number): void {
+  if (!player.qualities.length) return
+  const pick = closest(player.qualities.toArray(), height)
+  if (pick.selected) return
+  // The one hls.js is loading already is only held to: a switch drops the
+  // segment under way for the same one.
+  const hls = isHLSProvider(player.provider) ? player.provider.instance : null
+  const loading = hls?.levels[hls.loadLevel]?.height === pick.height
+  player.qualities.switch = loading ? 'load' : 'current'
+  pick.selected = true
+  player.qualities.switch = 'current'
 }
 
 /** Least time between two swaps: a segment's length (the server's 6 s), so
@@ -121,6 +134,7 @@ export default function VideoPane({
 }: Props) {
   const playerRef = useRef<MediaPlayerInstance>(null)
   const lastSaveRef = useRef(0)
+  const pickingQuality = useRef(false)
   // `resumeTo` is the pending resume seek, applied once the source can play.
   // State (not a ref) so it can be re-armed during render when the episode changes.
   const [resumeTo, setResumeTo] = useState<number | null>(() => resumePointFor(ep))
@@ -356,7 +370,7 @@ export default function VideoPane({
     const p = playerRef.current
     if (!p || p.qualities.length < 2) return
     if (quality === 0) p.qualities.autoSelect()
-    else pickQuality(p.qualities.toArray(), quality ?? Infinity)
+    else pickQuality(p, quality ?? Infinity)
   }, [quality, mediaUrl])
 
   // Push the saved caption appearance onto :root. vidstack's own Caption Styles
@@ -524,15 +538,26 @@ export default function VideoPane({
     }
   }
 
+  /** The remembered quality: a height, 0 for Auto, undefined for the best. */
+  function wantedQuality(): number | undefined {
+    const saved = loadPlayerPrefs().quality
+    return remote && saved === undefined ? 0 : saved
+  }
+
   /** Re-selects the remembered quality whenever a source lists its own.
    *  Setting `selected` switches the rendition without a request event, so
    *  this never reads back as the user picking. */
   function handleQualitiesChange(list: VideoQuality[]) {
     setQualities([...new Set(list.map(q => q.height))].sort((a, b) => b - a))
-    const saved = loadPlayerPrefs().quality
-    const wanted = remote && saved === undefined ? 0 : saved
+    const wanted = wantedQuality()
     // The source's own picture unless Auto (0) was picked: its best rendition.
-    if (wanted !== 0 && list.length > 1) pickQuality(list, wanted ?? Infinity)
+    if (wanted === 0 || list.length < 2 || pickingQuality.current) return
+    // Once, when they are all listed: vidstack adds them one by one.
+    pickingQuality.current = true
+    queueMicrotask(() => {
+      pickingQuality.current = false
+      if (playerRef.current) pickQuality(playerRef.current, wanted ?? Infinity)
+    })
   }
 
   function handleTimeUpdate() {
@@ -575,6 +600,13 @@ export default function VideoPane({
               provider.onInstance(hls => {
                 hls.on('hlsManifestLoading' as Parameters<typeof hls.on>[0], () => {
                   hls.config.startPosition = resumeRef.current ?? -1
+                })
+                // Start on the quality wanted: switched to it while its first
+                // piece loads, hls.js can stop loading for good (fMP4 streams).
+                hls.on('hlsManifestParsed' as Parameters<typeof hls.on>[0], () => {
+                  const wanted = wantedQuality()
+                  if (wanted === 0 || hls.levels.length < 2) return
+                  hls.startLevel = hls.levels.indexOf(closest(hls.levels, wanted ?? Infinity))
                 })
               })
             }

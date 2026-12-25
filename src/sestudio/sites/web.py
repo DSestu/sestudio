@@ -20,8 +20,10 @@ from sestudio import guard, warp
 from sestudio.catalogs import TtlCache
 from sestudio.downloader import js_runtime_args
 from sestudio.http_client import BROWSER_UA, Upstream
+from sestudio.media import is_hls
 from sestudio.models import StreamSource
 from sestudio.providers.base import StreamProvider
+from sestudio.sites import split
 from sestudio.sites.base import SiteError, StreamCandidate
 from sestudio.sites.creators import YTDLP_ARGS, _YtDlpSite, video_card
 
@@ -126,10 +128,10 @@ def _reason(message: str) -> str:
     return re.sub(r"^\[[^\]]+\] (?:\S+: )?", "", message)
 
 
-def pick(info: dict[str, Any]) -> tuple[dict[str, Any], str]:
+def pick(info: dict[str, Any]) -> tuple[dict[str, Any], str] | None:
     """The format that plays, and its address: the HLS master when there is one,
     with its qualities, else the tallest file holding picture and sound, of those
-    browsers play."""
+    browsers play; None when picture and sound only come apart."""
     formats = [f for f in info["formats"] if f.get("url")]
     for f in reversed(formats):
         if str(f.get("protocol", "")).startswith("m3u8"):
@@ -144,7 +146,7 @@ def pick(info: dict[str, Any]) -> tuple[dict[str, Any], str]:
         and f.get("acodec") != "none"
     ]
     if not files:
-        raise SiteError("Nothing on this page is in a format that plays here")
+        return None
     best = max(
         files,
         key=lambda f: (
@@ -167,6 +169,45 @@ def title_of(info: dict[str, Any], url: str) -> str:
     name = unquote(urlsplit(url).path.rsplit("/", 1)[-1])
     stem = name.rsplit(".", 1)[0]
     return f"{title} · {host_of(url)}" if title in (name, stem) else title
+
+
+def _choose(info: dict[str, Any], cookies, chrome: bool, through_warp: bool) -> None:
+    """Settle what of *info* plays: its address under ``_stream``, how it is
+    fetched under ``_upstream``, a real address to try under ``_first``."""
+
+    def upstream(f: dict[str, Any]) -> Upstream:
+        return Upstream(
+            # Chrome's own are sent with its handshake: yt-dlp's would clash.
+            headers={
+                k: v
+                for k, v in (f.get("http_headers") or {}).items()
+                if not (chrome and std_headers.get(k) == v)
+            },
+            cookies=cookies,
+            impersonate=chrome,
+            warp=through_warp,
+        )
+
+    whole = pick(info)
+    pictures, _sound = split.split_formats(info)
+    # A site's combined file is often its small one: the parts go up to its best.
+    if pictures and (
+        whole is None
+        or not is_hls(whole[1])
+        and pictures[0]["height"] > (whole[0].get("height") or 0)
+    ):
+        reader = upstream(pictures[0])
+        referer = info.get("webpage_url") or ""
+        made = split.written(info, lambda url, most: _head(reader, url, referer, most))
+        if made:
+            via = upstream(pictures[0])
+            via.playlists = made.playlists
+            info.update(_stream=made.master, _upstream=via, _first=made.first)
+            info["duration"] = info.get("duration") or made.seconds
+            return
+    if whole is None:
+        raise SiteError("Nothing on this page is in a format that plays here")
+    info.update(_stream=whole[1], _upstream=upstream(whole[0]), _first=whole[1])
 
 
 class WebSite(_YtDlpSite):
@@ -210,18 +251,7 @@ class WebSite(_YtDlpSite):
                 raise SiteError(_reason(str(exc))) from exc
             info["_way"] = n
             info["title"] = title_of(info, url)
-            chosen, info["_stream"] = pick(info)
-            info["_upstream"] = Upstream(
-                # Chrome's own are sent with its handshake: yt-dlp's would clash.
-                headers={
-                    k: v
-                    for k, v in (chosen.get("http_headers") or {}).items()
-                    if not (chrome and std_headers.get(k) == v)
-                },
-                cookies=info.pop("_cookies"),
-                impersonate=chrome,
-                warp=through_warp,
-            )
+            _choose(info, info.pop("_cookies"), chrome, through_warp)
             return info
         raise SiteError(REFUSED)
 
@@ -255,25 +285,38 @@ class WebSite(_YtDlpSite):
                 via_proxy=True,
                 upstream=info["_upstream"],
             )
-            if not _refused(source):
+            if not _refused(source, info["_first"]):
                 return source
             # The page let this server in but the stream didn't: next way.
             self._from[url] = info["_way"] + 1
             self._info.drop(url)
 
 
-def _refused(source: StreamSource) -> bool:
+def _refused(source: StreamSource, url: str) -> bool:
     """Whether the stream's host turns away what its page accepted."""
-    via = source.upstream
-    assert via is not None
-    client = via.client()
-    headers = via.dress({"User-Agent": BROWSER_UA, "Referer": source.referer})
+    assert source.upstream is not None
     try:
-        with client.stream(
-            "GET", source.url, headers={**headers, "Range": "bytes=0-0"}
-        ) as response:
-            return response.status_code in _REFUSALS
+        _head(source.upstream, url, source.referer, 1)
+    except httpx.HTTPStatusError as exc:
+        return exc.response.status_code in _REFUSALS
     except httpx.HTTPError:
-        return False  # the player will say what is wrong with it
+        pass  # the player will say what is wrong with it
+    return False
+
+
+def _head(via: Upstream, url: str, referer: str, most: int) -> bytes:
+    """The first *most* bytes at *url*, or more, asked for the way *via* says."""
+    client = via.client()
+    headers = via.dress({"User-Agent": BROWSER_UA, "Referer": referer})
+    headers["Range"] = f"bytes=0-{most - 1}"
+    try:
+        with client.stream("GET", url, headers=headers) as response:
+            response.raise_for_status()
+            data = b""
+            for part in response.iter_bytes():
+                data += part
+                if len(data) >= most:  # one that ignores the range sends it all
+                    break
+            return data
     finally:
         via.release(client)
