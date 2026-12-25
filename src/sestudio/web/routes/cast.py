@@ -233,6 +233,11 @@ async def dlna_play(
     }
 
 
+# Seconds to write one frame of a file, whatever its size.
+# shortcut: measured once, on an RTX 4090 PC; measure it if other machines are off.
+_WRITE_COST = 0.005
+
+
 @router.get("/media/options")
 async def media_options(
     request: Request, url: str | None = None, quality: int | None = None
@@ -316,7 +321,10 @@ async def media_options(
     # a GPU: measuring runs the model, for minutes on a CPU.
     file_speeds = await asyncio.to_thread(
         lambda: [
-            [s and s * interpolate.HEADROOM for s in speeds(r)]
+            [
+                s and 1 / (1 / (s * interpolate.HEADROOM) + r * _WRITE_COST)
+                for s in speeds(r)
+            ]
             for r in (drawable if gpu else [])
         ]
     )
