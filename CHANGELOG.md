@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.35.0](https://github.com/DSestu/sestudio/compare/v1.34.0...v1.35.0) (2026-12-25)
+
+
+### New features
+
+* **discover:** browse anime series and films apart from animation ([#801](https://github.com/DSestu/sestudio/issues/801)) ([cc960da](https://github.com/DSestu/sestudio/commit/cc960daa423b6862ac963587f8259277f45d474e))
+* **settings:** reach every source through Cloudflare WARP ([#797](https://github.com/DSestu/sestudio/issues/797)) ([6451453](https://github.com/DSestu/sestudio/commit/645145351424a1d994a15db375b7bfe6824603b3))
+
+
+### Bug fixes
+
+* **colab:** send video traffic through Cloudflare WARP ([#796](https://github.com/DSestu/sestudio/issues/796)) ([4dc3726](https://github.com/DSestu/sestudio/commit/4dc372604cd293ea75b50d1dfa2b496aa43238e2))
+* **discover:** FStream and French-Manga answer every source check ([#799](https://github.com/DSestu/sestudio/issues/799)) ([4863b06](https://github.com/DSestu/sestudio/commit/4863b06340d63ae4ce82da7e07a70a3d7c1f91ce))
+
 ## [1.34.0](https://github.com/DSestu/sestudio/compare/v1.33.0...v1.34.0) (2026-12-25)
 
 
