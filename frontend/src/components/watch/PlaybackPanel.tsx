@@ -182,7 +182,7 @@ export default function PlaybackPanel({ source, failed, hold, onHold, onChooseSo
       id: String(h), text: `${h}p`, on: c.quality === String(h), trouble: trouble(h, rate), peek: { height: h }, pick: () => pickHeight(h),
     })),
     {
-      id: 'source', text: c.best ? `${c.best}p` : 'Source', name: c.best ? `${c.best}p, the source` : undefined, on: c.quality === 'source',
+      id: 'source', text: 'Source', sub: c.best ? `${c.best}p` : undefined, name: c.best ? `Source, ${c.best}p` : undefined, on: c.quality === 'source',
       trouble: trouble(c.best, rate), peek: { height: c.best }, pick: () => setBrowserQuality(undefined),
     },
   ]
@@ -329,6 +329,8 @@ export default function PlaybackPanel({ source, failed, hold, onHold, onChooseSo
 interface Choice {
   id: string
   text: string
+  /** A second, smaller line under *text*. */
+  sub?: string
   /** Said instead of *text*, where that alone is not clear. */
   name?: string
   on: boolean
@@ -406,7 +408,7 @@ function Segments({ label, choices, onPeek, fill }: {
               : c.off ? 'cursor-default text-base-content/60' : 'text-base-content/75 hover:text-base-content'
           }`}
         >
-          {c.text}
+          {c.sub ? <span className="block leading-[1.1] max-lg:text-xs">{c.text}<span className="block text-[11px] font-normal">{c.sub}</span></span> : c.text}
           {c.trouble && (
             <svg className={`absolute right-0.5 top-0.5 size-2 ${c.on ? '' : 'text-warning'}`} viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
               <path d="M6 1l5.500 10H.5z" />

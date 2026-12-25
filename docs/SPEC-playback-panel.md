@@ -57,7 +57,7 @@ remembered.
    a key: Video, AI loaded (in the browser), AI drawn (on the server), each in
    seconds. With no AI frames: the flat bar and "Original frames only".
 3. **Quality.** One segment per choice: Auto, then heights from low to high.
-   The best is the source, untouched, as today's "Source". Past seven choices
+   The last is "Source", untouched, with its height under the word. Past seven choices
    it takes two rows.
 4. **Frame rate**, and **Smoother, drawn by AI**, side by side: the original
    rates, then AI's. Widths follow how many choices each has. While AI frames
