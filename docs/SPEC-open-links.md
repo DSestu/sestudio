@@ -1,6 +1,7 @@
 # Spec: open any link — V1
 
-> Status: shipped 2026-12-25. Decided: local network links refused,
+> Status: shipped 2026-12-25. Decided: local network links open when
+> pasted, never from a public page (first refused, changed 2026-12-25),
 > catalogue links later, WARP as the last retry, several videos on a page open as a series,
 > playlists keep the site's own order.
 
@@ -52,7 +53,8 @@ Reading a length with ffmpeg took about 0.6 s per file, 8 at a time.
 - With several videos: "Link · example.org · 5 videos", the page's title, "Longest first · 1 h 56 in
   all", **Play** (opens the series on its first episode) and **Download all 5**.
 - Errors, in the card: no video on this page · the site needs a login · the video is copy-protected
-  (DRM) · the site refused the server · that address is on the local network. Anything else shows
+  (DRM) · the site refused the server · the link leads to this server
+  itself, or from the web to the local network. Anything else shows
   yt-dlp's own reason.
 
 ### 3.2 Watch page
@@ -117,12 +119,15 @@ Reading a length with ffmpeg took about 0.6 s per file, 8 at a time.
 
 ### 4.1 Safety
 The server has no login, and its proxy is closed on purpose: it only fetches addresses it signed
-itself. Opening any URL would let anyone who reaches the app use it to read the router's admin
-page or other machines at home. So:
-- Only `http` and `https`; the host must resolve to public addresses only (no loopback, private,
-  link-local or Tailscale ranges).
+itself. Opening any URL would let any page on the web send it to the router's admin page or
+other machines at home. So:
+- Only `http` and `https`. A link whose own host is on the local network (private or Tailscale
+  ranges) opens; loopback and link-local addresses never do.
+- From any other link the local network stays closed: every host must resolve to public addresses
+  only, and videos a page lists at local addresses are left out.
+- A local link never goes through WARP, and its certificate isn't checked.
 - Everything a link makes the server fetch goes through one local proxy that resolves the host,
-  refuses it if any of its addresses isn't public, and connects to the address it checked. That
+  refuses it if its addresses break the rules above, and connects to the address it checked. That
   covers redirects, playlist entries and segments, for yt-dlp and for the player. Downloads read
   the stream from the server's own proxy, so they are covered too.
 - Cookies go only to the host that set them.
@@ -158,7 +163,8 @@ Preview:        .claude/skills/live-preview/preview.sh --backend
 1. Every §2 row except Vimeo and the page with no video plays, seeks, and downloads.
 2. Those two show the right message.
 3. A link that needs no Chrome retry shows its card as fast as yt-dlp alone allows (one run).
-4. `http://192.168.1.1`, `http://localhost:8080` and a public URL redirecting to either are refused.
+4. A video at `http://192.168.1.x` plays; `http://localhost:8080` and a public URL redirecting to
+   either are refused.
 5. AI frames and a lower quality work on an HLS link and on a direct mp4.
 6. The Commons page opens as a series, longest first; the w3schools page as one video.
 7. When a page gains a longer video, the progress of the others stays on the right one.

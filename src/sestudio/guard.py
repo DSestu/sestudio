@@ -1,9 +1,10 @@
-"""A local HTTP proxy that only reaches public addresses (docs/SPEC-open-links.md §4.1).
+"""A local HTTP proxy that keeps links off this home's network (docs/SPEC-open-links.md §4.1).
 
 A pasted link makes the server fetch whatever address it names, and the server
-has no login: without this, anyone who reaches the app could read the router's
-admin page through it. Everything such a link leads to goes through here, so
-redirects are checked too, and the address checked is the one connected to.
+has no login: without this, any page on the web could send it to the router's
+admin page. Everything such a link leads to goes through here, so redirects are
+checked too, and the address checked is the one connected to. Only a link that
+itself names a host of the local network (*lan*) may reach that network.
 """
 
 from __future__ import annotations
@@ -27,10 +28,10 @@ _NAT64 = ipaddress.ip_network("64:ff9b::/96")
 
 
 class LocalAddress(Exception):
-    """A host on this machine or its network."""
+    """A host on this machine, or on its network when the link isn't."""
 
 
-def is_public(address: str) -> bool:
+def _ip(address: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
     ip = ipaddress.ip_address(address.split("%")[0])
     if isinstance(ip, ipaddress.IPv6Address):
         # An IPv4 address in IPv6 clothing is judged as the IPv4 one it reaches.
@@ -38,25 +39,49 @@ def is_public(address: str) -> bool:
             ip = ipaddress.ip_address(int(ip) & 0xFFFFFFFF)
         else:
             ip = ip.ipv4_mapped or ip.sixtofour or ip
+    return ip
+
+
+def is_public(address: str) -> bool:
+    ip = _ip(address)
     return ip.is_global and not ip.is_multicast
 
 
-def _public_only(host: str, found: list) -> list[str]:
+def is_lan(address: str) -> bool:
+    """Whether *address* is another machine's at home, or this one's as the others
+    see it. Not loopback, nor link-local, where clouds keep their credentials."""
+    ip = _ip(address)
+    return not (
+        ip.is_global
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_unspecified
+        or ip.is_multicast
+        or ip.is_reserved
+    )
+
+
+def _allowed(host: str, found: list, lan: bool) -> list[str]:
     addresses = list(dict.fromkeys(info[4][0] for info in found))
     if not all(is_public(a) for a in addresses):
-        raise LocalAddress(host)
+        # A machine at home often has a link-local address beside its real one.
+        addresses = [a for a in addresses if lan and (is_public(a) or is_lan(a))]
+        if not addresses:
+            raise LocalAddress(host)
     # IPv4 first: a home whose IPv6 is broken would wait on every connection.
     return sorted(addresses, key=lambda a: ":" in a)
 
 
-def check(url: str) -> None:
-    """Raise LocalAddress when *url* names a local host. One that doesn't
-    resolve passes: whoever connects to it gets the plainer error."""
+def on_lan(url: str) -> bool:
+    """Whether *url* names a host of the local network; LocalAddress when it names
+    this machine alone. One that doesn't resolve is not: whoever connects to it
+    gets the plainer error."""
     host = urlsplit(url).hostname or ""
     try:
-        _public_only(host, socket.getaddrinfo(host, None, type=socket.SOCK_STREAM))
+        found = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
     except (OSError, UnicodeError):
-        return
+        return False
+    return not all(is_public(a) for a in _allowed(host, found, lan=True))
 
 
 async def _through_warp(host: str, port: int):
@@ -84,7 +109,7 @@ async def _through_warp(host: str, port: int):
     return reader, writer
 
 
-async def _connect(host: str, port: int, through_warp: bool):
+async def _connect(host: str, port: int, through_warp: bool, lan: bool):
     loop = asyncio.get_running_loop()
     try:
         found = await loop.getaddrinfo(host, port, type=socket.SOCK_STREAM)
@@ -92,7 +117,7 @@ async def _connect(host: str, port: int, through_warp: bool):
         if not through_warp:
             raise
         found = []  # a name only this network's DNS blocks: the tunnel has its own
-    addresses = _public_only(host, found)
+    addresses = _allowed(host, found, lan)
     if through_warp:
         return await asyncio.wait_for(_through_warp(host, port), _CONNECT_SECONDS)
     error: Exception = OSError(f"{host} has no address")
@@ -129,7 +154,10 @@ async def _answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) ->
 
 
 async def _handle(
-    reader: asyncio.StreamReader, writer: asyncio.StreamWriter, through_warp: bool
+    reader: asyncio.StreamReader,
+    writer: asyncio.StreamWriter,
+    through_warp: bool,
+    lan: bool,
 ) -> None:
     upstream = None
     try:
@@ -140,7 +168,9 @@ async def _handle(
         url = urlsplit(f"//{target}" if tunnel else target)
         port = url.port or 80
         try:
-            up_reader, upstream = await _connect(url.hostname or "", port, through_warp)
+            up_reader, upstream = await _connect(
+                url.hostname or "", port, through_warp, lan
+            )
         except LocalAddress:
             writer.write(f"HTTP/1.1 {REFUSED} Local address\r\n".encode())
             writer.write(b"Content-Length: 0\r\nConnection: close\r\n\r\n")
@@ -184,15 +214,15 @@ async def _handle(
 
 
 _lock = threading.Lock()
-_ports: dict[bool, int] = {}
+_ports: dict[tuple[bool, bool], int] = {}
 
 
-def _serve(through_warp: bool, ready: threading.Event) -> None:
+def _serve(through_warp: bool, lan: bool, ready: threading.Event) -> None:
     async def run() -> None:
         server = await asyncio.start_server(
-            lambda r, w: _handle(r, w, through_warp), "127.0.0.1", 0
+            lambda r, w: _handle(r, w, through_warp, lan), "127.0.0.1", 0
         )
-        _ports[through_warp] = server.sockets[0].getsockname()[1]
+        _ports[through_warp, lan] = server.sockets[0].getsockname()[1]
         ready.set()
         await server.serve_forever()
 
@@ -202,13 +232,16 @@ def _serve(through_warp: bool, ready: threading.Event) -> None:
         ready.set()
 
 
-def proxy_url(through_warp: bool = False) -> str:
-    """The guard's address, started on first use."""
+def proxy_url(through_warp: bool = False, lan: bool = False) -> str:
+    """The guard's address, started on first use. *lan* is for a link `on_lan`."""
     with _lock:
-        if through_warp not in _ports:
+        if (through_warp, lan) not in _ports:
             ready = threading.Event()
             threading.Thread(
-                target=_serve, args=(through_warp, ready), name="guard", daemon=True
+                target=_serve,
+                args=(through_warp, lan, ready),
+                name="guard",
+                daemon=True,
             ).start()
             ready.wait(10)
-        return f"http://127.0.0.1:{_ports[through_warp]}"
+        return f"http://127.0.0.1:{_ports[through_warp, lan]}"

@@ -118,6 +118,7 @@ class Upstream:
     cookies: http.cookiejar.CookieJar
     impersonate: bool = False
     warp: bool = False
+    lan: bool = False  # the link is to a machine at home, see guard.on_lan
     # What the server makes itself, by the address it is asked for at: a playlist,
     # or the MP4 of a GIF, made when it is read.
     made: dict[str, str | Callable[[], bytes]] = field(default_factory=dict)
@@ -131,7 +132,7 @@ class Upstream:
         from sestudio import guard
 
         options: dict[str, Any] = {
-            "proxy": guard.proxy_url(self.warp),
+            "proxy": guard.proxy_url(self.warp, self.lan),
             "cookies": self.cookies,
         }
         if self.made:

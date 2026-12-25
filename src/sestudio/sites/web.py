@@ -13,7 +13,7 @@ import uuid
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, wait
-from functools import partial
+from functools import cache, partial
 from http.cookiejar import CookieJar
 from typing import Any
 from urllib.parse import quote, unquote, urlsplit
@@ -60,7 +60,7 @@ _PLAYED = ("mp4", "m4v", "webm", "mov")
 _REFUSALS = (403, 429, 451)
 _REFUSED = re.compile(r"HTTP Error (403|429|451)|Cloudflare|impersonat", re.I)
 _LOCAL = re.compile(rf"\b{guard.REFUSED}\b")
-LOCAL = "That address is on the local network: add it as a storage instead"
+LOCAL = "This link leads to this server itself, or from the web to the local network"
 REFUSED = "The site refused this server, even asked as a browser"
 NO_VIDEO = "No video found on this page. Paste the address of the video itself."
 # What yt-dlp says is raised too: printed, it would put the link in the log.
@@ -109,15 +109,17 @@ class _GuardedYoutubeDL(yt_dlp.YoutubeDL):
         return super().build_request_director(guarded, preferences)
 
 
-def _extract(url: str, chrome: bool, through_warp: bool) -> dict[str, Any]:
+def _extract(url: str, chrome: bool, through_warp: bool, lan: bool) -> dict[str, Any]:
     """What yt-dlp reads at *url*, with how to fetch its streams the same way
     under ``_upstream``."""
     argv = [
         *YTDLP_ARGS,
         *js_runtime_args(),  # for a page that embeds a YouTube video
         "--proxy",
-        guard.proxy_url(through_warp),
+        guard.proxy_url(through_warp, lan),
         *(["--impersonate", "chrome"] if chrome else []),
+        # Machines at home sign their own certificates.
+        *(["--no-check-certificates"] if lan else []),
         "--no-playlist",
         # The videos of a list with pages of their own are read as they are played.
         "--flat-playlist",
@@ -214,9 +216,11 @@ def _giphy(url: str) -> dict[str, Any] | None:
     return _file(f"{media}/giphy.mp4", "mp4", title, url, f"{media}/giphy_s.gif")
 
 
-def _bare_gif(url: str, chrome: bool, through_warp: bool) -> dict[str, Any] | None:
+def _bare_gif(
+    url: str, chrome: bool, through_warp: bool, lan: bool
+) -> dict[str, Any] | None:
     """*url* itself when it is a GIF, which yt-dlp takes for a picture."""
-    via = Upstream({}, CookieJar(), impersonate=chrome, warp=through_warp)
+    via = Upstream({}, CookieJar(), impersonate=chrome, warp=through_warp, lan=lan)
     try:
         if not _head(via, url, "", 6).startswith(gif.SIGNATURES):
             return None
@@ -237,7 +241,9 @@ def _file(url: str, ext: str, title: str, page: str, picture: str) -> dict[str, 
     }
 
 
-def _choose(info: dict[str, Any], cookies, chrome: bool, through_warp: bool) -> None:
+def _choose(
+    info: dict[str, Any], cookies, chrome: bool, through_warp: bool, lan: bool
+) -> None:
     """Settle what of *info* plays: its address under ``_stream``, how it is
     fetched under ``_upstream``, a real address to try under ``_first``."""
 
@@ -252,6 +258,7 @@ def _choose(info: dict[str, Any], cookies, chrome: bool, through_warp: bool) -> 
             cookies=cookies,
             impersonate=chrome,
             warp=through_warp,
+            lan=lan,
         )
 
     whole = pick(info)
@@ -286,6 +293,14 @@ def _choose(info: dict[str, Any], cookies, chrome: bool, through_warp: bool) -> 
         info.update(_stream=address, _upstream=via, _first=whole[1])
         return
     info.update(_stream=whole[1], _upstream=upstream(whole[0]), _first=whole[1])
+
+
+def _private(url: str) -> bool:
+    """Whether *url* leads to this machine or its network."""
+    try:
+        return guard.on_lan(url)
+    except guard.LocalAddress:
+        return True
 
 
 def _name(videos: list[dict[str, Any]], title: str, url: str) -> None:
@@ -334,42 +349,48 @@ class WebSite(_YtDlpSite):
         if urlsplit(url).scheme not in ("http", "https"):
             raise SiteError("Not a web address")
         try:
-            guard.check(url)
+            lan = guard.on_lan(url)
         except guard.LocalAddress as exc:
             raise SiteError(LOCAL) from exc
         for n, (chrome, through_warp) in enumerate(WAYS):
             if n < self._from.get(url, 0):
                 continue
-            if not through_warp and warp.for_sources():
+            if not through_warp and not lan and warp.for_sources():
                 continue
-            if through_warp and warp.proxy_url() is None:
+            if through_warp and (lan or warp.proxy_url() is None):
                 break
             try:
-                info = _giphy(url) or _extract(url, chrome, through_warp)
+                info = _giphy(url) or _extract(url, chrome, through_warp, lan)
             except SiteError as exc:
                 if _LOCAL.search(str(exc)):
                     raise SiteError(LOCAL) from exc
                 if _REFUSED.search(str(exc)):
                     continue
                 reason = _reason(str(exc))
-                found = reason == NO_VIDEO and _bare_gif(url, chrome, through_warp)
+                found = reason == NO_VIDEO and _bare_gif(url, chrome, through_warp, lan)
                 if not found:
                     raise SiteError(reason) from exc
                 info = found
             info["_way"] = n
             cookies = info.pop("_cookies")
             if "entries" in info:
-                return self._several(info, url, cookies, chrome, through_warp)
+                return self._several(info, url, cookies, chrome, through_warp, lan)
             if info.get("extractor_key") in ("HTML5MediaEmbed", "Generic"):
                 # The page's title, numbered even when the video is alone on it.
                 info["title"] = (info.get("title") or "").removesuffix(" (1)")
             info["title"] = title_of(info, url)
-            _choose(info, cookies, chrome, through_warp)
+            _choose(info, cookies, chrome, through_warp, lan)
             return info
         raise SiteError(REFUSED)
 
     def _several(
-        self, info: dict[str, Any], url: str, cookies, chrome: bool, through_warp: bool
+        self,
+        info: dict[str, Any],
+        url: str,
+        cookies,
+        chrome: bool,
+        through_warp: bool,
+        lan: bool,
     ) -> dict[str, Any]:
         """What a page with a list of videos comes to: the videos under
         ``_videos``, or where the only one is under ``_at``."""
@@ -380,15 +401,19 @@ class WebSite(_YtDlpSite):
         loose = info.get("extractor_key") in (None, "Generic") and not all(
             e.get("_type") in _ELSEWHERE and e.get("title") for e in entries
         )
+        # Each is read as a link of its own later, which could then be on_lan.
+        private = cache(_private)
         found: dict[str, dict[str, Any]] = {}  # by address: listed twice is one
         for e in entries:
             if e.get("_type") in _ELSEWHERE:
                 address = str(e.get("url"))
+                if not lan and private("/".join(address.split("/")[:3])):
+                    continue
                 if address.startswith("http") and not _GONE.match(e.get("title") or ""):
                     found.setdefault(address, {**e, "_embed": address})
             elif e.get("formats"):
                 try:
-                    _choose(e, cookies, chrome, through_warp)
+                    _choose(e, cookies, chrome, through_warp, lan)
                 except SiteError:
                     continue
                 found.setdefault(e["_first"], e)
