@@ -1,6 +1,7 @@
-import { memo, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { memo, useEffect, useEffectEvent, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { animate, EASE_IN } from '../../motion'
+import { settle, speed } from '../music/presence'
 import { useDialog } from './useDialog'
 
 const OPEN_MS = 180
@@ -12,7 +13,7 @@ const LEAST = 256
 const Held = memo(({ children }: { open: boolean; children: ReactNode }) => <>{children}</>, (_, next) => !next.open)
 
 /** A glass sheet from the bottom of the screen, over a scrim (phone). Closes on
- *  the scrim, the ✕, or Esc. */
+ *  the scrim, the ✕, Esc, or a drag down from the top of its content. */
 export default function BottomSheet({ title, open, onClose, children, className = '', below }: {
   title: string
   open: boolean
@@ -27,7 +28,11 @@ export default function BottomSheet({ title, open, onClose, children, className 
   const root = useRef<HTMLDivElement>(null)
   const scrim = useRef<HTMLDivElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
+  const grip = useRef<HTMLSpanElement>(null)
+  /** How far down a finger holds the sheet, in px. */
+  const pulled = useRef(0)
   const mounted = useDialog(open, onClose, sheet, CLOSE_MS)
+  const close = useEffectEvent(onClose)
 
   // Follows what it stays under: the page can scroll behind it.
   useLayoutEffect(() => {
@@ -44,8 +49,11 @@ export default function BottomSheet({ title, open, onClose, children, className 
 
   useLayoutEffect(() => {
     if (!mounted) return
-    const away = { opacity: 0, transform: 'translateY(40px)' }, there = { opacity: 1, transform: 'none' }
+    const from = open ? 0 : pulled.current
+    const away = { opacity: 0, transform: from ? 'translateY(100%)' : 'translateY(40px)' }, there = { opacity: 1, transform: `translateY(${from}px)` }
     if (open) {
+      pulled.current = 0
+      if (sheet.current) sheet.current.style.transform = ''
       animate(scrim.current, [{ opacity: 0 }, { opacity: 1 }], OPEN_MS)
       animate(sheet.current, [away, there], OPEN_MS)
     } else {
@@ -53,6 +61,58 @@ export default function BottomSheet({ title, open, onClose, children, className 
       animate(sheet.current, [there, away], CLOSE_MS, { ease: EASE_IN, fill: 'forwards' })
     }
   }, [open, mounted])
+
+  // Not React's handlers: those are passive, and the page must not scroll or refresh under the drag.
+  useEffect(() => {
+    const el = sheet.current
+    if (!open || !el) return
+    let from: { x: number; y: number } | null = null
+    let samples: [number, number][] = []
+    const pull = (px: number) => {
+      pulled.current = px
+      el.style.transform = px ? `translateY(${px}px)` : ''
+    }
+    const back = () => {
+      from = null
+      if (!pulled.current) return
+      animate(el, [{ transform: `translateY(${pulled.current}px)` }, { transform: 'none' }], OPEN_MS)
+      pull(0)
+    }
+    const start = (e: TouchEvent) => {
+      if (e.touches.length > 1) return back()
+      // No grip: a centred dialog on desktop, which stays put.
+      if (el.scrollTop > 0 || !grip.current?.offsetHeight) return
+      from = { x: e.touches[0].clientX, y: e.touches[0].clientY }
+      // The start counts: a quick flick may bring only one move.
+      samples = [[e.timeStamp, from.y]]
+    }
+    const move = (e: TouchEvent) => {
+      if (!from) return
+      const { clientX: x, clientY: y } = e.touches[0]
+      // The first move says what the touch is: down is the sheet's, the rest is a scroll or a control's.
+      if (samples.length < 2 && (y <= from.y || y - from.y < Math.abs(x - from.x))) { from = null; return }
+      e.preventDefault()
+      samples.push([e.timeStamp, y])
+      pull(Math.max(0, y - from.y))
+    }
+    const end = (e: TouchEvent) => {
+      const px = pulled.current
+      if (from && px && !settle(1 - px / el.offsetHeight, speed(samples, e.timeStamp), false, px)) {
+        from = null
+        close()
+      } else back()
+    }
+    el.addEventListener('touchstart', start, { passive: true })
+    el.addEventListener('touchmove', move, { passive: false })
+    el.addEventListener('touchend', end)
+    el.addEventListener('touchcancel', back)
+    return () => {
+      el.removeEventListener('touchstart', start)
+      el.removeEventListener('touchmove', move)
+      el.removeEventListener('touchend', end)
+      el.removeEventListener('touchcancel', back)
+    }
+  }, [open])
 
   if (!mounted) return null
   return createPortal(
@@ -67,7 +127,7 @@ export default function BottomSheet({ title, open, onClose, children, className 
         className={`glass absolute inset-x-0 bottom-0 rounded-t-[20px] px-4 pt-2.5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] ${below ? 'max-h-full overscroll-contain' : 'max-h-[85dvh]'} overflow-y-auto outline-none ${className}`}
       >
         <Held open={open}>
-          <span aria-hidden="true" className={`block mx-auto mb-2.5 w-9 h-1 rounded-full bg-base-content/25 ${below ? '' : 'md:hidden'}`} />
+          <span ref={grip} aria-hidden="true" className={`block mx-auto mb-2.5 w-9 h-1 rounded-full bg-base-content/25 ${below ? '' : 'md:hidden'}`} />
           {!below && (
             <div className="flex items-center mb-3">
               <h2 className="flex-1 font-semibold tracking-tight">{title}</h2>
