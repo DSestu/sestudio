@@ -197,6 +197,8 @@ def best_variant(text: str, height: int = 0) -> str:
 
     best, attrs = max(variants, key=rank)
     groups = {attrs.get(k) for k in ("AUDIO", "VIDEO", "SUBTITLES") if attrs.get(k)}
+    # Captions no variant names are kept too: `rewrite_playlist` adopts them.
+    groups.add(f'"{_subtitle_group(text)}"')
     dropped = {i for i, _ in variants if i != best} | {
         i + 1 for i, _ in variants if i != best
     }
@@ -212,6 +214,11 @@ def best_variant(text: str, height: int = 0) -> str:
                 continue
         out.append(line)
     return "\n".join(out)
+
+
+def caption_lines(text: str) -> list[str]:
+    """The ``#EXT-X-MEDIA`` lines of a master's captions."""
+    return [line for line in text.splitlines() if _SUBTITLE_MEDIA_RE.match(line)]
 
 
 def rewrite_playlist(
