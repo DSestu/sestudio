@@ -26,7 +26,13 @@ class Runtime(private val context: Context) {
     // The Debian packages installed so far, one per line: a newer app may want more.
     private val packagesMark = File(context.filesDir, "runtime.packages")
 
+    // The uv version installed: a newer app may want another one.
+    private val uvMark = File(context.filesDir, "runtime.uv")
+
     val isReady get() = readyMark.exists()
+
+    /** Whether a set-up runtime has another uv than the one this version of the app wants. */
+    val needsUv get() = isReady && UV_VERSION != uvMark.takeIf { it.exists() }?.readText()
 
     /** Whether a set-up runtime still lacks Debian packages this version of the app wants. */
     val needsPackages get() = isReady && arch.packages.joinToString("\n") != packagesMark.takeIf { it.exists() }?.readText()
@@ -36,8 +42,11 @@ class Runtime(private val context: Context) {
      * [STEP_PACKAGES]) and its bytes so far out of its total (-1 when unknown).
      */
     fun install(progress: (step: Int, done: Long, total: Long) -> Unit) {
-        if (needsPackages) return installPackages(progress)
-        if (isReady) return
+        if (isReady) {
+            if (needsUv) installUv(progress)
+            if (needsPackages) installPackages(progress)
+            return
+        }
         rootfs.deleteRecursively()
         rootfs.mkdirs()
         val (token, layers) = debianLayers()
@@ -50,8 +59,14 @@ class Runtime(private val context: Context) {
         }
         // Container images leave DNS to the container engine; here there is none.
         File(rootfs, "etc/resolv.conf").writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
+        installUv(progress)
+        installPackages(progress)
+        readyMark.writeText("1")
+    }
+
+    private fun installUv(progress: (step: Int, done: Long, total: Long) -> Unit) {
         val uv = File(context.cacheDir, "uv").apply { deleteRecursively(); mkdirs() }
-        val download = open(UV_URL)
+        val download = open("https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-${arch.uv}.tar.gz")
         unpack(counted(download.inputStream) { progress(STEP_UV, it, download.contentLengthLong) }, uv)
         val bin = File(rootfs, "usr/local/bin").apply { mkdirs() }
         for (name in listOf("uv", "uvx")) {
@@ -60,8 +75,11 @@ class Runtime(private val context: Context) {
             Os.chmod(target.path, "755".toInt(8))
         }
         uv.deleteRecursively()
-        installPackages(progress)
-        readyMark.writeText("1")
+        // uv 0.14 leaves broken files in its cache (see UV_VERSION), which any uv would reuse.
+        val clean = command("uv", "cache", "clean").start()
+        val log = clean.inputStream.bufferedReader().readText()
+        check(clean.waitFor() == 0) { "Emptying uv's cache failed:\n" + log.takeLast(1500) }
+        uvMark.writeText(UV_VERSION)
     }
 
     private fun installPackages(progress: (step: Int, done: Long, total: Long) -> Unit) {
@@ -290,6 +308,9 @@ class Runtime(private val context: Context) {
         private const val TOKEN_URL = "https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/debian:pull"
         private const val INDEX_TYPES = "application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json"
         private const val MANIFEST_TYPES = "application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json"
-        private const val UV_URL = "https://github.com/astral-sh/uv/releases/latest/download/uv-aarch64-unknown-linux-musl.tar.gz"
+        // Pinned: from 0.14.0 on, uv hard-links the files of a wheel into its cache, then renames the
+        // wheel's folder. proot's --link2symlink makes those links symlinks to the old name, so every
+        // install fails with "No such file or directory". Try an install in proot before raising it.
+        private const val UV_VERSION = "0.13.17"
     }
 }

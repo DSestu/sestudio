@@ -44,7 +44,7 @@ Linux Python, then `uvx sestudio`. Everything below `filesDir/` is downloaded on
 |---|---|---|
 | proot + loader | Static Android builds (e.g. `green-green-avk/build-proot-android`), in the APK | ~2 MB |
 | Debian root filesystem | The arm64 `debian:stable-slim` image layer, fetched from Docker Hub as proot-distro does | ~30 MB |
-| uv | The static `aarch64-unknown-linux-musl` release | ~20 MB |
+| uv | The static `aarch64-unknown-linux-musl` release, at the version pinned in `Runtime.kt` (0.14 fails in proot) | ~20 MB |
 | Python + sestudio + dependencies | Installed by `uvx` inside proot | ~150 MB |
 
 No `apt` step: uv is static, uv's Python is self-contained, and httpx and curl-cffi carry their own
