@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { DownloadJob } from './api'
 import { cancelJob, clearHistory, getJobs, jobFileUrl } from './api'
 import { parseSize, recordDeviceCopy } from './deviceDownloads'
+import { refreshDownloadedLibrary } from './downloadedLibrary'
 
 export interface DownloadJobsApi {
   jobs: DownloadJob[]
@@ -52,6 +53,7 @@ export function useDownloadJobs(refreshTrigger: number, onClearHistory: () => vo
         const wasActive = new Set(prev.filter(j => !TERMINAL.has(j.status)).map(j => j.id))
         // The file only exists once the job finishes — collect it then.
         next.forEach(j => { if (j.to_device && j.status === 'done' && wasActive.has(j.id)) deliverToDevice(j) })
+        if (next.some(j => !j.to_device && j.status === 'done' && wasActive.has(j.id))) void refreshDownloadedLibrary()
         return next
       })).catch(() => {})
     }, 1000)

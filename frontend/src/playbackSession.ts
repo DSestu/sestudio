@@ -43,6 +43,8 @@ function emitCast() { castListeners.forEach(l => l()) }
 
 // --- Browser (local player) session ---------------------------------------- #
 
+export function getBrowserSession(): BrowserSession | null { return browser }
+
 export function useBrowserSession(): BrowserSession | null {
   return useSyncExternalStore(
     cb => { browserListeners.add(cb); return () => browserListeners.delete(cb) },

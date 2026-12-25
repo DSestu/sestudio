@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { DownloadItem } from './api'
 import { privateOpenNow } from './privateMode'
-import { deviceDownloadUrl, postDownloads, resolveStream } from './api'
+import { deviceDownloadUrl, downloadedFileUrl, postDownloads, resolveStream } from './api'
 
 // Progress tracking for "download to this device". The browser owns the actual
 // byte transfer (and shows it in its own download manager), so what we track
@@ -118,15 +118,18 @@ export async function downloadToDevice(downloads: DownloadItem[]): Promise<boole
   const viaServer: DownloadItem[] = []
   for (const { item, id } of queued) {
     try {
-      const src = await resolveStream(item.all_providers, undefined, 'mp4', item.source)
-      if (src.kind !== 'mp4') {
+      // Only on the server: that very file, else one of its hosts' own.
+      const src = !item.embed_url && item.original
+        ? null
+        : await resolveStream(item.all_providers, undefined, 'mp4', item.source)
+      if (src && src.kind !== 'mp4') {
         // No direct file to relay — hand it to the server job queue instead.
         viaServer.push({ ...item, to_device: true })
         remove(id)
         continue
       }
       const a = document.createElement('a')
-      a.href = deviceDownloadUrl(src.url, item.episode_name)
+      a.href = src ? deviceDownloadUrl(src.url, item.episode_name) : downloadedFileUrl(item.original!)
       a.download = item.episode_name
       document.body.appendChild(a)
       a.click()

@@ -100,13 +100,13 @@ export default function EpisodeList({
     box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - 8
   }, [currentNumber, episodes, season])
 
-  /** Already on disk in the language being shown — nothing left to select. */
+  /** Already on disk in the language being shown. */
   const isDownloaded = (num: number) => (downloadedLangs[num] ?? []).includes(activeLang)
 
-  // Only episodes this language actually serves and hasn't already stored can
-  // be downloaded, so they alone decide the select-all state.
+  // Only episodes there is something of in this language: one on disk can still
+  // be improved, or saved to this device.
   const downloadable = episodes.filter(
-    e => Object.keys(e.embed_urls).length > 0 && !isDownloaded(e.number),
+    e => Object.keys(e.embed_urls).length > 0 || isDownloaded(e.number),
   )
   const allChecked = downloadable.length > 0 && downloadable.every(e => checked.has(e.number))
   const someChecked = downloadable.some(e => checked.has(e.number))
@@ -147,31 +147,18 @@ export default function EpisodeList({
           } ${queued ? 'ring-2 ring-inset ring-primary/70' : ''}`}
         >
           {/* Nothing to download for an episode this language lacks, but
-              the box keeps its slot so the rows stay aligned. Once the file is
-              on disk the slot becomes a plain mark instead: a state, not a
-              control, so it deliberately carries no pressable affordance. */}
-          {isDownloaded(ep.number) ? (
-            <span
-              className="shrink-0 w-5 h-5 flex items-center justify-center text-warning/70"
-              title={`Already downloaded in ${activeLang.toUpperCase()}`}
-              aria-label={`${ep.title} is already downloaded`}
-            >
-              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
-                <circle cx="12" cy="12" r="9" />
-                <path strokeLinecap="round" strokeLinejoin="round" d="M8 12.5l2.5 2.5L16 9.5" />
-              </svg>
-            </span>
-          ) : (
-            <input
-              type="checkbox"
-              checked={!missingHere && checked.has(ep.number)}
-              disabled={missingHere}
-              onChange={() => onToggle(ep.number)}
-              aria-label={`Select ${ep.title} for download`}
-              title={missingHere ? `Not available in ${activeLang.toUpperCase()}` : undefined}
-              className={`checkbox checkbox-primary checkbox-sm hit shrink-0 ${missingHere ? 'opacity-30' : ''}`}
-            />
-          )}
+              the box keeps its slot so the rows stay aligned. Yellow once the
+              file is on disk: ticking it then improves it, or saves it here. */}
+          <input
+            type="checkbox"
+            checked={!missingHere && checked.has(ep.number)}
+            disabled={missingHere}
+            onChange={() => onToggle(ep.number)}
+            aria-label={`Select ${ep.title} for download${isDownloaded(ep.number) ? ', already on disk' : ''}`}
+            title={missingHere ? `Not available in ${activeLang.toUpperCase()}`
+              : isDownloaded(ep.number) ? `Already downloaded${activeLang ? ` in ${activeLang.toUpperCase()}` : ''}: tick it to improve it` : undefined}
+            className={`checkbox checkbox-sm hit shrink-0 ${isDownloaded(ep.number) ? 'checkbox-warning' : 'checkbox-primary'} ${missingHere ? 'opacity-30' : ''}`}
+          />
           <div className="flex-1 min-w-0">
             <button
               type="button"

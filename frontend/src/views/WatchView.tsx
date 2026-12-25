@@ -54,9 +54,11 @@ import type { Navigate } from '../nav'
 import { DOWNLOADED_PROVIDER, orderProviders, playbackOrder, type PlayableEpisode } from '../providers'
 import { useProviderSources } from '../useProviderSources'
 import { rivalsOf, type Entrant } from '../sourceRace'
-import { useBrowserQuality } from '../browserFps'
+import { useBrowserFps, useBrowserQuality, useTvFps, useTvQuality } from '../browserFps'
+import type { Improve } from '../improve'
+import { getBrowserSession, useCastSession } from '../playbackSession'
 import {
-  fileFor, fmtSize, langsFor, sanitizeName, titleFor, UNKNOWN_LANG, useDownloadedLibrary,
+  fileFor, fmtSize, langsFor, originalFor, sanitizeName, titleFor, UNKNOWN_LANG, useDownloadedLibrary,
   renumbered,
 } from '../downloadedLibrary'
 import { useStorages } from '../storageChoice'
@@ -270,11 +272,10 @@ export default function WatchView({
   if (detail && detail !== initializedFor) {
     setInitializedFor(detail)
     const playableEps = detail.episodes.filter(playableHere)
-    // Only what can actually be fetched: an episode this language lacks has
-    // nothing to download, and one already on disk needs nothing.
-    setChecked(new Set(
-      detail.episodes.filter(e => Object.keys(e.embed_urls).length > 0).map(e => e.number),
-    ))
+    // Only what can actually be fetched, or for a title that is only on disk
+    // what can be improved.
+    const online = detail.episodes.filter(e => Object.keys(e.embed_urls).length > 0)
+    setChecked(new Set((online.length ? online : playableEps).map(e => e.number)))
     // A folder opened at a file: that file's number, found now the folder is listed.
     const atFile = file ? detail.episodes.find(e => e.path === file)?.number : undefined
     const wanted = pendingNumber ?? atFile ?? episode
@@ -759,6 +760,11 @@ export default function WatchView({
     setChecked(all ? new Set() : new Set(detail.episodes.map(e => e.number)))
   }
 
+  /** The file an improved one would be made from, when there is one on disk. */
+  const originalOf = (e: EpisodeDetail) => (isFolder
+    ? e.path && mediaKey(e.storage ?? 'local', e.path)
+    : originalFor(downloadedTitles, seriesName, season, e.number, activeLang)?.path) || undefined
+
   async function handleDownload() {
     if (!detail) return
     const filmFilename = detail.is_film ? sanitizeName(seriesName) + '.mp4' : null
@@ -785,10 +791,12 @@ export default function WatchView({
       .map(ep => {
         const from = fromRankedSite(ep.number)
         const embeds = from?.embeds ?? ep.embed_urls
+        const original = originalOf(ep)
         return {
           ...pickHost(embeds, settings.preferred_hosts),
           all_providers: embeds,
-          episode_name: filmFilename ?? ep.filename,
+          episode_name: (!Object.keys(embeds).length && original?.split('/').pop()) || (filmFilename ?? ep.filename),
+          original,
           series_name: seriesName,
           season: detail.is_film ? 0 : detail.season,
           lang: activeLang,
@@ -799,7 +807,7 @@ export default function WatchView({
           page_url: from?.page_url ?? sourceUrl,
         }
       })
-      .filter(i => i.embed_url)
+      .filter(i => i.embed_url || i.original)
 
     if (!items.length) {
       setError('No stream sources found for the selected items.')
@@ -815,10 +823,19 @@ export default function WatchView({
     }
   }
 
-  async function confirmDownload(destination: DownloadDestination, audioOnly = false, storage?: string) {
+  async function confirmDownload(destination: DownloadDestination, audioOnly = false, storage?: string, improve?: Improve) {
     if (!pendingItems) return
     setSubmitting(true)
     try {
+      if (improve) {
+        const jobs = await postDownloads(withStorage(pendingItems, storage, privateOpenNow())
+          .map(i => ({ ...i, improve, to_device: destination === 'device' })))
+        const refused = jobs.find(j => j.error)
+        if (refused) setError(`${refused.episode_name}: ${refused.error}`)
+        onJobsCreated()
+        setPendingItems(null)
+        return
+      }
       if (destination === 'device') {
         const items = pendingItems
         setPendingItems(null)
@@ -835,6 +852,25 @@ export default function WatchView({
     } finally {
       setSubmitting(false)
     }
+  }
+
+  // What the dialog offers to improve is judged on the video on screen: its original,
+  // and what the player it is on is set to.
+  const setTo = {
+    browser: { fps: useBrowserFps(), quality: useBrowserQuality() },
+    tv: { fps: useTvFps(), quality: useTvQuality() || undefined },
+  }
+  const onTv = useCastSession() !== null
+  const openEpisode = detail?.episodes.find(e => e.number === currentNumber)
+  const openOriginal = downloadedPath && openEpisode && originalOf(openEpisode)
+  const improvable = {
+    url: openOriginal ? downloadedFileUrl(openOriginal) : source?.url,
+    ...(onTv ? setTo.tv : setTo.browser),
+    seconds: getBrowserSession()?.duration || (openEpisode && watch[ownKeyOf(openEpisode)]?.duration) || videoLink?.duration || 0,
+    secondsOf: (item: DownloadItem) => {
+      const e = detail?.episodes.find(x => detail.is_film || (item.original ? originalOf(x) === item.original : x.filename === item.episode_name))
+      return (e && watch[ownKeyOf(e)]?.duration) || 0
+    },
   }
 
   /** The watch key of a listed episode: its own, else series/season/number. */
@@ -1026,8 +1062,7 @@ export default function WatchView({
     />
   )
 
-  // A folder holds nothing to fetch.
-  const downloadBar = isFolder ? null : (
+  const downloadBar = (
     <div className="flex items-center justify-between gap-3 px-3 py-3 border-t border-base-300">
       <span className="text-base-content/60 text-sm shrink-0">{checked.size} selected</span>
       <button
@@ -1711,6 +1746,8 @@ export default function WatchView({
           existingFiles={existingFiles}
           destination={settings.download_destination}
           audioOption
+          live={videoLink?.is_live}
+          playing={improvable}
           siteOptions={listings.map(l => ({ id: l.source, label: l.label }))}
           preferredSites={settings.preferred_sites}
           preferredHosts={settings.preferred_hosts}
