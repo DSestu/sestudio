@@ -49,15 +49,16 @@ export function ActivityBell({ dot = false }: { dot?: boolean }) {
  * The floating glass card itself, phones only. Publishes its height as
  * --top-card-h so the page below starts clear of it.
  */
-export function TopCard({ children, away: forced = false }: {
+export function TopCard({ children, inPage = false }: {
   children: ReactNode
-  /** Keep it out of the way regardless of scrolling direction. */
-  away?: boolean
+  /** Leaves and comes back with the page's own scrolling, as on the player page,
+   *  which pins its video there: neither over the video nor leaving a hole above it. */
+  inPage?: boolean
 }) {
   const card = useRef<HTMLElement>(null)
   const hidden = useBarsHidden()
   const discoverTall = useDiscoverTall()
-  const away = hidden || discoverTall || forced
+  const away = hidden || discoverTall
   useLayoutEffect(() => {
     const el = card.current
     if (!el) return
@@ -71,7 +72,7 @@ export function TopCard({ children, away: forced = false }: {
   return (
     <header
       ref={card}
-      className={`md:hidden fixed inset-x-3 top-[calc(0.625rem+env(safe-area-inset-top))] z-40 glass rounded-2xl pl-5 pr-2.5 py-2.5 transition-[translate,opacity] ${AWAY(away, "-translate-y-[calc(100%+1.5rem)]")}`}
+      className={`md:hidden ${inPage ? 'absolute' : 'fixed'} inset-x-3 top-[calc(0.625rem+env(safe-area-inset-top))] z-40 glass rounded-2xl pl-5 pr-2.5 py-2.5 transition-[translate,opacity] ${AWAY(away, "-translate-y-[calc(100%+1.5rem)]")}`}
     >
       {children}
     </header>
@@ -137,8 +138,8 @@ interface Props<T extends string> {
   tabs?: HeaderTab<T>[]
   tab?: T
   onTab?: (id: T) => void
-  /** Keep the phone card out of the way (a page that pins its own content). */
-  away?: boolean
+  /** Let the phone card scroll off with the page (a page that pins its own content). */
+  inPage?: boolean
   /** Let a long title take two lines instead of ending in an ellipsis. */
   wrapTitle?: boolean
   /** A control that says where the page is looking (the Media storage switcher):
@@ -150,7 +151,7 @@ interface Props<T extends string> {
   bellDot?: boolean
 }
 
-export default function PageHeader<T extends string>({ title, status, onBack, menu, actions, action, tabs, tab, onTab, away, wrapTitle, scope, as, bellDot }: Props<T>) {
+export default function PageHeader<T extends string>({ title, status, onBack, menu, actions, action, tabs, tab, onTab, inPage, wrapTitle, scope, as, bellDot }: Props<T>) {
   useEffect(() => { pageHeaderMounted(1); return () => pageHeaderMounted(-1) }, [])
   const desk = useDeskSlots()
   const back = onBack && (
@@ -164,7 +165,7 @@ export default function PageHeader<T extends string>({ title, status, onBack, me
   const segmented = tabs && onTab && <Segmented tabs={tabs} tab={tab} onTab={onTab} />
   return (
     <>
-      <TopCard away={away}>
+      <TopCard inPage={inPage}>
         <div className="flex items-center gap-2 min-h-11">
           {back}
           <CardTitle title={title} status={status} wrap={wrapTitle} as={as} />

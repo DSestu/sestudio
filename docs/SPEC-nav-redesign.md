@@ -84,6 +84,8 @@ Narrow phones: if Row 1 overflows, the status line truncates first; the ⋯ butt
 - If something is playing, a glass **player pill** (round thumbnail, title, play/pause, progress
   ring) stays at the bottom centre; tapping it brings the dock back.
 - Never hides while a sheet, popover or the selection bar is open, or on the watch page.
+- On the watch page the top card scrolls off with the page instead, so it is never over the pinned
+  video and leaves no hole above it.
 
 ## 5. Desktop (D2)
 

@@ -61,11 +61,11 @@ export default function WhereSwitch({ onDisk, disk, online, diskDisabled, expand
     return () => ro.disconnect()
   }, [onDisk])
 
-  const seg = 'relative z-[1] grid grid-cols-[18px_minmax(0,1fr)] gap-x-[9px] items-center min-w-0 flex-1 lg:flex-initial lg:min-w-[150px] lg:max-w-[16rem] py-[7px] pl-[11px] pr-[14px] rounded-[11px] text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40 disabled:cursor-default'
+  const seg = 'relative z-[1] grid grid-cols-[18px_minmax(0,1fr)] gap-x-[9px] items-center min-w-0 flex-1 lg:flex-initial lg:min-w-[150px] lg:max-w-[16rem] py-[7px] pl-[11px] pr-[14px] rounded-[11px] text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-default'
   const side = (s: Side, on: boolean) => (
     <>
       <b className="text-sm font-semibold leading-tight truncate">{s.title}</b>
-      <Roll k={s.k} mode={s.err ? 'roll' : 'fade'} className={`text-xs leading-tight ${s.err ? 'text-error' : on ? 'text-base-content/62' : 'text-base-content/45'}`}>
+      <Roll k={s.k} mode={s.err ? 'roll' : 'fade'} className={`text-xs leading-tight ${s.err ? 'text-error' : on ? 'text-base-content/75' : 'text-inherit'}`}>
         {s.sub}
       </Roll>
     </>
@@ -85,7 +85,7 @@ export default function WhereSwitch({ onDisk, disk, online, diskDisabled, expand
         disabled={diskDisabled}
         onClick={onPickDisk}
         title={diskDisabled ? 'This episode is not downloaded' : 'Play the copy on disk'}
-        className={`${seg} ${onDisk ? 'text-base-content [&>svg]:text-primary' : 'text-base-content/80 hover:text-base-content [&>svg]:text-base-content/62'}`}
+        className={`${seg} ${onDisk ? 'text-base-content [&>svg]:text-primary' : 'text-base-content/80 enabled:hover:text-base-content disabled:text-base-content/62 [&>svg]:text-base-content/62 disabled:[&>svg]:text-base-content/35'}`}
       >
         <DiskIcon />
         {side(disk, onDisk)}

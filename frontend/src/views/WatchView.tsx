@@ -222,6 +222,8 @@ export default function WatchView({
   const pillBox = useRef<HTMLDivElement>(null)
   const tabsBox = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState(0)
+  // The source that has played, so the "Trying" banner ends as the picture starts.
+  const [played, setPlayed] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [pendingItems, setPendingItems] = useState<DownloadItem[] | null>(null)
   const [existingFiles, setExistingFiles] = useState<Set<string>>(new Set())
@@ -1097,6 +1099,7 @@ export default function WatchView({
   const failedHosts = playing ? providers.filter(p => status[p] === 'failed') : []
   const site = downloadedActive ? 'On disk' : (currentListing?.label ?? sourceId)
   const retrying = playing && probing && failedHosts.length > 0 && active && status[active] !== 'failed'
+    && played !== source?.url
 
   // The sources popover closes on Esc or a press outside the pill and popover.
   useEffect(() => {
@@ -1226,7 +1229,7 @@ export default function WatchView({
       <h3 className="basis-full lg:basis-auto min-w-0 truncate font-semibold tracking-tight text-base lg:text-lg">
         {episodeLabel}
       </h3>
-      <div className="relative flex-1 lg:flex-initial min-w-0" ref={pillBox}>
+      <div className="relative flex-1 lg:flex-initial min-w-0 lg:min-w-min" ref={pillBox}>
         <WhereSwitch
           onDisk={onDisk}
           disk={diskSide}
@@ -1249,16 +1252,6 @@ export default function WatchView({
       </div>
     </div>
   )
-  // The phone's top card leaves once the page scrolls, so it never sits over
-  // the pinned player. Listens only while this view is the visible one.
-  const [scrolled, setScrolled] = useState(false)
-  useEffect(() => {
-    if (!visible) return
-    const onScroll = () => setScrolled(window.scrollY > 8)
-    onScroll()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
-  }, [visible])
 
   // Under the title: what it is, then its year, then (for a video) its channel.
   const statusLine = (
@@ -1301,7 +1294,7 @@ export default function WatchView({
             onSourceError={() => { if (active) markFailed(active) }}
             onRetry={retry}
             onAdvance={isVideo ? advanceVideo : advance}
-            onPosition={setPosition}
+            onPosition={at => { setPosition(at); if (at > 0) setPlayed(source?.url ?? null) }}
           />
         )}
       </InPortal>
@@ -1314,7 +1307,7 @@ export default function WatchView({
         <PageHeader
           title={seriesName}
           wrapTitle
-          away={scrolled}
+          inPage
           // Real history back, so a search (with its query and filters in the
           // URL) is restored exactly; fall back to search on a deep link.
           onBack={() => { if (history.length > 1) history.back(); else navigate('search') }}
