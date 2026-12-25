@@ -79,7 +79,7 @@ export default function PlaylistRail({
   return (
     <div
       inert={hidden}
-      className={`absolute inset-y-0 right-0 w-21 glass rounded-2xl flex flex-col items-center gap-2 px-1.75 py-2.5 transition-[opacity,translate] duration-200 ease-smooth motion-reduce:transition-opacity ${
+      className={`absolute inset-y-0 right-0 w-21 glass rounded-2xl flex flex-col items-center gap-2 px-1.75 py-2.5 transition-[opacity,translate] duration-[180ms] ease-smooth motion-reduce:transition-opacity ${
         hidden ? `opacity-0 pointer-events-none ${leaving ? '-translate-x-4' : ''}` : ''
       }`}
     >

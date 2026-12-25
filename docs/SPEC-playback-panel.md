@@ -178,8 +178,9 @@ The rest of the 2026-12-25 critique, each its own change:
 - Every episode arriving ticked for download. Kept as it is (user, 2026-12-25).
 - ~~The black band when the phone header hides.~~ Fixed 2026-12-25.
 - ~~The wrong TMDB match for short titles ("H" shows M.A.S.H.).~~ Fixed 2026-12-25: the exact name wins, and a title of four letters or fewer shows nothing rather than a guess.
-- The diagonal flight of Send to TV on desktop.
-- The On disk / Online switch: contrast, and running past the player's edge.
+- ~~The diagonal flight of Send to TV on desktop.~~ Fixed 2026-12-25.
+- ~~The On disk / Online switch: contrast, and running past the player's edge.~~ Fixed 2026-12-25.
+- ~~Targets under 44 px on a phone, faint text in the episode list, a short episode list, two pop-out buttons, the failure banner's words, and motion over 180 ms under the player.~~ Fixed 2026-12-25. The episode list still scrolls in its own box, now half as tall again, so the playing episode and the download bar stay in reach.
 
 ## Not verified yet
 

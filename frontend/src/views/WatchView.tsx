@@ -960,7 +960,7 @@ export default function WatchView({
     else onRequestPlayback(ep.number)
   }
 
-  /** The playlist; the desktop copy carries the pin and follows its sheet in. */
+  /** The playlist; the desktop copy carries the pin. */
   const nextLabel = nextEp ? `S${season} · E${String(nextEp.number).padStart(2, '0')}` : null
   const playNext = () => {
     const next = detail?.episodes.find(e => e.number === nextEp?.number)
@@ -993,7 +993,6 @@ export default function WatchView({
       onToggleWatched={toggleWatched}
       onSelectEpisodeLang={selectEpisodeLang}
       headerAction={desktop ? pin : undefined}
-      followIn={desktop}
       onHeaderClick={desktop ? togglePlaylistCollapsed : undefined}
       nextLabel={nextLabel}
       onNext={playNext}
@@ -1012,7 +1011,7 @@ export default function WatchView({
       <button
         onClick={handleDownload}
         disabled={checked.size === 0 || submitting || loading}
-        className="btn btn-primary btn-sm flex-1 sm:flex-none"
+        className="btn btn-primary btn-sm max-lg:h-11 flex-1 sm:flex-none"
       >
         {submitting ? 'Checking…' : 'Download'}
       </button>
@@ -1358,7 +1357,7 @@ export default function WatchView({
 
       {detail && detail.episodes.length > 0 && (
         <div
-          className={`flex flex-col gap-4 lg:grid lg:items-start lg:gap-5 lg:transition-[grid-template-columns] lg:duration-[360ms] ease-smooth motion-reduce:transition-none ${
+          className={`flex flex-col gap-4 lg:grid lg:items-start lg:gap-5 lg:transition-[grid-template-columns] lg:duration-[180ms] ease-smooth motion-reduce:transition-none ${
             isSingle
               ? side ? 'lg:grid-cols-[minmax(0,1fr)_20rem] lg:[--col-w:20rem]' : 'lg:grid-cols-[minmax(0,1fr)]'
               : collapsed ? 'lg:grid-cols-[minmax(0,1fr)_5.25rem] lg:[--col-w:5.25rem]' : 'lg:grid-cols-[minmax(0,1fr)_24rem] lg:[--col-w:24rem]'
@@ -1372,7 +1371,7 @@ export default function WatchView({
               <div
                 onClick={() => setPeek(false)}
                 aria-hidden="true"
-                className={`hidden lg:block absolute inset-0 z-20 rounded-box bg-black/45 transition-opacity duration-300 ease-smooth ${
+                className={`hidden lg:block absolute inset-0 z-20 rounded-box bg-black/45 transition-opacity duration-[180ms] ease-smooth ${
                   peek && collapsed ? 'opacity-100' : 'opacity-0 pointer-events-none'
                 }`}
               />
@@ -1525,7 +1524,7 @@ export default function WatchView({
               )}
 
               {(retrying || sourceFailed) && (
-                <div role="status" className="flex items-center gap-2.5 rounded-box px-3 py-2 text-sm bg-warning/12 border border-warning/40">
+                <div role="status" className="animate-verdict motion-reduce:animate-none flex items-center gap-2.5 rounded-box px-3 py-2 text-sm bg-warning/12 border border-warning/40">
                   {retrying
                     ? <span className="loading loading-spinner loading-xs text-warning shrink-0" />
                     : (
@@ -1534,16 +1533,17 @@ export default function WatchView({
                       </svg>
                     )}
                   <span className="flex-1 min-w-0">
-                    <b className="font-semibold">{failedHosts.at(-1) ?? site}</b> didn't answer.{' '}
-                    {retrying ? <>Trying <b className="font-semibold">{site} · {active}</b>…</> : 'No other host did either.'}
+                    {retrying
+                      ? <>A source didn't answer. Trying <b className="font-semibold">{active} on {site}</b>…</>
+                      : 'No source answered.'}
                   </span>
-                  <button type="button" className="btn btn-sm" onClick={() => setSourcesOpen(true)}>Pick one</button>
+                  <button type="button" className="btn btn-sm relative hit" onClick={() => setSourcesOpen(true)}>Choose source</button>
                 </div>
               )}
 
               {/* This title on a TV: where, in what, and the way back. */}
               {tv && tv.episode.page_url === current?.page_url && (
-                <div role="status" className="flex items-center gap-2.5 rounded-box px-3 py-2 text-sm bg-primary/12 border border-primary/40">
+                <div role="status" className="animate-verdict motion-reduce:animate-none flex items-center gap-2.5 rounded-box px-3 py-2 text-sm bg-primary/12 border border-primary/40">
                   <svg className="w-4 h-4 shrink-0 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6M2 12a9 9 0 0 1 8 8M2 16a5 5 0 0 1 4 4M2 20h.01" />
                   </svg>
@@ -1552,12 +1552,12 @@ export default function WatchView({
                     {tv.episode.number !== current?.number && !isSingle && ` · E${String(tv.episode.number).padStart(2, '0')}`}
                     {' · '}{tv.episode.lang.toUpperCase()}
                   </span>
-                  <button type="button" className="btn btn-sm" onClick={tv.bringBack}>Bring back</button>
+                  <button type="button" className="btn btn-sm relative hit" onClick={tv.bringBack}>Bring back</button>
                 </div>
               )}
 
               {diskFile && (
-                <div className="flex items-center gap-3 rounded-box bg-base-200 px-3 py-2.5 text-sm">
+                <div className="animate-verdict motion-reduce:animate-none flex items-center gap-3 rounded-box bg-base-200 px-3 py-2.5 text-sm">
                   <code className="flex-1 min-w-0 truncate font-mono text-xs opacity-70">{diskFile.path}</code>
                   <span>{fmtSize(diskFile.size)}</span>
                   <span className="text-base-content/55">Downloaded</span>
@@ -1584,10 +1584,10 @@ export default function WatchView({
               )}
               {tabs.length > 0 && <div className="mt-3">
                 {shownTab === 'episodes' && (
-                  // Bounded to the space between the pinned player and the
+                  // Bounded to the space between the docked player and the
                   // dock, so the list scrolls inside itself, opens on the episode
                   // playing, and keeps the download bar in reach.
-                  <div className="h-[calc(100dvh-8.75rem-var(--dock-clear)-(100vw-2rem)*9/16)] min-h-72 flex flex-col rounded-box bg-base-200 overflow-hidden">
+                  <div className="h-[calc(100dvh-4.5rem-var(--dock-clear)-(100vw-2rem)*3/16)] min-h-72 flex flex-col rounded-box bg-base-200 overflow-hidden">
                     <div className="flex-1 min-h-0">{renderList(false)}</div>
                     {downloadBar}
                   </div>
@@ -1622,12 +1622,10 @@ export default function WatchView({
                 if (hit.closest('button') && !hit.closest('[data-rail-open]')) return
                 setPeek(true)
               }}
-              data-open={collapsed && peek ? true : undefined}
               // Pinned to the viewport below the header card (itself pinned at 0.75rem,
               // 4rem tall), so the two never move against each other; a sticky column
               // is pushed up by the page's bottom padding, under the card.
-              data-pinned={!collapsed ? true : undefined}
-              className="relative lg:fixed lg:top-24 lg:z-30 lg:w-(--col-w) lg:h-[calc(100dvh-7.25rem)] lg:transition-[width] lg:duration-[360ms] ease-smooth motion-reduce:transition-none"
+              className="relative lg:fixed lg:top-24 lg:z-30 lg:w-(--col-w) lg:h-[calc(100dvh-7.25rem)] lg:transition-[width] lg:duration-[180ms] ease-smooth motion-reduce:transition-none"
             >
               <PlaylistRail
                 season={season}
@@ -1655,8 +1653,8 @@ export default function WatchView({
                   collapsed ? 'glass rounded-2xl' : 'bg-base-200 rounded-box'
                 } ${
                   !collapsed || peek
-                    ? 'duration-300 [filter:none]'
-                    : 'duration-200 opacity-0 translate-x-3 pointer-events-none [filter:blur(10px)]'
+                    ? 'duration-[180ms] [filter:none]'
+                    : 'duration-[140ms] opacity-0 translate-x-3 pointer-events-none [filter:blur(10px)]'
                 }`}
               >
                 <div className="flex-1 min-h-0">{renderList(true)}</div>

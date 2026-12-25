@@ -48,7 +48,7 @@ interface Props {
 type ChipState = 'playing' | 'ok' | 'idle' | 'loading' | 'failed'
 
 const Chevron = () => (
-  <svg className="chev w-[13px] h-[13px] ml-auto shrink-0 text-base-content/62 transition-transform duration-[220ms] ease-[var(--ease-smooth)] motion-reduce:transition-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg className="chev w-[13px] h-[13px] ml-auto shrink-0 text-base-content/62 transition-transform duration-[180ms] ease-[var(--ease-smooth)] motion-reduce:transition-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="m6 9 6 6 6-6" />
   </svg>
 )
@@ -56,7 +56,7 @@ const PlayIcon = ({ className = 'w-[11px] h-[11px]' }: { className?: string }) =
   <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>
 )
 const Dot = ({ st, size = 'w-[7px] h-[7px]' }: { st: ChipState; size?: string }) => (
-  <span className={`${size} shrink-0 rounded-full transition-[background-color,box-shadow] duration-200 ${
+  <span className={`${size} shrink-0 rounded-full transition-[background-color,box-shadow] duration-[180ms] ${
     st === 'playing' || st === 'ok' ? 'bg-success'
       : st === 'failed' ? 'bg-error'
       : 'ring-[1.5px] ring-inset ring-base-content/45'
@@ -83,12 +83,12 @@ function Chip({ host, st, onPick, title }: { host: string; st: ChipState; onPick
   const strike = useRef<HTMLSpanElement>(null)
   useChange(st, prev => {
     if (st === 'playing' && prev !== 'playing') {
-      if (!animate(fill.current, [{ clipPath: 'inset(0 100% 0 0 round 99px)' }, { clipPath: 'inset(0 0 0 0 round 99px)' }], 260)) {
-        animate(fill.current, [{ opacity: 0 }, { opacity: 1 }], 260)
+      if (!animate(fill.current, [{ clipPath: 'inset(0 100% 0 0 round 99px)' }, { clipPath: 'inset(0 0 0 0 round 99px)' }], 180)) {
+        animate(fill.current, [{ opacity: 0 }, { opacity: 1 }], 180)
       }
     }
     if (st === 'failed' && prev !== 'failed') {
-      animate(strike.current, [{ transform: 'scaleX(0)', opacity: reducedMotion() ? 0 : 1 }, { transform: 'scaleX(1)', opacity: 1 }], 220)
+      animate(strike.current, [{ transform: 'scaleX(0)', opacity: reducedMotion() ? 0 : 1 }, { transform: 'scaleX(1)', opacity: 1 }], 180)
     }
   })
   const on = st === 'playing'
@@ -100,7 +100,7 @@ function Chip({ host, st, onPick, title }: { host: string; st: ChipState; onPick
       disabled={st === 'loading'}
       title={title}
       onClick={() => { animate(btn.current, [{ transform: 'scale(1)' }, { transform: 'scale(.94)' }, { transform: 'scale(1)' }], 160); onPick() }}
-      className={`relative inline-flex items-center gap-1.5 h-[30px] px-[11px] rounded-full text-[12.5px] transition-[background-color,color] duration-200 ${
+      className={`relative inline-flex items-center gap-1.5 h-[30px] px-[11px] rounded-full text-[12.5px] transition-[background-color,color] duration-[180ms] ${
         on ? 'text-primary-content font-semibold'
           : st === 'failed' ? 'bg-white/6 text-base-content/45 hover:bg-white/11'
           : 'bg-white/6 hover:bg-white/11'
@@ -144,11 +144,11 @@ function SiteRow({ name, warn, tone, sub, subKey, hosts, defaultOpen, link }: {
     clearTimeout(closing.current)
     if (!open) {
       setOpen(true)
-      animate(body.current, [{ gridTemplateRows: '0fr' }, { gridTemplateRows: '1fr' }], 260)
+      animate(body.current, [{ gridTemplateRows: '0fr' }, { gridTemplateRows: '1fr' }], 180)
       animate(inner.current, [
         { clipPath: 'inset(0 0 100% 0)', transform: 'translateY(-6px)', opacity: reducedMotion() ? 0 : 1 },
         { clipPath: 'inset(0 0 0 0)', transform: 'none', opacity: 1 },
-      ], 260)
+      ], 180)
       return
     }
     animate(inner.current, [
@@ -162,7 +162,7 @@ function SiteRow({ name, warn, tone, sub, subKey, hosts, defaultOpen, link }: {
     }, 190)
   }
   return (
-    <div className={`acc rounded-xl py-0.5 transition-colors duration-[220ms] ${
+    <div className={`acc rounded-xl py-0.5 transition-colors duration-[180ms] ${
       tone === 'on' ? 'bg-primary/10' : tone === 'bad' ? 'bg-error/9' : open ? 'bg-white/4' : ''
     } ${open ? 'open [&_.chev]:rotate-180' : ''} ${warn ? 'opacity-60' : ''}`}>
       <button type="button" aria-expanded={open} onClick={toggle} className="flex items-center gap-2.5 w-full px-2.5 py-[9px] text-left rounded-xl focus-visible:outline-2 focus-visible:outline-primary">
@@ -195,7 +195,7 @@ function SiteRow({ name, warn, tone, sub, subKey, hosts, defaultOpen, link }: {
 /**
  * Says which host failed and counts down to the next one, with a bar filling
  * under it (2.4s, linear, kept under reduced motion: it carries the timing).
- * Opens with grid rows (240ms), closes in 180ms.
+ * Opens and closes with grid rows (180ms).
  */
 function NextUp({ lost, next, onCancel }: { lost: string | null; next: string | null; onCancel: () => void }) {
   const open = !!(lost && next)
@@ -213,7 +213,7 @@ function NextUp({ lost, next, onCancel }: { lost: string | null; next: string | 
   }, [key])
   useChange(open, () => {
     if (open) {
-      animate(wrap.current, [{ gridTemplateRows: '0fr', opacity: 0 }, { gridTemplateRows: '1fr', opacity: 1 }], 240)
+      animate(wrap.current, [{ gridTemplateRows: '0fr', opacity: 0 }, { gridTemplateRows: '1fr', opacity: 1 }], 180)
       return
     }
     animate(wrap.current, [{ gridTemplateRows: '1fr', opacity: 1 }, { gridTemplateRows: '0fr', opacity: 0 }], 180, { ease: EASE_IN, fill: 'forwards' })
@@ -253,7 +253,7 @@ export default function SourcesPanel({
   const pending = useRef<{ node: Node; h0: number } | null>(null)
 
   // VF ↔ VOST: the old list fades out (120ms) over the new one fading in
-  // (180ms after 60ms) while the list eases to its new height (240ms).
+  // (180ms) while the list eases to its new height.
   useLayoutEffect(() => {
     const p = pending.current
     const el = list.current
@@ -263,11 +263,11 @@ export default function SourcesPanel({
     ghostHost.current.append(ghost)
     const h1 = el.offsetHeight
     el.style.overflow = 'hidden'
-    const grow = animate(el, [{ height: `${p.h0}px` }, { height: `${h1}px` }], 240)
-    const t = window.setTimeout(() => { el.style.overflow = '' }, grow ? 240 : 0)
+    const grow = animate(el, [{ height: `${p.h0}px` }, { height: `${h1}px` }], 180)
+    const t = window.setTimeout(() => { el.style.overflow = '' }, grow ? 180 : 0)
     animate(ghost, [{ opacity: 1 }, { opacity: 0 }], 120, { ease: EASE_IN, fill: 'forwards' })
     const gone = window.setTimeout(() => ghost.remove(), 120)
-    for (const r of el.children) animate(r, [{ opacity: 0 }, { opacity: 1 }], 180, { delay: 60 })
+    for (const r of el.children) animate(r, [{ opacity: .4 }, { opacity: 1 }], 180)
     return () => { clearTimeout(t); clearTimeout(gone); ghost.remove() }
   }, [lang])
   const pickCat = (id: string) => {
