@@ -1,5 +1,9 @@
 # Performance panel: K1 (KPI cards + quality × rate matrix)
 
+> Replaced 2026-12-25 by [SPEC-playback-panel.md](SPEC-playback-panel.md): the cards, the
+> matrix and the verdict's wording below are gone. The fit rules (Rules), the hill (Layout,
+> Player card) and the server fields (Server) still hold.
+
 Approved 2026-12-09 from three mockups: K1 animated, dots A+C, the no-AI cases.
 They are the visual source of truth; this file only says what they don't.
 

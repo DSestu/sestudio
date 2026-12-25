@@ -1,45 +1,85 @@
-import { useEffect, type ReactNode } from 'react'
+import { memo, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
+import { animate, EASE_IN } from '../../motion'
+import { useDialog } from './useDialog'
+
+const OPEN_MS = 180
+const CLOSE_MS = 140
+/** The least a sheet kept below something gets, on a screen too short for both. */
+const LEAST = 256
+
+/** Keeps what it showed while the sheet leaves, whatever the caller renders by then. */
+const Held = memo(({ children }: { open: boolean; children: ReactNode }) => <>{children}</>, (_, next) => !next.open)
 
 /** A glass sheet from the bottom of the screen, over a scrim (phone). Closes on
  *  the scrim, the ✕, or Esc. */
-export default function BottomSheet({ title, open, onClose, children, className = '', clear }: {
+export default function BottomSheet({ title, open, onClose, children, className = '', below }: {
   title: string
   open: boolean
   onClose: () => void
   children: ReactNode
   /** Extra classes on the sheet, e.g. to make it a centred dialog on desktop. */
   className?: string
-  /** Keeps clear of the watch view's pinned player, over a lighter scrim, so
-   *  the video stays in sight. */
-  clear?: boolean
+  /** Stays under this, which can still be seen and pressed (the watch view's
+   *  player), and leaves the heading and the ✕ to its content. */
+  below?: RefObject<HTMLElement | null>
 }) {
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
-  if (!open) return null
+  const root = useRef<HTMLDivElement>(null)
+  const scrim = useRef<HTMLDivElement>(null)
+  const sheet = useRef<HTMLDivElement>(null)
+  const mounted = useDialog(open, onClose, sheet, CLOSE_MS)
+
+  // Follows what it stays under: the page can scroll behind it.
+  useLayoutEffect(() => {
+    if (!open || !below) return
+    const place = () => {
+      const bottom = below.current?.getBoundingClientRect().bottom ?? 0
+      if (root.current) root.current.style.top = `${Math.max(0, Math.min(bottom, innerHeight - LEAST))}px`
+    }
+    place()
+    addEventListener('resize', place)
+    addEventListener('scroll', place, { passive: true })
+    return () => { removeEventListener('resize', place); removeEventListener('scroll', place) }
+  }, [open, below])
+
+  useLayoutEffect(() => {
+    if (!mounted) return
+    const away = { opacity: 0, transform: 'translateY(40px)' }, there = { opacity: 1, transform: 'none' }
+    if (open) {
+      animate(scrim.current, [{ opacity: 0 }, { opacity: 1 }], OPEN_MS)
+      animate(sheet.current, [away, there], OPEN_MS)
+    } else {
+      animate(scrim.current, [{ opacity: 1 }, { opacity: 0 }], CLOSE_MS, { fill: 'forwards' })
+      animate(sheet.current, [there, away], CLOSE_MS, { ease: EASE_IN, fill: 'forwards' })
+    }
+  }, [open, mounted])
+
+  if (!mounted) return null
   return createPortal(
-    <div className="fixed inset-0 z-[60]">
-      <div onClick={onClose} aria-hidden="true" className={`absolute inset-0 ${clear ? 'bg-black/15' : 'bg-black/45'} animate-[sheet-fade_200ms_ease-out] motion-reduce:animate-none`} />
+    <div ref={root} inert={!open} className="fixed inset-0 z-[60]">
+      <div ref={scrim} onClick={onClose} aria-hidden="true" className={`absolute inset-0 ${below ? 'bg-black/15' : 'bg-black/45'}`} />
       <div
+        ref={sheet}
         role="dialog"
-        aria-modal="true"
+        aria-modal={!below}
         aria-label={title}
-        className={`glass absolute inset-x-0 bottom-0 rounded-t-[20px] px-4 pt-2.5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] ${clear ? 'max-h-[calc(100dvh-1rem-env(safe-area-inset-top)-(100vw-2rem)*9/16)]' : 'max-h-[85dvh]'} overflow-y-auto animate-[sheet-up_280ms_var(--ease-smooth)] motion-reduce:animate-none ${className}`}
+        tabIndex={-1}
+        className={`glass absolute inset-x-0 bottom-0 rounded-t-[20px] px-4 pt-2.5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] ${below ? 'max-h-full overscroll-contain' : 'max-h-[85dvh]'} overflow-y-auto outline-none ${className}`}
       >
-        <span aria-hidden="true" className="block mx-auto mb-2.5 w-9 h-1 rounded-full bg-base-content/25" />
-        <div className="flex items-center mb-3">
-          <h2 className="flex-1 font-semibold tracking-tight">{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="btn btn-sm btn-ghost btn-square">
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
-              <path d="M18 6 6 18M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-        {children}
+        <Held open={open}>
+          <span aria-hidden="true" className="block mx-auto mb-2.5 w-9 h-1 rounded-full bg-base-content/25" />
+          {!below && (
+            <div className="flex items-center mb-3">
+              <h2 className="flex-1 font-semibold tracking-tight">{title}</h2>
+              <button type="button" onClick={onClose} aria-label="Close" className="btn btn-sm btn-ghost btn-square">
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+          )}
+          {children}
+        </Held>
       </div>
     </div>,
     document.body,
