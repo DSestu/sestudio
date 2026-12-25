@@ -237,7 +237,6 @@ def test_options_say_how_long_a_file_takes_at_rates_too_slow_to_watch(
     client, root, short, monkeypatch
 ):
     shutil.copy(short, root / "Film.mp4")
-    monkeypatch.setattr(interpolate, "status", lambda: {"gpu": True})
     monkeypatch.setattr(interpolate, "costs", lambda: (1.0, 1.0))  # a slow GPU
     got = client.get(
         "/api/media/options", params={"url": "/api/downloaded/file?path=Film.mp4"}
@@ -248,14 +247,15 @@ def test_options_say_how_long_a_file_takes_at_rates_too_slow_to_watch(
     assert 0 < got["file_speeds"][1][0] < 2
 
 
-def test_options_time_the_gpu_only_once_ai_can_draw(client, root, short, monkeypatch):
+def test_a_server_without_a_gpu_never_measures_its_speed(
+    client, root, short, monkeypatch
+):
+    """Measuring runs the model: minutes on a CPU, for an answer it has no use for."""
     shutil.copy(short, root / "Film.mp4")
-    timed = []
-    monkeypatch.setattr(interpolate, "costs", lambda: timed.append(1))
-    for status in ({"disabled": True}, {"preparing": True}, {"gpu": False}):
-        monkeypatch.setattr(interpolate, "status", lambda found=status: found)
-        got = client.get(
-            "/api/media/options", params={"url": "/api/downloaded/file?path=Film.mp4"}
-        ).json()
-        assert got["file_speeds"] == []
-    assert timed == []
+    monkeypatch.setattr(interpolate, "status", lambda: {"gpu": False})
+    measured: list[int] = []
+    monkeypatch.setattr(interpolate, "costs", lambda: measured.append(1))
+    got = client.get(
+        "/api/media/options", params={"url": "/api/downloaded/file?path=Film.mp4"}
+    ).json()
+    assert got["file_speeds"] == [] and got["drawable_rates"] and not measured
