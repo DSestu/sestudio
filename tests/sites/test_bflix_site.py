@@ -359,7 +359,15 @@ def test_discover_cards_open_on_bflix_and_skip_unreleased(
 
     monkeypatch.setattr("sestudio.tmdb.genres", lambda kind: [])
     monkeypatch.setattr("sestudio.tmdb.discover", discover)
-    assert "release" not in [f.key for f in site.schema({})]
+    # Its own filters, not TMDB's: those are only for the TMDB page.
+    assert [f.key for f in site.schema({})] == [
+        "kind",
+        "sort",
+        "genres",
+        "years",
+        "score",
+        "votes",
+    ]
     got = site.discover({"kind": "tv", "release": "upcoming"}, 1)
     # Upcoming is never asked of TMDB: nothing unreleased plays.
     assert seen["to_date"]

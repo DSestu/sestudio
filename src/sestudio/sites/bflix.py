@@ -13,8 +13,8 @@ Every server carries the original audio only (English for most titles), so the
 site is VOSTFR at best: French subtitles come from two aggregators, and many
 titles have none.
 
-Its catalogue is TMDB's, the same filters and shelves, but its cards open on
-BFlix itself and only list titles already out.
+Its catalogue lists TMDB's titles, but its cards open on BFlix itself and only
+titles already out are listed.
 """
 
 from __future__ import annotations
@@ -32,7 +32,18 @@ import httpx
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from sestudio.catalogs import FilterField, TmdbCatalog, parallel
+from sestudio import tmdb
+from sestudio.catalogs import (
+    _FIRST_YEAR,
+    _RATING_SORT_MIN_VOTES,
+    _TMDB_SORTS,
+    FilterField,
+    TmdbCatalog,
+    _tmdb_sort,
+    parallel,
+    parse_range,
+    split,
+)
 from sestudio.config import tmdb_key
 from sestudio.http_client import BROWSER_UA, new_client
 from sestudio.models import Episode, SeasonCard, StreamSource, Subtitle
@@ -45,6 +56,8 @@ VIDNEST = "https://vidnest.fun"
 # The API host its bundle named when last checked; refresh() follows a move.
 API = "https://promox.vidnest.fun"
 TMDB = "https://api.themoviedb.org/3"
+_SORTS = [*_TMDB_SORTS[:2], ("vote_average.asc", "Lowest rated"), *_TMDB_SORTS[2:]]
+_VOTES = ["0", "50", "100", "200", "500", "1000"]
 # The constant vidnest's bundle shipped when this was written; refresh() keeps it current.
 DEFAULT_SECRET = "K3p8vQ2mX9rL5wZ0fN7bG1sH4tJ6dC9_y8S3wM1nQ5pL2"
 # vidnest's backends that play without a browser, best first: flixhq goes up
@@ -140,12 +153,113 @@ class BflixSite(ContentSite, TmdbCatalog):
 
     # --- Catalog --------------------------------------------------------------
 
+    # Its own filters rather than TMDB's (docs/SPEC-tmdb-discovery.md 3.8).
+
     def schema(self, values: dict[str, str]) -> list[FilterField]:
-        # Nothing unreleased plays, so there is no release filter to offer.
-        return [f for f in super().schema(values) if f.key != "release"]
+        kind = values.get("kind") if values.get("kind") in ("movie", "tv") else "movie"
+        genres = tmdb.genres(kind)
+        last = self._last_year()
+        # How several genres combine is only a question once there are several.
+        match = (
+            [
+                FilterField(
+                    "match",
+                    "Match",
+                    "select",
+                    [
+                        {"value": "any", "label": "Any picked genre"},
+                        {"value": "all", "label": "All picked genres"},
+                    ],
+                    default="any",
+                    modifies="genres",
+                )
+            ]
+            if len(split(values.get("genres", ""))) > 1
+            else []
+        )
+        return [
+            FilterField(
+                "kind",
+                "Type",
+                "select",
+                [
+                    {"value": "movie", "label": "Films"},
+                    {"value": "tv", "label": "Series"},
+                ],
+                default="movie",
+                reload=True,
+                lead="switch",
+            ),
+            FilterField(
+                "sort",
+                "Sort",
+                "select",
+                [{"value": v, "label": label} for v, label in _SORTS],
+                default="popularity.desc",
+                lead="menu",
+            ),
+            FilterField(
+                "genres",
+                "Genres",
+                "multi",
+                [{"value": str(g["id"]), "label": g["name"]} for g in genres],
+                quick=True,
+                reload=True,
+            ),
+            *match,
+            FilterField(
+                "years",
+                "Years",
+                "range",
+                default=f"{_FIRST_YEAR},{last}",
+                min=_FIRST_YEAR,
+                max=last,
+            ),
+            FilterField("score", "Score", "range", default="0,10", min=0, max=10),
+            FilterField(
+                "votes",
+                "Votes",
+                "select",
+                [{"value": v, "label": "Any" if v == "0" else f"{v}+"} for v in _VOTES],
+                default="0",
+            ),
+        ]
 
     def discover(self, values: dict[str, str], page: int) -> dict[str, Any]:
-        return super().discover({**values, "release": "out"}, page)
+        kind = values.get("kind") if values.get("kind") in ("movie", "tv") else "movie"
+        last = self._last_year()
+        lo, hi = parse_range(values.get("years", ""), _FIRST_YEAR, last)
+        from_date = f"{lo}-01-01" if lo > _FIRST_YEAR else ""
+        to_date = f"{hi}-12-31" if hi < last else ""
+        # Nothing unreleased plays.
+        today = date.today().isoformat()
+        to_date = min(to_date or today, today)
+        min_score, max_score = parse_range(values.get("score", ""), 0, 10)
+        sort = values.get("sort", "popularity.desc")
+        votes = values.get("votes", "0")
+        min_votes = int(votes) if votes.isdigit() else 0
+        note = ""
+        if not min_votes and sort.startswith("vote_average."):
+            min_votes = _RATING_SORT_MIN_VOTES
+            note = f"Rating sorts only list titles with {min_votes}+ votes."
+        joiner = "," if values.get("match") == "all" else "|"
+        res = tmdb.discover(
+            kind,
+            _tmdb_sort(kind, sort),
+            joiner.join(split(values.get("genres", ""))),
+            float(min_score),
+            float(max_score),
+            min_votes,
+            from_date,
+            to_date,
+            page,
+        )
+        return {
+            "cards": self._cards(res["results"]),
+            "page": res["page"],
+            "has_more": res["page"] < res["total_pages"],
+            "note": note,
+        }
 
     def _cards(self, results: list[dict[str, Any]]) -> list[dict[str, Any]]:
         out = [r for r in results if _aired(r["release_date"])]

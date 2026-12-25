@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import time
 from abc import ABC, abstractmethod
+from calendar import monthrange
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -30,7 +31,9 @@ T = TypeVar("T")
 class FilterField:
     key: str
     label: str
-    type: str  # "select" | "multi" | "range"
+    type: str  # "select" | "multi" | "range" | "preset"
+    # A range's options are its named values ("1990s"); an option's `hint` is
+    # read beside its label.
     options: list[dict[str, str]] = field(default_factory=list)
     # select: a value; multi: a comma-joined list ("" for none); range: "lo,hi".
     default: str = ""
@@ -46,6 +49,17 @@ class FilterField:
     # The field people reach for most (genres): shown as one-click chips
     # where the screen has room, rather than behind a dropdown.
     quick: bool = False
+    # Always first and never counted as a set filter: "switch" shows every
+    # option side by side, "menu" opens them.
+    lead: str = ""
+    # The options to show first; the others wait behind "more" ([] = all).
+    common: list[str] = field(default_factory=list)
+    # The multi this select says how to combine: drawn with it, not on its own.
+    modifies: str = ""
+    # One line under the choices, saying what the field also does.
+    hint: str = ""
+    # preset: the values of other fields that one tap sets, or removes.
+    sets: dict[str, str] = field(default_factory=dict)
 
 
 class Catalog(ABC):
@@ -71,7 +85,8 @@ class Catalog(ABC):
     @abstractmethod
     def discover(self, values: dict[str, str], page: int) -> dict[str, Any]:
         """One page of titles: {cards, page, has_more, note}. `note` says when
-        the catalogue ignored part of the request, or added to it ("" otherwise)."""
+        the catalogue ignored part of the request, or added to it ("" otherwise).
+        A catalogue that can count adds `total` and how it reads, `total_label`."""
 
 
 def card(
@@ -151,18 +166,73 @@ class TtlCache:
 _TMDB_SORTS = [
     ("popularity.desc", "Most popular"),
     ("vote_average.desc", "Top rated"),
-    ("vote_average.asc", "Lowest rated"),
     ("date.desc", "Newest"),
     ("date.asc", "Oldest"),
     ("title.asc", "Title A–Z"),
 ]
-_TMDB_VOTES = ["0", "50", "100", "200", "500", "1000"]
 # A rating sort needs a floor: without one, page after page is titles nobody
 # has heard of, rated 10 (or 0) by a single vote.
 _RATING_SORT_MIN_VOTES = 200
 # The genres Home shows a row for (TMDB movie genre ids).
 _TMDB_SHELF_GENRES = [28, 35, 878, 27, 16, 18]
 _FIRST_YEAR = 1900
+# TMDB stops counting a list just above this.
+_TMDB_COUNTS_TO = 20_000
+# A minimum score needs one too: 7+ from a handful of votes says nothing. Lower,
+# as is Top rated's over a recent period: new titles had less time to get votes.
+_SCORE_MIN_VOTES = 50
+# The genres to offer before the rest.
+_TMDB_COMMON_GENRES = {
+    "movie": [28, 35, 18, 27, 10749, 878, 53],
+    "tv": [80, 35, 18, 10759, 10765, 16, 9648],
+}
+# News, soaps and talk shows air daily, which makes them TMDB's most popular
+# series: left out of that list unless asked for.
+_TMDB_DAILY_GENRES = ["10763", "10766", "10767"]
+_TMDB_LANGUAGES = [
+    ("", "Any"),
+    ("fr", "French"),
+    ("en", "English"),
+    ("ko", "Korean"),
+    ("ja", "Japanese"),
+    ("es", "Spanish"),
+    ("it", "Italian"),
+    ("ar", "Arabic"),
+    ("zh", "Chinese"),
+    ("da", "Danish"),
+    ("nl", "Dutch"),
+    ("de", "German"),
+    ("hi", "Hindi"),
+    ("no", "Norwegian"),
+    ("pl", "Polish"),
+    ("pt", "Portuguese"),
+    ("ru", "Russian"),
+    ("sv", "Swedish"),
+    ("th", "Thai"),
+    ("tr", "Turkish"),
+]
+_RECENT_MONTHS = (3, 6, 12)
+_GOOD_AND_RECENT = {"years": "last:12", "score": "7,10"}
+
+
+def months_before(day: date, months: int) -> date:
+    """The same day *months* earlier, or that month's last day if it is shorter."""
+    year, month = divmod(day.year * 12 + day.month - 1 - months, 12)
+    return date(year, month + 1, min(day.day, monthrange(year, month + 1)[1]))
+
+
+def _count(kind: str, total: int) -> str:
+    """How many titles match, as read: "561 films"."""
+    noun = "series" if kind == "tv" else "film" if total == 1 else "films"
+    if total > _TMDB_COUNTS_TO:
+        return f"{_TMDB_COUNTS_TO:,}+ {noun}"
+    return f"{total:,} {noun}"
+
+
+def _recent_months(years: str) -> int:
+    """The months of a "last:N" period, 0 for any other value."""
+    n = years.removeprefix("last:")
+    return int(n) if n != years and n in map(str, _RECENT_MONTHS) else 0
 
 
 def _tmdb_sort(kind: str, sort: str) -> str:
@@ -194,6 +264,12 @@ class TmdbCatalog(Catalog):
         kind = values.get("kind") if values.get("kind") in ("movie", "tv") else "movie"
         genres = tmdb.genres(kind)
         last = self._last_year()
+        offered = {g["id"] for g in genres}
+        top_votes = (
+            _SCORE_MIN_VOTES
+            if _recent_months(values.get("years", ""))
+            else _RATING_SORT_MIN_VOTES
+        )
         # How several genres combine is only a question once there are several.
         match = (
             [
@@ -202,10 +278,11 @@ class TmdbCatalog(Catalog):
                     "Match",
                     "select",
                     [
-                        {"value": "any", "label": "Any picked genre"},
-                        {"value": "all", "label": "All picked genres"},
+                        {"value": "any", "label": "Any of these"},
+                        {"value": "all", "label": "All of these"},
                     ],
                     default="any",
+                    modifies="genres",
                 )
             ]
             if len(split(values.get("genres", ""))) > 1
@@ -222,24 +299,27 @@ class TmdbCatalog(Catalog):
                 ],
                 default="movie",
                 reload=True,
+                lead="switch",
             ),
             FilterField(
                 "sort",
                 "Sort",
                 "select",
-                [{"value": v, "label": label} for v, label in _TMDB_SORTS],
+                [
+                    {
+                        "value": v,
+                        "label": label,
+                        "hint": f"{top_votes}+ votes"
+                        if v.startswith("vote_average.")
+                        else "",
+                    }
+                    for v, label in _TMDB_SORTS
+                ],
                 default="popularity.desc",
+                lead="menu",
             ),
             FilterField(
-                "release",
-                "Release",
-                "select",
-                [
-                    {"value": "out", "label": "Released"},
-                    {"value": "upcoming", "label": "Coming soon"},
-                    {"value": "all", "label": "Any"},
-                ],
-                default="out",
+                "good-recent", "Good & recent", "preset", sets=dict(_GOOD_AND_RECENT)
             ),
             FilterField(
                 "genres",
@@ -248,26 +328,54 @@ class TmdbCatalog(Catalog):
                 [{"value": str(g["id"]), "label": g["name"]} for g in genres],
                 quick=True,
                 reload=True,
+                common=[str(g) for g in _TMDB_COMMON_GENRES[kind] if g in offered],
             ),
             *match,
             FilterField(
                 "years",
                 "Years",
                 "range",
+                [
+                    {"value": f"last:{n}", "label": f"Last {n} months"}
+                    for n in _RECENT_MONTHS
+                ]
+                + [
+                    {"value": f"{y},{y + 9}", "label": f"{y}s"}
+                    for y in range(2020, 1969, -10)
+                ]
+                + [{"value": f"{_FIRST_YEAR},1969", "label": "Before 1970"}],
                 default=f"{_FIRST_YEAR},{last}",
                 min=_FIRST_YEAR,
                 max=last,
+                reload=True,
             ),
-            FilterField("score", "Score", "range", default="0,10", min=0, max=10),
             FilterField(
-                "votes",
-                "Votes",
+                "language",
+                "Language",
+                "select",
+                [{"value": v, "label": label} for v, label in _TMDB_LANGUAGES],
+                common=[v for v, _ in _TMDB_LANGUAGES[:7]],
+                hint="The language it was made in.",
+            ),
+            FilterField(
+                "score",
+                "Score",
+                "select",
+                [{"value": "0,10", "label": "Any"}]
+                + [{"value": f"{n},10", "label": f"{n}+"} for n in range(6, 10)],
+                default="0,10",
+                hint=f"A minimum also asks for {_SCORE_MIN_VOTES}+ votes.",
+            ),
+            FilterField(
+                "release",
+                "Release",
                 "select",
                 [
-                    {"value": v, "label": "Any" if v == "0" else f"{v}+"}
-                    for v in _TMDB_VOTES
+                    {"value": "out", "label": "Out now"},
+                    {"value": "upcoming", "label": "Coming soon"},
+                    {"value": "all", "label": "Both"},
                 ],
-                default="0",
+                default="out",
             ),
         ]
 
@@ -298,45 +406,67 @@ class TmdbCatalog(Catalog):
 
     def discover(self, values: dict[str, str], page: int) -> dict[str, Any]:
         kind = values.get("kind") if values.get("kind") in ("movie", "tv") else "movie"
+        sort = values.get("sort", "")
+        if sort not in dict(_TMDB_SORTS):  # one an old link still carries
+            sort = "popularity.desc"
+        genres = split(values.get("genres", ""))
+        years = values.get("years", "")
+        score = values.get("score", "")
+        today = date.today()
         last = self._last_year()
-        lo, hi = parse_range(values.get("years", ""), _FIRST_YEAR, last)
-        from_date = f"{lo}-01-01" if lo > _FIRST_YEAR else ""
-        to_date = f"{hi}-12-31" if hi < last else ""
+        recent = _recent_months(years)
+        if recent:
+            from_date = months_before(today, recent).isoformat()
+            to_date = today.isoformat()
+        else:
+            lo, hi = parse_range(years, _FIRST_YEAR, last)
+            from_date = f"{lo}-01-01" if lo > _FIRST_YEAR else ""
+            to_date = f"{hi}-12-31" if hi < last else ""
         # Bound the request, not only the response: under a "Newest" sort every
         # title on page one would otherwise be an unreleased announcement.
         release = values.get("release", "out")
-        today = date.today()
         if release == "out":
             to_date = min(to_date or today.isoformat(), today.isoformat())
         elif release == "upcoming":
-            tomorrow = (today + timedelta(days=1)).isoformat()
-            from_date = max(from_date, tomorrow)
-        min_score, max_score = parse_range(values.get("score", ""), 0, 10)
-        sort = values.get("sort", "popularity.desc")
-        votes = values.get("votes", "0")
-        min_votes = int(votes) if votes.isdigit() else 0
-        note = ""
+            from_date = max(from_date, (today + timedelta(days=1)).isoformat())
+        min_score, _ = parse_range(score, 0, 10)
+        min_votes = 0
         # Upcoming titles have hardly any votes yet: a floor would list nothing.
-        if not min_votes and sort.startswith("vote_average.") and release != "upcoming":
-            min_votes = _RATING_SORT_MIN_VOTES
-            note = f"Rating sorts only list titles with {min_votes}+ votes."
-        joiner = "," if values.get("match") == "all" else "|"
+        if release != "upcoming":
+            if min_score:
+                min_votes = _SCORE_MIN_VOTES
+            if sort.startswith("vote_average."):
+                min_votes = _SCORE_MIN_VOTES if recent else _RATING_SORT_MIN_VOTES
+        left_out = (
+            kind == "tv"
+            and (
+                sort == "popularity.desc"
+                or _GOOD_AND_RECENT == {"years": years, "score": score}
+            )
+            and not set(genres) & set(_TMDB_DAILY_GENRES)
+        )
+        language = values.get("language", "")
         res = tmdb.discover(
             kind,
             _tmdb_sort(kind, sort),
-            joiner.join(split(values.get("genres", ""))),
-            float(min_score),
-            float(max_score),
-            min_votes,
-            from_date,
-            to_date,
-            page,
+            ("," if values.get("match") == "all" else "|").join(genres),
+            min_score=float(min_score),
+            min_votes=min_votes,
+            from_date=from_date,
+            to_date=to_date,
+            page=page,
+            original_language=language if language in dict(_TMDB_LANGUAGES) else "",
+            without_genres="|".join(_TMDB_DAILY_GENRES) if left_out else "",
         )
         return {
             "cards": self._cards(res["results"]),
             "page": res["page"],
             "has_more": res["page"] < res["total_pages"],
-            "note": note,
+            "total": res["total"],
+            "total_label": _count(kind, res["total"]),
+            "note": "News, talk shows and soaps are left out. Pick their genre to see them."
+            if left_out
+            else "",
         }
 
     def shelves(self) -> list[dict[str, Any]]:

@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { FilterField } from '../../api'
 import { pickCatalog } from '../../useCatalogs'
-import { typedRange, valueOf, withValue } from './values'
+import {
+  folded, labelOf, offered, presetOn, quickOptions, setValues, toggled, togglePreset, typedRange, valueOf, withValue,
+} from './values'
 
 const sort: FilterField = {
   key: 'sort', label: 'Sort', type: 'select', options: [], default: 'trending',
   min: 0, max: 0, step: 1, reload: false, max_selected: 0, quick: false,
+  lead: '', common: [], modifies: '', hint: '', sets: {},
 }
 
 describe('catalogue filter values', () => {
@@ -43,6 +46,61 @@ describe('typing into a range', () => {
 
   it('ignores an emptied field', () => {
     expect(typedRange(years, '1995,2031', 0, '', true)).toBeNull()
+  })
+})
+
+describe('what is set', () => {
+  const opts = (...pairs: string[][]) => pairs.map(([value, label]) => ({ value, label }))
+  const kind: FilterField = { ...sort, key: 'kind', lead: 'switch', default: 'movie', options: opts(['movie', 'Films'], ['tv', 'Series']) }
+  const genres: FilterField = {
+    ...sort, key: 'genres', label: 'Genres', type: 'multi', quick: true, default: '', common: ['3', '1'],
+    options: opts(['1', 'Action'], ['2', 'Crime'], ['3', 'Drama'], ['4', 'War']),
+  }
+  const match: FilterField = { ...sort, key: 'match', default: 'any', modifies: 'genres', options: opts(['any', 'Any'], ['all', 'All']) }
+  const years: FilterField = {
+    ...sort, key: 'years', label: 'Years', type: 'range', default: '1900,2031', min: 1900, max: 2031,
+    options: opts(['last:12', 'Last 12 months'], ['1990,1999', '1990s']),
+  }
+  const score: FilterField = { ...sort, key: 'score', label: 'Score', default: '0,10', options: opts(['0,10', 'Any'], ['7,10', '7+']) }
+  const preset: FilterField = { ...sort, key: 'good', type: 'preset', sets: { years: 'last:12', score: '7,10' } }
+  const fields: FilterField[] = [kind, { ...sort, lead: 'menu' }, preset, genres, match, years, score]
+
+  it('gives each genre and each filter a pill, but not the first row', () => {
+    const set = setValues(fields, { kind: 'tv', sort: 'new', genres: '2,4', match: 'all', years: '1990,1999', score: '7,10' })
+    expect(set.map(s => s.label)).toEqual(['Crime', 'War', '1990s', 'Score 7+'])
+    expect(set.map(s => s.without)).toEqual(['4', '2', '1900,2031', '0,10'])
+  })
+
+  it('names a typed range', () => {
+    expect(['1995,2031', '1900,1960', '1995,1998', '1995,1995'].map(v => labelOf(years, v))).toEqual(['≥ 1995', '≤ 1960', '1995–1998', '1995'])
+  })
+
+  it('taps a genre on and off, and a single choice back to its default', () => {
+    expect(toggled(genres, '2', '4')).toBe('2,4')
+    expect(toggled(genres, '2,4', '2')).toBe('4')
+    expect(toggled(years, 'last:12', 'last:12')).toBe('1900,2031')
+  })
+
+  it('sets and removes both filters of Good & recent, and leaves the rest', () => {
+    const on = togglePreset(preset, fields, { genres: '2', years: '1990,1999' })
+    expect(on).toEqual({ genres: '2', years: 'last:12', score: '7,10' })
+    expect(presetOn(preset, fields, on)).toBe(true)
+    expect(presetOn(preset, fields, { ...on, score: '8,10' })).toBe(false)
+    expect(togglePreset(preset, fields, on)).toEqual({ genres: '2' })
+  })
+
+  it('shows picked genres first, then the common ones', () => {
+    expect(quickOptions(genres, '2').map(o => o.label)).toEqual(['Crime', 'Drama', 'Action'])
+  })
+
+  it('folds the long tail but never a picked choice', () => {
+    expect(folded(genres, '4')).toEqual({ shown: [genres.options[0], genres.options[2], genres.options[3]], more: 1 })
+    expect(folded(score, '0,10').more).toBe(0)
+  })
+
+  it('drops what an old link carries and the catalogue no longer offers', () => {
+    expect(offered(fields, { votes: '200', sort: 'gone', score: '3,8', genres: '2,99', years: '1995,2031', kind: 'tv' }))
+      .toEqual({ genres: '2', years: '1995,2031', kind: 'tv' })
   })
 })
 

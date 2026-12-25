@@ -539,11 +539,14 @@ def discover(
     from_date: str = "",
     to_date: str = "",
     page: int = 1,
+    original_language: str = "",
+    without_genres: str = "",
 ) -> dict[str, Any]:
     """Browse the TMDB catalogue with the filters the TMDB site itself offers.
 
     `genres` is a list of TMDB genre ids: comma-separated for titles in all of
-    them, pipe-separated for titles in any. `from_date`/`to_date`
+    them, pipe-separated for titles in any; `without_genres` leaves out titles
+    in any of its own. `from_date`/`to_date`
     bound the release date as ``YYYY-MM-DD``, "" meaning "open". Not cached:
     discover pages are cheap, paginated and change with every filter tweak.
     """
@@ -563,6 +566,10 @@ def discover(
     }
     if genres:
         params["with_genres"] = genres
+    if without_genres:
+        params["without_genres"] = without_genres
+    if original_language:
+        params["with_original_language"] = original_language
     if min_score > 0:
         params["vote_average.gte"] = min_score
     if max_score < 10:
@@ -590,6 +597,7 @@ def discover(
     return {
         "page": payload.get("page") or 1,
         "total_pages": payload.get("total_pages") or 1,
+        "total": payload.get("total_results") or 0,
         "results": [_light_card(r, kind) for r in payload.get("results") or []],
     }
 

@@ -8,7 +8,7 @@ import { currentParams, patchParams } from '../nav'
 import BrowseList from './BrowseList'
 import CatalogFilters from './discover/CatalogFilters'
 import SourcePicker from './discover/SourcePicker'
-import { withValue } from './discover/values'
+import { offered } from './discover/values'
 import LayoutToggle from './LayoutToggle'
 import MediaRow from './MediaRow'
 import PosterGrid from './PosterGrid'
@@ -47,6 +47,7 @@ interface Fetched {
   page: number
   hasMore: boolean
   note: string
+  count: string
 }
 
 /**
@@ -104,15 +105,7 @@ export default function DiscoverPanel({ catalogs, catalogId, onOpenCard, onSearc
         // Drop what the catalogue no longer offers (a genre of the other kind,
         // a parameter left over from another catalogue).
         setValues(prev => {
-          const next: CatalogValues = {}
-          for (const f of fields) {
-            const v = prev[f.key]
-            if (v === undefined) continue
-            const kept = f.type === 'multi'
-              ? v.split(',').filter(x => f.options.some(o => o.value === x)).join(',')
-              : v
-            if (kept !== '' || f.type !== 'multi') next[f.key] = kept
-          }
+          const next = offered(fields, prev)
           return JSON.stringify(next) === JSON.stringify(prev) ? prev : next
         })
       })
@@ -157,7 +150,7 @@ export default function DiscoverPanel({ catalogs, catalogId, onOpenCard, onSearc
     let cancelled = false
     discoverCatalog(catalogId, values, 1)
       .then(res => {
-        if (!cancelled) setFetched({ key: valuesKey, cards: res.cards, page: res.page, hasMore: res.has_more, note: res.note })
+        if (!cancelled) setFetched({ key: valuesKey, cards: res.cards, page: res.page, hasMore: res.has_more, note: res.note, count: res.total_label ?? '' })
       })
       .catch(e => { if (!cancelled) setError(String(e.message ?? e)) })
     return () => { cancelled = true }
@@ -242,8 +235,9 @@ export default function DiscoverPanel({ catalogs, catalogId, onOpenCard, onSearc
         <CatalogFilters
           fields={fields}
           values={values}
-          onChange={(f, v) => change(withValue(values, f, v))}
+          onChange={change}
           onClear={() => change({})}
+          count={current?.count ?? ''}
           onOpenSheet={() => { sheetOpenedAt.current = window.location.hash }}
         />
       )}
