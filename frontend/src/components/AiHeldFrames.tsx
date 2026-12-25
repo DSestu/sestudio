@@ -1,18 +1,20 @@
 /** How many frames a drawing may be held and still be drawn across as one by
  *  AI: anime draws on twos and threes. The server's `ai_max_hold`, shown in
  *  the settings and under the player's frame rate. */
-export default function AiHeldFrames({ id, value, onChange, className }: {
+export default function AiHeldFrames({ id, value, onChange, className, disabled }: {
   id: string
   value: number
   onChange: (hold: number) => void
   /** Only the select, styled by the caller: a Settings row brings its own label and help. */
   className?: string
+  disabled?: boolean
 }) {
   const select = (
     <select
       id={id}
       className={className ?? 'select select-bordered select-sm w-full max-w-xs'}
       value={value}
+      disabled={disabled}
       onChange={e => onChange(Number(e.target.value))}
     >
       <option value={0}>Off</option>

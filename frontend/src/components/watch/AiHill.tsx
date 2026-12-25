@@ -34,7 +34,7 @@ void main() {
   o = mix(o, vec4(pink, 1.0), line * (1.0 - 0.6 * inside.y));
 }`
 
-/** The Player card's bar while AI can draw (docs/SPEC-perf-panel.md): flat at
+/** The Playback panel's frame buffer (docs/SPEC-playback-panel.md): flat at
  *  the source's frame rate, a hill where the frames are AI's. Outlined: ready
  *  on the server; filled: in the browser. The left edge is what plays now. */
 export default function AiHill({ pieces, speed, controls, bad }: {
@@ -87,7 +87,9 @@ export default function AiHill({ pieces, speed, controls, bad }: {
       shown.filter(p => p.end > position - 6 && p.start < position + WINDOW + 6).slice(0, MAX).forEach((p, i) => {
         data.set([px(p.start), px(p.start + (p.end - p.start) * p.drawn), px(p.start + (p.end - p.start) * p.held)], i * 3)
       })
-      base.current!.style.transform = `scaleX(${Math.max(0, Math.min(1, buffered / WINDOW))})`
+      // Gone already when a last frame comes in as the bar leaves.
+      if (!base.current) return
+      base.current.style.transform = `scaleX(${Math.max(0, Math.min(1, buffered / WINDOW))})`
       const key = `${w} ${h} ${dpr} ${data.map(v => Math.round(v * 20))}`
       if (!gl || !at || !w || key === was) return
       was = key
@@ -109,7 +111,7 @@ export default function AiHill({ pieces, speed, controls, bad }: {
   }, [])
 
   return (
-    <div ref={box} aria-hidden="true" className="relative h-6">
+    <div ref={box} aria-hidden="true" className="relative h-13">
       <div className="absolute inset-x-0 bottom-0 h-1 overflow-hidden rounded-full bg-base-content/14">
         <i ref={base} className={`absolute inset-0 origin-left rounded-full ${bad ? 'bg-error' : 'bg-base-content/72'}`} />
       </div>

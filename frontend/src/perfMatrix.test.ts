@@ -1,82 +1,107 @@
 import { describe, expect, it } from 'vitest'
-import { cellStatus, verdictOf, type Cell, type Situation } from './perfMatrix'
+import { cellTrouble, verdictOf, type Cell, type Situation } from './perfMatrix'
 
-// The mockups' table: bandwidth (Mb/s) and GPU speed per quality and rate.
+// Bandwidth (Mb/s) and GPU speed per quality and rate.
 const G: Record<number, Record<number, [number, number | null]>> = {
   720: { 24: [3.2, null], 30: [3.6, 3.0], 48: [4.9, 1.9], 60: [5.5, 1.5] },
   1080: { 24: [6.0, null], 30: [6.7, 1.25], 48: [8.5, 0.9], 60: [9.5, 0.7] },
   2160: { 24: [13.2, null], 30: [14.8, 0.5], 48: [18.7, 0.3], 60: [20.9, 0.25] },
 }
-const cells = (rates: number[], source = 24): Cell[] => Object.entries(G).flatMap(([h, row]) =>
-  rates.map(r => ({ height: +h, rate: r, drawn: r > source, bps: row[r][0] * 1e6, speed: r > source ? row[r][1] : null })))
-const L = 14e6
-const at = (all: Cell[], h: number, r: number) => all.find(c => c.height === h && c.rate === r)!
-const base = (all: Cell[], h: number, r: number, over: Partial<Situation> = {}): Situation => ({
-  cells: all, current: at(all, h, r), link: L, behind: false, aiShown: true, serverAhead: 40, working: true, clientAhead: 25,
-  sourceFps: 24, preparing: false, hasAi: all.some(c => c.drawn), ...over,
+const cells: Cell[] = Object.entries(G).flatMap(([h, row]) =>
+  Object.entries(row).map(([r, [bps, speed]]) => ({ height: +h, rate: +r, drawn: +r > 24, bps: bps * 1e6, speed })))
+const at = (h: number, r: number) => cells.find(c => c.height === h && c.rate === r)!
+const base = (h: number, r: number, over: Partial<Situation> = {}): Situation => ({
+  failed: false, paused: false, cells, current: at(h, r), height: h, best: h === 2160, link: 30e6, behind: false,
+  aiShown: true, aiIn: null, serverAhead: 40, working: true, clientAhead: 25, sourceFps: 24, shown: r,
+  dropped: { lately: 0, minute: 0 }, ...over,
 })
+const say = (s: Situation) => { const v = verdictOf(s); return [v.title, v.line, v.fix] }
 
-describe('cellStatus', () => {
-  const all = cells([24, 30, 48, 60])
-  it('reads the mockup matrix', () => {
-    const word = (h: number, r: number) => cellStatus(at(all, h, r), L, 24).word
-    expect([word(720, 60), word(1080, 48), word(2160, 24), word(2160, 30)]).toEqual(['Fits', '24 fps', 'Tight', "Won't fit"])
+describe('cellTrouble', () => {
+  it('says why a choice would not play well, and nothing when it would', () => {
+    const why = (h: number, r: number) => cellTrouble(at(h, r), 14e6, 24)
+    expect(why(720, 60)).toBeNull()
+    expect(why(1080, 48)).toBe('too heavy for the GPU, plays at 24 fps')
+    expect(why(2160, 24)).toBe('close to what your connection carries')
+    expect(why(2160, 30)).toBe("needs 14.8 Mb/s, more than your connection's 14.0")
+    expect(cellTrouble({ ...at(720, 60), speed: 1.1 }, 14e6, 24)).toBe('close to what the GPU can draw')
+    // Nothing measured yet: nothing to warn of.
+    expect(cellTrouble(at(2160, 24), null, 24)).toBeNull()
   })
 })
 
 describe('verdictOf', () => {
-  const all = cells([24, 30, 48, 60])
-
-  it('names the GPU, and the settings that keep AI frames on screen', () => {
-    const v = verdictOf(base(all, 1080, 48, { behind: true }))
-    expect(v.tone).toBe('warn')
-    expect(v.lead).toBe('AI frames are the slow part: the GPU draws 1080p48 at 0.9× real time, so you see the source’s 24 fps.')
-    expect(v.hint).toBe('720p48 or 1080p30 keep the AI frames on screen.')
+  it('nothing plays: offers another source, whatever else is wrong', () => {
+    expect(say(base(1080, 24, { failed: true, paused: true, clientAhead: 0 })))
+      .toEqual(['Nothing is playing', 'No source answered.', { to: 'source' }])
   })
 
-  it('names the server only while it is making video', () => {
+  it('paused comes before what the server or the buffer are at', () => {
+    expect(say(base(1080, 30, { paused: true, serverAhead: 0, clientAhead: 0, shown: 0 }))).toEqual(['Paused', '1080p at 30 fps', undefined])
+  })
+
+  it('a player asking for nothing is not a slow server', () => {
     const stuck = { serverAhead: 0, clientAhead: 0 }
-    expect(verdictOf(base(all, 1080, 48, stuck)).key).toMatch(/^server/)
-    expect(verdictOf(base(all, 1080, 48, { ...stuck, working: false })).key).toMatch(/^idle/)
+    expect(say(base(1080, 24, { ...stuck, working: false }))).toEqual(['Waiting for the player', 'Press play.', undefined])
     // An older server doesn't say.
-    expect(verdictOf(base(all, 1080, 48, { ...stuck, working: null })).key).toMatch(/^server/)
+    expect(verdictOf(base(1080, 24, { ...stuck, working: null })).kind).toBe('server')
   })
 
-  it('names the connection, and what fits at the same rate', () => {
-    const v = verdictOf(base(all, 2160, 48, { link: 13.6e6 }))
-    expect(v.lead).toBe('Your connection is the slow part: 13.6 Mb/s, but 2160p48 needs 18.7.')
-    expect(v.hint).toBe('The buffer is draining; 720p48 fits.')
-    expect(v.shortHint).toBe('Try 720p48.')
+  it('a slow server: why, and the next choice down', () => {
+    expect(say(base(1080, 24, { serverAhead: 2, busy: { label: 'CPU', value: 97.4 } })))
+      .toEqual(['The server can’t keep up', '2 s ready, CPU at 97%', { to: 'height', height: 720 }])
+    // Already the lowest quality: a lower rate.
+    expect(verdictOf(base(720, 48, { serverAhead: 2 })).fix).toEqual({ to: 'rate', rate: 30 })
+    // Already the lightest: no button.
+    expect(verdictOf(base(720, 24, { serverAhead: 2 })).fix).toBeUndefined()
   })
 
-  it('offers more when nothing limits', () => {
-    expect(verdictOf(base(all, 720, 48)).lead).toBe('AI frames on screen: the GPU draws 720p48 at 1.9× real time, with room to spare.')
-    expect(verdictOf(base(all, 1080, 24)).hint).toBe('Your connection could carry 1080p30 with AI.')
+  it('a slow connection: what it needs, and what fits', () => {
+    expect(say(base(2160, 48, { link: 13.6e6 })))
+      .toEqual(['Your connection is too slow', 'needs 18.7, you have 13.6 Mb/s', { to: 'height', height: 720 }])
+    expect(verdictOf(base(720, 24, { link: 1e6 })).fix).toBeUndefined()
   })
 
-  it('says AI frames are on their way until they are on screen', () => {
-    const v = verdictOf(base(all, 720, 48, { aiShown: false }))
-    expect(v.lead).toBe('AI frames on their way: the GPU draws 720p48 at 1.9× real time.')
-    expect(v.hint).toBe('You see the source’s 24 fps until then.')
-    expect(v.shortLead).toMatch(/^AI frames on their way/)
+  it('a GPU behind: the best rate that fits at this quality', () => {
+    expect(say(base(1080, 60, { behind: true })))
+      .toEqual(['60 fps is too heavy', 'Playing at 24 fps instead.', { to: 'rate', rate: 30 }])
   })
 
-  it('keeps one key while only the figures change', () => {
-    const a = verdictOf(base(all, 2160, 48, { link: 13.6e6 }))
-    const b = verdictOf(base(all, 2160, 48, { link: 13.8e6 }))
-    expect(a.lead).not.toBe(b.lead)
-    expect(a.key).toBe(b.key)
+  it('a buffer filling comes before the frames dropped or missing meanwhile', () => {
+    expect(say(base(1080, 24, { clientAhead: 3.2, shown: 0, dropped: { lately: 3, minute: 3 } })))
+      .toEqual(['Filling the buffer', '3 s so far', undefined])
   })
 
-  it('without AI, says how the next quality up fares', () => {
-    expect(verdictOf(base(cells([24]), 1080, 24)).hint).toBe('2160p would be tight on your connection.')
-    const thirty = cells([24, 30], 30)
-    expect(verdictOf(base(thirty, 1080, 30, { sourceFps: 30 })).hint).toBe("2160p at 30 fps won't fit; at 24 fps it would be tight.")
+  it('dropped frames are named with the server and the connection fine', () => {
+    expect(say(base(1080, 24, { dropped: { lately: 2, minute: 12 } })))
+      .toEqual(['This device is dropping frames', '12 in the last minute', { to: 'height', height: 720 }])
+    // The last ones are over 10 s old.
+    expect(verdictOf(base(1080, 24, { dropped: { lately: 0, minute: 12 } })).kind).toBe('smooth')
   })
 
-  it('while AI is being set up, says so', () => {
-    const v = verdictOf(base(cells([24]), 1080, 24, { preparing: true }))
-    expect(v.hint).toBe('AI frame rates are being set up.')
-    expect(v.shortLead).toBe('AI frame rates are being set up.')
+  it('is never smooth at 0 fps shown', () => {
+    expect(say(base(1080, 24, { shown: 0 }))).toEqual(['Waiting for the player', 'No new frames on screen yet.', undefined])
+    expect(verdictOf(base(1080, 24, { shown: 0, dropped: { lately: 24, minute: 24 } })).kind).toBe('drops')
+    // Before the first count, nothing says it is stuck.
+    expect(verdictOf(base(1080, 24, { shown: null })).kind).toBe('smooth')
+  })
+
+  it('AI frames on their way: when they start', () => {
+    expect(say(base(720, 48, { aiShown: false, aiIn: 6.2 }))).toEqual(['48 fps starts in 7 s', 'Playing 24 fps until then.', undefined])
+    expect(verdictOf(base(720, 48, { aiShown: false })).title).toBe('48 fps starts soon')
+    // Its moment came, and the player has yet to say so.
+    expect(verdictOf(base(720, 48, { aiShown: false, aiIn: 0 })).title).toBe('48 fps starts soon')
+  })
+
+  it('smooth: what is on screen, and where it comes from', () => {
+    expect(say(base(720, 48))).toEqual(['Playing smoothly', '720p at 48 fps, with AI frames', undefined])
+    expect(say(base(2160, 24))).toEqual(['Playing smoothly', '2160p at 24 fps, same as the source', undefined])
+    expect(say(base(1080, 24))).toEqual(['Playing smoothly', '1080p at 24 fps', undefined])
+  })
+
+  it('a video the server cannot measure still gets one', () => {
+    const blind = { cells: [], current: null, link: null, serverAhead: null, working: null, sourceFps: 0 }
+    expect(say(base(1080, 24, { ...blind }))).toEqual(['Playing smoothly', '1080p', undefined])
+    expect(verdictOf(base(1080, 24, { ...blind, dropped: { lately: 1, minute: 1 } })).fix).toBeUndefined()
   })
 })

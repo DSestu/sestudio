@@ -16,11 +16,13 @@ interface Props {
   onPlay: (ep: EpisodeDetail) => void
   onPlayOther: (season: ShowSeason, ep: EpisodeDetail) => void
   onNext: () => void
-  /** Shuffle is on (the same setting as the Playback panel's toggle). */
   shuffle?: boolean
   /** The pick Next plays, outlined in the grid while shuffle is on. */
   nextNumber?: number
   onShuffle?: (on: boolean) => void
+  /** The next episode plays by itself when one ends. */
+  autoplay?: boolean
+  onAutoplay?: (on: boolean) => void
   /** Open the list (the Episodes item, or a tap on touch). */
   onOpen: () => void
   /** Hidden while the sheet is open over it, or pinned. */
@@ -43,7 +45,7 @@ export const ShuffleIcon = () => (
  */
 export default function PlaylistRail({
   season, episodes, seasons, seasonLists, currentNumber, nextLabel, watchOf, onPlay, onPlayOther,
-  onNext, shuffle, nextNumber, onShuffle, onOpen, hidden, leaving,
+  onNext, shuffle, nextNumber, onShuffle, autoplay, onAutoplay, onOpen, hidden, leaving,
 }: Props) {
   const groups = (seasons.length > 1 ? seasons : [{ season_number: season, page_url: '', source: '', current: true }]).map(s => ({
     s,
@@ -129,6 +131,19 @@ export default function PlaylistRail({
         >
           <ShuffleIcon />
           Shuffle
+        </button>
+      )}
+      {onAutoplay && (
+        <button
+          type="button"
+          aria-pressed={!!autoplay}
+          title="Autoplay: the next episode starts when this one ends"
+          onClick={() => onAutoplay(!autoplay)}
+          className={`w-full rounded-[10px] py-1 text-[11px] font-medium transition-colors ${
+            autoplay ? 'bg-primary/22 text-primary' : 'bg-white/6 text-base-content/65 hover:text-base-content'
+          }`}
+        >
+          Autoplay
         </button>
       )}
       <div className="flex-1 min-h-0 w-full overflow-y-auto [scrollbar-width:none] flex flex-col gap-2 pt-1">

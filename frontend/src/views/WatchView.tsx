@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FocusEvent, type RefObject } from 'react'
 import { togglePlaylistCollapsed, usePlaylistCollapsed } from '../playlistCollapsed'
 import type {
   AppSettings, DownloadDestination, DownloadItem, EpisodeDetail, SeasonDetail,
@@ -22,7 +22,6 @@ import PageHeader, { Segmented } from '../components/PageHeader'
 import TitleHeader from '../components/season/TitleHeader'
 import BottomSheet from '../components/watch/BottomSheet'
 import MissingVersions from '../components/watch/MissingVersions'
-import SmoothnessReadout from '../components/watch/SmoothnessReadout'
 import { useTvNow } from '../tvNow'
 import EpisodeList from '../components/watch/EpisodeList'
 import PlaylistRail from '../components/watch/PlaylistRail'
@@ -31,8 +30,8 @@ import { useChannelVideos } from '../useChannelVideos'
 import { VideoSide } from '../components/watch/VideoSide'
 import { useVideoNext } from '../useVideoNext'
 import OutputSwitcher from '../components/watch/OutputSwitcher'
-import BrowserPerformance from '../components/watch/BrowserPerformance'
-import PlaybackPickers from '../components/PlaybackPickers'
+import PlaybackPanel from '../components/watch/PlaybackPanel'
+import Popover from '../components/watch/Popover'
 import SourcesPanel from '../components/watch/SourcesPanel'
 import WhereSwitch from '../components/watch/WhereSwitch'
 import DropCard from '../components/watch/DropCard'
@@ -77,7 +76,6 @@ const MOBILE_TABS = ['episodes', 'about'] as const
 type MobileTab = (typeof MOBILE_TABS)[number]
 /** A film or a video has no episodes to list. */
 const SINGLE_TABS = ['about'] as const
-const PLAYBACK_OPEN_KEY = 'watch.playbackOpen'
 /** Set while the sources are open across a site switch (session only). */
 const SOURCES_OPEN_KEY = 'watch.sourcesOpen'
 /** The language order, the same on every site. */
@@ -88,7 +86,18 @@ const LANG_CATS = [
   { id: 'vost', label: 'VOST', codes: ['vostfr', 'vosta', 'vo'] },
 ]
 const catOf = (lang: string) => LANG_CATS.find(c => c.codes.includes(lang))
-const isDesktop = () => matchMedia('(min-width: 64rem)').matches
+const DESKTOP = '(min-width: 64rem)'
+const useWide = () => useSyncExternalStore(
+  cb => { const m = matchMedia(DESKTOP); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb) },
+  () => matchMedia(DESKTOP).matches,
+)
+
+/** Brings the player to the top of the phone, with room at the page's end to do
+ *  so on a short page. Mounted ahead of the sheet, which then opens under it. */
+function PlayerToTop({ column }: { column: RefObject<HTMLElement | null> }) {
+  useLayoutEffect(() => { column.current?.scrollIntoView({ block: 'start' }) }, [column])
+  return <div aria-hidden="true" className="h-[70dvh]" />
+}
 
 interface Props {
   pageUrl: string
@@ -166,6 +175,7 @@ export default function WatchView({
   // close 150 ms after leaving. Pinned, it is a column again. On touch there
   // is no hover, so the rail is tapped open and a dimmed player closes it.
   const fine = useFinePointer()
+  const wide = useWide()
   const [peek, setPeek] = useState(false)
   const peekTimer = useRef<number | undefined>(undefined)
   const [lastCollapsed, setLastCollapsed] = useState(collapsed)
@@ -201,10 +211,9 @@ export default function WatchView({
     return carried
   })
   const sheetBox = useRef<HTMLDivElement>(null)
-  /** The Playback controls folded open under the line (desktop), remembered. */
-  const [playbackOpen, setPlaybackOpen] = useState(() => localStorage.getItem(PLAYBACK_OPEN_KEY) === '1')
-  /** The Playback sheet (phone). */
-  const [playbackSheet, setPlaybackSheet] = useState(false)
+  /** The Playback panel: a popover on desktop, a sheet under the player on phone. */
+  const [playbackOpen, setPlaybackOpen] = useState(false)
+  const playbackButton = useRef<HTMLButtonElement>(null)
   /** The performance graphs under the smoothness readout. */
   /** Missing-language cards put away with "Keep watching in …", as "episode:lang". */
   const [keptLangs, setKeptLangs] = useState<string[]>([])
@@ -557,9 +566,6 @@ export default function WatchView({
   )
   const nextAt = order ? nextInOrder(order, index) : index + 1 < playlist.length ? index + 1 : null
   const nextEp = nextAt === null ? undefined : playlist[nextAt]
-  const shuffleLeft = order
-    ? order.slice(order.indexOf(index) + 1).filter(i => !watch[episodeKey(playlist[i])]?.watched).length
-    : 0
   // What the TV plays: the rest of the order, the current episode first.
   const castFrom = order && order.includes(index) ? order.slice(order.indexOf(index)).map(i => playlist[i]) : null
   // Stable: VideoPane's countdown timer restarts whenever this identity changes.
@@ -665,7 +671,6 @@ export default function WatchView({
       downloadedSource,
     )
   const source = active ? sources[active] : null
-  const hasPerf = source !== null
   // A host stopped while playing: the next one that answered takes over after a
   // countdown the viewer can cancel (then nothing plays until they pick one).
   const nextHost = lost
@@ -992,6 +997,8 @@ export default function WatchView({
       shuffle={shuffleOn}
       nextNumber={nextNumber}
       onShuffle={setShuffle}
+      autoplay={autoplay}
+      onAutoplay={setAutoplay}
     />
   )
 
@@ -1016,7 +1023,7 @@ export default function WatchView({
       type="button"
       onClick={handleDownload}
       disabled={checked.size === 0 || submitting || loading}
-      className={`btn btn-primary btn-sm ${className}`}
+      className={`btn btn-sm ${className}`}
     >
       <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden="true">
         <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
@@ -1105,43 +1112,10 @@ export default function WatchView({
       window.removeEventListener('pointerdown', onDown)
     }
   }, [sourcesOpen])
-  const togglePlayback = () => {
-    if (!isDesktop()) { setPlaybackSheet(true); return }
-    setPlaybackOpen(o => {
-      localStorage.setItem(PLAYBACK_OPEN_KEY, o ? '0' : '1')
-      return !o
-    })
-  }
-
+  const closePlayback = useCallback(() => setPlaybackOpen(false), [])
   const episodeLabel = current && !detail?.is_film
     ? `E${String(current.number).padStart(2, '0')} · ${current.title}`
     : seriesName
-
-  const autoplayToggle = (
-    <label className="flex items-center gap-2 cursor-pointer text-sm text-base-content/70">
-      <input
-        type="checkbox"
-        className="toggle toggle-primary toggle-sm"
-        checked={autoplay}
-        onChange={e => setAutoplay(e.target.checked)}
-      />
-      Autoplay next
-    </label>
-  )
-  const shuffleToggle = (
-    <label className="flex items-center gap-2 cursor-pointer text-sm text-base-content/70">
-      <input
-        type="checkbox"
-        className="toggle toggle-primary toggle-sm"
-        checked={shuffle}
-        onChange={e => setShuffle(e.target.checked)}
-      />
-      <span>
-        Shuffle
-        {shuffleOn && <small className="block text-xs text-base-content/50">Unwatched first · {shuffleLeft} left</small>}
-      </span>
-    </label>
-  )
 
   // Audio tracks, for the copy on disk. Only shown when the file actually has a
   // choice to make, and only while it is the thing playing — a streamed host
@@ -1149,10 +1123,10 @@ export default function WatchView({
   // chosen track (no browser can pick one), so the first use of a track pauses
   // briefly and later ones are instant.
   const audioPicker = active === DOWNLOADED_PROVIDER && downloadedAudio.length > 1 && (
-    <label className="flex items-center gap-2 text-sm">
-      <span className="text-base-content/60">Audio</span>
+    <label className="mt-2.5 flex items-center justify-between gap-2.5 text-base-content/75">
+      Audio
       <select
-        className="select select-sm select-bordered"
+        className="select select-sm select-bordered w-auto max-w-54 max-lg:h-11 text-base-content"
         value={audioTrack}
         onChange={e => setAudioIndex(Number(e.target.value))}
       >
@@ -1170,7 +1144,7 @@ export default function WatchView({
   // Chromium-only, so hidden elsewhere.
   const popOut = !pipWindow && isDocumentPiPSupported() && (
     <button
-      className="btn btn-sm btn-ghost btn-square"
+      className="btn btn-sm btn-ghost btn-square max-lg:size-11"
       onClick={() => { void openDocumentPiP() }}
       title="Pop out: play in a floating window that stays on top"
       aria-label="Pop out"
@@ -1181,24 +1155,24 @@ export default function WatchView({
     </button>
   )
 
-  // Everything about how the browser plays: the desktop row and the phone sheet.
-  const playbackControls = (
-    <>
-      <PlaybackPickers
-        screen="browser"
-        url={source?.url}
-        enabled={source !== null}
-        playing={controls?.qualities}
-        now={controls?.mode}
-        hold={settings.ai_max_hold}
-        onHold={hold => void onUpdateSettings({ ai_max_hold: hold })}
-      />
+  const playbackShown = playbackOpen && visible && !!(playing && current)
+  const playbackSheet = playbackShown && !wide
+  const column = useRef<HTMLDivElement>(null)
+  const playbackPanel = (
+    <PlaybackPanel
+      source={source}
+      failed={sourceFailed}
+      hold={settings.ai_max_hold ?? 0}
+      onHold={hold => void onUpdateSettings({ ai_max_hold: hold })}
+      onChooseSource={() => {
+        pillBox.current?.scrollIntoView({ block: 'center' })
+        setSourcesOpen(true)
+      }}
+      onClose={closePlayback}
+    >
       {audioPicker}
-      {!isSingle && autoplayToggle}
-      {!isSingle && playlist.length > 1 && shuffleToggle}
-    </>
+    </PlaybackPanel>
   )
-  const closePlaybackSheet = useCallback(() => setPlaybackSheet(false), [])
 
   // Where the episode plays from: the copy on disk, or a stream. Disk comes
   // first; Online switches to the best host that answered, and once on it,
@@ -1398,7 +1372,7 @@ export default function WatchView({
         >
           {/* Now playing: the player first, then one line saying what plays and
               where it goes. */}
-          <div className="relative min-w-0 flex flex-col gap-3">
+          <div ref={column} className="relative min-w-0 flex flex-col gap-3 scroll-mt-[env(safe-area-inset-top)]">
             {/* On touch, the player dims while the playlist sheet is open; tapping it closes the sheet. */}
             {!fine && (
               <div
@@ -1425,7 +1399,7 @@ export default function WatchView({
                 className={`relative aspect-video rounded-box overflow-hidden bg-base-200 [&_video]:[filter:brightness(var(--dock-dim,1))] ${
                   docked ? '[&_.vds-chapter-title]:invisible' : ''
                 }`}
-                style={{ '--dock-dim': 1 - 0.65 * dock.progress } as CSSProperties}
+                style={{ '--dock-dim': playbackSheet ? 1 : 1 - 0.65 * dock.progress } as CSSProperties}
               >
                 {/* Only claim the shared video node while visible; when minimised
                     the mini-player owns it. */}
@@ -1507,21 +1481,23 @@ export default function WatchView({
                   source={source}
                   autoplay={autoplay}
                   handoffAt={position}
+                  dead={sourceFailed}
                 >
                   {lineLead}
                   {popOut}
                   <button
                     type="button"
-                    onClick={togglePlayback}
-                    aria-expanded={playbackOpen}
-                    aria-label="Playback settings"
-                    title="Quality, frame rate, AI frames, autoplay"
-                    className={`btn btn-sm gap-1.5 max-lg:btn-square ${playbackOpen ? 'lg:ring-2 lg:ring-primary/70' : ''}`}
+                    ref={playbackButton}
+                    onClick={() => setPlaybackOpen(!playbackOpen)}
+                    aria-haspopup="dialog"
+                    aria-expanded={playbackShown}
+                    title="Quality, frame rate, AI frames, and how it plays"
+                    className={`btn btn-sm gap-1.5 max-lg:h-11 max-lg:flex-1 ${playbackShown ? 'ring-2 ring-primary/70' : ''}`}
                   >
                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
                       <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />
                     </svg>
-                    <span className="hidden lg:inline">Playback</span>
+                    Playback
                   </button>
                   {isSingle && downloadButton('max-lg:hidden')}
                   {isSingle && (
@@ -1531,7 +1507,7 @@ export default function WatchView({
                       disabled={checked.size === 0 || submitting || loading}
                       aria-label="Download"
                       title="Download"
-                      className="lg:hidden btn btn-sm btn-primary btn-square"
+                      className="lg:hidden btn btn-sm btn-square size-11"
                     >
                       <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden="true">
                         <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
@@ -1543,15 +1519,6 @@ export default function WatchView({
                 <div className="flex items-center gap-2 flex-wrap">
                   {lineLead}
                   {isSingle && downloadButton('ml-auto')}
-                </div>
-              )}
-
-              {/* Desktop: the Playback controls fold open under the line. */}
-              {playing && current && playbackOpen && (
-                <div className="hidden lg:flex flex-wrap items-center gap-x-5 gap-y-2.5 rounded-box bg-base-200 px-3 py-2.5">
-                  {playbackControls}
-                  <div className="ml-auto"><SmoothnessReadout /></div>
-                  {hasPerf && <div className="basis-full"><BrowserPerformance source={source} /></div>}
                 </div>
               )}
 
@@ -1636,14 +1603,6 @@ export default function WatchView({
               </div>}
             </div>
 
-            {/* Clear of the pinned player: tuning playback means watching it. */}
-            <BottomSheet clear title="Playback" open={playbackSheet && !!(playing && current)} onClose={closePlaybackSheet}>
-              <div className="flex flex-col gap-4 [&_select]:max-w-[60vw]">
-                {playbackControls}
-                <SmoothnessReadout />
-                {hasPerf && <BrowserPerformance source={source} compact />}
-              </div>
-            </BottomSheet>
           </div>
 
           {/* Desktop queue. Pinned, it is a column with the episode playing and what
@@ -1678,6 +1637,8 @@ export default function WatchView({
                 shuffle={shuffleOn}
                 nextNumber={nextEp?.number}
                 onShuffle={setShuffle}
+                autoplay={autoplay}
+                onAutoplay={setAutoplay}
                 watchOf={watchOf}
                 onPlay={selectEpisode}
                 onPlayOther={switchSeason}
@@ -1734,6 +1695,19 @@ export default function WatchView({
           onConfirm={confirmDownload}
           onCancel={() => setPendingItems(null)}
         />
+      )}
+      {/* Beside the player, never over the phone's: tuning playback means watching it. */}
+      {wide ? (
+        <Popover id="playback-panel" label="Playback" open={playbackShown} onClose={closePlayback} anchor={playbackButton} keep={playerBox}>
+          {playbackPanel}
+        </Popover>
+      ) : (
+        <>
+          {playbackSheet && <PlayerToTop column={column} />}
+          <BottomSheet title="Playback" open={playbackSheet} onClose={closePlayback} below={playerBox}>
+            {playbackPanel}
+          </BottomSheet>
+        </>
       )}
     </div>
   )

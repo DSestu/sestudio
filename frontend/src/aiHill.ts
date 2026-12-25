@@ -38,17 +38,10 @@ export function pour(shown: Poured[], to: Poured[], dt: number): Poured[] {
   })
 }
 
-/** The Player card's figure and line: the wait until AI frames show, then how
- *  many seconds of them the browser holds. */
-export function hillText(
-  pieces: AiPiece[], drawn: boolean, position: number, client: number, ready: number, clientAi: number,
-): { value?: string; unit?: string; sub: string } {
-  if (!drawn) return { sub: 'source frame rate' }
-  const next = pieces.find(p => p.sent && p.end > position && p.start < position + client)
-  if (next && next.start <= position)
-    return { value: `${Math.round(clientAi)} s of AI`, unit: '', sub: `${Math.round(client)} s held · ${Math.round(ready)} s ready` }
-  return {
-    ...(next && { value: `AI in ${Math.ceil(next.start - position)} s`, unit: '' }),
-    sub: `${Math.round(clientAi)} s AI · ${Math.round(ready)} s ready`,
-  }
+/** Seconds from *position* until AI's frames show: at the first piece the player
+ *  holds, else at the first one the server is making past what it holds
+ *  (*client* seconds). Null while there is neither. */
+export function aiStartsIn(pieces: AiPiece[], position: number, client: number): number | null {
+  const next = pieces.find(p => p.end > position && (p.sent ? p.start < position + client : p.start >= position + client))
+  return next ? Math.max(0, next.start - position) : null
 }

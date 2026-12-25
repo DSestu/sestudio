@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AiPiece } from './api'
-import { hillText, pour, targets } from './aiHill'
+import { aiStartsIn, pour, targets } from './aiHill'
 
 const piece = (start: number, sent = false, drawing: number | null = null): AiPiece => ({ start, end: start + 6, sent, drawing })
 
@@ -29,15 +29,16 @@ describe('pour', () => {
   })
 })
 
-describe('hillText', () => {
-  it('counts down to the first AI piece the browser holds, then says how much it holds', () => {
+describe('aiStartsIn', () => {
+  it('counts down to the first AI piece the browser holds', () => {
     const pieces = [piece(12, true), piece(18, true), piece(24)]
-    expect(hillText(pieces, true, 5.2, 22, 18, 12)).toEqual({ value: 'AI in 7 s', unit: '', sub: '12 s AI · 18 s ready' })
-    expect(hillText(pieces, true, 13, 22, 17, 11)).toEqual({ value: '11 s of AI', unit: '', sub: '22 s held · 17 s ready' })
+    expect(aiStartsIn(pieces, 5.2, 22)).toBeCloseTo(6.8)
+    expect(aiStartsIn(pieces, 13, 22)).toBe(0)
   })
-  it('keeps the buffer as the figure while the browser holds none, or none is asked for', () => {
-    expect(hillText([piece(12)], true, 5, 22, 6, 0)).toEqual({ sub: '0 s AI · 6 s ready' })
-    expect(hillText([piece(12, true)], true, 20, 22, 0, 0)).toEqual({ sub: '0 s AI · 0 s ready' })
-    expect(hillText([], false, 5, 22, 0, 0)).toEqual({ sub: 'source frame rate' })
+  it('else to the first one the server makes past what the browser holds', () => {
+    expect(aiStartsIn([piece(12), piece(30, false, 0.5)], 5, 22)).toBe(25)
+    // Drawn, but the source's frames are already loaded there.
+    expect(aiStartsIn([piece(12)], 5, 22)).toBeNull()
+    expect(aiStartsIn([], 5, 22)).toBeNull()
   })
 })

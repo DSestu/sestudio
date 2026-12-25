@@ -74,6 +74,8 @@ interface Props {
   autoplay: boolean
   /** Browser position (seconds) to resume from when handing off to a TV. */
   handoffAt: number
+  /** No source plays, so there is nothing to send. */
+  dead?: boolean
   /** Set beside the cast button, on its row (the browser's frame rate). */
   children?: ReactNode
 }
@@ -101,7 +103,7 @@ const DLNA_START_LIMIT = 30
  * different episode and casting it again swaps what's on the TV.
  */
 export default function OutputSwitcher({
-  episodes, index, source, autoplay, handoffAt, children,
+  episodes, index, source, autoplay, handoffAt, dead, children,
 }: Props) {
   const [renderers, setRenderers] = useState<Renderer[] | null>(null)
   const [castAvailable, setCastAvailable] = useState(false)
@@ -290,12 +292,12 @@ export default function OutputSwitcher({
     <div className="flex flex-col gap-3 min-w-0 w-full">
       <div className="flex items-center gap-2 flex-wrap">
         {onTv ? (
-          <button onClick={onTv.bringBack} className="btn btn-sm gap-1.5 flex-1 lg:flex-none" title={`Stop ${onTv.device} and play here from where it is`}>
+          <button onClick={onTv.bringBack} className="btn btn-sm gap-1.5 max-lg:h-11 flex-1 lg:flex-none" title={`Stop ${onTv.device} and play here from where it is`}>
             <Icon d={TV_ICON} className="w-4 h-4" />
             Bring it back here
           </button>
         ) : (
-          <button onClick={() => setPicking(true)} className="btn btn-sm btn-outline gap-1 flex-1 lg:flex-none" aria-haspopup="dialog" aria-expanded={picking}>
+          <button onClick={() => setPicking(true)} disabled={dead} className="btn btn-sm btn-outline gap-1 max-lg:h-11 flex-1 lg:flex-none" aria-haspopup="dialog" aria-expanded={picking}>
             <Icon d={CAST_ICON} className="w-4 h-4" />
             {casting ? 'Cast this episode' : 'Send to TV'}
           </button>
