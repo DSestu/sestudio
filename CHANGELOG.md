@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.33.0](https://github.com/DSestu/sestudio/compare/v1.32.3...v1.33.0) (2026-12-25)
+
+
+### New features
+
+* Colab prepares AI frames at startup, and held drawings are smoothed up to 4 frames by default ([#791](https://github.com/DSestu/sestudio/issues/791)) ([ce0603a](https://github.com/DSestu/sestudio/commit/ce0603a0f8c09d1a1b3b61f69a5d4a56125bb878))
+* **links:** paste a link to any site and play, cast or download it ([#790](https://github.com/DSestu/sestudio/issues/790)) ([d010ae2](https://github.com/DSestu/sestudio/commit/d010ae24d37d97443e0939ff25a7ed5082000991))
+* **watch:** try every source at once, play the first, move to a better picture ([#788](https://github.com/DSestu/sestudio/issues/788)) ([f1dad57](https://github.com/DSestu/sestudio/commit/f1dad57292773ccf61c0894b974f1c7bc93f953d))
+
+
+### Bug fixes
+
+* run on Python 3.13, so the AI engine installs on the phone and with plain uvx ([#787](https://github.com/DSestu/sestudio/issues/787)) ([6151340](https://github.com/DSestu/sestudio/commit/615134087b7ec14f652d0894fd827a542f30d794))
+
 ## [1.32.3](https://github.com/DSestu/sestudio/compare/v1.32.2...v1.32.3) (2026-12-25)
 
 
