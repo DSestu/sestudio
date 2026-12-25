@@ -381,6 +381,8 @@ cell prints a public link — open it on any device, no sign-in.
 * The link is a [Cloudflare quick tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/):
   real HTTPS, so Chromecast works with no certificate to trust, but it changes
   every session.
+* Traffic to the video sites goes through Cloudflare WARP, as hosts can refuse
+  Google's addresses; untick `use_warp` in the cell to go direct.
 * DLNA does not work — Colab has no local network to discover a TV on.
 * Use a paid Colab plan. The free tier forbids serving a web UI and ends such
   sessions without warning.
