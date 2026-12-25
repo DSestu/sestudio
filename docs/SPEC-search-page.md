@@ -168,7 +168,7 @@ Content: a filter box; **Found results** (checkbox, avatar, name, bar, count, `o
 
 A thin progress bar and `Searching 14 sources · 9 answered`, which becomes
 `14 sources · 9 with results · 3 found nothing · 2 failed`. Chips pop in as their source answers
-(true per-source arrival needs streaming, §11; until then they appear together).
+(streamed, §11).
 
 ## 8. People
 
@@ -224,8 +224,9 @@ its scroll position.
 2. **"Did you mean"**: `GET /api/tmdb/suggest?q=` returns the best TMDB title for a query, called
    only when a search comes back empty.
 3. **Escaped quotes**: FStream titles arrive as `Dans l\'ombre des dunes`; unescape in the scraper.
-4. *Later*: **stream results per source** (NDJSON or SSE) so fast sources show immediately.
-   Worth it beyond ~6 sources.
+4. **Results streamed per source**: `GET /api/search/stream?q=` sends JSON lines, first the sources
+   asked, then each one's cards and report as it answers. After 1 s the page is settled: a slower
+   source only adds below what is shown.
 
 ## 12. Motion
 

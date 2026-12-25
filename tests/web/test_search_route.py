@@ -150,6 +150,66 @@ def test_search_fails_only_when_every_site_fails(client):
     assert "broken: failed" in resp.json()["detail"]
 
 
+def _slow_site(seconds: float):
+    import time
+
+    from tests.web.conftest import FakeSite
+
+    class Slow(FakeSite):
+        id, display_name = "slow", "Slow"
+
+        def search(self, query):
+            time.sleep(seconds)
+            return super().search(query)
+
+    return Slow()
+
+
+def test_search_stream_sends_each_site_as_it_answers(client):
+    """The sites asked come first, then one line per site, quickest first."""
+    import json
+
+    from tests.web.conftest import FakeSite
+
+    client.app.state.sites.pop("fstream")
+    client.app.state.sites.update(slow=_slow_site(0.3), fake=FakeSite())
+    resp = client.get("/api/search/stream?q=goblin")
+    assert resp.headers["content-type"].startswith("application/x-ndjson")
+    first, *answers = [json.loads(line) for line in resp.text.splitlines()]
+    assert first == {
+        "sources": [{"id": "slow", "name": "Slow"}, {"id": "fake", "name": "Fake"}]
+    }
+    assert [a["source"]["id"] for a in answers] == ["fake", "slow"]
+    assert [a["source"]["status"] for a in answers] == ["ok", "ok"]
+    assert answers[0]["cards"][0]["source"] == "fake"
+
+
+def test_a_stuck_site_never_takes_the_other_sites_threads(client, monkeypatch):
+    """More searches than the stuck site has threads: the others still answer."""
+    import asyncio
+
+    from sestudio.web.routes import search as search_route
+    from tests.web.conftest import FakeSite
+
+    monkeypatch.setattr(search_route, "SITE_TIMEOUT_S", 0.1)
+    monkeypatch.setattr(search_route, "_pools", {})
+    slow, fake = _slow_site(0.5), FakeSite()
+
+    async def run():
+        # Any use of the app's shared threads fails here.
+        asyncio.get_running_loop().run_in_executor(None, lambda: None)
+        shared = asyncio.get_running_loop()._default_executor
+        shared.shutdown()
+        n = search_route.SITE_THREADS * 3
+        return await asyncio.gather(
+            *(search_route._search_site(s, "q") for _ in range(n) for s in (slow, fake))
+        )
+
+    answers = [a["source"] for a in asyncio.run(run())]
+    assert {a["status"] for a in answers if a["id"] == "slow"} == {"timeout"}
+    assert {a["status"] for a in answers if a["id"] == "fake"} == {"ok"}
+
+
 def test_search_unescapes_quotes_in_titles(client, httpx_mock: HTTPXMock):
     """The site's engine sends "l\\'ombre"; the card must read "l'ombre"."""
     httpx_mock.add_response(url="https://fs03.lol", method="GET", text="")

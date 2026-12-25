@@ -30,6 +30,7 @@ export default function SourcesPanel({ sources, counts, picked, onToggle, onOnly
   const found = sources.filter(s => s.status === 'ok').sort((a, b) => count(b.id) - count(a.id))
   const empty = sources.filter(s => s.status === 'empty')
   const failed = sources.filter(s => s.status === 'failed' || s.status === 'timeout')
+  const pending = sources.filter(s => s.status === 'pending')
   const max = Math.max(1, ...found.map(s => count(s.id)))
 
   return (
@@ -93,6 +94,17 @@ export default function SourcesPanel({ sources, counts, picked, onToggle, onOnly
           )
         })}
       </ul>
+
+      {pending.length > 0 && (
+        <>
+          <p className={sectionTitle}>Still searching · {pending.length}</p>
+          <ul className="flex flex-col opacity-50">
+            {pending.filter(match).map(s => (
+              <li key={s.id} className="flex items-center gap-2 px-1 py-1"><SourceAvatar name={s.name} />{s.name}</li>
+            ))}
+          </ul>
+        </>
+      )}
 
       {empty.length > 0 && (
         <>

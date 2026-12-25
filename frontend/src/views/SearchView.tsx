@@ -7,6 +7,7 @@ import { cachedSearchSources, checkDownloads, getSeason, postDownloads, retrySea
 import { privateOpenNow } from '../privateMode'
 import { withStorage } from '../privateLists'
 import SourceChips from '../components/search/SourceChips'
+import SearchProgress from '../components/search/SearchProgress'
 import SourcesPanel from '../components/search/SourcesPanel'
 import ResponsiveModal from '../components/ResponsiveModal'
 import { countBySource, filterBySources, formatSources, parseSources } from '../sourceFilter'
@@ -43,7 +44,9 @@ import { ANY_DATES, isAnyDates, rangeLabel, yearOf } from '../releaseDates'
 import { KINDS, type Kind, isTitleKind, matchesKind, parseKind } from '../titleSearch'
 import { KindSegments, OptionsButton } from '../components/search/SearchParts'
 import { OPTIONS_ID, setSearchOptionsSummary, setSourcesPanel, useSearchOptions } from '../searchOptions'
+import { SETTLE_MS, appendNew, splitLate } from '../searchArrival'
 import { useScrolledDown } from '../useScrolledDown'
+import { lookupTmdb } from '../useTmdb'
 import { useTopMatch } from '../useTopMatch'
 import { matchKey, rankByMatch, splitYear } from '../topMatch'
 import { useWatchState } from '../watchState'
@@ -96,7 +99,11 @@ function inWindow(card: SeasonCard, from: string, to: string): boolean {
 export default function SearchView({ settings, params, onOpenDetail, onUpdateSettings, onSearchTerm, catalogs, catalogId, onSearch, onOpenPerson, onOpenDownloaded, onJobsCreated, onSkipped }: Props) {
   // Raw, as scraped: merging is derived, so flipping the TMDB-identity setting
   // regroups what is already on screen without re-searching.
-  const [rawResults, setRawResults] = useState<SeasonCard[]>([])
+  // `early` is how many of the cards were up once the first ones had settled:
+  // whatever a slower source finds after that is added at the end.
+  const [found, setFound] = useState<{ query: string; cards: SeasonCard[]; early: number | null }>(
+    () => ({ query: '', cards: [], early: null }),
+  )
   // The query being searched for; seeded from the URL so back/reload restores.
   const [lastQuery, setLastQuery] = useState(params.get('q') ?? '')
   // Copies on disk match instantly — they are already in memory, so they show
@@ -128,9 +135,19 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
   const [pendingItems, setPendingItems] = useState<DownloadItem[] | null>(null)
   const [existingFiles, setExistingFiles] = useState<Set<string>>(new Set())
 
+  // Some sources may still be answering; what the others found shows meanwhile.
+  const searching = lastQuery !== '' && resolvedQuery !== lastQuery
+  const anyFound = found.cards.length > 0
+  const settled = found.early !== null
+  useEffect(() => {
+    if (!searching || !anyFound) return
+    const t = setTimeout(() => setFound(f => ({ ...f, early: f.cards.length })), SETTLE_MS)
+    return () => clearTimeout(t)
+  }, [searching, anyFound, found.query])
+
   // Same title listed per language and per mirror collapses to one result.
   const [merged] = useMergedCards(
-    rawResults,
+    found.cards,
     settings.tmdb_configured && settings.tmdb_group,
     settings.preferred_site,
     settings.collapse_seasons !== false,
@@ -187,10 +204,15 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
     : []
   const ratings = useTitlesMeta(titleRefs, needsRatings)
 
+  const [early, late] = useMemo(
+    () => splitLate(results, found.early === null ? null : new Set(found.cards.slice(0, found.early).map(c => c.newsid))),
+    [results, found],
+  )
+
   const sortedResults = useMemo(
     () =>
       sortItems(
-        (sort === 'match' ? rankByMatch(results, lastQuery) : results).map(card => ({
+        (sort === 'match' ? [...rankByMatch(early, lastQuery), ...rankByMatch(late, lastQuery)] : results).map(card => ({
           card,
           title: card.series_name,
           year: card.year,
@@ -198,7 +220,7 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
         })),
         sort,
       ).map(row => row.card),
-    [results, sort, ratings, lastQuery],
+    [results, early, late, sort, ratings, lastQuery],
   )
 
   // The one result that is clearly what was searched for, shown big above the
@@ -207,7 +229,7 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
   const diskShows = useMemo(() => groupOnDisk(downloadedTitles), [downloadedTitles])
   const onDiskKeys = useMemo(() => new Set(diskShows.map(s => s.key)), [diskShows])
   const watchingKeys = useMemo(() => new Set(Object.values(watchStore).map(e => matchKey(e.series))), [watchStore])
-  const topMatch = useTopMatch(results, lastQuery, settings.tmdb_configured, onDiskKeys, watchingKeys)
+  const topMatch = useTopMatch(early, lastQuery, settings.tmdb_configured, onDiskKeys, watchingKeys)
   // The hero on disk plays from there: where you left off, or the first episode.
   const heroDisk = useMemo(() => {
     const show = topMatch.hero && diskShows.find(s => s.key === matchKey(topMatch.hero!.series_name))
@@ -229,14 +251,19 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
   }, [topMatch.hero, diskShows, watchStore, onOpenDownloaded])
   const gridCards = topMatch.hero ? sortedResults.filter(c => c !== topMatch.hero) : sortedResults
 
-  const cardMap = new Map(results.map(c => [c.newsid, c]))
-  const allChecked = results.length > 0 && results.every(c => checkedIds.has(c.newsid))
-  const someChecked = results.some(c => checkedIds.has(c.newsid))
+  const cardMap = new Map(found.cards.map(c => [c.newsid, c]))
+  // A late source can become the face of a card already ticked: the tick is
+  // read off every listing merged into the card, so it stays.
+  const idsOf = (c: SeasonCard) => [c.newsid, ...(c.alts ?? []).map(a => a.newsid)]
+  const shownChecked = new Set(results.filter(c => idsOf(c).some(id => checkedIds.has(id))).map(c => c.newsid))
+  const allChecked = results.length > 0 && shownChecked.size === results.length
+  const someChecked = shownChecked.size > 0
 
   function toggleCard(newsid: string) {
+    const card = results.find(c => c.newsid === newsid)
     setCheckedIds(prev => {
       const next = new Set(prev)
-      if (next.has(newsid)) next.delete(newsid)
+      if (shownChecked.has(newsid)) (card ? idsOf(card) : [newsid]).forEach(id => next.delete(id))
       else next.add(newsid)
       return next
     })
@@ -257,18 +284,32 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
   function retrySearch() {
     const q = lastQuery
     setResolvedQuery('')
-    searchSeasonsCached(q)
+    setFailedFor('')
+    searchSeasonsCached(q, cards => handlePartial(cards, q))
       .then(cards => handleSearchResults(cards, q))
       .catch(() => handleSearchResults([], q, true))
   }
 
   function handleSearchResults(cards: SeasonCard[], query: string, failed = false) {
     setFailedFor(failed ? query : '')
-    setRawResults(cards)
+    handlePartial(cards, query)
+    setResolvedQuery(query)
+  }
+
+  /** What the sources that have answered found; the others are still being asked. */
+  function handlePartial(cards: SeasonCard[], query: string) {
+    // The top match waits on its own title's votes: ask for those ahead of the
+    // lookups every other card is about to queue.
+    if (settings.tmdb_configured) {
+      const want = matchKey(splitYear(query).title)
+      cards.filter(c => matchKey(c.series_name) === want).forEach(c => void lookupTmdb(c.series_name, c.year ?? 0, c.is_film))
+    }
+    setFound(f => (f.query === query && f.early !== null
+      ? { ...f, cards: appendNew(f.cards, cards) }
+      : { query, cards, early: null }))
     setSources(cachedSearchSources(query))
     if (query !== lastQuery) setPicked(new Set())
     setLastQuery(query)
-    setResolvedQuery(query)
     setCheckedIds(prev => {
       const ids = new Set(cards.map(c => c.newsid))
       return new Set([...prev].filter(id => ids.has(id)))
@@ -300,8 +341,8 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
   // search exactly, TMDB's first person (its most popular) is who it meant,
   // and takes the hero slot ("villeneuve"), in Everything only.
   const withPhoto = people.filter(p => p.profile_url)
-  const exactTitle = results.some(c => matchKey(c.series_name) === matchKey(splitYear(lastQuery).title))
-  const personHero = kind === 'all' && !exactTitle && !topMatch.hero && !topMatch.pending && people[0]?.profile_url ? people[0] : null
+  const exactTitle = early.some(c => matchKey(c.series_name) === matchKey(splitYear(lastQuery).title))
+  const personHero = kind === 'all' && (!searching || settled) && !exactTitle && !topMatch.hero && !topMatch.pending && people[0]?.profile_url ? people[0] : null
   const morePeople = personHero ? withPhoto.filter(p => p !== personHero) : withPhoto
 
   // On disk, matched in memory so the answer is instant: episodes whose own
@@ -318,9 +359,9 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
     // Patched, not replaced: the discover panel keeps its filters in the same URL.
     // q only lands in the URL once its results are non-empty, so a passphrase
     // typed in the phone's field never does (SPEC-private-mode §3.4).
-    const writeQ = lastQuery === '' || (resolvedQuery === lastQuery && results.length > 0)
+    const writeQ = lastQuery === '' || results.length > 0
     patchParams({ ...(writeQ ? { q: lastQuery || undefined } : {}), from: releaseWindow.from || undefined, to: releaseWindow.to || undefined, src: formatSources(picked) })
-  }, [lastQuery, resolvedQuery, results, releaseWindow, picked])
+  }, [lastQuery, results, releaseWindow, picked])
 
   function toggleSource(id: string) {
     setPicked(prev => {
@@ -335,7 +376,7 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
     setRetrying(true)
     try {
       const answer = await retrySearchSources(lastQuery, ids)
-      setRawResults(answer.cards)
+      setFound({ query: lastQuery, cards: answer.cards, early: null })
       setSources(answer.sources)
     } finally {
       setRetrying(false)
@@ -449,7 +490,7 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
         >
           {/* Padding inside the clip, so the field's focus ring isn't cut. */}
           <div className="min-h-0 overflow-hidden -m-1 p-1">
-            <SearchBar onResults={handleSearchResults} term={params.get('q')} onOpenLink={onOpenDetail} />
+            <SearchBar onResults={handleSearchResults} onPartial={handlePartial} term={params.get('q')} onOpenLink={onOpenDetail} />
           </div>
         </div>
         {/* Desktop has these in the pinned bar. */}
@@ -459,17 +500,19 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
               <KindSegments
                 value={kind}
                 onChange={k => onSearch(lastQuery, k)}
-                counts={resolvedQuery === lastQuery && peopleStatus !== 'loading' ? { ...kindCounts, people: withPhoto.length } : undefined}
+                counts={(!searching || anyFound) && peopleStatus !== 'loading' ? { ...kindCounts, people: withPhoto.length } : undefined}
               />
             </div>
             <OptionsButton square />
           </div>
         )}
+        {lastQuery !== '' && <SearchProgress sources={sources} className="top-full bg-base-100/95 px-(--gutter)" />}
       </div>
       {/* Desktop: the sources and the sort on one line above the results. The
           panel lists every source, so the chips step aside for it. */}
       {lastQuery !== '' && isTitleKind(kind) && (
-        <div className="hidden md:flex items-end gap-3">
+        <div className="hidden md:flex relative items-end gap-3">
+          <SearchProgress sources={sources} className="bottom-full" />
           {!sourcesOpen && chips('flex min-w-0 flex-1')}
           <div className="ml-auto shrink-0">
             <SortSelect id="search-sort" options={SORTS_FOR.search} value={sort} onChange={setSort} />
@@ -623,7 +666,7 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
         </p>
       )}
 
-      {lastQuery !== '' && resolvedQuery === lastQuery && (topMatch.pending
+      {lastQuery !== '' && (!searching || anyFound) && (topMatch.pending
         ? <TopMatchSkeleton />
         : personHero ? (
           <PersonHero person={personHero} onOpen={onOpenPerson} onSearchTerm={onSearchTerm} />
@@ -688,7 +731,7 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
         layout === 'detail' ? (
           <ResultsList
             cards={gridCards}
-            checkedIds={checkedIds}
+            checkedIds={shownChecked}
             onToggle={toggleCard}
             onOpenDetail={onOpenDetail}
             enrich={settings.tmdb_configured}
@@ -699,7 +742,7 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
           <KindRows
             cards={gridCards}
             lead={topMatch.hero}
-            checkedIds={checkedIds}
+            checkedIds={shownChecked}
             onToggle={toggleCard}
             onOpenDetail={onOpenDetail}
             enrich={settings.tmdb_configured}
@@ -710,7 +753,7 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
         ) : (
           <ResultsGrid
             cards={gridCards}
-            checkedIds={checkedIds}
+            checkedIds={shownChecked}
             onToggle={toggleCard}
             onOpenDetail={onOpenDetail}
             enrich={settings.tmdb_configured}
@@ -718,6 +761,20 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
             onDisk={onDiskKeys}
           />
         )
+      ) : searching && failedFor !== lastQuery ? (
+        // Still fetching: the shape of what's coming, so nothing jumps when it lands.
+        <div aria-busy="true" aria-label="Searching" className="flex flex-col gap-6">
+          {[0, 1].map(row => (
+            <div key={row} className="flex flex-col gap-2">
+              <div className="h-3 w-24 rounded bg-base-300 animate-pulse motion-reduce:animate-none" />
+              <div className="flex gap-3 sm:gap-4 overflow-hidden">
+                {Array.from({ length: 7 }, (_, i) => (
+                  <div key={i} className="w-36 sm:w-40 shrink-0 aspect-[2/3] rounded-box bg-base-300 animate-pulse motion-reduce:animate-none" style={{ animationDelay: `${i * 60}ms` }} />
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
       ) : inWindowResults.length > 0 ? (
         // Something matched; only the source chips are hiding it.
         <EmptyState
@@ -750,7 +807,7 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
           message={hits.length || namedOnDisk.length ? 'What you have on disk is above.' : 'Check the connection, then try again.'}
           action={{ label: 'Retry', onClick: retrySearch }}
         />
-      ) : resolvedQuery === lastQuery ? (
+      ) : (
         withPhoto.length > 0 ? (
           <EmptyState
             title={`No titles match “${lastQuery}”`}
@@ -765,20 +822,6 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
             <WatchSearchButton query={lastQuery} />
           </EmptyState>
         )
-      ) : (
-        // Still fetching: the shape of what's coming, so nothing jumps when it lands.
-        <div aria-busy="true" aria-label="Searching" className="flex flex-col gap-6">
-          {[0, 1].map(row => (
-            <div key={row} className="flex flex-col gap-2">
-              <div className="h-3 w-24 rounded bg-base-300 animate-pulse motion-reduce:animate-none" />
-              <div className="flex gap-3 sm:gap-4 overflow-hidden">
-                {Array.from({ length: 7 }, (_, i) => (
-                  <div key={i} className="w-36 sm:w-40 shrink-0 aspect-[2/3] rounded-box bg-base-300 animate-pulse motion-reduce:animate-none" style={{ animationDelay: `${i * 60}ms` }} />
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
       )}
 
       {/* Everything only, under the titles: what a search is for comes first. */}
@@ -795,7 +838,7 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
       {/* Everything also finds videos and channels, asked once the titles have
           answered so they never slow them (docs/SPEC-youtube-browsing.md §3.4).
           Last: they are off the catalogue, so they never push a title down. */}
-      {kind === 'all' && lastQuery.trim().length >= 2 && resolvedQuery === lastQuery && (
+      {kind === 'all' && lastQuery.trim().length >= 2 && (!searching || settled) && (
         <div className="flex flex-col gap-6">
           <VideoRow query={lastQuery} onOpen={onOpenDetail} onSeeAll={() => { onSearch(lastQuery, 'videos'); window.scrollTo({ top: 0 }) }} />
           <ChannelMatches query={lastQuery} headingLevel="h2" />

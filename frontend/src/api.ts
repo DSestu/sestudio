@@ -895,11 +895,12 @@ export function deviceDownloadUrl(proxyUrl: string, filename: string): string {
   return `${BASE}/downloads/stream?${new URLSearchParams({ token, filename })}`
 }
 
-/** How one site fared for a search: a slow site is cut off as `timeout`. */
+/** How one site fared for a search: a slow site is cut off as `timeout`, and
+ *  one still being asked is `pending`. */
 export interface SourceReport {
   id: string
   name: string
-  status: 'ok' | 'empty' | 'failed' | 'timeout'
+  status: 'pending' | 'ok' | 'empty' | 'failed' | 'timeout'
   count: number
   ms: number
 }
@@ -929,17 +930,82 @@ export function cachedSearch(q: string): SeasonCard[] | undefined {
   return searchCache.get(q)?.cards
 }
 
-export async function searchSeasonsCached(q: string): Promise<SeasonCard[]> {
-  const hit = searchCache.get(q)
-  if (hit) return hit.cards
-  const results = await searchAll(q)
-  searchCache.set(q, results)
-  return results.cards
+/** Search every source, calling `onAnswer` with all there is so far each time
+ *  one answers. Cards stay in the sources' order, whichever was quickest. */
+async function streamSearch(q: string, onAnswer: (soFar: SearchResponse) => void): Promise<SearchResponse> {
+  const res = await fetch(`${BASE}/search/stream?q=${encodeURIComponent(q)}`)
+  if (!res.ok || !res.body) throw new Error(`Search failed: ${res.status}`)
+  let sources: SourceReport[] = []
+  const found = new Map<string, SeasonCard[]>()
+  const soFar = () => ({ cards: sources.flatMap(s => found.get(s.id) ?? []), sources })
+
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+  let rest = ''
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      const lines = (rest + value).split('\n')
+      rest = lines.pop() ?? ''
+      if (!lines.length) continue
+      for (const line of lines) {
+        const msg = JSON.parse(line) as { sources: { id: string; name: string }[] } | { cards: SeasonCard[]; source: SourceReport }
+        if ('sources' in msg) {
+          sources = msg.sources.map(s => ({ ...s, status: 'pending', count: 0, ms: 0 }))
+        } else {
+          found.set(msg.source.id, msg.cards)
+          sources = sources.map(s => (s.id === msg.source.id ? msg.source : s))
+        }
+      }
+      if (sources.length) onAnswer(soFar())
+    }
+  } catch (e) {
+    // Cut off part-way: what already arrived is still worth showing.
+    if (!found.size) throw e
+  }
+  sources = sources.map(s => (s.status === 'pending' ? { ...s, status: 'failed' } : s))
+  if (sources.length && sources.every(s => s.status === 'failed' || s.status === 'timeout')) {
+    throw new Error('Search failed: no source answered')
+  }
+  return soFar()
 }
 
-/** How each source fared for a search already answered this session. */
+interface RunningSearch {
+  soFar: SearchResponse
+  listeners: Set<(cards: SeasonCard[]) => void>
+  done: Promise<SearchResponse>
+}
+
+// Searches still being answered, shared by everything on screen that asks.
+const running = new Map<string, RunningSearch>()
+
+/** `onPartial` gets the cards so far each time a source answers. */
+export async function searchSeasonsCached(q: string, onPartial?: (cards: SeasonCard[]) => void): Promise<SeasonCard[]> {
+  const hit = searchCache.get(q)
+  if (hit) return hit.cards
+  let search = running.get(q)
+  if (!search) {
+    const listeners: RunningSearch['listeners'] = new Set()
+    const done = streamSearch(q, soFar => {
+      const s = running.get(q)
+      if (s) s.soFar = soFar
+      listeners.forEach(l => l(soFar.cards))
+    })
+      .then(answer => { searchCache.set(q, answer); return answer })
+      .finally(() => running.delete(q))
+    search = { soFar: { cards: [], sources: [] }, listeners, done }
+    running.set(q, search)
+  }
+  if (onPartial) {
+    search.listeners.add(onPartial)
+    if (search.soFar.sources.length) onPartial(search.soFar.cards)
+  }
+  return (await search.done).cards
+}
+
+/** How each source fared for a search answered, or being answered, this session. */
 export function cachedSearchSources(q: string): SourceReport[] {
-  return searchCache.get(q)?.sources ?? []
+  return (searchCache.get(q) ?? running.get(q)?.soFar)?.sources ?? []
 }
 
 /** Search `sites` again for `q` and fold their fresh answer into the cached

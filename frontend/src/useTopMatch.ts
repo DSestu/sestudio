@@ -46,11 +46,15 @@ export function useTopMatch(
   }, [batch, tmdb])
 
   const loaded = !tmdb || !candidates.length || found.batch === batch
-  const metas = found.batch === batch ? found.metas : new Map<string, TmdbMeta>()
+  const metas = found.metas
+  // While another source's exact match loads its votes, the ones already
+  // weighed keep their hero instead of blinking back to a skeleton.
+  const weighed = new Set(found.batch.split('|'))
+  const judged = loaded || candidates.length === 1 ? candidates : candidates.filter(c => weighed.has(c.newsid))
   // A lone exact match needs no votes: show it at once, its details fill in.
-  const hero = loaded || candidates.length === 1
+  const hero = judged.length
     ? pickTopMatch({
-        cards: candidates,
+        cards: judged,
         query,
         votes: new Map([...metas].map(([k, m]) => [k, m.vote_count])),
         years: new Map([...metas].map(([k, m]) => [k, m.year])),
@@ -62,6 +66,6 @@ export function useTopMatch(
   return {
     hero,
     meta: hero ? metas.get(hero.newsid) ?? null : null,
-    pending: !loaded && candidates.length > 1,
+    pending: candidates.length > 0 && !judged.length,
   }
 }
