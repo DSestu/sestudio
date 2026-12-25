@@ -44,7 +44,7 @@ a genre, and every filter can be understood, changed and removed where it is sho
 
 | Filter | Values | Default | Notes |
 |---|---|---|---|
-| Type | Films, Series | Films | A two-way switch, always visible |
+| Type | Films, Series, Anime series, Anime films (§10) | Films | A switch, always visible |
 | Sort | Most popular, Top rated, Newest, Oldest, Title A–Z | Most popular | Top rated keeps the 200-vote minimum of #764, or 50 over a recent period, and says so in the menu |
 | Genres | TMDB's list, several at once | none | Any of these / All of these, offered from two genres |
 | Years | Last 3, 6 or 12 months; 2020s to 1970s; Before 1970; or From–To | any | One choice at a time. A recent period is counted back from today, each time the list opens |
@@ -214,3 +214,19 @@ Build:           cd frontend && npm run build
   picked, with a line above the grid saying so. TMDB's most popular series otherwise include
   Tagesschau, a daily soap and two talk shows.
 - **A new season of an older series is not "recent"** (3.2).
+
+## 10. Anime (added 2026-12-25)
+
+- Type gains **Anime series** and **Anime films**, with shelves of their own. TMDB has no anime
+  category: here it is Animation whose original language is Japanese, Chinese, Korean or Thai.
+- Going by country instead would add *Cyberpunk: Edgerunners*, but also Western cartoons drawn in
+  Asia. TMDB's own "anime" tag is on too few Chinese and Korean titles to list by.
+- Anime series leave out the Kids genre unless it is picked: most Korean ones are for toddlers. Films
+  have no such genre, only Family, which *Spirited Away* is in.
+- Chinese and Korean each have a shelf, since Japanese titles fill the top of a mixed list. TMDB can't
+  filter Trending, so anime has New in the last 3 months instead.
+- Several genres always mean all of them: TMDB can't ask for Animation and any of the others.
+- The Animation genre of Films and Series leaves out titles tagged "anime", and says so, unless an
+  Asian language is picked. About 15 well-known, untagged titles (*Ne Zha*, *Scissor Seven*) are in both.
+- A title TMDB only has in another script, with no French name, shows its English one, in every TMDB
+  list. The sites can be searched for that one.

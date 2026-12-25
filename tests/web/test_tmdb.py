@@ -357,9 +357,8 @@ def test_catalogue_maps_generic_filters_onto_tmdb(client, httpx_mock: HTTPXMock)
 
 def _discover_params(client, httpx_mock: HTTPXMock, **params):
     """What TMDB is sent for one page of the catalogue, and the page itself."""
-    url = re.compile(
-        DISCOVER.pattern.replace("/movie", f"/{params.get('kind', 'movie')}")
-    )
+    kind = params.get("kind", "movie").removeprefix("anime-")
+    url = re.compile(DISCOVER.pattern.replace("/movie", f"/{kind}"))
     httpx_mock.add_response(url=url, json=_discover_page(), is_reusable=True)
     data = client.get("/api/catalogs/tmdb/discover", params=params).json()
     return httpx_mock.get_requests()[-1].url.params, data
@@ -451,6 +450,104 @@ def test_daily_shows_are_left_out_of_popular_series(
     sent, data = _discover_params(client, httpx_mock, **params)
     assert ("without_genres" in sent) is left_out
     assert bool(data["note"]) is left_out
+
+
+@pytest.mark.parametrize(
+    ("params", "genres", "language", "without"),
+    [
+        ({"kind": "anime-tv"}, "16", "ja|zh|ko|th|cn", "10762"),
+        ({"kind": "anime-movie"}, "16", "ja|zh|ko|th|cn", None),
+        ({"kind": "anime-tv", "language": "ko"}, "16", "ko", "10762"),
+        # Not a language anime is made in: left over from another type.
+        ({"kind": "anime-tv", "language": "fr"}, "16", "ja|zh|ko|th|cn", "10762"),
+        # Always all of them: any of these would list films that aren't animated.
+        (
+            {"kind": "anime-tv", "genres": "18,16,35", "match": "any"},
+            "16,18,35",
+            "ja|zh|ko|th|cn",
+            "10762",
+        ),
+        ({"kind": "anime-tv", "genres": "10762"}, "16,10762", "ja|zh|ko|th|cn", None),
+    ],
+)
+def test_anime_is_animation_made_in_asia(
+    client, httpx_mock: HTTPXMock, params, genres, language, without
+):
+    sent, data = _discover_params(client, httpx_mock, **params)
+    assert sent["with_genres"] == genres
+    assert sent["with_original_language"] == language
+    assert sent.get("without_genres") == without
+    assert "without_keywords" not in sent
+    assert bool(data["note"]) is (without is not None)
+
+
+@pytest.mark.parametrize(
+    ("params", "left_out"),
+    [
+        ({"genres": "16"}, True),
+        ({"kind": "tv", "genres": "16"}, True),
+        ({"genres": "16", "language": "fr"}, True),
+        ({"genres": "16", "language": "ja"}, False),
+        ({"genres": "28"}, False),
+        ({}, False),
+    ],
+)
+def test_the_animation_genre_leaves_anime_out(
+    client, httpx_mock: HTTPXMock, params, left_out
+):
+    sent, data = _discover_params(client, httpx_mock, **params)
+    assert sent.get("without_keywords") == ("210024" if left_out else None)
+    assert ("Anime" in data["note"]) is left_out
+
+
+def test_anime_offers_its_own_genres_and_languages(client, httpx_mock: HTTPXMock):
+    httpx_mock.add_response(
+        url=GENRES,
+        json={
+            "genres": [{"id": 16, "name": "Animation"}, {"id": 28, "name": "Action"}]
+        },
+    )
+    resp = client.get(
+        "/api/catalogs/tmdb/schema",
+        params={"kind": "anime-movie", "genres": "28,18", "sort": "trending"},
+    )
+    fields = {f["key"]: f for f in resp.json()}
+    assert [o["value"] for o in fields["genres"]["options"]] == ["28"]
+    assert "match" not in fields
+    assert [o["value"] for o in fields["language"]["options"]] == [
+        "",
+        "ja",
+        "zh",
+        "ko",
+        "th",
+    ]
+    assert "trending" not in [o["value"] for o in fields["sort"]["options"]]
+
+
+@pytest.mark.parametrize("english", ["Bloom", "", None])
+def test_a_title_in_another_script_takes_its_english_name(
+    httpx_mock: HTTPXMock, english
+):
+    """None: TMDB fails the second request, which must not lose the page."""
+
+    def respond(request):
+        french = request.url.params["language"] == "fr-FR"
+        if not french and english is None:
+            return httpx.Response(500)
+        names = ("ブルーム", "Amélie ☆") if french else (english, "Amelie")
+        return httpx.Response(
+            200, json={"results": [{"id": i, "title": n} for i, n in enumerate(names)]}
+        )
+
+    httpx_mock.add_callback(respond, is_reusable=True)
+    titles = [r["title"] for r in tmdb.discover("movie")["results"]]
+    assert titles == [english or "ブルーム", "Amélie ☆"]
+
+
+def test_only_unreadable_titles_cost_a_second_request(httpx_mock: HTTPXMock):
+    httpx_mock.add_response(url=DISCOVER, json={"results": [{"id": 1, "title": "Ça"}]})
+    tmdb.discover("movie")
+    assert len(httpx_mock.get_requests()) == 1
 
 
 @pytest.mark.parametrize(
@@ -580,9 +677,26 @@ def test_each_kind_has_its_own_shelves(client, httpx_mock: HTTPXMock, kind, genr
     assert all(s["values"]["kind"] == kind for s in shelves)
 
 
-def test_see_all_opens_the_shelf_s_own_list(client, httpx_mock: HTTPXMock):
+def test_anime_has_shelves_of_its_own(client, httpx_mock: HTTPXMock):
     _fake_tmdb(httpx_mock)
-    for shelf in client.get("/api/catalogs/tmdb/shelves?landing=1").json():
+    shelves = client.get("/api/catalogs/tmdb/shelves?landing=1&kind=anime-tv").json()
+    assert [s["id"] for s in shelves] == [
+        "good-recent",
+        "new",
+        "upcoming",
+        "chinese",
+        "korean",
+        "genre-18",
+    ]
+    assert all(s["values"]["kind"] == "anime-tv" for s in shelves)
+
+
+@pytest.mark.parametrize("kind", ["movie", "anime-tv"])
+def test_see_all_opens_the_shelf_s_own_list(client, httpx_mock: HTTPXMock, kind):
+    _fake_tmdb(httpx_mock)
+    for shelf in client.get(
+        "/api/catalogs/tmdb/shelves", params={"landing": "1", "kind": kind}
+    ).json():
         page = client.get("/api/catalogs/tmdb/discover", params=shelf["values"]).json()
         assert page["cards"][: len(shelf["cards"])] == shelf["cards"], shelf["id"]
 

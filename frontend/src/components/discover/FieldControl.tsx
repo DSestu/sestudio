@@ -44,7 +44,7 @@ export function Segmented({ field, value, onChange, touch }: {
             type="button"
             aria-pressed={on}
             onClick={() => onChange(o.value)}
-            className={`rounded-full text-sm whitespace-nowrap transition-colors ${touch ? 'h-11 px-4' : 'h-8 px-3.5'} ${
+            className={`rounded-full text-sm whitespace-nowrap transition-colors ${touch ? `h-11 ${field.options.length > 3 ? 'px-3' : 'px-4'}` : 'h-8 px-3.5'} ${
               on ? 'bg-primary text-primary-content' : 'text-base-content/80 hover:text-base-content'
             }`}
           >
