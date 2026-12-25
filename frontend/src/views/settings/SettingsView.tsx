@@ -1,4 +1,5 @@
-import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { useMedia } from '../../useMedia'
 import PageHeader from '../../components/PageHeader'
 import type { AppSettings } from '../../api'
 import { replaceParams } from '../../nav'
@@ -47,20 +48,8 @@ const CATEGORIES: Category[] = [
 
 const GROUPS: Group[] = ['Watching', 'Finding & keeping', 'This server']
 
-const DESKTOP = '(min-width: 48rem)'
-
 /** True at the `md:` breakpoint and up, where the categories sit beside the page. */
-function useDesktop(): boolean {
-  return useSyncExternalStore(
-    cb => {
-      const m = matchMedia(DESKTOP)
-      m.addEventListener('change', cb)
-      return () => m.removeEventListener('change', cb)
-    },
-    () => matchMedia(DESKTOP).matches,
-    () => true,
-  )
-}
+const useDesktop = () => useMedia('(min-width: 48rem)')
 
 function Icon({ d, className }: { d: string; className: string }) {
   return (

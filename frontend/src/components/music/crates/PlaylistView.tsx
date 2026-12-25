@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMedia } from '../../../useMedia'
 import { createPortal } from 'react-dom'
 import { formatDuration, type MusicTrack } from '../../../musicLibrary'
 import {
@@ -41,11 +42,7 @@ import { useSummary } from '../../../musicMeta'
 import { proxOf } from '../../../musicFits'
 
 
-const WIDE = '(min-width: 64rem)'
-const useWide = () => useSyncExternalStore(
-  cb => { const m = matchMedia(WIDE); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb) },
-  () => matchMedia(WIDE).matches,
-)
+const useWide = () => useMedia('(min-width: 64rem)')
 
 const run = (p: Promise<unknown>) => { p.catch(e => window.alert((e as Error).message)) }
 const blur = () => (document.activeElement as HTMLElement | null)?.blur()

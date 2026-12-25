@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FocusEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type RefObject } from 'react'
+import { useMedia } from '../useMedia'
 import { togglePlaylistCollapsed, usePlaylistCollapsed } from '../playlistCollapsed'
 import type {
   AppSettings, DownloadDestination, DownloadItem, EpisodeDetail, SeasonDetail,
@@ -87,11 +88,7 @@ const LANG_CATS = [
   { id: 'vost', label: 'VOST', codes: ['vostfr', 'vosta', 'vo'] },
 ]
 const catOf = (lang: string) => LANG_CATS.find(c => c.codes.includes(lang))
-const DESKTOP = '(min-width: 64rem)'
-const useWide = () => useSyncExternalStore(
-  cb => { const m = matchMedia(DESKTOP); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb) },
-  () => matchMedia(DESKTOP).matches,
-)
+const useWide = () => useMedia('(min-width: 64rem)')
 
 /** Brings the player to the top of the phone, with room at the page's end to do
  *  so on a short page. Mounted ahead of the sheet, which then opens under it. */

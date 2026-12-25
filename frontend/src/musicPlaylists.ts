@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
+import { musicCall } from './musicApi'
 import { rememberRun, type AddPayload, type QueueState } from './musicQueue'
 
 // The playlist tree (SPEC-music §13.2): folders, playlists (a playlist with
@@ -135,17 +136,7 @@ export function locate(n: PlaylistNode, itemId: string): { part: string | null; 
 
 // --- server ---------------------------------------------------------------------
 
-const BASE = '/api/music/playlists'
-
-async function call<T>(path: string, method: string, body?: unknown): Promise<T> {
-  const res = await fetch(BASE + path, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
-  if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { detail?: string } | null)?.detail ?? `playlists: ${res.status}`)
-  return res.json()
-}
+const call = <T>(path: string, method: string, body?: unknown) => musicCall<T>('playlists', `/playlists${path}`, method, body)
 
 let nodes: PlaylistNode[] = []
 let draft: PlaylistNode | undefined

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { postDownloads } from './api'
+import { musicJson } from './musicApi'
 import type { MusicTrack } from './musicLibrary'
 import type { AddPayload } from './musicQueue'
 import type { Summary } from './musicMeta'
@@ -55,8 +56,7 @@ export interface SearchResponse {
 
 export async function searchMusic(query: string, source: SearchSource = 'all', signal?: AbortSignal): Promise<SearchResponse> {
   const res = await fetch(`/api/music/search?${new URLSearchParams({ q: query, source })}`, { signal })
-  if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { detail?: string } | null)?.detail ?? `search: ${res.status}`)
-  return res.json()
+  return musicJson('search', res)
 }
 
 export interface Grouped {

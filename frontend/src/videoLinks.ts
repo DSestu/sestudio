@@ -46,13 +46,6 @@ export function useLink(url: string | null): LinkState {
   return { info: current?.info, error: current?.error, loading: !!url && !current }
 }
 
-export function videoDuration(seconds: number): string {
-  const h = Math.floor(seconds / 3600)
-  const m = Math.floor((seconds % 3600) / 60)
-  const s = String(Math.floor(seconds % 60)).padStart(2, '0')
-  return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`
-}
-
 function views(n: number, live: boolean): string {
   const short = n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n)
   return live ? `${short} watching` : `${short} views`

@@ -3,7 +3,8 @@ import type { VideoInfo } from '../../api'
 import { downloadVideo } from '../../api'
 import FollowButton from '../FollowButton'
 import type { LinkState } from '../../videoLinks'
-import { channelHref, videoDuration, videoMeta } from '../../videoLinks'
+import { clock } from '../../browsePath'
+import { channelHref, videoMeta } from '../../videoLinks'
 
 /** A 16:9 thumbnail with its duration, or LIVE, in the corner. */
 export function VideoThumb({ info, className = '' }: { info: VideoInfo; className?: string }) {
@@ -14,7 +15,7 @@ export function VideoThumb({ info, className = '' }: { info: VideoInfo; classNam
         <span className="absolute left-1.5 top-1.5 rounded bg-error px-1.5 text-[10px] font-bold text-error-content">LIVE</span>
       ) : info.duration > 0 && (
         <span className="absolute right-1.5 bottom-1.5 rounded bg-black/80 px-1 text-[10px] tabular-nums text-white">
-          {videoDuration(info.duration)}
+          {clock(info.duration)}
         </span>
       )}
     </div>

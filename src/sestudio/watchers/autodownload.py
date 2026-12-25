@@ -117,23 +117,7 @@ async def auto_download(
         if spec is None:
             _mark(event, None, "error")
             continue
-        try:
-            outcome = await queue_download(
-                spec, store=store, sites=sites, cfg=cfg, lane="watcher"
-            )
-        except Exception as exc:
-            logger.warning(
-                "Watcher %d: queueing %s failed: %s", watcher.id, spec.episode_name, exc
-            )
-            _mark(event, None, "error")
-            continue
-        if outcome.status == "queued" and outcome.job is not None:
-            _mark(event, outcome.job.id, "queued")
-            queued += 1
-        elif outcome.status == "skipped":
-            _mark(event, None, "skipped")
-        else:
-            _mark(event, None, "error")
+        queued += await _queue(watcher, event, spec, store=store, sites=sites, cfg=cfg)
 
     if queued:
         logger.info("Watcher %d auto-queued %d download(s)", watcher.id, queued)
@@ -168,22 +152,35 @@ async def _queue_videos(
             page_url=str(data["page_url"]),
             source=source,
         )
-        try:
-            outcome = await queue_download(
-                spec, store=store, sites=sites, cfg=cfg, lane="watcher"
-            )
-        except Exception as exc:
-            logger.warning(
-                "Watcher %d: queueing %s failed: %s", watcher.id, spec.episode_name, exc
-            )
-            _mark(event, None, "error")
-            continue
-        if outcome.status == "queued" and outcome.job is not None:
-            _mark(event, outcome.job.id, "queued")
-            queued += 1
-        else:
-            _mark(event, None, "skipped" if outcome.status == "skipped" else "error")
+        queued += await _queue(watcher, event, spec, store=store, sites=sites, cfg=cfg)
     return queued
+
+
+async def _queue(
+    watcher: Watcher,
+    event: dict[str, Any],
+    spec: DownloadSpec,
+    *,
+    store: JobStore,
+    sites: dict[str, ContentSite],
+    cfg: AppConfig | None,
+) -> bool:
+    """Queue one download and record the outcome on its event. True when it was queued."""
+    try:
+        outcome = await queue_download(
+            spec, store=store, sites=sites, cfg=cfg, lane="watcher"
+        )
+    except Exception as exc:
+        logger.warning(
+            "Watcher %d: queueing %s failed: %s", watcher.id, spec.episode_name, exc
+        )
+        _mark(event, None, "error")
+        return False
+    if outcome.status == "queued" and outcome.job is not None:
+        _mark(event, outcome.job.id, "queued")
+        return True
+    _mark(event, None, "skipped" if outcome.status == "skipped" else "error")
+    return False
 
 
 def _mark(event: dict[str, Any], job_id: str | None, state: str) -> None:

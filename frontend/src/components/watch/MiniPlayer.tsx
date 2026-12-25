@@ -1,4 +1,5 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, type CSSProperties } from 'react'
+import { useMedia } from '../../useMedia'
 import { useBrowserPlayerControls } from '../../browserPlayerControls'
 import { MINI_PLAYER_FONT_SIZE } from '../../subtitleStyle'
 import { sameEpisode, useBrowserSession, useCastSession } from '../../playbackSession'
@@ -29,13 +30,7 @@ export default function MiniPlayer({ node, onOpen, onClose }: Props) {
   const castSession = useCastSession()
   const away = useBarsHidden()
   const music = useMusicBarShown()
-  const [desktop, setDesktop] = useState(() => window.matchMedia('(min-width: 768px)').matches)
-  useEffect(() => {
-    const mq = window.matchMedia('(min-width: 768px)')
-    const onChange = () => setDesktop(mq.matches)
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
+  const desktop = useMedia('(min-width: 768px)')
 
   // Handoff: the episode is the one on the TV (local auto-paused) → the cast
   // bar represents it, no mini-player. Mobile shows a single now-playing

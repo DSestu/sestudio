@@ -1,3 +1,4 @@
+import { musicCall } from '../../../musicApi'
 import { useMemo, useSyncExternalStore } from 'react'
 import type { MusicTrack } from '../../../musicLibrary'
 import { blendBody } from '../../../musicBlendWeights'
@@ -101,11 +102,8 @@ export const moveItem = (node: PlaylistNode, itemId: string, index: number) =>
   edit(node, node.blend ? `Pinned at ${index + 1}` : `Moved to ${index + 1}`, () => playlistApi.moveItem(node.id, itemId, index, undefined, body(node)))
 
 /** The server's order of track `ids` with `id` moved to its better spot (the Fix panel's move). */
-export async function betterSpot(ids: string[], id: string, kept: string[]): Promise<{ order: string[]; left: number }> {
-  const r = await fetch('/api/music/set/spot', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, id, kept, ...blendBody() }) })
-  if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { detail?: string } | null)?.detail ?? `set/spot: ${r.status}`)
-  return r.json()
-}
+export const betterSpot = (ids: string[], id: string, kept: string[]) =>
+  musicCall<{ order: string[]; left: number }>('set/spot', '/set/spot', 'POST', { ids, id, kept, ...blendBody() })
 
 /** Fix all (SPEC-music-queue-room): each rough join's second track to its better spot, in turn,
  *  applied as one re-order so one Undo puts the playlist back. Never adds a track. */
