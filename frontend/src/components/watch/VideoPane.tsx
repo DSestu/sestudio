@@ -387,19 +387,6 @@ export default function VideoPane({
   // tuned setup is lost on reload.
   useEffect(() => { applySubtitleStyle() }, [])
 
-  // Remember the subtitle track the user selects. `mode-change` also fires when
-  // a source loads and vidstack applies `preferredLang`, which is harmless — it
-  // just rewrites the same value.
-  useEffect(() => {
-    const tracks = playerRef.current?.textTracks
-    if (!tracks) return
-    const onModeChange = () => {
-      savePlayerPrefs({ subtitleLang: tracks.selected?.language ?? null })
-    }
-    tracks.addEventListener('mode-change', onModeChange)
-    return () => tracks.removeEventListener('mode-change', onModeChange)
-  }, [])
-
   // Re-arm the resume position when the episode changes. Done during render
   // (not in an effect) so it lands in the same pass as the episode switch.
   // Keyed on episode identity, not object identity: a re-render of the parent
@@ -596,6 +583,13 @@ export default function VideoPane({
       {displaySource && (
         <MediaPlayer
           ref={playerRef}
+          // Remember the captions the user picks. Only what they ask for: the
+          // tracks' own `mode-change` also fires as a source's are removed,
+          // which would be remembered as captions turned off.
+          onMediaTextTrackChangeRequest={({ index, mode }) => {
+            const picked = mode === 'showing' ? playerRef.current?.textTracks[index] : null
+            savePlayerPrefs({ subtitleLang: picked?.language ?? null })
+          }}
           // In a series, Next comes after it instead.
           loop={!!source?.loop && !nextTitle}
           onProviderChange={provider => {

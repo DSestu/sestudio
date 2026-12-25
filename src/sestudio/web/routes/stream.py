@@ -36,6 +36,7 @@ from sestudio.web.proxy import (
     PROXY_TOKEN_TTL,
     TokenError,
     best_variant,
+    caption_lines,
     lists_itself,
     rewrite_playlist,
     sign,
@@ -779,6 +780,23 @@ async def _probe(
     return url, probe
 
 
+def _text_of(url: str) -> str:
+    """The body at *url*, one of this server's own (see `transcode_source`)."""
+    # The loopback HTTPS front has the server's self-signed cert.
+    with httpx.Client(verify=False, timeout=30) as client:
+        return client.get(url).text
+
+
+def _captions_of(url: str) -> list[str]:
+    """The captions the master at *url* (see `transcode_source`) lists beside
+    its picture, which re-encoding does not carry."""
+    try:
+        return caption_lines(_text_of(url))
+    except httpx.HTTPError as exc:
+        logger.warning("Could not read the captions: %s", type(exc).__name__)
+        return []
+
+
 @router.get("/stream/hls")
 async def stream_hls(
     token: str,
@@ -802,7 +820,10 @@ async def stream_hls(
     variants = hls_encode.ladder(probe.width, probe.height)
     if rung is None:
         start = f"&at={at:g}" if at > 0 else ""
-        return master_playlist(variants, f"hls?{query}{rate}{start}", fps, probe.fps)
+        captions = await asyncio.to_thread(_captions_of, url) if probe.hls else []
+        return master_playlist(
+            variants, f"hls?{query}{rate}{start}", fps, probe.fps, captions
+        )
     rung = offered_rung(variants, rung)
     uri = f"segment?{query}&rung={rung}{rate}"
     if durations is None:
