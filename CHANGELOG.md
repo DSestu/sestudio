@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.37.1](https://github.com/DSestu/sestudio/compare/v1.37.0...v1.37.1) (2026-12-25)
+
+
+### Bug fixes
+
+* **bflix:** VOSTFR subtitles, live address, and a dead quality no longer stops the video ([#818](https://github.com/DSestu/sestudio/issues/818)) ([a47c73a](https://github.com/DSestu/sestudio/commit/a47c73acbfbb515a5e71855eb25a2dc66e8cedef))
+* **watch:** captions stay when AI frames or a lower quality are on ([#817](https://github.com/DSestu/sestudio/issues/817)) ([c22af3e](https://github.com/DSestu/sestudio/commit/c22af3e885b59ae68b4468bb0a3bc466c7cb4cee))
+
 ## [1.37.0](https://github.com/DSestu/sestudio/compare/v1.36.1...v1.37.0) (2026-12-25)
 
 
