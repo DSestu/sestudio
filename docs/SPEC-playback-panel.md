@@ -175,9 +175,9 @@ change: the server serves `dist`).
 The rest of the 2026-12-25 critique, each its own change:
 
 - ~~The stale "Trying…" banner, and the sources card opening off screen.~~ Fixed 2026-12-25.
-- Every episode arriving ticked for download.
+- Every episode arriving ticked for download. Kept as it is (user, 2026-12-25).
 - ~~The black band when the phone header hides.~~ Fixed 2026-12-25.
-- The wrong TMDB match for short titles ("H" shows M.A.S.H.).
+- ~~The wrong TMDB match for short titles ("H" shows M.A.S.H.).~~ Fixed 2026-12-25: the exact name wins, and a title of four letters or fewer shows nothing rather than a guess.
 - The diagonal flight of Send to TV on desktop.
 - The On disk / Online switch: contrast, and running past the player's edge.
 
