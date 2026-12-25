@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import base64
+import threading
+import time
 
 import pytest
 from pytest_httpx import HTTPXMock
@@ -431,3 +433,46 @@ def test_either_engine_contains_hostile_bodies(engine, hostile_body: str):
 def test_either_engine_returns_the_payload_verbatim(engine, injected: str):
     """Nothing in the payload can escape into the surrounding source."""
     assert jsdecode.run_inline_decoder("return s", injected) == injected
+
+
+def test_mini_racer_engines_are_created_one_at_a_time(monkeypatch):
+    # Two threads creating the process's first V8 at once abort the whole server.
+    building = threading.Lock()
+    overlaps = []
+
+    class FakeMiniRacer:
+        def __init__(self):
+            if not building.acquire(blocking=False):
+                overlaps.append(threading.current_thread().name)
+                return
+            time.sleep(0.02)
+            building.release()
+
+        def eval(self, code, **limits):
+            return "ok"
+
+    monkeypatch.setattr(jsdecode, "quickjs", None)
+    monkeypatch.setattr(jsdecode, "MiniRacer", FakeMiniRacer)
+
+    gate = threading.Barrier(4)
+    results = []
+
+    def decode(call, *args):
+        gate.wait()
+        results.append(call(*args))
+
+    threads = [
+        threading.Thread(target=decode, args=args)
+        for args in [
+            (jsdecode.run_inline_decoder, "return s", "aGVsbG8="),
+            (jsdecode.call_script_function, "", "sign", []),
+        ]
+        * 2
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert results == ["ok"] * 4
+    assert overlaps == []

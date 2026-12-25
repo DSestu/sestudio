@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +63,10 @@ ENGINE_NAME = "quickjs" if quickjs is not None else "mini_racer" if MiniRacer el
 _MEMORY_LIMIT_BYTES = 32 * 1024 * 1024
 _TIME_LIMIT_SECONDS = 2
 _MAX_STACK_BYTES = 1024 * 1024
+
+# Two threads creating the process's first V8 at once set up its memory pools
+# twice, and V8 aborts the whole server; no `except` can catch that.
+_mini_racer_lock = threading.Lock()
 
 # Browser built-in the decoders rely on; QuickJS has no DOM globals.
 _ATOB_SHIM = """
@@ -114,6 +119,11 @@ def _run_quickjs(body: str, payload_b64: str, hostname: str) -> object:
     return ctx.eval(f"(function(s){{{body}}})(__payload)")
 
 
+def _new_mini_racer() -> MiniRacer:
+    with _mini_racer_lock:
+        return MiniRacer()
+
+
 def _run_mini_racer(body: str, payload_b64: str, hostname: str) -> object:
     """Run the decoder in MiniRacer, with the payload as a JSON literal.
 
@@ -122,7 +132,7 @@ def _run_mini_racer(body: str, payload_b64: str, hostname: str) -> object:
     backslashes, and its default ensure_ascii also escapes U+2028/U+2029, which
     are legal in JSON strings but terminate a line in JavaScript.
     """
-    ctx = MiniRacer()
+    ctx = _new_mini_racer()
     return ctx.eval(
         f"{_preamble(hostname)}(function(s){{{body}}})({json.dumps(payload_b64)})",
         timeout_sec=_TIME_LIMIT_SECONDS,
@@ -153,7 +163,7 @@ def call_script_function(
             ctx.eval(script)
             result = ctx.eval(call)
         elif MiniRacer is not None:
-            ctx = MiniRacer()
+            ctx = _new_mini_racer()
             limits = {
                 "timeout_sec": _TIME_LIMIT_SECONDS,
                 "max_memory": _MEMORY_LIMIT_BYTES,

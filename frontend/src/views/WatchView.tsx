@@ -36,6 +36,7 @@ import SourcesPanel from '../components/watch/SourcesPanel'
 import WhereSwitch from '../components/watch/WhereSwitch'
 import DropCard from '../components/watch/DropCard'
 import VideoPane from '../components/watch/VideoPane'
+import PictureAura from '../components/watch/PictureAura'
 import { listingKey, useAlternateSources } from '../useAlternateSources'
 import type { SourceListing } from '../useSourceListings'
 import { useSourceListings } from '../useSourceListings'
@@ -1372,7 +1373,7 @@ export default function WatchView({
         >
           {/* Now playing: the player first, then one line saying what plays and
               where it goes. */}
-          <div ref={column} className="relative min-w-0 flex flex-col gap-3 scroll-mt-[env(safe-area-inset-top)]">
+          <div ref={column} className="relative min-w-0 flex flex-col gap-3 lg:isolate scroll-mt-[env(safe-area-inset-top)]">
             {/* On touch, the player dims while the playlist sheet is open; tapping it closes the sheet. */}
             {!fine && (
               <div
@@ -1394,6 +1395,13 @@ export default function WatchView({
               {/* As it docks the picture dims, through the video alone so the
                   controls and captions stay sharp; docked, the control row's
                   title gives its place to the play button below. */}
+              <div className="relative">
+              {/* Under the frame and, on desktop, the line below it. It dims with the picture as the player docks. */}
+              {visible && !pipWindow && playerNode && current && (
+                <div className="absolute left-0 top-0 lg:-z-10" style={{ opacity: playbackSheet ? 1 : 1 - 0.65 * dock.progress }}>
+                  <PictureAura box={() => playerBox.current} />
+                </div>
+              )}
               <div
                 ref={playerBox}
                 className={`relative aspect-video rounded-box overflow-hidden bg-base-200 [&_video]:[filter:brightness(var(--dock-dim,1))] ${
@@ -1467,6 +1475,7 @@ export default function WatchView({
                     )}
                   </>
                 )}
+              </div>
               </div>
             </div>
 
