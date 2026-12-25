@@ -15,6 +15,7 @@ import { episodeKey, getProgress, saveProgress, setWatched } from '../../watchSt
 import { endBrowserPlayback, sameEpisode, startBrowserPlayback, updateBrowserPlayback, useCastSession } from '../../playbackSession'
 import { savedLight } from '../../aiAura'
 import { swapDue } from '../../aiSwap'
+import { dropStreamCaptions } from '../../streamCaptions'
 import { setBrowserPlayerControls, type BrowserPlayerControls } from '../../browserPlayerControls'
 import { loadPlayerPrefs, savePlayerPrefs } from '../../playerPrefs'
 import { applySubtitleStyle } from '../../subtitleStyle'
@@ -592,6 +593,7 @@ export default function VideoPane({
           }}
           // In a series, Next comes after it instead.
           loop={!!source?.loop && !nextTitle}
+          onSourceChange={() => dropStreamCaptions(playerRef.current?.textTracks)}
           onProviderChange={provider => {
             if (isHLSProvider(provider)) {
               provider.config = {
