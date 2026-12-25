@@ -24,7 +24,7 @@ from pathlib import Path
 
 import httpx
 
-from sestudio import downloaded, hls_encode
+from sestudio import downloaded, hls_encode, interpolate
 from sestudio.web import hls as hls_builds
 
 logger = logging.getLogger(__name__)
@@ -420,7 +420,7 @@ class Live:
                 *settings,
             )
             took = time.monotonic() - start
-            if path is not None and took > 0:
+            if path is not None and took > 0 and interpolate.drew():
                 hls_builds.DRAW_SPEED[self._key(settings)] = (
                     self.segments[number].video.seconds / took
                     if number in self.segments

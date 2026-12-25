@@ -1033,6 +1033,43 @@ def test_ai_frames_are_drawn_from_the_playhead_and_swapped_in_once_ready(tmp_pat
         hls.DRAWN.built.clear()
 
 
+def test_segments_already_on_disk_do_not_count_as_drawing_speed(tmp_path):
+    """Watched again, they come back at once: that is the disk's speed, and the
+    panel read "400x real time"."""
+    import asyncio
+    import sys
+
+    from sestudio import interpolate
+    from sestudio.web import hls
+
+    path = tmp_path / "ts"
+    path.write_bytes(b"ts")
+    nothing = [sys.executable, "-c", ""]
+
+    def pipeline(_i: int) -> Path:
+        interpolate.run_pipeline(nothing, nothing, 2, 2, 24, 60, 0, timeout=10)
+        return path
+
+    def speed(media: str, draw) -> float | None:
+        asyncio.run(
+            hls.serve_segment(media, 3, 0, (0, 0, 60), True, lambda _i: path, draw)
+        )
+        for future, _stop in list(hls.DRAWN.pending.values()):
+            future.result(timeout=20)
+        return hls.draw_speed(media)
+
+    try:
+        assert speed("drawn", pipeline) is not None
+        # On the same thread, just after one that did draw.
+        assert speed("cached", lambda _i: path) is None
+    finally:
+        hls.DRAW_SPEED.clear()
+        hls.RAW.pending.clear()
+        hls.RAW.built.clear()
+        hls.DRAWN.pending.clear()
+        hls.DRAWN.built.clear()
+
+
 def test_tracks_say_whether_a_browser_plays_the_file_as_it_is(client, out, monkeypatch):
     """Then the source's own quality is the file itself: nothing to encode."""
     _write(out / "Film.mp4")
