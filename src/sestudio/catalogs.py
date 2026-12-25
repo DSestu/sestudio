@@ -71,7 +71,7 @@ class Catalog(ABC):
     @abstractmethod
     def discover(self, values: dict[str, str], page: int) -> dict[str, Any]:
         """One page of titles: {cards, page, has_more, note}. `note` says when
-        the catalogue had to ignore part of the request ("" otherwise)."""
+        the catalogue ignored part of the request, or added to it ("" otherwise)."""
 
 
 def card(
@@ -157,6 +157,9 @@ _TMDB_SORTS = [
     ("title.asc", "Title A–Z"),
 ]
 _TMDB_VOTES = ["0", "50", "100", "200", "500", "1000"]
+# A rating sort needs a floor: without one, page after page is titles nobody
+# has heard of, rated 10 (or 0) by a single vote.
+_RATING_SORT_MIN_VOTES = 200
 # The genres Home shows a row for (TMDB movie genre ids).
 _TMDB_SHELF_GENRES = [28, 35, 878, 27, 16, 18]
 _FIRST_YEAR = 1900
@@ -191,6 +194,23 @@ class TmdbCatalog(Catalog):
         kind = values.get("kind") if values.get("kind") in ("movie", "tv") else "movie"
         genres = tmdb.genres(kind)
         last = self._last_year()
+        # How several genres combine is only a question once there are several.
+        match = (
+            [
+                FilterField(
+                    "match",
+                    "Match",
+                    "select",
+                    [
+                        {"value": "any", "label": "Any picked genre"},
+                        {"value": "all", "label": "All picked genres"},
+                    ],
+                    default="any",
+                )
+            ]
+            if len(split(values.get("genres", ""))) > 1
+            else []
+        )
         return [
             FilterField(
                 "kind",
@@ -227,7 +247,9 @@ class TmdbCatalog(Catalog):
                 "multi",
                 [{"value": str(g["id"]), "label": g["name"]} for g in genres],
                 quick=True,
+                reload=True,
             ),
+            *match,
             FilterField(
                 "years",
                 "Years",
@@ -252,7 +274,10 @@ class TmdbCatalog(Catalog):
     def _cards(self, results: list[dict[str, Any]]) -> list[dict[str, Any]]:
         names: dict[int, str] = {}
         for kind in {r["kind"] for r in results}:
-            names.update({g["id"]: g["name"] for g in tmdb.genres(kind)})
+            try:
+                names.update({g["id"]: g["name"] for g in tmdb.genres(kind)})
+            except tmdb.TmdbUnavailable:
+                pass  # cards without genre names beat no cards
         today = date.today().isoformat()
         return [
             card(
@@ -287,14 +312,22 @@ class TmdbCatalog(Catalog):
             tomorrow = (today + timedelta(days=1)).isoformat()
             from_date = max(from_date, tomorrow)
         min_score, max_score = parse_range(values.get("score", ""), 0, 10)
+        sort = values.get("sort", "popularity.desc")
         votes = values.get("votes", "0")
+        min_votes = int(votes) if votes.isdigit() else 0
+        note = ""
+        # Upcoming titles have hardly any votes yet: a floor would list nothing.
+        if not min_votes and sort.startswith("vote_average.") and release != "upcoming":
+            min_votes = _RATING_SORT_MIN_VOTES
+            note = f"Rating sorts only list titles with {min_votes}+ votes."
+        joiner = "," if values.get("match") == "all" else "|"
         res = tmdb.discover(
             kind,
-            _tmdb_sort(kind, values.get("sort", "popularity.desc")),
-            ",".join(split(values.get("genres", ""))),
+            _tmdb_sort(kind, sort),
+            joiner.join(split(values.get("genres", ""))),
             float(min_score),
             float(max_score),
-            int(votes) if votes.isdigit() else 0,
+            min_votes,
             from_date,
             to_date,
             page,
@@ -303,7 +336,7 @@ class TmdbCatalog(Catalog):
             "cards": self._cards(res["results"]),
             "page": res["page"],
             "has_more": res["page"] < res["total_pages"],
-            "note": "",
+            "note": note,
         }
 
     def shelves(self) -> list[dict[str, Any]]:
@@ -339,7 +372,11 @@ class TmdbCatalog(Catalog):
             }
             for g, row in zip(picked, rows)
         ]
-        return [s for s in shelves if s["cards"]]
+        found = [s for s in shelves if s["cards"]]
+        if not found:
+            # Every row failed: an error offers a retry, and isn't cached.
+            raise tmdb.TmdbUnavailable("TMDB didn't answer")
+        return found
 
 
 def build_catalogs(sites: dict[str, Any]) -> dict[str, Catalog]:

@@ -122,22 +122,21 @@ export default function DiscoverPanel({ catalogs, catalogId, onOpenCard, onSearc
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catalogId, schemaKey, attempt])
 
-  // Persist into the URL, clearing the keys this panel set before.
-  const written = useRef<string[]>([])
+  // Persist into the URL, clearing every filter no longer set.
+  const sheetOpenedAt = useRef<string | null>(null)
   useEffect(() => {
-    const patch: Record<string, string | undefined> = Object.fromEntries(written.current.map(k => [k, undefined]))
-    Object.assign(patch, values, { cat: catalogId, all: seeAll ? '1' : undefined })
-    patchParams(patch)
-    written.current = Object.keys(values)
+    const write = () => {
+      const gone = [...currentParams().keys()].filter(k => !RESERVED.has(k)).map(k => [k, undefined])
+      patchParams({ ...Object.fromEntries(gone), ...values, cat: catalogId, all: seeAll ? '1' : undefined })
+    }
+    write()
     // Closing the filters sheet steps back over the history entry it pushed,
-    // which restores the URL from before the sheet opened: write it again.
+    // which restores the URL from before the sheet opened: write it again. Any
+    // other step back is a real one, whose URL is the one to keep.
     const reassert = () => {
-      const params = currentParams()
-      // Switching catalogue also fires popstate, before this panel unmounts:
-      // writing back then would undo the switch.
-      const onThisCatalog = window.location.hash.startsWith('#/search') && !params.get('q')
-        && (params.get('cat') ?? catalogId) === catalogId
-      if (onThisCatalog) patchParams(patch)
+      if (window.location.hash !== sheetOpenedAt.current) return
+      sheetOpenedAt.current = null
+      write()
     }
     window.addEventListener('popstate', reassert)
     return () => window.removeEventListener('popstate', reassert)
@@ -245,6 +244,7 @@ export default function DiscoverPanel({ catalogs, catalogId, onOpenCard, onSearc
           values={values}
           onChange={(f, v) => change(withValue(values, f, v))}
           onClear={() => change({})}
+          onOpenSheet={() => { sheetOpenedAt.current = window.location.hash }}
         />
       )}
 

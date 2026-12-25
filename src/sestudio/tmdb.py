@@ -64,6 +64,11 @@ class TmdbDisabled(RuntimeError):
     """No API key configured — enrichment is opt-in."""
 
 
+class TmdbUnavailable(RuntimeError):
+    """TMDB failed to answer. Raised instead of the httpx error, whose message
+    carries the request URL and so the API key."""
+
+
 def _cache_path() -> Path:
     return _config_path().with_name("tmdb_cache.json")
 
@@ -537,7 +542,8 @@ def discover(
 ) -> dict[str, Any]:
     """Browse the TMDB catalogue with the filters the TMDB site itself offers.
 
-    `genres` is a comma-separated list of TMDB genre ids. `from_date`/`to_date`
+    `genres` is a list of TMDB genre ids: comma-separated for titles in all of
+    them, pipe-separated for titles in any. `from_date`/`to_date`
     bound the release date as ``YYYY-MM-DD``, "" meaning "open". Not cached:
     discover pages are cheap, paginated and change with every filter tweak.
     """
@@ -579,7 +585,7 @@ def discover(
             payload = resp.json()
     except httpx.HTTPError as exc:
         logger.warning("TMDB discover failed: %s", exc)
-        return {"page": 1, "total_pages": 1, "results": []}
+        raise TmdbUnavailable("TMDB didn't answer") from None
 
     return {
         "page": payload.get("page") or 1,
@@ -616,7 +622,7 @@ def genres(kind: str = "movie") -> list[dict[str, Any]]:
             ]
     except httpx.HTTPError as exc:
         logger.warning("TMDB genre list failed: %s", exc)
-        return []
+        raise TmdbUnavailable("TMDB didn't answer") from None
     _genre_cache[kind] = found
     return found
 

@@ -319,6 +319,82 @@ def test_catalogue_maps_generic_filters_onto_tmdb(client, httpx_mock: HTTPXMock)
     assert sent["first_air_date.gte"] > "2020-01-01"  # tomorrow, not 1900
 
 
+def _discover_params(client, httpx_mock: HTTPXMock, **params):
+    """What TMDB is sent for one page of the catalogue, and the page itself."""
+    httpx_mock.add_response(url=DISCOVER, json=_discover_page())
+    data = client.get("/api/catalogs/tmdb/discover", params=params).json()
+    return httpx_mock.get_requests()[-1].url.params, data
+
+
+@pytest.mark.parametrize("sort", ["vote_average.desc", "vote_average.asc"])
+def test_rating_sorts_get_a_vote_floor(client, httpx_mock: HTTPXMock, sort):
+    """Unfloored, they list titles rated 10 or 0 by a single vote."""
+    sent, data = _discover_params(client, httpx_mock, sort=sort)
+    assert sent["vote_count.gte"] == "200"
+    assert "200+ votes" in data["note"]
+
+
+@pytest.mark.parametrize(
+    ("params", "floor"),
+    [
+        ({"sort": "vote_average.desc", "votes": "50"}, "50"),
+        ({"sort": "popularity.desc"}, None),
+        # Nothing upcoming has 200 votes yet.
+        ({"sort": "vote_average.desc", "release": "upcoming"}, None),
+    ],
+)
+def test_vote_floor_leaves_other_requests_alone(
+    client, httpx_mock: HTTPXMock, params, floor
+):
+    sent, data = _discover_params(client, httpx_mock, **params)
+    assert sent.get("vote_count.gte") == floor
+    assert data["note"] == ""
+
+
+@pytest.mark.parametrize(
+    ("params", "joined"), [({}, "18|80"), ({"match": "all"}, "18,80")]
+)
+def test_several_genres_match_any_unless_asked(
+    client, httpx_mock: HTTPXMock, params, joined
+):
+    sent, _ = _discover_params(client, httpx_mock, genres="18,80", **params)
+    assert sent["with_genres"] == joined
+
+
+def test_genre_match_is_offered_from_two_genres(client, httpx_mock: HTTPXMock):
+    httpx_mock.add_response(url=GENRES, json={"genres": [{"id": 18, "name": "Drame"}]})
+
+    def keys(genres: str) -> list[str]:
+        resp = client.get("/api/catalogs/tmdb/schema", params={"genres": genres})
+        return [f["key"] for f in resp.json()]
+
+    assert "match" not in keys("18")
+    assert "match" in keys("18,80")
+
+
+@pytest.mark.parametrize("path", ["discover", "schema", "shelves"])
+def test_a_tmdb_outage_is_an_error_not_an_empty_list(
+    client, httpx_mock: HTTPXMock, path
+):
+    httpx_mock.add_response(
+        url=re.compile(r"https://api\.themoviedb\.org/3/.*"), status_code=500
+    )
+    resp = client.get(f"/api/catalogs/tmdb/{path}")
+    assert resp.status_code == 502
+    # The httpx message would carry the request URL, and the key with it.
+    assert resp.json() == {"detail": "TMDB didn't answer"}
+
+
+def test_shelves_that_all_fail_are_an_error_and_not_cached(
+    client, httpx_mock: HTTPXMock
+):
+    httpx_mock.add_response(url=GENRES, json={"genres": [{"id": 28, "name": "Action"}]})
+    httpx_mock.add_response(url=TRENDING, status_code=500, is_reusable=True)
+    httpx_mock.add_response(url=DISCOVER, status_code=500, is_reusable=True)
+    assert client.get("/api/catalogs/tmdb/shelves").status_code == 502
+    assert client.get("/api/catalogs/tmdb/shelves").status_code == 502
+
+
 def test_genres_are_cached_per_process(client, httpx_mock: HTTPXMock):
     httpx_mock.add_response(url=GENRES, json={"genres": [{"id": 18, "name": "Drame"}]})
     first = client.get("/api/tmdb/genres", params={"kind": "movie"})

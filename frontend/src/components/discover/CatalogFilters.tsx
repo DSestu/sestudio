@@ -2,12 +2,7 @@ import { useState } from 'react'
 import type { CatalogValues, FilterField } from '../../api'
 import ResponsiveModal from '../ResponsiveModal'
 import { useModalBack } from '../../useModalBack'
-import { valueOf } from './values'
-
-function rangeOf(field: FilterField, value: string): [number, number] {
-  const [lo, hi] = value.split(',').map(Number)
-  return [Number.isFinite(lo) ? lo : field.min, Number.isFinite(hi) ? hi : field.max]
-}
+import { rangeOf, typedRange, valueOf } from './values'
 
 /** How a non-default value reads on a pill, e.g. "Fantasy" or "2000–2010". */
 function summaries(field: FilterField, value: string): { label: string; without: string }[] {
@@ -37,6 +32,11 @@ interface Props {
   onClear: () => void
 }
 
+interface BarProps extends Props {
+  /** The sheet is about to open, on a history entry of its own. */
+  onOpenSheet: () => void
+}
+
 const chip = 'flex items-center gap-1.5 shrink-0 rounded-full border border-base-300 px-3 h-8 text-sm'
 
 /**
@@ -45,15 +45,16 @@ const chip = 'flex items-center gap-1.5 shrink-0 rounded-full border border-base
  * The rest of each field lives in the sheet. A phone's row is too narrow for
  * the selects, so there it keeps only the button and what is set, as pills.
  */
-export default function CatalogFilters({ fields, values, onChange, onClear }: Props) {
+export default function CatalogFilters({ fields, values, onChange, onClear, onOpenSheet }: BarProps) {
   const [open, setOpen] = useState(false)
+  const openSheet = () => { onOpenSheet(); setOpen(true) }
   const active = fields.filter(f => valueOf(f, values) !== f.default).length
 
   return (
     <>
       <div className="flex gap-2 overflow-x-auto no-scrollbar mx-[calc(-1*var(--gutter))] px-(--gutter) sm:mx-0 sm:px-0 sm:flex-wrap" role="group" aria-label="Filters">
         <button
-          onClick={() => setOpen(true)}
+          onClick={openSheet}
           className={`${chip} border-primary/50 bg-primary/15 text-primary font-semibold`}
         >
           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
@@ -91,7 +92,7 @@ export default function CatalogFilters({ fields, values, onChange, onClear }: Pr
           if (!pills.length || valueOf(f, values) === f.default) {
             if (f.quick) return []
             return [
-              <button key={f.key} onClick={() => setOpen(true)} className={`${chip} text-base-content/70 max-md:hidden`}>
+              <button key={f.key} onClick={openSheet} className={`${chip} text-base-content/70 max-md:hidden`}>
                 {f.label} <span aria-hidden="true">▾</span>
               </button>,
             ]
@@ -147,6 +148,37 @@ function FiltersSheet({ fields, values, onChange, onClear, onClose }: Props & { 
   )
 }
 
+/** One end of a range. What is typed stays as typed until the field is left. */
+function RangeBound({ label, bound, field, value, onChange }: {
+  label: string
+  bound: 0 | 1
+  field: FilterField
+  value: string
+  onChange: (v: string) => void
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const apply = (text: string, done: boolean) => {
+    const next = typedRange(field, value, bound, text, done)
+    if (next !== null && next !== value) onChange(next)
+  }
+  return (
+    <label className="flex items-center gap-2 text-sm text-base-content/70">
+      {label}
+      <input
+        type="number"
+        min={field.min}
+        max={field.max}
+        step={field.step}
+        value={draft ?? rangeOf(field, value)[bound]}
+        onChange={e => { setDraft(e.target.value); apply(e.target.value, false) }}
+        onBlur={() => { if (draft !== null) apply(draft, true); setDraft(null) }}
+        onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }}
+        className="input input-bordered input-sm w-24"
+      />
+    </label>
+  )
+}
+
 function FieldControl({ field, value, onChange, compact = false }: {
   field: FilterField
   value: string
@@ -158,29 +190,10 @@ function FieldControl({ field, value, onChange, compact = false }: {
     `badge ${compact ? '' : 'badge-lg'} cursor-pointer transition-colors ${active ? 'badge-primary' : 'badge-ghost hover:badge-outline'}`
 
   if (field.type === 'range') {
-    const [lo, hi] = rangeOf(field, value)
-    const input = (label: string, v: number, set: (n: number) => string) => (
-      <label className="flex items-center gap-2 text-sm text-base-content/70">
-        {label}
-        <input
-          type="number"
-          min={field.min}
-          max={field.max}
-          step={field.step}
-          value={v}
-          onChange={e => {
-            const n = Number(e.target.value)
-            if (Number.isFinite(n)) onChange(set(Math.max(field.min, Math.min(field.max, n))))
-          }}
-          className="input input-bordered input-sm w-24"
-        />
-      </label>
-    )
-    // Moving one bound past the other pushes it along, so the range stays valid.
     return (
       <div className="flex flex-wrap gap-4">
-        {input('From', lo, n => `${n},${Math.max(n, hi)}`)}
-        {input('To', hi, n => `${Math.min(lo, n)},${n}`)}
+        <RangeBound label="From" bound={0} field={field} value={value} onChange={onChange} />
+        <RangeBound label="To" bound={1} field={field} value={value} onChange={onChange} />
       </div>
     )
   }
