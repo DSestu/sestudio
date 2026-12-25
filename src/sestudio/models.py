@@ -89,6 +89,8 @@ class StreamSource:
     extract_url: str = ""
     # How to fetch it, for a pasted link: its own headers, cookies and route.
     upstream: Upstream | None = None
+    # A GIF: played over and over.
+    loop: bool = False
     # Keep only the sound: yt-dlp fetches the best audio stream, in the container
     # it comes in, and the file lands next to the videos as a music track.
     audio_only: bool = False

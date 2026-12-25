@@ -9,9 +9,12 @@ from __future__ import annotations
 import logging
 import re
 import threading
+import uuid
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, wait
+from functools import partial
+from http.cookiejar import CookieJar
 from typing import Any
 from urllib.parse import quote, unquote, urlsplit
 
@@ -28,7 +31,7 @@ from sestudio.http_client import BROWSER_UA, Upstream
 from sestudio.media import is_hls
 from sestudio.models import Episode, StreamSource
 from sestudio.providers.base import StreamProvider
-from sestudio.sites import split
+from sestudio.sites import gif, split
 from sestudio.sites.base import PageResult, SiteError, StreamCandidate
 from sestudio.sites.creators import LANG, YTDLP_ARGS, _YtDlpSite, video_card
 
@@ -45,7 +48,9 @@ _GONE = re.compile(r"\[(private|deleted) video\]", re.I)
 # What names one of a page's videos, after the page's own address.
 _IN_PAGE = "#video="
 # Where a file's name ends, before what a host adds for its version.
-_FILE_END = re.compile(r"\.(?:mp4|m4v|webm|mov|mkv|avi|ogv|m3u8|mpd)\b.*", re.I)
+_FILE_END = re.compile(r"\.(?:mp4|m4v|webm|mov|mkv|avi|ogv|gif|m3u8|mpd)\b.*", re.I)
+# Sites of nothing but GIFs, which serve them as MP4s.
+_GIF_HOSTS = re.compile(r"(^|\.)(giphy|tenor)\.com$")
 # File names that say nothing of the video.
 _NO_NAMES = ("", "index", "master", "manifest", "playlist", "video", "videoplayback")
 
@@ -190,6 +195,48 @@ def title_of(info: dict[str, Any], url: str) -> str:
     return f"{title} · {host_of(url)}" if title in (name, stem) else title
 
 
+def _giphy(url: str) -> dict[str, Any] | None:
+    """The GIF a Giphy *url* names, which yt-dlp can't read: Giphy's own MP4 of
+    it, at the same address for all."""
+    parts = urlsplit(url)
+    if not re.search(r"(^|\.)giphy\.com$", parts.hostname or ""):
+        return None
+    path = [p for p in parts.path.split("/") if p]
+    if len(path) > 2 and path[0] == "media":
+        name = path[-2]  # /media/<id>/giphy.gif, or with a token before the id
+    elif len(path) > 1 and path[0] in ("gifs", "stickers", "embed"):
+        name = path[1]
+    else:
+        return None
+    words, _, key = name.rpartition("-")
+    title = f"{words.replace('-', ' ').capitalize() or 'GIF'} · Giphy {key}"
+    media = f"https://i.giphy.com/media/{key}"
+    return _file(f"{media}/giphy.mp4", "mp4", title, url, f"{media}/giphy_s.gif")
+
+
+def _bare_gif(url: str, chrome: bool, through_warp: bool) -> dict[str, Any] | None:
+    """*url* itself when it is a GIF, which yt-dlp takes for a picture."""
+    via = Upstream({}, CookieJar(), impersonate=chrome, warp=through_warp)
+    try:
+        if not _head(via, url, "", 6).startswith(gif.SIGNATURES):
+            return None
+    except httpx.HTTPError:
+        return None
+    name = unquote(urlsplit(url).path.rsplit("/", 1)[-1]).rsplit(".", 1)[0]
+    return _file(url, "gif", name or "GIF", url, url)
+
+
+def _file(url: str, ext: str, title: str, page: str, picture: str) -> dict[str, Any]:
+    """One file, the way yt-dlp describes a video."""
+    return {
+        "title": title,
+        "webpage_url": page,
+        "thumbnail": picture,
+        "formats": [{"url": url, "ext": ext, "protocol": "https"}],
+        "_cookies": CookieJar(),
+    }
+
+
 def _choose(info: dict[str, Any], cookies, chrome: bool, through_warp: bool) -> None:
     """Settle what of *info* plays: its address under ``_stream``, how it is
     fetched under ``_upstream``, a real address to try under ``_first``."""
@@ -220,12 +267,24 @@ def _choose(info: dict[str, Any], cookies, chrome: bool, through_warp: bool) -> 
         made = split.written(info, lambda url, most: _head(reader, url, referer, most))
         if made:
             via = upstream(pictures[0])
-            via.playlists = made.playlists
+            via.made = dict(made.playlists)
             info.update(_stream=made.master, _upstream=via, _first=made.first)
             info["duration"] = info.get("duration") or made.seconds
             return
     if whole is None:
         raise SiteError("Nothing on this page is in a format that plays here")
+    page = info.get("webpage_url") or ""
+    info["_loop"] = any(f.get("ext") == "gif" for f in info["formats"]) or bool(
+        _GIF_HOSTS.search(urlsplit(page).hostname or "")
+    )
+    if whole[0].get("ext") == "gif":
+        via = upstream(whole[0])
+        address = f"http://{uuid.uuid4().hex}.invalid/gif.mp4"
+        reader = upstream(whole[0])
+        read = partial(_head, reader, whole[1], page, gif.MOST_BYTES + 1)
+        via.made = {address: partial(gif.as_mp4, read)}
+        info.update(_stream=address, _upstream=via, _first=whole[1])
+        return
     info.update(_stream=whole[1], _upstream=upstream(whole[0]), _first=whole[1])
 
 
@@ -286,13 +345,17 @@ class WebSite(_YtDlpSite):
             if through_warp and warp.proxy_url() is None:
                 break
             try:
-                info = _extract(url, chrome, through_warp)
+                info = _giphy(url) or _extract(url, chrome, through_warp)
             except SiteError as exc:
                 if _LOCAL.search(str(exc)):
                     raise SiteError(LOCAL) from exc
                 if _REFUSED.search(str(exc)):
                     continue
-                raise SiteError(_reason(str(exc))) from exc
+                reason = _reason(str(exc))
+                found = reason == NO_VIDEO and _bare_gif(url, chrome, through_warp)
+                if not found:
+                    raise SiteError(reason) from exc
+                info = found
             info["_way"] = n
             cookies = info.pop("_cookies")
             if "entries" in info:
@@ -488,6 +551,7 @@ class WebSite(_YtDlpSite):
             # the cookies and the route.
             via_proxy=True,
             upstream=video["_upstream"],
+            loop=video.get("_loop", False),
         )
 
 
