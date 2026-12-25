@@ -53,6 +53,8 @@ import { downloadToDevice } from '../deviceDownloads'
 import type { Navigate } from '../nav'
 import { DOWNLOADED_PROVIDER, orderProviders, playbackOrder, type PlayableEpisode } from '../providers'
 import { useProviderSources } from '../useProviderSources'
+import { rivalsOf, type Entrant } from '../sourceRace'
+import { useBrowserQuality } from '../browserFps'
 import {
   fileFor, fmtSize, langsFor, sanitizeName, titleFor, UNKNOWN_LANG, useDownloadedLibrary,
 } from '../downloadedLibrary'
@@ -662,6 +664,11 @@ export default function WatchView({
     [downloadedPath, fresh, audioTrack, downloadedSubs, subs.hls],
   )
 
+  // The other sites' hosts for this episode, tried along with this one's.
+  // Keyed on what they are: `listings` is a new array on every render.
+  const rivalKey = JSON.stringify(playing && current
+    ? rivalsOf(listings, current.number, activeLang, seriesName, current.embed_urls) : [])
+  const rivals = useMemo<Entrant[]>(() => JSON.parse(rivalKey), [rivalKey])
   const { providers, status, sources, active, select, markFailed, retry, probing, failure, lost } =
     useProviderSources(
       playing ? (current?.embed_urls ?? NO_EMBEDS) : NO_EMBEDS,
@@ -669,15 +676,24 @@ export default function WatchView({
       // The download ranking decides playback too — one preference, not two.
       playbackOrder(settings.preferred_hosts, detail?.provider_order),
       downloadedSource,
+      rivals,
+      playing && (siteSourcesLoading || listings.some(l => !l.current && l.loading)),
+      // A phone held upright still plays its films on its short side.
+      useBrowserQuality() || Math.round(Math.min(screen.width, screen.height) * devicePixelRatio),
     )
   const source = active ? sources[active] : null
+  const rivalOf = (id: string | null) => rivals.find(e => e.id === id)
+  const nameOf = (id: string) => {
+    const e = rivalOf(id)
+    return e ? `${e.provider} on ${e.site}` : id
+  }
   // A host stopped while playing: the next one that answered takes over after a
   // countdown the viewer can cancel (then nothing plays until they pick one).
   const nextHost = lost
-    ? providers.find(p => p !== lost && p !== DOWNLOADED_PROVIDER && sources[p] && status[p] !== 'failed') ?? null
+    ? [...providers, ...rivals.map(e => e.id)].find(p => p !== lost && p !== DOWNLOADED_PROVIDER && sources[p] && status[p] !== 'failed') ?? null
     : null
   const [cancelledFor, setCancelledFor] = useState<string | null>(null)
-  const lostName = lost === DOWNLOADED_PROVIDER ? 'The file on disk' : lost
+  const lostName = lost === DOWNLOADED_PROVIDER ? 'The file on disk' : lost && nameOf(lost)
   const stalled = playing && !source && !!lost && !!nextHost
   const counting = stalled && cancelledFor !== lost
   useEffect(() => {
@@ -911,7 +927,8 @@ export default function WatchView({
       failed={sourceFailed}
       failure={failure}
       lost={stalled ? lostName : null}
-      next={counting ? nextHost : null}
+      next={counting && nextHost ? nameOf(nextHost) : null}
+      lostHost={stalled ? lost : null}
       onCancelNext={() => setCancelledFor(lost)}
       onSelectHost={host => { select(host); picked?.() }}
       onSelectSource={listing => { switchListing(listing); picked?.() }}
@@ -1093,7 +1110,8 @@ export default function WatchView({
   // Hosts that failed on this episode, last one last: the banner names it while
   // the next is tried, and once none is left.
   const failedHosts = playing ? providers.filter(p => status[p] === 'failed') : []
-  const site = downloadedActive ? 'On disk' : (currentListing?.label ?? sourceId)
+  const site = downloadedActive ? 'On disk' : (rivalOf(active)?.site ?? currentListing?.label ?? sourceId)
+  const activeHost = rivalOf(active)?.provider ?? active
   const retrying = playing && probing && failedHosts.length > 0 && active && status[active] !== 'failed'
     && played !== source?.url
 
@@ -1197,13 +1215,13 @@ export default function WatchView({
   const streamHosts = streamSites.reduce((n, l) => n + (l.current
     ? providers.filter(p => p !== DOWNLOADED_PROVIDER).length
     : currentNumber !== null ? (l.hosts[currentNumber]?.length ?? 0) : 0), 0)
-  const stopped = stalled ? lostName : sourceFailed ? (active && active !== DOWNLOADED_PROVIDER ? active : null) : null
+  const stopped = stalled ? lostName : sourceFailed ? (active && active !== DOWNLOADED_PROVIDER ? activeHost : null) : null
   const onlineSub = stopped
     ? { sub: `${stopped} didn't play`, err: true }
     : sourceFailed
       ? { sub: 'Nothing played', err: true }
       : active && !downloadedActive
-        ? { sub: active === sourceId ? site : `${active} · ${site}` }
+        ? { sub: active === sourceId ? site : `${activeHost} · ${site}` }
         : { sub: `${streamSites.length} ${streamSites.length === 1 ? 'site' : 'sites'} · ${streamHosts} ${streamHosts === 1 ? 'host' : 'hosts'}` }
   const onlineCat = catOf(activeLang)
   const pickDisk = () => {
@@ -1213,7 +1231,8 @@ export default function WatchView({
   }
   const pickOnline = () => {
     if (playing && onDisk) {
-      const best = providers.find(p => p !== DOWNLOADED_PROVIDER && sources[p] && status[p] !== 'failed')
+      // The hosts are not tried while the copy on disk plays: the first is, then.
+      const best = providers.find(p => p !== DOWNLOADED_PROVIDER && status[p] !== 'failed')
       if (best) { select(best); return }
     }
     setSourcesOpen(o => !o)
@@ -1531,7 +1550,7 @@ export default function WatchView({
                     )}
                   <span className="flex-1 min-w-0">
                     {retrying
-                      ? <>A source didn't answer. Trying <b className="font-semibold">{active} on {site}</b>…</>
+                      ? <>A source didn't answer. Trying <b className="font-semibold">{activeHost} on {site}</b>…</>
                       : 'No source answered.'}
                   </span>
                   <button type="button" className="btn btn-sm relative hit" onClick={() => setSourcesOpen(true)}>Choose source</button>

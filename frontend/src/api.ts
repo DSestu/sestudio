@@ -583,6 +583,40 @@ export async function resolveStream(
   return found
 }
 
+/** News of one stream in a race: it loads, what it turned out to be, or neither. */
+export type RaceNews = { id: string } & (
+  | { stream: StreamSource }
+  | { lines: number; duration: number; safe: boolean }
+  | { error: string }
+)
+
+/** Have the server try every one of *entrants* at once, telling each as it
+ *  answers. Aborting ends whatever is still being tried. */
+export async function raceStreams(
+  entrants: { id: string; source: string; provider: string; embed_url: string }[],
+  onNews: (news: RaceNews) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  const res = await fetch(`${BASE}/stream/race`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ entrants }),
+    signal,
+  })
+  if (res.status === 404 || res.status === 405) throw new Error(OLD_SERVER)
+  if (!res.ok || !res.body) throw new Error(`Could not try the sources: ${res.status}`)
+  const reader = res.body.getReader()
+  const text = new TextDecoder()
+  let rest = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) return
+    const lines = (rest + text.decode(value, { stream: true })).split('\n')
+    rest = lines.pop() ?? ''
+    for (const line of lines) onNews(JSON.parse(line))
+  }
+}
+
 export interface Renderer {
   name: string
   udn: string

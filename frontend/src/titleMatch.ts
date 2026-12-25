@@ -1,3 +1,5 @@
+import type { SourceListing } from './useSourceListings'
+
 /** A name reduced to its letters and digits, so "M*A*S*H" and "M.A.S.H." meet. */
 const norm = (name: string) =>
   name.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
@@ -24,3 +26,11 @@ export function isOtherTitle(
 
 /** Same name once punctuation and accents are set aside. */
 export const sameName = (a: string, b: string) => !!norm(a) && norm(a) === norm(b)
+
+/** `isOtherTitle`, for one site's listing among all those of the open title. */
+export function isOtherListing(l: SourceListing, listings: SourceListing[], openName: string): boolean {
+  return !l.current && isOtherTitle(
+    l.series_name, l.year, openName, listings.find(o => o.current)?.year ?? 0,
+    listings.some(o => o !== l && o.source === l.source && sameName(o.series_name, openName)),
+  )
+}
