@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.36.1](https://github.com/DSestu/sestudio/compare/v1.36.0...v1.36.1) (2026-12-25)
+
+
+### Bug fixes
+
+* **downloads:** count writing each frame in the time an improve should take ([#811](https://github.com/DSestu/sestudio/issues/811)) ([a30110d](https://github.com/DSestu/sestudio/commit/a30110d2ae367017189bb08544beec7e72948e9e))
+
 ## [1.36.0](https://github.com/DSestu/sestudio/compare/v1.35.0...v1.36.0) (2026-12-25)
 
 
