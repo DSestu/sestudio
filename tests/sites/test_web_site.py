@@ -1,5 +1,6 @@
 """Pasted links to any site, against real servers on this machine: 127.0.0.1
-stands for the public web, 127.0.0.2 for the local network."""
+stands for the public web, 127.0.0.2 for the local network, 127.0.0.3 for the
+server itself."""
 
 from __future__ import annotations
 
@@ -86,6 +87,13 @@ class _Pages(BaseHTTPRequestHandler):
                 '<?xml version="1.0"?><rss version="2.0"><channel><title>Show</title>'
                 f"{items}</channel></rss>"
             ).encode()
+        elif self.path == "/lists-local":
+            kind = "application/rss+xml"
+            items = "".join(
+                f"<item><title>{n}</title><link>{base}/v/{n}.mp4</link></item>"
+                for n, base in enumerate((self.server.base, local, self.server.base))
+            )
+            body = f'<rss version="2.0"><channel>{items}</channel></rss>'.encode()
         elif self.path == "/text":
             body = b"<title>Words</title>Nothing to watch"
         self.send_response(status)
@@ -109,6 +117,7 @@ def pages(monkeypatch):
     server.base = f"http://127.0.0.1:{server.server_port}"
     threading.Thread(target=server.serve_forever, daemon=True).start()
     monkeypatch.setattr(guard, "is_public", lambda address: address == "127.0.0.1")
+    monkeypatch.setattr(guard, "is_lan", lambda address: address == "127.0.0.2")
     monkeypatch.setattr(warp, "proxy_url", lambda: None)
     yield server
     server.shutdown()
@@ -152,6 +161,36 @@ def _secrets_read(pages) -> list[str]:
 )
 def test_public_addresses(address, public):
     assert guard.is_public(address) is public
+
+
+@pytest.mark.parametrize(
+    ("address", "lan"),
+    [
+        ("192.168.1.1", True),
+        ("10.0.0.1", True),
+        ("100.88.56.95", True),  # Tailscale
+        ("fd00::1", True),
+        ("::ffff:192.168.1.1", True),
+        ("93.184.216.34", False),
+        ("127.0.0.1", False),
+        ("::ffff:127.0.0.1", False),
+        ("::1", False),
+        ("0.0.0.0", False),
+        ("169.254.169.254", False),
+        ("fe80::1%eth0", False),
+        ("224.0.0.1", False),
+    ],
+)
+def test_lan_addresses(address, lan):
+    assert guard.is_lan(address) is lan
+
+
+def test_a_machine_at_home_is_reached_at_its_usable_addresses():
+    """A Windows PC's own name gives link-local addresses beside the real one."""
+    found = [(0, 0, 0, "", (a, 0)) for a in ("fe80::1%8", "192.168.0.22")]
+    assert guard._allowed("pc", found, lan=True) == ["192.168.0.22"]
+    with pytest.raises(guard.LocalAddress):
+        guard._allowed("pc", found, lan=False)
 
 
 def test_the_tallest_file_a_browser_plays_is_picked():
@@ -298,8 +337,27 @@ def test_a_redirect_to_the_local_network_is_not_followed(
     assert not _secrets_read(pages)
 
 
-def test_a_local_address_is_refused_before_it_is_asked(client, pages):
+@pytest.mark.parametrize("sources_through_warp", [False, True])
+def test_a_link_to_the_local_network_plays(
+    client, pages, monkeypatch, sources_through_warp
+):
+    if sources_through_warp:  # the tunnel's far end can't see this network
+        monkeypatch.setattr(warp, "for_sources", lambda: "socks5h://127.0.0.1:1")
     url = f"http://127.0.0.2:{pages.server_port}/page"
+    card = client.get("/api/link", params={"url": url})
+    assert card.json()["title"] == "A clip"
+    assert client.get(_resolve(client, url)).content == VIDEO
+
+
+def test_a_public_page_cannot_list_the_local_network(pages):
+    """Each video of a list is opened as a link of its own."""
+    page = web.WebSite().fetch_page(f"{pages.base}/lists-local")
+    assert [e.title for e in page.episodes] == ["0", "2"]
+    assert not _secrets_read(pages)
+
+
+def test_the_server_itself_is_refused_before_it_is_asked(client, pages):
+    url = f"http://127.0.0.3:{pages.server_port}/page"
     answer = client.get("/api/link", params={"url": url})
     assert answer.json()["detail"] == web.LOCAL
     assert not pages.asked
