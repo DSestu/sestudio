@@ -3,7 +3,7 @@ import { addServer, checkServer, getServers, removeServer, setServerBridge, trus
 import BottomSheet from '../../components/watch/BottomSheet'
 import { timeAgo } from '../../notifications'
 import { switchServer, thisMachine } from '../../servers'
-import { SettingRow, SettingsGroup } from './rows'
+import { CopyButton, SettingRow, SettingsGroup } from './rows'
 
 /** A centred dialog on desktop, a sheet from the bottom on phones. */
 const DIALOG = 'md:inset-x-auto md:bottom-auto md:left-1/2 md:top-[18vh] md:w-[26rem] md:-translate-x-1/2 md:rounded-[20px]'
@@ -165,18 +165,6 @@ function RowAction({ row, busy, onCheck, onTrust, onUse }: {
   if (!row.reachable) return <button className="btn btn-sm btn-ghost md:hidden" disabled={busy} onClick={onCheck}>Check</button>
   if (!row.trusted) return <button className="btn btn-sm btn-primary" disabled={busy} onClick={onTrust}>Trust</button>
   return <button className="btn btn-sm btn-primary" disabled={busy} onClick={onUse}>Use</button>
-}
-
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false)
-  return (
-    <button
-      className="btn btn-sm btn-ghost"
-      onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true)).catch(() => {})}
-    >
-      {copied ? 'Copied' : 'Copy'}
-    </button>
-  )
 }
 
 /** "9f3c…7e0b" is enough to compare by eye; the title holds the whole of it. */

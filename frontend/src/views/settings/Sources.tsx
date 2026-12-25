@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { SiteInfo } from '../../api'
 import { getSites } from '../../api'
-import { ExternalLink, LinkRow, RowSelect, SettingRow, SettingsGroup, ToggleRow } from './rows'
+import { TWITCH_TOKEN_SNIPPET } from '../../twitchToken'
+import { CopyButton, ExternalLink, LinkRow, RowSelect, SettingRow, SettingsGroup, ToggleRow } from './rows'
 import type { SettingsProps } from './SettingsView'
 
 /** Where to get a TMDB key, linked from the field itself. */
@@ -141,8 +142,26 @@ export default function Sources({ settings, onUpdate }: SettingsProps) {
 
       <SettingsGroup
         title="Twitch"
-        footnote="Signed in on twitch.tv, open the browser's developer tools (F12) › Application › Cookies › twitch.tv and copy auth-token. It acts as your Twitch login and stays on this server; logging out of Twitch in that browser ends it."
+        footnote="The token acts as your Twitch login and stays on this server; logging out of Twitch in that browser ends it."
       >
+        <SettingRow
+          label="Get your token"
+          htmlFor="set-twitch-snippet"
+          help="Copy this line. On twitch.tv, signed in, clear the address bar, type the letter j, paste right after it and press Enter. Then copy the token and paste it below."
+          stacked
+        >
+          <div className="flex gap-2">
+            <input
+              id="set-twitch-snippet"
+              readOnly
+              className="input input-sm h-9 flex-1 min-w-0 bg-base-100 border-0 font-mono"
+              value={TWITCH_TOKEN_SNIPPET}
+              // Over plain http there is no clipboard API, so the line stays easy to copy by hand.
+              onFocus={e => e.target.select()}
+            />
+            {navigator.clipboard && <CopyButton text={TWITCH_TOKEN_SNIPPET} />}
+          </div>
+        </SettingRow>
         <SettingRow
           label="Account token"
           htmlFor="set-twitch"
@@ -160,7 +179,7 @@ export default function Sources({ settings, onUpdate }: SettingsProps) {
               spellCheck={false}
               className="input input-sm h-9 flex-1 min-w-0 bg-base-100 border-0 font-mono"
               // Never pre-filled: the server returns only whether one is set.
-              placeholder={settings.twitch_configured ? 'Replace the stored token' : 'Paste auth-token'}
+              placeholder={settings.twitch_configured ? 'Replace the stored token' : 'Paste your token'}
               value={twitchDraft}
               onChange={e => setTwitchDraft(e.target.value)}
               onKeyDown={e => {
