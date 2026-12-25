@@ -140,7 +140,7 @@ class AppConfig:
     # Anime holds each drawing for a few frames: with this above 0, a drawing
     # repeated for up to that many frames is drawn across as one, so AI frames
     # smooth it out; held longer, it is a pause and stays still. 0, off.
-    ai_max_hold: int = 0
+    ai_max_hold: int = 4
     # Music libraries beyond the download root (SPEC-music §13.1): dicts
     # `{id, kind, label, path | url, token}`; see `sestudio.music.libraries`.
     music_libraries: list[dict] = field(default_factory=list)
@@ -281,7 +281,7 @@ def load_config() -> AppConfig:
             callmebot_apikey=str(data.get("callmebot_apikey", "")),
             allow_file_deletion=bool(data.get("allow_file_deletion", False)),
             frame_interpolation=bool(data.get("frame_interpolation", True)),
-            ai_max_hold=int(data.get("ai_max_hold", 0)),
+            ai_max_hold=int(data.get("ai_max_hold", 4)),
             music_libraries=[
                 d for d in data.get("music_libraries", []) or [] if isinstance(d, dict)
             ],

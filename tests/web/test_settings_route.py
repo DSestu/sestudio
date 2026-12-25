@@ -123,12 +123,32 @@ def test_frame_interpolation_defaults_on_and_persists(client):
     assert client.get("/api/settings/ai").json()["enabled"] is False
 
 
+@pytest.mark.parametrize(("env", "started"), [("1", 1), ("0", 0)])
+def test_ai_frames_are_prepared_at_startup_only_when_asked(
+    tmp_path, monkeypatch, env, started
+):
+    from sestudio import interpolate
+
+    monkeypatch.setenv("SESTUDIO_CONFIG", str(tmp_path / "config.json"))
+    monkeypatch.setenv("SESTUDIO_WATCHERS", "0")
+    monkeypatch.setenv("SESTUDIO_AI_WARMUP", env)
+    asked = []
+    monkeypatch.setattr(interpolate, "status", lambda: asked.append(1))
+    app = create_app(live_domain="https://fs03.lol")
+    app.state.sites = {}
+
+    with TestClient(app):
+        pass
+
+    assert len(asked) == started
+
+
 def test_ai_max_hold_persists_and_drops_segments_drawn_with_the_old_one(
     client, tmp_path
 ):
     from sestudio.web import hls
 
-    assert client.get("/api/settings").json()["ai_max_hold"] == 0
+    assert client.get("/api/settings").json()["ai_max_hold"] == 4
     drawn = hls.DRAWN
     drawn.built["film.mkv"] = ((0, 0, 60), {3: tmp_path / "seg.ts"}, set())
 

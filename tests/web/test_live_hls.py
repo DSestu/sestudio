@@ -197,7 +197,7 @@ def test_ai_frames_keep_the_clock_and_leave_time_to_draw(source, monkeypatch):
     key = live._key(at)
     _wait(lambda: hls_builds.DRAWN.ready(key, at, 103))
     path = asyncio.run(live.segment("me", at, 103))
-    assert path.name.endswith("-f60.ts")
+    assert path.name.endswith("-f60-h4.ts")
     assert live_hls.shown(live.url) == (at, True)
     drawn = _times(path)
     raw = _times(asyncio.run(live.segment("other", (0, 0), 103)))

@@ -18,7 +18,7 @@ from starlette.middleware.gzip import GZipResponder
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from sestudio import errors, private
+from sestudio import errors, interpolate, private
 from sestudio.config import load_config
 from sestudio.logging_config import capture_logs
 from sestudio.music import libraries, runner
@@ -147,11 +147,16 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     The watcher poller joins the same task list. It is skipped when
     SESTUDIO_WATCHERS=0 so tests can enter the lifespan without it reaching the
     network.
+
+    SESTUDIO_AI_WARMUP=1 (the Colab notebook) prepares AI frames at startup.
     """
     capture_logs()
     private.ensure()
     libraries.sync_defaults()
     runner.kick(load_config().output_root)
+    if os.environ.get("SESTUDIO_AI_WARMUP") == "1":
+        # Fetches and times it in the background, instead of when a video first asks.
+        interpolate.status()
     try:
         await asyncio.to_thread(music_playlists.migrate_mixes)
     except Exception:  # the old mixes stay in their table and are retried next start
