@@ -39,7 +39,26 @@ export function edgeColours(px: Uint8ClampedArray): Float32Array {
     const cap = max > 0.62 ? (0.62 + 0.2 * (1 - Math.exp(-(max - 0.62) * 3))) / max : 1
     rgb.forEach((v, c) => { out[i * 3 + c] = v * cap })
   }
-  return out
+  return shareLight(out)
+}
+
+/** Where the edge is dark, a little of the picture's brightest colour, so the
+ *  light still goes all the way round. A black picture gives none. */
+function shareLight(ring: Float32Array): Float32Array {
+  const hue = [0, 0, 0], peak = (i: number) => Math.max(ring[i], ring[i + 1], ring[i + 2])
+  for (let i = 0; i < ring.length; i += 3) {
+    const weight = peak(i) / STEPS
+    for (let c = 0; c < 3; c++) hue[c] += ring[i + c] * weight
+  }
+  const max = Math.max(...hue)
+  if (!max) return ring
+  // Fades out as the brightest colour itself does.
+  const share = (0.085 / max) * ramp(max, 0, 0.0025)
+  for (let i = 0; i < ring.length; i += 3) {
+    const dark = 1 - ramp(peak(i), 0, 0.07)
+    for (let c = 0; c < 3; c++) ring[i + c] += hue[c] * share * dark
+  }
+  return ring
 }
 
 /** Up to four of a poster's strongest hues. Not its edges, often black. */
