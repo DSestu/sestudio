@@ -245,3 +245,17 @@ def test_options_say_how_long_a_file_takes_at_rates_too_slow_to_watch(
     assert got["drawable_rates"][:2] == [30, 60]
     assert len(got["file_speeds"]) == len(got["drawable_rates"])
     assert 0 < got["file_speeds"][1][0] < 2
+
+
+def test_a_server_without_a_gpu_never_measures_its_speed(
+    client, root, short, monkeypatch
+):
+    """Measuring runs the model: minutes on a CPU, for an answer it has no use for."""
+    shutil.copy(short, root / "Film.mp4")
+    monkeypatch.setattr(interpolate, "status", lambda: {"gpu": False})
+    measured: list[int] = []
+    monkeypatch.setattr(interpolate, "costs", lambda: measured.append(1))
+    got = client.get(
+        "/api/media/options", params={"url": "/api/downloaded/file?path=Film.mp4"}
+    ).json()
+    assert got["file_speeds"] == [] and got["drawable_rates"] and not measured

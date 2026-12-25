@@ -305,9 +305,13 @@ async def media_options(
 
     rates, ai_speeds = await asyncio.to_thread(work)
     drawable = [r for r in hls_encode.FRAME_RATES if fps and r > fps + 0.5]
-    # With the same margin as playback: decoding and encoding cost too.
+    # With the same margin as playback: decoding and encoding cost too. Only with
+    # a GPU: measuring runs the model, for minutes on a CPU.
     file_speeds = await asyncio.to_thread(
-        lambda: [[s and s * interpolate.HEADROOM for s in speeds(r)] for r in drawable]
+        lambda: [
+            [s and s * interpolate.HEADROOM for s in speeds(r)]
+            for r in (drawable if gpu else [])
+        ]
     )
     preparing = ai.get("preparing", False)
     state = (
@@ -341,7 +345,7 @@ async def media_options(
         "drawable_rates": drawable,
         # Times real time to make a file at each of those, for each of `heights`:
         # one has no deadline, so none is refused as too slow.
-        "file_speeds": file_speeds if gpu else [],
+        "file_speeds": file_speeds,
     }
 
 
