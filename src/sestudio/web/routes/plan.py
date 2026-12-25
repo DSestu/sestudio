@@ -324,12 +324,13 @@ def _with_steps(own: list[Rendition]) -> tuple[list[Rendition], set[int]]:
 
 async def variants_for(
     request: Request, url: str, private: bool = False
-) -> tuple[list[Rendition], float, set[int], bool | None, int] | None:
+) -> tuple[list[Rendition], float, set[int], float | bool | None, int] | None:
     """The renditions of the media at *url*, its own frame rate, which heights
-    the source holds itself (none when it has no qualities of its own), whether
-    its length is known (None: being measured), and the rate of the AI frames
-    saved in it (0: none); None when it is not a
-    stored file or a provider's stream, or cannot be read."""
+    the source holds itself (none when it has no qualities of its own), its
+    length in seconds (0: not known; None: being measured; True: not known and
+    not needed, as for a live one), and the rate of the AI frames saved in it
+    (0: none); None when it is not a stored file or a provider's stream, or
+    cannot be read."""
     parsed = urllib.parse.urlparse(url)
     query = urllib.parse.parse_qs(parsed.query)
     if parsed.path.startswith("/api/downloaded/"):
@@ -342,7 +343,7 @@ async def variants_for(
         variants = await asyncio.to_thread(hls_encode.hls_variants, target)
         tracks = await asyncio.to_thread(downloaded.tracks_of, target)
         length = await asyncio.to_thread(downloaded.duration_of, target)
-        known = None if downloaded.measuring(target) else bool(length)
+        known = None if downloaded.measuring(target) else length or 0.0
         return variants, tracks.video_fps, set(), known, tracks.ai_fps
     if parsed.path.startswith("/api/stream/"):
         token = query.get("token", [""])[0]
@@ -351,7 +352,7 @@ async def variants_for(
         if probe is None:
             return None
         # A live one needs none.
-        length = None if downloaded.measuring(source) else hls or bool(probe.duration)
+        length = None if downloaded.measuring(source) else probe.duration or hls
         if source_qualities(request, token):
             variants, held = _with_steps(await _own_variants(request, token))
             if variants:

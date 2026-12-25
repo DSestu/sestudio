@@ -363,6 +363,8 @@ async def media_options(
         # Times real time to make a file at each of those, for each of `heights`:
         # one has no deadline, so none is refused as too slow.
         "file_speeds": file_speeds,
+        # Seconds it plays, 0 when not known.
+        "length": 0 if length is True else length or 0,
     }
 
 
