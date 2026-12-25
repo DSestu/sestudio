@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from time import monotonic
 from typing import Any
 
@@ -24,6 +25,11 @@ _CACHE_MAX = 5000
 # made FStream and French-Manga answer 429, which also blocks normal searches
 # (seen 2026-12-25 after some 25 titles in 7 seconds).
 _SPACING_S = 1.0
+
+# Its own threads: the shared ones can all be busy (a slow drive being listed),
+# and a site would then look silent for want of a thread. One per site is
+# enough, plus some for the ones that hang.
+_pool = ThreadPoolExecutor(max_workers=16, thread_name_prefix="source-check")
 
 # All only touched from the event loop.
 _answers: dict[tuple[str, str, int, bool], tuple[bool, float]] = {}
@@ -81,7 +87,10 @@ async def _check(
         await asyncio.sleep(max(0.0, _next_at.get(site.id, 0.0) - monotonic()))
         _next_at[site.id] = monotonic() + _SPACING_S
         found = await asyncio.wait_for(
-            asyncio.to_thread(_lists, site, title, year, is_film), SITE_TIMEOUT_S
+            asyncio.get_running_loop().run_in_executor(
+                _pool, _lists, site, title, year, is_film
+            ),
+            SITE_TIMEOUT_S,
         )
     except Exception as exc:
         logger.warning("Source check: no answer from %s: %r", site.id, exc)
