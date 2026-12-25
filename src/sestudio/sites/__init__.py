@@ -35,6 +35,7 @@ def build_sites(fstream_domain: str | None = None) -> dict[str, ContentSite]:
     from sestudio.sites.flemmix import FlemmixSite
     from sestudio.sites.kisskh import KisskhSite
     from sestudio.sites.uniquestream import UniqueStreamSite
+    from sestudio.sites.web import WebSite
 
     return {
         "flemmix": FlemmixSite(),
@@ -57,6 +58,7 @@ def build_sites(fstream_domain: str | None = None) -> dict[str, ContentSite]:
         "bflix": BflixSite(),
         "youtube": YouTubeSite(),
         "twitch": TwitchSite(),
+        "web": WebSite(),
     }
 
 

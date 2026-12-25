@@ -9,6 +9,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
+import httpx
 
 from sestudio import private, storage
 from sestudio.media import is_hls
@@ -18,6 +19,7 @@ from sestudio.models import sanitize_path_component
 from sestudio.sites import site_for
 from sestudio.web.download_service import DownloadSpec, episode_path, queue_download
 from sestudio.web.proxy import TokenError, verify
+from sestudio.web.routes.stream import upstream_of
 from sestudio.web.streaming import ClosingStreamingResponse
 from sestudio.web.worker import DownloadJob
 
@@ -155,12 +157,16 @@ def download_stream(token: str, filename: str, request: Request) -> StreamingRes
         "Sec-Fetch-Mode": "cors",
         "Sec-Fetch-Site": "cross-site",
     }
-    client = new_client(headers=upstream_headers)
-    req = client.build_request("GET", target_url)
+    via = upstream_of(payload)
+    client = via.client() if via else new_client()
+    release = via.release if via else httpx.Client.close
+    if via:
+        upstream_headers = via.dress(upstream_headers)
+    req = client.build_request("GET", target_url, headers=upstream_headers)
     upstream = client.send(req, stream=True)
     if upstream.status_code >= 400:
         upstream.close()
-        client.close()
+        release(client)
         raise HTTPException(
             status_code=502, detail=f"Upstream returned HTTP {upstream.status_code}"
         )
@@ -177,7 +183,7 @@ def download_stream(token: str, filename: str, request: Request) -> StreamingRes
             yield from upstream.iter_bytes()
         finally:
             upstream.close()
-            client.close()
+            release(client)
 
     return ClosingStreamingResponse(body(), status_code=200, headers=relay)
 

@@ -59,6 +59,7 @@ DEFAULT_DOWNLOAD_ORDER: list[str] = [
     "lecteur3",
     "youtube",
     "twitch",
+    "web",
 ]
 
 # Which site a title is taken from when several carry it, most-wanted first.

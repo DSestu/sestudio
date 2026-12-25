@@ -23,7 +23,12 @@ from sestudio import hls_encode
 from sestudio import tv_encode
 from sestudio.media import is_hls
 from sestudio.models import StreamSource
-from sestudio.http_client import BROWSER_UA, IMPERSONATE_PROVIDERS, new_client
+from sestudio.http_client import (
+    BROWSER_UA,
+    IMPERSONATE_PROVIDERS,
+    Upstream,
+    new_client,
+)
 from sestudio.providers.subtitles import is_srt_url, srt_to_vtt
 from sestudio.sites import site_for
 from sestudio.web.proxy import (
@@ -132,8 +137,12 @@ def _total_size(resp: Any) -> int | None:
 
 
 def _is_playlist(url: str, content_type: str) -> bool:
-    path = urllib.parse.urlparse(url).path.lower()
-    return path.endswith((".m3u8", ".txt")) or "mpegurl" in content_type.lower()
+    parsed = urllib.parse.urlparse(url)
+    return (
+        parsed.path.lower().endswith((".m3u8", ".txt"))
+        or parsed.fragment == ".m3u8"  # how sites/web.py marks a nameless one
+        or "mpegurl" in content_type.lower()
+    )
 
 
 #: Short stand-ins for proxy tokens, handed to TVs (see `short_token`).
@@ -160,8 +169,39 @@ def _verify(request: Request, token: str) -> dict[str, Any]:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
 
 
-def _proxy_url(secret: bytes, target_url: str, referer: str, provider: str) -> str:
-    token = sign(secret, target_url, referer, provider, ttl=PROXY_TOKEN_TTL)
+# How the streams of pasted links are fetched, by the id their tokens carry.
+# Like the tokens themselves, they don't outlive the process.
+_upstreams: OrderedDict[str, Upstream] = OrderedDict()
+_UPSTREAMS_KEPT = 500
+
+
+def keep_upstream(upstream: Upstream | None) -> str:
+    """The id a token names *upstream* by, "" for none."""
+    if upstream is None:
+        return ""
+    _upstreams[upstream.id] = upstream
+    _upstreams.move_to_end(upstream.id)
+    while len(_upstreams) > _UPSTREAMS_KEPT:
+        _upstreams.popitem(last=False)
+    return upstream.id
+
+
+def upstream_of(payload: dict[str, Any]) -> Upstream | None:
+    """How to fetch a token's target; None for the usual way."""
+    if "h" not in payload:
+        return None
+    try:
+        return _upstreams[payload["h"]]
+    except KeyError:
+        raise HTTPException(status_code=403, detail="Expired proxy token") from None
+
+
+def _proxy_url(
+    secret: bytes, target_url: str, referer: str, provider: str, upstream: str = ""
+) -> str:
+    token = sign(
+        secret, target_url, referer, provider, ttl=PROXY_TOKEN_TTL, upstream=upstream
+    )
     return "/api/stream/proxy?" + urllib.parse.urlencode({"token": token})
 
 
@@ -237,7 +277,8 @@ class ResolveRequest(BaseModel):
 
 def described(secret: bytes, provider: str, source: StreamSource) -> dict[str, Any]:
     """*source* as the player takes it, its real URLs sealed in proxy tokens."""
-    proxy_url = _proxy_url(secret, source.url, source.referer, source.provider)
+    via = keep_upstream(source.upstream)
+    proxy_url = _proxy_url(secret, source.url, source.referer, source.provider, via)
     return {
         "url": proxy_url,
         # The same, by the name apps up to 1.26 read it.
@@ -249,7 +290,7 @@ def described(secret: bytes, provider: str, source: StreamSource) -> dict[str, A
         "subtitles": [
             {
                 "proxy_url": _proxy_url(
-                    secret, sub.url, source.referer, source.provider
+                    secret, sub.url, source.referer, source.provider, via
                 ),
                 "lang": sub.lang,
                 "label": sub.label,
@@ -314,9 +355,11 @@ _shared: httpx.Client | None = None
 _shared_lock = threading.Lock()
 
 
-def _upstream_client(impersonate: bool) -> httpx.Client:
+def _upstream_client(provider: str, via: Upstream | None) -> httpx.Client:
     global _shared
-    if impersonate:
+    if via is not None:
+        return via.client()
+    if provider in IMPERSONATE_PROVIDERS:
         return new_client(impersonate=True)
     with _shared_lock:
         if _shared is None:
@@ -328,8 +371,10 @@ def _upstream_client(impersonate: bool) -> httpx.Client:
         return _shared
 
 
-def _release(client: httpx.Client) -> None:
-    if client is not _shared:
+def _release(client: httpx.Client, via: Upstream | None) -> None:
+    if via is not None:
+        via.release(client)
+    elif client is not _shared:
         client.close()
 
 
@@ -360,7 +405,16 @@ def _rewritten_playlist(
     suffix = "&cache=1" if cache else ""
 
     def _mint(absolute_url: str) -> str:
-        return _proxy_url(secret_bytes, absolute_url, payload["r"], provider) + suffix
+        return (
+            _proxy_url(
+                secret_bytes,
+                absolute_url,
+                payload["r"],
+                provider,
+                payload.get("h", ""),
+            )
+            + suffix
+        )
 
     return rewrite_playlist(
         raw.decode("utf-8", errors="replace"), str(upstream.url), _mint
@@ -439,6 +493,21 @@ def _cached_response(
     )
 
 
+def _ask(client: httpx.Client, req: httpx.Request) -> httpx.Response:
+    """*req* sent, its body still to be read."""
+    try:
+        upstream = client.send(req, stream=True)
+        if upstream.status_code == 429:
+            # Relays like ophim's answer 429 in short bursts: one retry rides most out.
+            upstream.close()
+            time.sleep(1)
+            upstream = client.send(req, stream=True)
+    except httpx.TransportError as exc:
+        logger.info("Stream host unreachable: %s", type(exc).__name__)
+        raise HTTPException(502, "The video's host did not answer") from exc
+    return upstream
+
+
 def _cached_proxy(
     request: Request,
     payload: dict[str, Any],
@@ -446,6 +515,7 @@ def _cached_proxy(
     fix: Any,
     best: bool,
     height: int,
+    via: Upstream | None,
 ) -> Response | None:
     """The proxy's answer from what it keeps, fetched whole once if it is not
     kept yet; None for a body too big to keep (a film's mp4), which is then
@@ -456,17 +526,15 @@ def _cached_proxy(
         hit = _cache_get(key)
         if hit is not None:
             return _cached_response(request, *hit)
-        client = _upstream_client(payload["p"] in IMPERSONATE_PROVIDERS)
+        client = _upstream_client(payload["p"], via)
         try:
             req = client.build_request("GET", target_url, headers=upstream_headers)
-            upstream = client.send(req, stream=True)
-            if upstream.status_code == 429:
-                upstream.close()
-                time.sleep(1)
-                upstream = client.send(req, stream=True)
+            upstream = _ask(client, req)
             try:
                 content_type = upstream.headers.get("content-type", "")
-                playlist = _is_playlist(str(upstream.url), content_type)
+                playlist = _is_playlist(str(upstream.url), content_type) or (
+                    via is not None and _is_playlist(target_url, "")
+                )
                 length = upstream.headers.get("content-length", "")
                 if not playlist and not (
                     length.isdigit() and int(length) <= _CACHE_ITEM
@@ -476,7 +544,7 @@ def _cached_proxy(
             finally:
                 upstream.close()
         finally:
-            _release(client)
+            _release(client, via)
         if playlist:
             body = _rewritten_playlist(
                 request,
@@ -528,6 +596,7 @@ def proxy_stream(
     target_url: str = payload["u"]
     referer: str = payload["r"]
     provider: str = payload["p"]
+    via = upstream_of(payload)
 
     upstream_headers = {
         "User-Agent": _UA,
@@ -543,6 +612,8 @@ def proxy_stream(
         "Sec-Fetch-Mode": "cors",
         "Sec-Fetch-Site": "cross-site",
     }
+    if via is not None:
+        upstream_headers = via.dress(upstream_headers)
 
     # DLNA renderers probe with HEAD before playing. Playlists are answered
     # locally, but mp4 HEADs must carry the real Content-Length: without the
@@ -559,11 +630,13 @@ def proxy_stream(
             )
         headers = {"Accept-Ranges": "bytes", **_DLNA_MP4_HEADERS, **_CORS_HEADERS}
         try:
-            with new_client(
-                headers={**upstream_headers, "Range": "bytes=0-188"},
-                impersonate=provider in IMPERSONATE_PROVIDERS,
-            ) as probe:
-                resp = probe.get(target_url)
+            probe = _upstream_client(provider, via)
+            try:
+                resp = probe.get(
+                    target_url, headers={**upstream_headers, "Range": "bytes=0-188"}
+                )
+            finally:
+                _release(probe, via)
             length = _total_size(resp)
             if length is not None:
                 headers["Content-Length"] = str(length)
@@ -583,7 +656,9 @@ def proxy_stream(
         upstream_headers.update(fix.headers)
 
     if cache and not is_srt_url(target_url):
-        cached = _cached_proxy(request, payload, upstream_headers, fix, best, height)
+        cached = _cached_proxy(
+            request, payload, upstream_headers, fix, best, height, via
+        )
         if cached is not None:
             return cached
 
@@ -591,14 +666,13 @@ def proxy_stream(
     if range_header:
         upstream_headers["Range"] = range_header
 
-    client = _upstream_client(provider in IMPERSONATE_PROVIDERS)
+    client = _upstream_client(provider, via)
     req = client.build_request("GET", target_url, headers=upstream_headers)
-    upstream = client.send(req, stream=True)
-    if upstream.status_code == 429:
-        # Relays like ophim's answer 429 in short bursts: one retry rides most out.
-        upstream.close()
-        time.sleep(1)
-        upstream = client.send(req, stream=True)
+    try:
+        upstream = _ask(client, req)
+    except HTTPException:
+        _release(client, via)
+        raise
 
     # SubRip sidecars are served as WebVTT: that is all a <track> loads.
     if is_srt_url(target_url):
@@ -606,7 +680,7 @@ def proxy_stream(
             raw = upstream.read()
         finally:
             upstream.close()
-            _release(client)
+            _release(client, via)
         return Response(
             content=srt_to_vtt(raw),
             status_code=upstream.status_code,
@@ -616,12 +690,14 @@ def proxy_stream(
 
     # HLS playlists are fetched whole and rewritten so the client only ever
     # talks to this proxy; media segments are streamed through byte-for-byte.
-    if _is_playlist(str(upstream.url), upstream.headers.get("content-type", "")):
+    if _is_playlist(str(upstream.url), upstream.headers.get("content-type", "")) or (
+        via is not None and _is_playlist(target_url, "")
+    ):
         try:
             raw = upstream.read()
         finally:
             upstream.close()
-            _release(client)
+            _release(client, via)
         rewritten = _rewritten_playlist(
             request, upstream, raw, fix, payload, best=best, height=height
         )
@@ -643,7 +719,7 @@ def proxy_stream(
             raw = upstream.read()
         finally:
             upstream.close()
-            _release(client)
+            _release(client, via)
         return Response(
             content=fix.transform(raw) if upstream.is_success else raw,
             status_code=upstream.status_code,
@@ -666,7 +742,7 @@ def proxy_stream(
             first += more
     except Exception:
         upstream.close()
-        _release(client)
+        _release(client, via)
         raise
     if at := _hidden_at(first[:_HIDDEN_WITHIN]):
         first = first[at:]
@@ -682,7 +758,7 @@ def proxy_stream(
             yield from chunks
         finally:
             upstream.close()
-            _release(client)
+            _release(client, via)
 
     return ClosingStreamingResponse(
         body(), status_code=upstream.status_code, headers=relay

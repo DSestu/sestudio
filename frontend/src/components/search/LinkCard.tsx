@@ -4,7 +4,7 @@ import { downloadVideo } from '../../api'
 import FollowButton from '../FollowButton'
 import type { LinkState } from '../../videoLinks'
 import { clock } from '../../browsePath'
-import { channelHref, videoMeta } from '../../videoLinks'
+import { channelHref, linkHost, videoMeta } from '../../videoLinks'
 
 /** A 16:9 thumbnail with its duration, or LIVE, in the corner. */
 export function VideoThumb({ info, className = '' }: { info: VideoInfo; className?: string }) {
@@ -24,18 +24,19 @@ export function VideoThumb({ info, className = '' }: { info: VideoInfo; classNam
 
 interface Props {
   link: LinkState
-  /** Which site the link is on, for the label while it loads. */
+  /** The link and which site it is on, for the label while it loads. */
+  url: string
   source: string
   onPlay: (info: VideoInfo) => void
 }
 
 /**
- * A pasted YouTube or Twitch link, ready to play or download. A card in the
+ * A pasted link, ready to play or download. A card in the
  * desktop search panel, a bottom sheet's body on phones.
  */
-export default function LinkCard({ link, source, onPlay }: Props) {
+export default function LinkCard({ link, url, source, onPlay }: Props) {
   const [queued, setQueued] = useState<'idle' | 'busy' | 'done' | 'failed'>('idle')
-  const site = source === 'twitch' ? 'Twitch' : 'YouTube'
+  const site = source === 'twitch' ? 'Twitch' : source === 'youtube' ? 'YouTube' : linkHost(url)
   const { info } = link
 
   async function download(v: VideoInfo) {

@@ -55,6 +55,20 @@ def _is_youtube(url: str) -> bool:
     return url.startswith("ytsearch") or "youtube.com" in url or "youtu.be" in url
 
 
+# The start of every yt-dlp command line run in this process.
+YTDLP_ARGS = (
+    "--ignore-config",
+    # yt-dlp's default only reports an extraction error and returns
+    # nothing; in-process that hid every failure (subscriber-only videos,
+    # YouTube's rate limit) behind an empty result that got cached.
+    "--abort-on-error",
+    "--quiet",
+    "--no-warnings",
+    "--socket-timeout",
+    "20",
+)
+
+
 def ytdlp_json(*args: str) -> dict[str, Any]:
     """What ``yt-dlp -J <args>`` prints, or SiteError with yt-dlp's reason.
 
@@ -62,19 +76,7 @@ def ytdlp_json(*args: str) -> dict[str, Any]:
     over a second, which was a third of the wait before a video plays. The
     arguments are yt-dlp's own command line, parsed by yt-dlp; the last is the URL.
     """
-    argv = [
-        "--ignore-config",
-        # yt-dlp's default only reports an extraction error and returns
-        # nothing; in-process that hid every failure (subscriber-only videos,
-        # YouTube's rate limit) behind an empty result that got cached.
-        "--abort-on-error",
-        "--quiet",
-        "--no-warnings",
-        "--socket-timeout",
-        "20",
-        *js_runtime_args(),
-        *args,
-    ]
+    argv = [*YTDLP_ARGS, *js_runtime_args(), *args]
     parsed = yt_dlp.parse_options(argv)
     url = parsed.urls[-1]
     if not _is_youtube(url):
@@ -200,12 +202,15 @@ class _YtDlpSite(ContentSite):
             if failed and time.monotonic() - failed[0] < _FAILURE_TTL:
                 raise SiteError(failed[1])
             try:
-                return self._info.get(url, lambda: ytdlp_json("--no-playlist", url))
+                return self._info.get(url, lambda: self._read(url))
             except SiteError as exc:
                 self._failed[url] = (time.monotonic(), str(exc))
                 if str(exc).startswith("Subscribers only"):
                     mark_restricted(url)
                 raise
+
+    def _read(self, url: str) -> dict[str, Any]:
+        return ytdlp_json("--no-playlist", url)
 
     def video(self, url: str) -> dict[str, Any]:
         """What the app shows for one video or live stream."""

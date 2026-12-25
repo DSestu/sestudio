@@ -1,7 +1,7 @@
 import re
 from dataclasses import dataclass, field
 
-from sestudio.http_client import BROWSER_UA
+from sestudio.http_client import BROWSER_UA, Upstream
 
 _UNSAFE_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _MULTI_DASH_RE = re.compile(r"-{2,}")
@@ -84,6 +84,8 @@ class StreamSource:
     # A page yt-dlp downloads from itself (YouTube, Twitch), choosing and merging
     # the best formats, instead of the single stream in ``url`` a player gets.
     extract_url: str = ""
+    # How to fetch it, for a pasted link: its own headers, cookies and route.
+    upstream: Upstream | None = None
     # Keep only the sound: yt-dlp fetches the best audio stream, in the container
     # it comes in, and the file lands next to the videos as a music track.
     audio_only: bool = False

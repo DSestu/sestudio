@@ -5,7 +5,7 @@ import type { Kind, MergeOptions, RecentSearch } from '../../titleSearch'
 import { KINDS, PREVIEW_ROWS, SEARCH_FIELD, TITLE_KINDS, clearRecentSearches, isTitleKind, useRecentSearches, useTitleSearch } from '../../titleSearch'
 import { KindChips, OptionsButton, RecentSearchList, SearchIcon, TitleResults } from './SearchParts'
 import LinkCard from './LinkCard'
-import { linkSource, useLink } from '../../videoLinks'
+import { LINK_WAIT_MS, linkSource, useLink } from '../../videoLinks'
 import { submitSearch } from '../../privateMode'
 
 interface Props {
@@ -35,9 +35,9 @@ export default function DesktopSearch({ catalogs, merge, query, kind: pageKind, 
   const [active, setActive] = useState(0)
   const input = useRef<HTMLInputElement>(null)
   const q = text.trim()
-  // A pasted YouTube or Twitch link gets a card to play it, not a title search.
+  // A pasted link gets a card to play it, not a title search.
   const linkSite = linkSource(q)
-  const link = useLink(open && linkSite ? q : null)
+  const link = useLink(open && linkSite ? q : null, LINK_WAIT_MS)
   const search = useTitleSearch(open && !linkSite ? q : '', kind, merge, catalogs.some(c => c.id === 'tmdb'))
   const recent = useRecentSearches()
   const rowCount = linkSite ? 0 : q ? 1 + Math.min(search.cards.length, PREVIEW_ROWS) : recent.length
@@ -102,7 +102,7 @@ export default function DesktopSearch({ catalogs, merge, query, kind: pageKind, 
           aria-controls={q ? RESULTS_ID : RECENT_ID}
           aria-activedescendant={open && active < rowCount ? `${q ? RESULTS_ID : RECENT_ID}-${active}` : undefined}
           aria-label="Search films, series and anime on every source"
-          placeholder="Search titles, or paste a YouTube or Twitch link"
+          placeholder="Search titles, or paste any video link"
           value={text}
           onChange={e => { setText(e.target.value); setActive(0); setOpen(true) }}
           onFocus={() => setOpen(true)}
@@ -120,7 +120,7 @@ export default function DesktopSearch({ catalogs, merge, query, kind: pageKind, 
         }`}
       >
         {linkSite ? (
-          <LinkCard link={link} source={linkSite} onPlay={playLink} />
+          <LinkCard link={link} url={q} source={linkSite} onPlay={playLink} />
         ) : q ? (
           <TitleResults
             search={search}
