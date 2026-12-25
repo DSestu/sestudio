@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from time import monotonic
-from typing import Any
+from typing import Any, Literal
 
 from sestudio.models import SeasonCard
 from sestudio.sites.base import ContentSite, SiteBusy, same_name
@@ -17,8 +18,6 @@ logger = logging.getLogger(__name__)
 # left out of the next checks for a while, so it doesn't slow every poster.
 SITE_TIMEOUT_S = 4.0
 _SILENT_S = 600
-# One that only refuses for now (429) gets its next question this much later.
-_BUSY_S = 3.0
 _FOUND_S = 24 * 3600
 _NOT_FOUND_S = 6 * 3600
 _CACHE_MAX = 5000
@@ -38,6 +37,11 @@ _answers: dict[tuple[str, str, int, bool], tuple[bool, float]] = {}
 _silent_until: dict[str, float] = {}
 _turns: dict[str, asyncio.Lock] = {}
 _next_at: dict[str, float] = {}
+# When each site with a budget was last asked, as many times as it allows.
+_asked: dict[str, deque[float]] = {}
+
+# Not silent, but its turn is further off than a poster should wait for.
+_WAITING: Literal["waiting"] = "waiting"
 
 
 def same_title(card: SeasonCard, title: str, year: int) -> bool:
@@ -58,10 +62,22 @@ def _lists(site: ContentSite, title: str, year: int, is_film: bool) -> bool:
     )
 
 
+def _turn_in(site: ContentSite) -> float:
+    """Seconds until the site may be asked: a gap after its last question, and
+    no more questions a minute than it allows."""
+    now = monotonic()
+    free = _next_at.get(site.id, 0.0)
+    asked = _asked.get(site.id)
+    if asked and len(asked) == asked.maxlen:
+        free = max(free, asked[0] + 60)
+    return max(0.0, free - now)
+
+
 async def _check(
     site: ContentSite, title: str, year: int, is_film: bool
-) -> bool | None:
-    """Whether the site lists the title; None when it didn't answer."""
+) -> bool | Literal["waiting"] | None:
+    """Whether the site lists the title; None when it didn't answer, "waiting"
+    when it is worth asking again soon."""
     key = (site.id, title.casefold(), year, is_film)
     now = monotonic()
     found, expires = _answers.get(key, (False, 0.0))
@@ -73,21 +89,28 @@ async def _check(
     try:
         await asyncio.wait_for(turn.acquire(), SITE_TIMEOUT_S)
     except TimeoutError:  # alive, but too slow for this many titles
-        return None
+        return _WAITING
     try:
         if monotonic() < _silent_until.get(site.id, 0.0):
             return None
-        await asyncio.sleep(max(0.0, _next_at.get(site.id, 0.0) - monotonic()))
+        wait = _turn_in(site)
+        if wait > _SPACING_S:
+            return _WAITING
+        await asyncio.sleep(wait)
         _next_at[site.id] = monotonic() + _SPACING_S
+        if site.checks_a_minute:
+            _asked.setdefault(site.id, deque(maxlen=site.checks_a_minute)).append(
+                monotonic()
+            )
         found = await asyncio.wait_for(
             asyncio.get_running_loop().run_in_executor(
                 _pool, _lists, site, title, year, is_film
             ),
             SITE_TIMEOUT_S,
         )
-    except SiteBusy:
-        _next_at[site.id] = monotonic() + _BUSY_S
-        return None
+    except SiteBusy as exc:
+        _next_at[site.id] = monotonic() + exc.wait
+        return _WAITING
     except Exception as exc:
         logger.warning("Source check: no answer from %s: %r", site.id, exc)
         _silent_until[site.id] = monotonic() + _SILENT_S
@@ -103,14 +126,20 @@ async def _check(
 async def check(
     sites: list[ContentSite], title: str, year: int, is_film: bool
 ) -> dict[str, Any]:
-    """The sites that list the title, and the ones that didn't answer."""
+    """The sites that list the title, the ones that didn't answer, and the ones
+    to ask again in a while, since they only take so many questions."""
     answers = await asyncio.gather(*(_check(s, title, year, is_film) for s in sites))
 
-    def named(answer: bool | None) -> list[dict[str, str]]:
+    def named(answer: bool | str | None) -> list[dict[str, str]]:
         return [
             {"id": s.id, "name": s.display_name}
             for s, a in zip(sites, answers)
             if a is answer
         ]
 
-    return {"found": named(True), "silent": named(None), "checked": len(sites)}
+    return {
+        "found": named(True),
+        "silent": named(None),
+        "waiting": named(_WAITING),
+        "checked": len(sites),
+    }

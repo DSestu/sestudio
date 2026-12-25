@@ -415,6 +415,9 @@ export interface SourceCheck {
   found: { id: string; name: string }[]
   /** Didn't answer: they may have it. */
   silent: { id: string; name: string }[]
+  /** Only take so many questions a minute: ask again in a while. Older servers
+   *  don't say. */
+  waiting?: { id: string; name: string }[]
   checked: number
 }
 
