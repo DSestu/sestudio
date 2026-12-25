@@ -10,8 +10,9 @@ import {
 } from '../../dlnaControl'
 import { useBrowserPlayerControls } from '../../browserPlayerControls'
 import { useBarsHidden } from '../../barsHidden'
-import { castLive, castTracks, mediaPlan } from '../../api'
+import { castLive, castTracks, mediaMetrics, mediaPlan } from '../../api'
 import { loadPlayerPrefs } from '../../playerPrefs'
+import CastAura from './CastAura'
 import CastPerformance from './CastPerformance'
 import PlaybackPickers from '../PlaybackPickers'
 import CastTracks from './CastTracks'
@@ -32,6 +33,9 @@ const SEEK_MAGS: { label: string; seconds: number }[] = [
   { label: '1m', seconds: 60 },
   { label: '5m', seconds: 300 },
 ]
+
+/** After a jump, the time the TV takes to say what it plays there. */
+const JUMP_MS = 2500
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
@@ -94,6 +98,32 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
   // Any video of this server's can be sent at another quality or rate.
   const ours = target === 'dlna' || /\/api\/(downloaded|stream)\//.test(cast.mediaUrl)
   usePhoneStrip(!!target && !desktop)
+
+  // The light round these controls: on while the TV plays AI frames, out for a
+  // moment when it is sent elsewhere in the video.
+  const barRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const [aiOnTv, setAiOnTv] = useState(false)
+  const [jumps, setJumps] = useState(0) // lately
+  useEffect(() => {
+    if (!jumps) return
+    const t = window.setTimeout(() => setJumps(0), JUMP_MS)
+    return () => window.clearTimeout(t)
+  }, [jumps])
+  // Whether the GPU still keeps ahead of a Chromecast; a DLNA TV is sent one
+  // stream, drawn as it goes, and there is nothing to be ahead of.
+  const [behind, setBehind] = useState(false)
+  const castAt = useRef(0)
+  useEffect(() => { castAt.current = cast.currentTime })
+  useEffect(() => {
+    if (!aiOnTv || target !== 'chromecast') return
+    let live = true
+    const ask = () => mediaMetrics(cast.mediaUrl, castAt.current).then(m => {
+      if (live) setBehind(Boolean(m?.working && m.ai_ahead !== null && m.ai_ahead < 6))
+    })
+    const timer = window.setInterval(() => { void ask() }, 2000)
+    return () => { live = false; window.clearInterval(timer); setBehind(false) }
+  }, [aiOnTv, target, cast.mediaUrl])
   if (!target) return null
 
   const base = target === 'dlna'
@@ -123,6 +153,9 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
       }
     : base
 
+  const jump = () => setJumps(n => n + 1)
+  const seekBy = (seconds: number) => { jump(); live.onSeekBy(seconds) }
+
   const ep = session?.episode
   const heading = ep?.series_name || live.title || 'Casting'
   const sub = music
@@ -134,6 +167,7 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
   const seekTime = seeking ?? live.position
   function commitSeek() {
     if (seeking === null) return
+    jump()
     live.onSeek(seeking)
     setSeeking(null)
   }
@@ -219,6 +253,12 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
         away ? "max-md:translate-y-[4.125rem]" : "max-md:translate-y-[calc(-1*var(--discover-lift,0px))]"
       }`}
     >
+      <CastAura
+        lit={{ on: aiOnTv && !music && !jumps, jumped: jumps > 0, behind, paused: live.isPaused, full: false }}
+        bar={barRef}
+        panel={panelRef}
+        poster={ep?.poster_url}
+      />
       {/* Accordion — grid-rows 0fr→1fr gives a smooth slide-up reveal. Mid-way
           the grid is taller than its row (a fractional fr is applied twice), so
           content-end keeps the row, and the panel, sitting on the bar. */}
@@ -230,7 +270,7 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
         >
           {/* Bottom-anchored: the panel's lower edge stays on the bar while the
               reveal grows, so it rises out of the bar instead of wiping down. */}
-          <div className="overflow-hidden flex flex-col justify-end">
+          <div ref={panelRef} className="overflow-hidden flex flex-col justify-end">
             <div
               className={`relative shrink-0 rounded-t-2xl glass p-3 flex flex-col gap-3 transition-opacity duration-200 motion-reduce:transition-none ${
                 open ? 'opacity-100' : 'opacity-0'
@@ -279,7 +319,7 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
                   {SEEK_MAGS.map(m => (
                     <button
                       key={`back-${m.label}`}
-                      onClick={() => live.onSeekBy(-m.seconds)}
+                      onClick={() => seekBy(-m.seconds)}
                       aria-label={`Back ${m.label}`}
                       className="btn btn-ghost btn-sm min-h-0 h-9 rounded-full bg-base-100 border border-base-300 hover:bg-primary hover:text-primary-content hover:border-primary font-mono gap-0.5 px-2"
                     >
@@ -294,7 +334,7 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
                   {SEEK_MAGS.map(m => (
                     <button
                       key={`fwd-${m.label}`}
-                      onClick={() => live.onSeekBy(m.seconds)}
+                      onClick={() => seekBy(m.seconds)}
                       aria-label={`Forward ${m.label}`}
                       className="btn btn-ghost btn-sm min-h-0 h-9 rounded-full bg-base-100 border border-base-300 hover:bg-primary hover:text-primary-content hover:border-primary font-mono gap-0.5 px-2"
                     >
@@ -361,6 +401,7 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
                       position={live.position}
                       disabled={switching}
                       onChange={changeLive}
+                      onAiShown={setAiOnTv}
                     />
                   </div>
                   {(target === 'dlna' || cast.liveId) && (
@@ -391,7 +432,7 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
       {/* A floating glass dock on desktop; on phones it sits on the dock as one
           glass object. The accordion, when open, joins on top of it. Only the
           corners with nothing against them are rounded. */}
-      <div className={`relative glass overflow-hidden md:mx-auto md:max-w-3xl max-md:animate-dock-rise motion-reduce:animate-none ${
+      <div ref={barRef} className={`relative glass overflow-hidden md:mx-auto md:max-w-3xl max-md:animate-dock-rise motion-reduce:animate-none ${
         open ? '' : 'rounded-t-2xl'
       } ${away ? 'max-md:rounded-b-2xl' : ''} md:rounded-b-2xl`}>
         <div

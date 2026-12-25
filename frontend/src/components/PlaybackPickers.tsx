@@ -18,7 +18,7 @@ const ASK_EVERY_MS = 2000
  *  is on screen for it: the same in the watch page, the cast panel and the
  *  casting bar, for every source (docs/SPEC-stream-fixes.md, F12). Each choice
  *  is remembered for the next video, apart for this device and for a TV. */
-export default function PlaybackPickers({ screen, url, enabled = true, playing, now: sent, position, disabled, hold, onHold, onChange }: {
+export default function PlaybackPickers({ screen, url, enabled = true, playing, now: sent, position, disabled, hold, onHold, onChange, onAiShown }: {
   screen: 'browser' | 'tv'
   /** The media to list choices for; omitted, what was last sent to a DLNA TV. */
   url?: string
@@ -36,6 +36,8 @@ export default function PlaybackPickers({ screen, url, enabled = true, playing, 
   onHold?: (hold: number) => void
   /** Told after a quality or rate is saved, to re-send what is casting. */
   onChange?: () => void
+  /** Told whether AI frames are on that screen now. */
+  onAiShown?: (shown: boolean) => void
 }) {
   const tv = screen === 'tv'
   const browser = { quality: useBrowserQuality(), fps: useBrowserFps(), aiShown: useBrowserAiShown() }
@@ -60,6 +62,10 @@ export default function PlaybackPickers({ screen, url, enabled = true, playing, 
     return () => { live = false; window.clearInterval(timer); setChromecastShows(false) }
   }, [asks, url])
   const onScreen = now === 'ai' && (!tv ? browser.aiShown : asks ? chromecastShows : true)
+  useEffect(() => {
+    onAiShown?.(onScreen)
+    return () => onAiShown?.(false)
+  }, [onScreen, onAiShown])
 
   // The server's setting for every AI frame it draws, whichever the screen.
   const [saved, setSaved] = useState<number>()
