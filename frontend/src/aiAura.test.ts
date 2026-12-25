@@ -51,6 +51,14 @@ const image = (w: number, h: number, at: (x: number, y: number) => number[]) => 
 const step = (ring: Float32Array, i: number) => [...ring.subarray(i * 3, i * 3 + 3)]
 
 describe('edgeColours', () => {
+  it('gives a dark side a little of the brightest colour, and a black picture nothing', () => {
+    const lamp = edgeColours(image(TINY.w, TINY.h, (x, y) => (y < 7 && x > 5 && x < 42 ? [200, 90, 0] : [0, 0, 0])))
+    const [r, g, b] = lamp.slice((STEPS / 2) * 3, (STEPS / 2) * 3 + 3) // the bottom right corner
+    expect(r).toBeCloseTo(0.085)
+    expect(r).toBeGreaterThan(g)
+    expect(g).toBeGreaterThanOrEqual(b)
+    expect(Math.max(...edgeColours(image(TINY.w, TINY.h, () => [0, 0, 0])))).toBe(0)
+  })
   it('goes clockwise from the top left corner', () => {
     const ring = edgeColours(image(TINY.w, TINY.h, (x, y) => (
       y < 7 ? [200, 0, 0] : y > TINY.h - 8 ? [0, 0, 200] : x < 24 ? [0, 200, 0] : [200, 200, 0]

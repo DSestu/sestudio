@@ -1,7 +1,7 @@
 # AI light: a light round the picture while AI frames are on it
 
 It says, without a word, that what plays now is drawn by AI. Approved from
-mockups on 2026-12-25: K1 (Draw) for the moment it starts, C1 (Soft wash) for
+mockups on 2026-12-25: K1 (Draw) for the moment it starts, G (Rising glow) for
 the light that stays, T1 (Light outside) for the casting controls.
 
 ## When
@@ -10,7 +10,7 @@ the light that stays, T1 (Light outside) for the casting controls.
 |---|---|
 | Normal frames | none |
 | AI frames come on screen | a violet to pink ring is drawn left to right on the top and bottom edges at once (0.75 s), then melts into the light (by 2.2 s) |
-| AI frames play | a soft light in the picture's own colours; low violet where the picture is dark |
+| AI frames play | two wide bands of light with no edges wind slowly along the frame and fade as they rise, in the picture's own colours only; where its edge is dark, a little of its brightest colour; a black picture gives none |
 | Paused | dims to 45 % and stands still |
 | Playback jumps | goes at once; the ring comes back 1.4 times quicker |
 | The GPU falls behind (under 6 s ready) | draws down to 40 % over about 3 s |
