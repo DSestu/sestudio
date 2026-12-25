@@ -24,7 +24,12 @@ from sestudio.web.routes.downloaded import (
     offered_rung,
     private_key,
 )
-from sestudio.web.routes.stream import short_token, source_qualities, transcode_source
+from sestudio.web.routes.stream import (
+    _text_of,
+    short_token,
+    source_qualities,
+    transcode_source,
+)
 
 router = APIRouter()
 
@@ -360,10 +365,3 @@ async def variants_for(
         ladder = hls_encode.ladder(probe.width, probe.height)
         return ladder, probe.fps, set(), length, 0
     return None
-
-
-def _text_of(url: str) -> str:
-    """The body at *url*, one of this server's own (see `transcode_source`)."""
-    # The loopback HTTPS front has the server's self-signed cert.
-    with httpx.Client(verify=False, timeout=30) as client:
-        return client.get(url).text

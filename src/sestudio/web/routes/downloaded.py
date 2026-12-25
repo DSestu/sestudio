@@ -10,7 +10,8 @@ the path is the whole of what is known about it.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Iterator
+import re
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -692,20 +693,25 @@ def master_playlist(
     uri: str,
     fps: int = 0,
     source_fps: float = 0.0,
+    captions: Sequence[str] = (),
 ) -> Response:
     """An HLS master: one entry per quality, each *uri* with its `&rung=`.
+    *captions*: the source's own `#EXT-X-MEDIA` lines, all of one group.
 
     At an *fps* above *source_fps* each is priced higher, as it is encoded, so
     the player's choice of quality allows for the frames drawn in between.
     """
     rate = fps or source_fps
     scale = (fps / source_fps) ** 0.5 if fps and source_fps and fps > source_fps else 1
-    lines = ["#EXTM3U"]
+    lines = ["#EXTM3U", *captions]
+    group = re.search(r'GROUP-ID="[^"]*"', captions[0]) if captions else None
+    subtitles = f",SUBTITLES={group[0].partition('=')[2]}" if group else ""
     for step, width, height, bandwidth in variants:
         size = f",RESOLUTION={width}x{height}" if width and height else ""
         frames = f",FRAME-RATE={rate:.3f}" if rate else ""
         lines.append(
-            f"#EXT-X-STREAM-INF:BANDWIDTH={int(bandwidth * scale)}{size}{frames}"
+            f"#EXT-X-STREAM-INF:BANDWIDTH={int(bandwidth * scale)}"
+            f"{size}{frames}{subtitles}"
         )
         lines.append(f"{uri}&rung={step}")
     return _playlist(lines)

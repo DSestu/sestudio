@@ -596,6 +596,49 @@ def test_the_stream_master_is_built_from_what_ffmpeg_reads_through_the_proxy(
     assert media.text.splitlines()[-2] == f"segment?{quoted}&rung=360&index=4"
 
 
+@pytest.mark.parametrize("named", [True, False])
+def test_the_re_encoded_master_keeps_the_sources_captions(monkeypatch, named):
+    """Without them the player has no caption menu once AI frames or a lower
+    quality are on. Some masters never name the captions on their pictures."""
+    from sestudio import downloaded
+    from sestudio.web.proxy import best_variant, rewrite_playlist
+    from sestudio.web.routes import stream
+
+    used = ',SUBTITLES="subs0"' if named else ""
+    master = "\n".join(
+        [
+            "#EXTM3U",
+            '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs0",NAME="Français",'
+            'LANGUAGE="fr",DEFAULT=YES,URI="fre/index.m3u8"',
+            f"#EXT-X-STREAM-INF:BANDWIDTH=763945,RESOLUTION=1280x720{used}",
+            "v.m3u8",
+        ]
+    )
+    read = rewrite_playlist(
+        best_variant(master, 1080), "https://cdn.example/m.m3u8", lambda u: f"/p?{u}"
+    )
+    monkeypatch.setattr(stream, "_text_of", lambda url: read)
+    monkeypatch.setattr(
+        downloaded,
+        "probe_stream",
+        lambda url, hls: downloaded.StreamProbe(30.0, 1280, 720, 1, 1, False, hls),
+    )
+    client = _client()
+    token = sign(
+        client.app.state.proxy_secret,
+        "https://cdn.example/m.m3u8",
+        "https://luluvid.com/",
+        "luluvid",
+    )
+
+    lines = client.get(f"/api/stream/hls?token={token}&fps=60").text.splitlines()
+
+    assert 'URI="/p?https://cdn.example/fre/index.m3u8"' in lines[1]
+    pictures = [x for x in lines if x.startswith("#EXT-X-STREAM-INF")]
+    assert len(pictures) == 5
+    assert all(x.endswith(',SUBTITLES="subs0"') for x in pictures)
+
+
 def test_a_forged_token_reads_nothing(monkeypatch):
     from sestudio import downloaded
 
