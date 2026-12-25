@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { fpsLabel, GLOW_EASE, isDrawn, LIVE_GLOW } from '../frameRates'
 import AiBadge from './AiBadge'
 
@@ -32,10 +32,29 @@ export default function FrameRateDropdown({ label, source, rates, value, onChang
   note?: string | null
 }) {
   const menu = useRef<HTMLDetailsElement>(null)
+  // Closes on a click outside it: the click, not the press, or folding the menu
+  // in place would move what is being pressed from under the pointer.
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (menu.current && !menu.current.contains(e.target as Node)) menu.current.open = false
+    }
+    document.addEventListener('click', onClick, true)
+    return () => document.removeEventListener('click', onClick, true)
+  }, [])
   const own = source ? fpsLabel(source) : 'Source'
   const name = (fps: number) => (fps ? String(fps) : own)
   return (
-    <details ref={menu} className={inline ? '' : 'dropdown'}>
+    <details
+      ref={menu}
+      className={inline ? '' : 'dropdown'}
+      onKeyDown={e => {
+        if (e.key !== 'Escape' || !menu.current?.open) return
+        // Only the menu: the sheet around it closes on the next Esc.
+        e.stopPropagation()
+        menu.current.open = false
+        menu.current.querySelector('summary')?.focus()
+      }}
+    >
       <summary
         onClick={e => { if (disabled) e.preventDefault() }}
         aria-disabled={disabled}

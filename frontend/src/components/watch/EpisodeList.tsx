@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { EpisodeDetail } from '../../api'
 import type { ShowSeason } from '../../useShowSeasons'
 import type { SeasonList } from '../../useSeasonLists'
@@ -46,9 +46,6 @@ interface Props {
   onToggleWatched: (ep: EpisodeDetail) => void
   /** Ends the header row, after the language switch (the desktop collapse). */
   headerAction?: ReactNode
-  /** The list opens over the player as a sheet: its rows follow it in, one after
-   *  another (desktop). */
-  followIn?: boolean
   /** A click on the header row's empty space, which does what the pin does. */
   onHeaderClick?: () => void
   /** What Next plays, as "S1 · E04"; null when nothing comes next. */
@@ -76,7 +73,7 @@ function scrollSeasonIntoView(box: HTMLElement, el: HTMLElement) {
     if (Math.abs(target() - box.scrollTop) > 1 && performance.now() - t0 < 1400) requestAnimationFrame(settle)
   }
   const step = (now: number) => {
-    const k = Math.min(1, (now - t0) / 420)
+    const k = Math.min(1, (now - t0) / 180)
     box.scrollTop = from + (target() - from) * (1 - Math.pow(1 - k, 3))
     requestAnimationFrame(k < 1 ? step : settle)
   }
@@ -88,18 +85,15 @@ export default function EpisodeList({
   episodes, currentNumber, checked, watchedNumbers, progress, langs, activeLang,
   epLangs, epTitles, downloadedLangs, isFilm, filmLabel = 'Film', season, seasons,
   onSelect, onToggle, onToggleAll, onLang, onToggleWatched, onSelectEpisodeLang,
-  seasonLists, onLoadSeason, onPlayOther, watchOf, headerAction, followIn, onHeaderClick,
+  seasonLists, onLoadSeason, onPlayOther, watchOf, headerAction, onHeaderClick,
   nextLabel, onNext, shuffle, nextNumber, onShuffle, autoplay, onAutoplay,
 }: Props) {
-  /** Class and delay that make a block follow the sheet in (see .follow-row). */
-  const fr = (i: number): { className?: string; style?: CSSProperties } =>
-    followIn ? { className: 'follow-row', style: { '--d': `${Math.min(90 + 35 * i, 300)}ms` } as CSSProperties } : {}
   // The list reads as a queue: it opens on the episode playing, with what comes
   // next below it. Only the list scrolls, never the page around it.
   const scroller = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const box = scroller.current
-    const row = box?.querySelector('[aria-current="true"]')
+    const row = box?.querySelector('[aria-current="true"]')?.closest('li')
     if (!box || !row) return
     box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - 8
   }, [currentNumber, episodes, season])
@@ -131,7 +125,7 @@ export default function EpisodeList({
     }))
   const rows = [...episodes, ...foreign].sort((a, b) => a.number - b.number)
 
-  const episodeItems = rows.map((ep, idx) => {
+  const episodeItems = rows.map(ep => {
     // A file on disk is a source in its own right: a title opened from the
     // downloaded library has no embeds at all, and every episode of it would
     // otherwise read as unplayable.
@@ -144,7 +138,7 @@ export default function EpisodeList({
     // said so, or the probe found it in another language only.
     const missingHere = !playable && available.length > 0
     return (
-      <li key={ep.number} className="ep-in" style={{ '--i': Math.min(idx, 12) } as CSSProperties}>
+      <li key={ep.number} className="ep-in">
         <div
           className={`group flex items-center gap-2 rounded-[10px] px-2 py-2 transition-colors ${
             current ? 'bg-primary/22' : 'hover:bg-base-300/60'
@@ -173,7 +167,7 @@ export default function EpisodeList({
               onChange={() => onToggle(ep.number)}
               aria-label={`Select ${ep.title} for download`}
               title={missingHere ? `Not available in ${activeLang.toUpperCase()}` : undefined}
-              className={`checkbox checkbox-primary checkbox-sm shrink-0 ${missingHere ? 'opacity-30' : ''}`}
+              className={`checkbox checkbox-primary checkbox-sm hit shrink-0 ${missingHere ? 'opacity-30' : ''}`}
             />
           )}
           <div className="flex-1 min-w-0">
@@ -182,7 +176,7 @@ export default function EpisodeList({
               disabled={!playable}
               onClick={() => onSelect(ep)}
               aria-current={current ? 'true' : undefined}
-              className={`w-full min-w-0 text-left ${playable ? 'cursor-pointer' : 'cursor-default opacity-50'}`}
+              className={`relative hit w-full min-w-0 text-left ${playable ? 'cursor-pointer' : 'cursor-default opacity-50'}`}
               title={
                 playable
                   ? 'Play this episode'
@@ -193,7 +187,7 @@ export default function EpisodeList({
             >
               <div className="flex items-center gap-2">
                 {!isFilm && (
-                  <span className={`text-xs font-mono shrink-0 ${current ? 'text-primary' : 'text-base-content/40'}`}>
+                  <span className={`text-xs font-mono shrink-0 ${current ? 'text-primary' : 'text-base-content/65'}`}>
                     {current ? '▶' : 'E'}{String(ep.number).padStart(2, '0')}
                   </span>
                 )}
@@ -239,7 +233,7 @@ export default function EpisodeList({
                       className={`badge badge-xs font-mono uppercase gap-0.5 ${
                         stored
                           ? 'badge-ghost text-warning/70'
-                          : 'badge-ghost opacity-40 line-through'
+                          : 'badge-ghost text-base-content/65 line-through'
                       }`}
                       title={stored
                         ? `Downloaded in ${l.toUpperCase()} — no longer listed`
@@ -288,10 +282,10 @@ export default function EpisodeList({
                   : `Mark ${ep.title} watched`
               }
               title={watchedNumbers.has(ep.number) ? 'Watched' : 'Mark watched'}
-              className={`btn btn-ghost btn-square btn-sm ${
+              className={`btn btn-ghost btn-square btn-sm relative hit ${
                 watchedNumbers.has(ep.number)
                   ? 'text-success'
-                  : 'text-base-content/40 hover:text-success'
+                  : 'text-base-content/65 hover:text-success'
               }`}
             >
               {/* Filled circle when watched, outline when not, so the state
@@ -396,11 +390,11 @@ export default function EpisodeList({
 
   const otherRows = (s: ShowSeason, list: Extract<SeasonList, { status: 'ok' }>) => (
     <ul className="space-y-0.5">
-      {list.episodes.map((ep, i) => {
+      {list.episodes.map(ep => {
         const w = watchOf(s.season_number, ep.number)
         const playable = Object.keys(ep.embed_urls).length > 0
         return (
-          <li key={ep.number} className="ep-in" style={{ '--i': Math.min(i, 12) } as CSSProperties}>
+          <li key={ep.number} className="ep-in">
             <button
               type="button"
               disabled={!playable}
@@ -411,7 +405,7 @@ export default function EpisodeList({
               }`}
             >
               <div className="flex items-center gap-2">
-                <span className="text-xs font-mono shrink-0 text-base-content/40">E{String(ep.number).padStart(2, '0')}</span>
+                <span className="text-xs font-mono shrink-0 text-base-content/65">E{String(ep.number).padStart(2, '0')}</span>
                 <span className="text-sm truncate flex-1">{ep.title}</span>
                 {w.watched && <span className="text-success text-xs shrink-0" aria-label="Watched">✓</span>}
               </div>
@@ -453,12 +447,11 @@ export default function EpisodeList({
       {/* List header: what this is, language, then the season pills and select-all */}
       <div className="px-3 py-3 flex flex-col gap-2.5">
         <div
-          style={fr(0).style}
           onClick={onHeaderClick && (e => {
             // Empty space only: the language switch, buttons and chips keep their clicks.
             if (!(e.target as Element).closest('button,a,input,label,select,[role=button],.badge')) onHeaderClick()
           })}
-          className={`flex items-center justify-between gap-2 ${followIn ? 'follow-row' : ''} ${
+          className={`flex items-center justify-between gap-2 ${
             onHeaderClick
               ? 'cursor-pointer rounded-[10px] -mx-1.5 px-1.5 -my-1 py-1 hover:bg-white/4 [&:hover_[data-pin]]:bg-primary/14 [&:hover_[data-pin]]:text-primary'
               : ''
@@ -466,7 +459,7 @@ export default function EpisodeList({
         >
           <p className="text-sm font-medium">
             {isFilm ? filmLabel : 'Episodes'}
-            <span className="text-base-content/45 ml-2 text-xs">
+            <span className="text-base-content/65 ml-2 text-xs">
               {rows.length} {rows.length === 1 ? 'item' : 'episodes'}
             </span>
           </p>
@@ -477,15 +470,14 @@ export default function EpisodeList({
         </div>
         {multi && (
           <div
-            style={fr(1).style}
-            className={`relative flex gap-1 rounded-xl bg-black/22 p-0.75 overflow-x-auto [scrollbar-width:none] ${fr(1).className ?? ''}`}
+            className="relative flex gap-1 rounded-xl bg-black/22 p-0.75 overflow-x-auto [scrollbar-width:none]"
             role="tablist"
             aria-label="Seasons"
           >
             {pill && (
               <span
                 aria-hidden="true"
-                className="absolute top-0.75 bottom-0.75 left-0 rounded-[9px] bg-primary/24 transition-[translate,width] duration-300 ease-smooth motion-reduce:transition-none"
+                className="absolute top-0.75 bottom-0.75 left-0 rounded-[9px] bg-primary/24 transition-[translate,width] duration-[180ms] ease-smooth motion-reduce:transition-none"
                 style={{ width: pill.width, translate: `${pill.left}px 0` }}
               />
             )}
@@ -506,7 +498,7 @@ export default function EpisodeList({
                   S{s.season_number}
                   <span className="block w-3/5 h-0.75 rounded-full bg-white/10 overflow-hidden">
                     <span
-                      className="block h-full bg-success transition-[width] duration-300 ease-smooth"
+                      className="block h-full bg-success transition-[width] duration-[180ms] ease-smooth"
                       style={{ width: st && st.total ? `${(st.watched / st.total) * 100}%` : 0 }}
                     />
                   </span>
@@ -517,12 +509,12 @@ export default function EpisodeList({
         )}
         {/* The rail's Next, Shuffle and Autoplay, reachable from the open list too. */}
         {!isFilm && (nextLabel || onShuffle || onAutoplay) && (
-          <div style={fr(2).style} className={`flex gap-1.5 ${fr(2).className ?? ''}`}>
+          <div className="flex gap-1.5">
             {nextLabel && (
               <button
                 type="button"
                 onClick={onNext}
-                className="flex-1 min-w-0 flex items-center gap-2 rounded-[10px] bg-white/6 hover:bg-white/10 px-2.5 py-1.5 text-xs font-semibold transition-colors"
+                className="flex-1 min-w-0 flex items-center gap-2 max-lg:min-h-11 rounded-[10px] bg-white/6 hover:bg-white/10 px-2.5 py-1.5 text-xs font-semibold transition-colors"
               >
                 {shuffle && <ShuffleIcon />}
                 ▶ Next
@@ -535,7 +527,7 @@ export default function EpisodeList({
                 aria-pressed={!!shuffle}
                 title="Shuffle: unwatched episodes first"
                 onClick={() => onShuffle(!shuffle)}
-                className={`shrink-0 flex items-center gap-1 rounded-[10px] px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                className={`shrink-0 flex items-center gap-1 max-lg:min-h-11 rounded-[10px] px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                   shuffle ? 'bg-primary/22 text-primary' : 'bg-white/6 text-base-content/65 hover:text-base-content'
                 }`}
               >
@@ -549,7 +541,7 @@ export default function EpisodeList({
                 aria-pressed={!!autoplay}
                 title="Autoplay: the next episode starts when this one ends"
                 onClick={() => onAutoplay(!autoplay)}
-                className={`shrink-0 rounded-[10px] px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                className={`shrink-0 max-lg:min-h-11 rounded-[10px] px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                   autoplay ? 'bg-primary/22 text-primary' : 'bg-white/6 text-base-content/65 hover:text-base-content'
                 }`}
               >
@@ -559,8 +551,7 @@ export default function EpisodeList({
           </div>
         )}
         <label
-          style={fr(3).style}
-          className={`flex items-center gap-2 text-xs text-base-content/60 cursor-pointer ${fr(3).className ?? ''}`}
+          className="flex items-center gap-2 max-lg:min-h-11 text-xs text-base-content/60 cursor-pointer"
         >
           <input
             type="checkbox"
@@ -576,10 +567,10 @@ export default function EpisodeList({
           place, and a pill above scrolls it into view. */}
       <div ref={scroller} className="relative overflow-y-auto flex-1 min-h-0 px-2 pb-2">
         {!multi ? (
-          <ul {...fr(3)} className={`space-y-0.5 ${fr(3).className ?? ''}`}>{episodeItems}</ul>
+          <ul className="space-y-0.5">{episodeItems}</ul>
         ) : (
           <>
-            {seasons.map((s, si) => {
+            {seasons.map(s => {
               const n = s.season_number
               const isOpen = open.has(n)
               const st = statsOf(n)
@@ -587,34 +578,33 @@ export default function EpisodeList({
                 <div
                   key={n}
                   ref={el => { if (el) seasonEls.current.set(n, el); else seasonEls.current.delete(n) }}
-                  style={fr(3 + si).style}
-                  className={`mb-1 ${fr(3 + si).className ?? ''}`}
+                  className="mb-1"
                 >
                   <button
                     type="button"
                     onClick={() => toggleSeason(n)}
                     aria-expanded={isOpen}
-                    className={`sticky top-0 z-1 w-full flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-sm text-left transition-colors duration-300 ${
+                    className={`sticky top-0 z-1 w-full flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-sm text-left transition-colors duration-[180ms] ${
                       flash === n ? 'bg-primary/30' : isOpen ? 'bg-base-300' : 'bg-base-200 hover:bg-base-300'
                     }`}
                   >
                     <svg
-                      className={`w-3.5 h-3.5 shrink-0 text-base-content/60 transition-transform duration-300 ease-smooth motion-reduce:transition-none ${isOpen ? 'rotate-90' : ''}`}
+                      className={`w-3.5 h-3.5 shrink-0 text-base-content/60 transition-transform duration-[180ms] ease-smooth motion-reduce:transition-none ${isOpen ? 'rotate-90' : ''}`}
                       fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true"
                     >
                       <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
                     </svg>
                     <span className="font-semibold">Season {n}</span>
-                    {st && <span className="text-xs text-base-content/55">{st.total} ep</span>}
+                    {st && <span className="text-xs text-base-content/65">{st.total} ep</span>}
                     <span className="ml-auto flex items-center gap-2">
                       {n === season ? (
                         <span className="rounded-md bg-primary/22 text-primary text-[10px] font-bold px-1.5 py-0.5">PLAYING</span>
                       ) : st ? (
-                        <span className="text-xs text-base-content/55">{st.watched}/{st.total}</span>
+                        <span className="text-xs text-base-content/65">{st.watched}/{st.total}</span>
                       ) : null}
                       <span className="w-11 h-1 rounded-full bg-white/10 overflow-hidden">
                         <span
-                          className="block h-full bg-success transition-[width] duration-300 ease-smooth"
+                          className="block h-full bg-success transition-[width] duration-[180ms] ease-smooth"
                           style={{ width: st && st.total ? `${(st.watched / st.total) * 100}%` : 0 }}
                         />
                       </span>
@@ -622,7 +612,7 @@ export default function EpisodeList({
                   </button>
                   <div
                     inert={!isOpen}
-                    className={`grid transition-[grid-template-rows] duration-[280ms] ease-smooth motion-reduce:transition-none ${
+                    className={`grid transition-[grid-template-rows] duration-[180ms] ease-smooth motion-reduce:transition-none ${
                       isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
                     }`}
                   >

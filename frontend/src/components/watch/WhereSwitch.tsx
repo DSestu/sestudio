@@ -24,7 +24,7 @@ interface Side {
 
 /**
  * Where the video comes from: the copy on disk or a stream. One highlight
- * glides between the two segments (left and width, 260ms); under reduced
+ * glides between the two segments (left and width, 180ms); under reduced
  * motion it fades in place. The Online segment also opens the sources.
  */
 export default function WhereSwitch({ onDisk, disk, online, diskDisabled, expanded, onPickDisk, onPickOnline }: {
@@ -51,7 +51,7 @@ export default function WhereSwitch({ onDisk, disk, online, diskDisabled, expand
       const prev = last.current
       last.current = next
       if (!glide || !prev || (prev.left === next.left && prev.width === next.width)) return
-      if (!animate(el, [{ left: `${prev.left}px`, width: `${prev.width}px` }, { left: `${next.left}px`, width: `${next.width}px` }], 260)) {
+      if (!animate(el, [{ left: `${prev.left}px`, width: `${prev.width}px` }, { left: `${next.left}px`, width: `${next.width}px` }], 180)) {
         animate(el, [{ opacity: 0.3 }, { opacity: 1 }], 160)
       }
     }
