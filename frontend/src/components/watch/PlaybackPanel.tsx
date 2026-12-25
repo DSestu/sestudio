@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { aiStartsIn, WINDOW } from '../../aiHill'
 import { mediaMetrics, type AiPiece, type MediaMetrics, type StreamSource } from '../../api'
 import { setBrowserFps, setBrowserQuality, useBrowserAiShown, useBrowserFps, useBrowserQuality } from '../../browserFps'
@@ -10,6 +10,7 @@ import { choicesOf } from '../../playbackChoices'
 import { isSettingUp, useAiSetup } from '../../useAiSetup'
 import { useMediaOptions } from '../../useMediaOptions'
 import AiBadge from '../AiBadge'
+import Segments, { type Choice } from '../Segments'
 import AiHeldFrames from '../AiHeldFrames'
 import AiHill from './AiHill'
 
@@ -21,7 +22,6 @@ const BUSY = 90
 /** Where real time falls on the AI speed's bar. */
 const REAL_TIME = 1 / 2.2
 /** Past this many qualities they take two rows. */
-const ONE_ROW = 7
 const NO_PIECES: AiPiece[] = []
 /** The AI setup's steps, short enough for the place of its choices. */
 const STEP: Record<string, string> = { runtime: 'Installing', model: 'Downloading', measure: 'Measuring the GPU' }
@@ -322,100 +322,6 @@ export default function PlaybackPanel({ source, failed, hold, onHold, onChooseSo
           {children}
         </>
       )}
-    </div>
-  )
-}
-
-interface Choice {
-  id: string
-  text: string
-  /** A second, smaller line under *text*. */
-  sub?: string
-  /** Said instead of *text*, where that alone is not clear. */
-  name?: string
-  on: boolean
-  /** Not to be had at the quality picked. */
-  off?: boolean
-  /** Why it would not play well. */
-  trouble?: string | null
-  /** What it would change, to show its cost. */
-  peek?: { height?: number; rate?: number }
-  pick: () => void
-}
-
-/** One group of choices: Tab reaches it, the arrows move inside it. They only
- *  move, as each pick has the server start over. *fill*: how far the chosen AI
- *  rate is from showing, 1 once it does; omitted outside AI's. */
-function Segments({ label, choices, onPeek, fill }: {
-  label: string
-  choices: Choice[]
-  onPeek: (peek: { height?: number; rate?: number } | null) => void
-  fill?: number
-}) {
-  const rows = choices.length > ONE_ROW ? 2 : 1
-  const columns = Math.ceil(choices.length / rows)
-  const at = choices.findIndex(c => c.on)
-  const move = (e: KeyboardEvent<HTMLDivElement>) => {
-    const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
-    if (!by) return
-    e.preventDefault()
-    const all = [...e.currentTarget.querySelectorAll('button')]
-    const from = all.indexOf(document.activeElement as HTMLButtonElement)
-    all[(from + by + all.length) % all.length].focus()
-  }
-  return (
-    <div
-      role="radiogroup"
-      aria-label={label}
-      onKeyDown={move}
-      onPointerLeave={() => onPeek(null)}
-      onBlur={() => onPeek(null)}
-      className="relative grid rounded-lg bg-base-100 p-[3px]"
-      style={{ gridTemplateColumns: `repeat(${columns},minmax(0,1fr))` }}
-    >
-      {at >= 0 && (
-        <span
-          aria-hidden="true"
-          className={`absolute left-[3px] top-[3px] overflow-hidden rounded-md transition-[translate] duration-180 ease-smooth motion-reduce:transition-none ${fill === undefined ? 'bg-primary' : 'bg-[#3b2a63]'}`}
-          style={{
-            width: `calc((100% - 6px) / ${columns})`, height: `calc((100% - 6px) / ${rows})`,
-            translate: `${(at % columns) * 100}% ${Math.floor(at / columns) * 100}%`,
-          }}
-        >
-          {fill !== undefined && (
-            <i
-              className="absolute inset-0 origin-left bg-linear-to-br from-[#7c3aed] to-[#db2777] transition-transform duration-1000 ease-linear motion-reduce:transition-none"
-              style={{ transform: `scaleX(${fill})` }}
-            />
-          )}
-        </span>
-      )}
-      {choices.map((c, i) => (
-        <button
-          key={c.id}
-          type="button"
-          role="radio"
-          aria-checked={c.on}
-          aria-disabled={c.off || undefined}
-          aria-label={c.trouble ? `${c.name ?? c.text}, ${c.trouble}` : c.name}
-          title={c.trouble ? c.trouble[0].toUpperCase() + c.trouble.slice(1) : undefined}
-          tabIndex={i === Math.max(0, at) ? 0 : -1}
-          onClick={() => { if (!c.off && !c.on) c.pick() }}
-          onPointerEnter={e => { if (e.pointerType === 'mouse') onPeek(c.off ? null : c.peek ?? null) }}
-          onFocus={e => { if (e.currentTarget.matches(':focus-visible')) onPeek(c.off ? null : c.peek ?? null) }}
-          className={`relative h-8.5 max-lg:h-11 rounded-md text-[13px] tabular-nums transition-colors duration-180 ${
-            c.on ? `font-semibold ${fill === undefined ? 'text-primary-content' : 'text-white'}`
-              : c.off ? 'cursor-default text-base-content/60' : 'text-base-content/75 hover:text-base-content'
-          }`}
-        >
-          {c.sub ? <span className="block leading-[1.1] max-lg:text-xs">{c.text}<span className="block text-[11px] font-normal">{c.sub}</span></span> : c.text}
-          {c.trouble && (
-            <svg className={`absolute right-0.5 top-0.5 size-2 ${c.on ? '' : 'text-warning'}`} viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
-              <path d="M6 1l5.500 10H.5z" />
-            </svg>
-          )}
-        </button>
-      ))}
     </div>
   )
 }

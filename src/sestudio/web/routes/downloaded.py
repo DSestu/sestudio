@@ -160,6 +160,9 @@ def _listing(
             "lang": file.lang,
             "size": file.size,
             "mtime": file.mtime,
+            # A version sestudio made: its AI frames' rate and its height.
+            "ai_fps": file.ai_fps,
+            "height": file.height,
         }
         if file.kind == "audio":
             entry.update(
@@ -177,7 +180,14 @@ def _listing(
 
     for group in groups.values():
         group["langs"].sort()
-        group["files"].sort(key=lambda f: (f["number"], f["lang"]))
+        # Whoever takes the first file that fits gets the version to play.
+        group["files"].sort(
+            key=lambda f: (
+                f["number"],
+                f["lang"],
+                downloaded.version_rank(f["ai_fps"], f["height"]),
+            )
+        )
     # Newest first: what you just downloaded is what you most likely want.
     return sorted(groups.values(), key=lambda g: g["mtime"], reverse=True)
 
@@ -213,13 +223,14 @@ async def downloaded_season(
     # One entry per episode number, carrying every language it exists in — the
     # same contract the sites' pages provide.
     episodes: dict[int, dict[str, Any]] = {}
-    for file in match["files"]:
+    # Originals first: an episode goes by its original's name.
+    for file in sorted(match["files"], key=lambda f: bool(f["ai_fps"] or f["height"])):
         entry = episodes.setdefault(
             file["number"],
             {
                 "number": file["number"],
                 "title": file["title"],
-                "filename": file["path"].rsplit("/", 1)[-1],
+                "filename": downloaded.original_name(file),
                 "providers": [],
                 "embed_urls": {},
                 "langs": [],
@@ -540,7 +551,7 @@ async def get_downloaded_tv(
     run_from = tv_run_from(
         target,
         tracks.video_hdr,
-        tracks.video_fps,
+        tracks.base_fps,
         subtitle_of=lambda wanted: tv_encode.tv_subtitle(target, wanted),
     )
     settings = live_settings(request, live, rung, fps, audio, lang)
@@ -597,6 +608,8 @@ async def get_downloaded_hls(
         raise HTTPException(status_code=404, detail="Length of that file is unknown")
     quoted = quote(path) + _on(storage_id)
     # Only when asked for, so the URLs of the source's own rate stay as they were.
+    tracks = await asyncio.to_thread(downloaded.tracks_of, target)
+    fps = 0 if tracks.ai_fps else fps
     rate = f"&fps={fps}" if fps else ""
     # A cast's id, carried down to its segments (see ``segment_settings``).
     rate += f"&live={quote(live)}" if live else ""
@@ -604,7 +617,6 @@ async def get_downloaded_hls(
     rate += f"&pt={quote(pt)}" if pt else ""
     variants = await asyncio.to_thread(hls_encode.hls_variants, target)
     if rung is None:
-        tracks = await asyncio.to_thread(downloaded.tracks_of, target)
         return master_playlist(
             variants,
             f"hls?path={quoted}&audio={audio}{rate}"
@@ -626,8 +638,8 @@ async def get_downloaded_hls(
     # actually picked that gets a head start.
     # At a live id's settings, if changed: others would call off its builds.
     rung, fps = await segment_settings(request, live, rung, fps, lambda: variants)
+    fps = 0 if tracks.ai_fps else fps
     audio = live_audio(request, live, audio)
-    tracks = await asyncio.to_thread(downloaded.tracks_of, target)
     warm(
         media_key(storage_id, path),
         (audio, rung, fps),
@@ -763,6 +775,7 @@ async def get_downloaded_segment(
     audio = live_audio(request, live, audio)
     durations = await asyncio.to_thread(hls_encode.hls_segment_durations, target)
     tracks = await asyncio.to_thread(downloaded.tracks_of, target) if fps else None
+    fps = 0 if tracks and tracks.ai_fps else fps
     segment = await serve_segment(
         media_key(storage_id, path),
         len(durations or ()),
@@ -837,6 +850,8 @@ async def get_downloaded_tracks(
     return {
         "audio": [_track_payload(track) for track in tracks.audio],
         "subtitles": subtitles,
+        # The rate of the AI frames saved in the file, 0 for none.
+        "ai_fps": tracks.ai_fps,
         # Whether a browser plays the file as it is, its first voice included:
         # then the source's own quality needs no re-encoding at all.
         "playable": await asyncio.to_thread(downloaded.browser_can_play, target),

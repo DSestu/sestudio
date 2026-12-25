@@ -122,6 +122,17 @@ export function fileFor(
   return episode.find(f => f.lang === lang) ?? episode.find(f => f.lang === UNKNOWN_LANG)
 }
 
+/** The original of a video on disk: what an improved one is made from. Its own
+ *  language first, and a version only when the original is gone. */
+export function originalFor(
+  all: DownloadedTitle[], series: string, season: number, number: number, lang: string,
+): DownloadedFile | undefined {
+  const title = titleFor(all, series, season)
+  const files = title?.files.filter(f => (title.is_film || f.number === number) && [lang, UNKNOWN_LANG].includes(f.lang)) ?? []
+  const best = (f: DownloadedFile) => (f.lang === lang ? 0 : 1) + (f.ai_fps || f.height ? 2 : 0)
+  return files.sort((a, b) => best(a) - best(b))[0]
+}
+
 /** Languages an episode is stored in, for the playlist's downloaded badges.
  *  *current* is the language on screen, which an unknown-language file also
  *  counts as (see `fileFor`). */

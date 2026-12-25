@@ -450,6 +450,10 @@ export interface DownloadItem {
   audio_only?: boolean
   /** A private storage to save into; only sent while private mode is open. */
   storage?: string
+  /** Make a new file of it: AI frames up to `fps`, scaled down to `height`; 0 for its own. */
+  improve?: { fps: number; height: number }
+  /** The copy on disk to improve, as `DownloadedFile.path`. */
+  original?: string
 }
 
 export interface DownloadJob {
@@ -461,7 +465,7 @@ export interface DownloadJob {
   eta: string
   error: string | null
   /** What the job is doing beyond the percentage. */
-  phase?: string        // downloading | processing | retrying
+  phase?: string        // downloading | processing | retrying | waiting | improving | paused
   detail?: string       // human-readable note for the current phase
   total_size?: string   // e.g. "412.53MiB"
   fragment?: string     // HLS fragment counter, e.g. "42/318"
@@ -527,6 +531,8 @@ export interface MediaPlan extends Playable {
   mode: PlayMode
   /** The rate it is re-encoded at, 0 for the source's own. */
   fps: number
+  /** The rate of the AI frames saved in the file itself, 0 for none. */
+  saved_fps?: number
   /** The token a private file's URLs carry on a receiver, else ''. */
   pt: string
   /** The same video as it is, to fall back on when the re-encoding fails;
@@ -721,6 +727,11 @@ export interface MediaOptions {
   ai?: 'ready' | 'no_gpu' | 'disabled' | 'preparing'
   /** The rates AI could draw above the source's, offered or not. */
   drawable_rates?: number[]
+  /** Per rate in `drawable_rates`, per height: times real time making a file goes
+   *  at; null at a rate not drawn. Empty without a GPU. */
+  file_speeds?: (number | null)[][]
+  /** The rate of the AI frames saved in the file, 0 for none. */
+  saved_fps?: number
 }
 
 const NO_OPTIONS: MediaOptions = { heights: [], bandwidths: [], fps: 0, frame_rates: [] }
@@ -1300,6 +1311,10 @@ export interface DownloadedFile {
   lang: string
   size: number
   mtime: number
+  /** For a version sestudio made: the rate its AI frames bring it to, and the
+   *  height it was scaled down to. 0 for what it did not change. */
+  ai_fps?: number
+  height?: number
   /** Audio files only: the stable track id and its tags. */
   id?: string
   artist?: string

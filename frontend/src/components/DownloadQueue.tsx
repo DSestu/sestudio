@@ -1,6 +1,7 @@
 import type { DownloadJob, TransferJob } from '../api'
 import TransferRow from './storage/TransferRow'
 import { jobFileUrl } from '../api'
+import { improveStep } from '../improve'
 import type { DeviceDownload } from '../deviceDownloads'
 
 interface Props {
@@ -56,14 +57,14 @@ export default function DownloadQueue({ jobs, deviceDownloads, transfers = [], o
         {jobs.map(job => (
           <div key={job.id} className="px-4 py-3">
             <div className="flex items-center gap-3 mb-1.5">
-              <StatusBadge status={job.status} />
+              <StatusBadge job={job} />
               <span className="text-sm flex-1 truncate">
                 {job.episode_name}
                 {job.to_device && (
                   <span className="badge badge-ghost badge-xs ml-2 align-middle">to device</span>
                 )}
               </span>
-              {job.status === 'downloading' && (
+              {job.status === 'downloading' && !improveStep(job) && (
                 <span className="text-base-content/50 text-xs font-mono whitespace-nowrap hidden sm:inline">
                   {job.progress > 0 && `${job.progress.toFixed(1)}%`}
                   {job.speed && ` · ${job.speed}`}
@@ -103,7 +104,9 @@ export default function DownloadQueue({ jobs, deviceDownloads, transfers = [], o
                 phase it's in — the gaps a bare percentage doesn't explain. */}
             {job.status === 'downloading' && (
               <div className="flex items-center gap-2 flex-wrap mt-1 text-xs text-base-content/50">
-                <span className="font-mono sm:hidden">{job.progress.toFixed(1)}%</span>
+                {improveStep(job)
+                  ? <span className={job.phase === 'paused' ? 'text-warning' : 'text-base-content/75'}>{improveStep(job)}</span>
+                  : <span className="font-mono sm:hidden">{job.progress.toFixed(1)}%</span>}
                 {job.provider && <span className="badge badge-ghost badge-xs font-mono">{job.provider}</span>}
                 {job.total_size && <span className="font-mono">{job.total_size}</span>}
                 {job.fragment && <span className="font-mono">frag {job.fragment}</span>}
@@ -125,7 +128,7 @@ export default function DownloadQueue({ jobs, deviceDownloads, transfers = [], o
   )
 }
 
-function StatusBadge({ status }: { status: DownloadJob['status'] }) {
+function StatusBadge({ job }: { job: DownloadJob }) {
   const map: Record<DownloadJob['status'], [string, string]> = {
     queued:      ['badge-ghost', 'queued'],
     downloading: ['badge-info', 'downloading'],
@@ -134,7 +137,7 @@ function StatusBadge({ status }: { status: DownloadJob['status'] }) {
     skipped:     ['badge-ghost', '— exists'],
     cancelled:   ['badge-ghost', '✕ cancelled'],
   }
-  const [variant, label] = map[status]
+  const [variant, label] = improveStep(job) ? ['badge-info', job.phase] : map[job.status]
   return (
     <span className={`badge ${variant} font-mono w-20 justify-center text-xs`}>
       {label}
