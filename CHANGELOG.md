@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.30.0](https://github.com/DSestu/sestudio/compare/v1.29.0...v1.30.0) (2026-12-25)
+
+
+### New features
+
+* **watch:** the AI light moves like an aurora, in the film's own colours ([#763](https://github.com/DSestu/sestudio/issues/763)) ([2ab8cc0](https://github.com/DSestu/sestudio/commit/2ab8cc0f9f0043e0aa334bce735f30324b7a7927))
+
+
+### Bug fixes
+
+* **server:** two links decoded at once no longer kill the server ([#760](https://github.com/DSestu/sestudio/issues/760)) ([07a0519](https://github.com/DSestu/sestudio/commit/07a0519d136dae8bf04e1f77a2fdf1128946f102))
+
 ## [1.29.0](https://github.com/DSestu/sestudio/compare/v1.28.1...v1.29.0) (2026-12-25)
 
 
