@@ -70,11 +70,23 @@ class Runtime(private val context: Context) {
             // proot's fake root can't drop to apt's sandbox user. Release files are still
             // signature-checked, but a stale mirror or a phone clock off by a few hours
             // must not fail setup with "Release file ... is expired".
+            // Some networks get an old Release file from Debian's CDN beside today's package
+            // lists ("Mirror sync in progress?"), and asking again gets the same: each try
+            // takes another route, IPv4 only and then the other security host.
             val apt = command(
                 "sh", "-c",
-                "export DEBIAN_FRONTEND=noninteractive; " +
-                    "apt-get -o APT::Sandbox::User=root -o Acquire::Check-Valid-Until=false update && " +
-                    "apt-get -o APT::Sandbox::User=root install -y --no-install-recommends ${arch.packages.joinToString(" ")}",
+                """
+                export DEBIAN_FRONTEND=noninteractive
+                try() {
+                    rm -rf /var/lib/apt/lists/*
+                    apt-get -o APT::Sandbox::User=root -o Acquire::Check-Valid-Until=false "$@" update &&
+                        apt-get -o APT::Sandbox::User=root "$@" install -y --no-install-recommends ${arch.packages.joinToString(" ")}
+                }
+                try || try -o Acquire::ForceIPv4=true || {
+                    sed -i s,//deb.debian.org/debian-security,//security.debian.org/debian-security, /etc/apt/sources.list.d/debian.sources
+                    try
+                }
+                """.trimIndent(),
             ).start()
             val log = apt.inputStream.bufferedReader().readText()
             check(apt.waitFor() == 0) { "Installing ${arch.packages.joinToString()} failed:\n" + log.takeLast(1500) }
