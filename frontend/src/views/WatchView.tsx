@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useMedia } from '../useMedia'
 import { togglePlaylistCollapsed, usePlaylistCollapsed } from '../playlistCollapsed'
 import type {
-  AppSettings, DownloadDestination, DownloadItem, EpisodeDetail, SeasonDetail,
+  AppSettings, DownloadDestination, DownloadItem, DownloadedFile, EpisodeDetail, SeasonDetail,
 } from '../api'
 import type { DownloadedTrack, StreamSubtitle } from '../api'
 import {
@@ -38,6 +38,7 @@ import WhereSwitch from '../components/watch/WhereSwitch'
 import DropCard from '../components/watch/DropCard'
 import VideoPane from '../components/watch/VideoPane'
 import PictureAura from '../components/watch/PictureAura'
+import Versions from '../components/watch/Versions'
 import { listingKey, useAlternateSources } from '../useAlternateSources'
 import type { SourceListing } from '../useSourceListings'
 import { useSourceListings } from '../useSourceListings'
@@ -58,7 +59,7 @@ import { useBrowserFps, useBrowserQuality, useTvFps, useTvQuality } from '../bro
 import type { Improve } from '../improve'
 import { getBrowserSession, useCastSession } from '../playbackSession'
 import {
-  fileFor, fmtSize, langsFor, originalFor, sanitizeName, titleFor, UNKNOWN_LANG, useDownloadedLibrary,
+  fileFor, fmtSize, langsFor, originalFor, sanitizeName, titleFor, UNKNOWN_LANG, useDownloadedLibrary, versionOf, versionsOf,
   renumbered,
 } from '../downloadedLibrary'
 import { useStorages } from '../storageChoice'
@@ -119,6 +120,8 @@ interface Props {
   /** A folder season: the file (its path in the storage) to open at, resolved to
    *  an episode number once the folder is listed. */
   file?: string
+  /** The version on disk to open at (see `versionParam`), when a file was picked. */
+  openVersion?: string
   settings: AppSettings
   /** Persist a settings change made from here (the download preference). */
   onUpdateSettings: (patch: Partial<AppSettings>) => Promise<unknown> | void
@@ -145,7 +148,7 @@ interface Props {
  * old stack of season → player → cast modals.
  */
 export default function WatchView({
-  pageUrl, source: sourceProp, altPageUrls, altSources, seriesName, posterUrl, lang, episode, file,
+  pageUrl, source: sourceProp, altPageUrls, altSources, seriesName, posterUrl, lang, episode, file, openVersion,
   settings, onUpdateSettings, navigate, onJobsCreated, visible, playerNode,
   onRequestPlayback, onSwitchSeason,
 }: Props) {
@@ -224,6 +227,13 @@ export default function WatchView({
   const [keptLangs, setKeptLangs] = useState<string[]>([])
   const tv = useTvNow()
   const pillBox = useRef<HTMLDivElement>(null)
+  /** The files on disk to choose from, in their own card at the same place. */
+  const [versionsOpen, setVersionsOpen] = useState(false)
+  const versionsBox = useRef<HTMLDivElement>(null)
+  /** The version picked by hand, for every episode until the title is left. */
+  const [version, setVersion] = useState(() => versionOf(openVersion))
+  const [openedAt, setOpenedAt] = useState(openVersion)
+  if (openedAt !== openVersion) { setOpenedAt(openVersion); if (openVersion) setVersion(versionOf(openVersion)) }
   const tabsBox = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState(0)
   // The source that has played, so the "Trying" banner ends as the picture starts.
@@ -481,6 +491,21 @@ export default function WatchView({
 
   // The other seasons' episodes, loaded when the playlist opens one.
   const { lists: seasonLists, load: loadSeason } = useSeasonLists(showSeasons, activeLang, !!detail)
+  // The rate of the AI frames in the file an episode plays from: those with some
+  // are misted in both lists (docs/SPEC-improved-downloads.md, D8).
+  const aiRates = useMemo(() => {
+    const rates = new Map<string, number>()
+    for (const n of new Set([season, ...showSeasons.map(s => s.season_number)])) {
+      const title = titleFor(downloadedTitles, seriesName, n)
+      for (const f of title?.files ?? []) {
+        if (!f.ai_fps) continue
+        const plays = fileFor([title!], seriesName, n, f.number, activeLang)
+        if (plays?.ai_fps) rates.set(`${n}:${f.number}`, plays.ai_fps)
+      }
+    }
+    return rates
+  }, [downloadedTitles, seriesName, season, showSeasons, activeLang])
+  const aiOf = useCallback((s: number, e: number) => aiRates.get(`${s}:${e}`) ?? 0, [aiRates])
 
   // Language first: when the open episode has nothing to play in the chosen
   // language but another site carries it, move there rather than silently
@@ -603,8 +628,9 @@ export default function WatchView({
   const epDiskFile = current
     ? current.disk_path
       ? folderFile(current)
-      : fileFor(downloadedTitles, seriesName, season, current.number, activeLang)
+      : fileFor(downloadedTitles, seriesName, season, current.number, activeLang, version)
     : undefined
+  const versions = epDiskFile && !isFolder ? versionsOf(downloadedTitle, epDiskFile) : []
   const downloadedFile = playing ? epDiskFile : undefined
   const downloadedPath = downloadedFile?.path
   // Captions for the copy on disk. A stored file's subtitles are either muxed
@@ -1026,6 +1052,7 @@ export default function WatchView({
   }
   const renderList = (desktop: boolean) => detail && (
     <EpisodeList
+      aiOf={aiOf}
       filmLabel={isVideo ? 'Video' : undefined}
       episodes={detail.episodes}
       currentNumber={currentNumber}
@@ -1093,7 +1120,7 @@ export default function WatchView({
 
   // A title opened from disk with nothing beside it: say which file is playing.
   const diskFile = isSingle && !side && sourceId === DOWNLOADED_SOURCE && currentNumber !== null
-    ? fileFor(downloadedTitles, seriesName, season, currentNumber, activeLang)
+    ? fileFor(downloadedTitles, seriesName, season, currentNumber, activeLang, version)
     : undefined
 
   // Below desktop the player docks instead of staying whole: it scrolls with
@@ -1160,11 +1187,12 @@ export default function WatchView({
 
   // The sources popover closes on Esc or a press outside the pill and popover.
   useEffect(() => {
-    if (!sourcesOpen) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSourcesOpen(false) }
+    if (!sourcesOpen && !versionsOpen) return
+    const close = () => { setSourcesOpen(false); setVersionsOpen(false) }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
     const onDown = (e: PointerEvent) => {
       const t = e.target as Node
-      if (!pillBox.current?.contains(t) && !sheetBox.current?.contains(t)) setSourcesOpen(false)
+      if (![pillBox, sheetBox, versionsBox].some(box => box.current?.contains(t))) close()
     }
     window.addEventListener('keydown', onKey)
     window.addEventListener('pointerdown', onDown)
@@ -1172,7 +1200,7 @@ export default function WatchView({
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('pointerdown', onDown)
     }
-  }, [sourcesOpen])
+  }, [sourcesOpen, versionsOpen])
   const closePlayback = useCallback(() => setPlaybackOpen(false), [])
   const episodeLabel = current && !detail?.is_film
     ? `E${String(current.number).padStart(2, '0')} · ${current.title}`
@@ -1249,7 +1277,7 @@ export default function WatchView({
       ? { title: 'On disk', sub: "Couldn't open it", k: 'broken', err: true }
       : isFolder
         ? { title: 'On disk', sub: storages.find(s => s.id === (epDiskFile.storage ?? 'local'))?.label ?? 'This storage', k: epDiskFile.path }
-        : { title: 'On disk', sub: `${fmtSize(epDiskFile.size)} · ${epDiskFile.lang === UNKNOWN_LANG ? 'language unknown' : catLabel(epDiskFile.lang)}`, k: epDiskFile.path }
+        : { title: 'On disk', ai: Boolean(epDiskFile.ai_fps), sub: `${epDiskFile.ai_fps ? `${epDiskFile.ai_fps} fps · ` : ''}${fmtSize(epDiskFile.size)} · ${epDiskFile.lang === UNKNOWN_LANG ? 'language unknown' : catLabel(epDiskFile.lang)}`, k: epDiskFile.path }
     : diskElse
       ? { title: 'On disk', sub: `${catLabel(diskElse.lang)} only · ${fmtSize(diskElse.size)}`, k: diskElse.path }
       : { title: 'On disk', sub: 'Not downloaded', k: 'none' }
@@ -1269,10 +1297,19 @@ export default function WatchView({
   const onlineCat = sourceId === WEB_SOURCE ? undefined : catOf(activeLang)
   const pickDisk = () => {
     setSourcesOpen(false)
+    if (onDisk && versions.length > 1) { setVersionsOpen(o => !o); return }
     if (!playing) { onRequestPlayback(currentNumber ?? undefined); return }
     playDownloaded(epDiskFile ? undefined : diskElse?.lang)
   }
+  const pickVersion = (file: DownloadedFile) => {
+    setVersionsOpen(false)
+    setVersion(file)
+    // The same tracks in the same order: the language playing goes on.
+    if (playing) setAudioFor(file.path)
+    else onRequestPlayback(currentNumber ?? undefined)
+  }
   const pickOnline = () => {
+    setVersionsOpen(false)
     if (playing && onDisk) {
       // The hosts are not tried while the copy on disk plays: the first is, then.
       const best = providers.find(p => p !== DOWNLOADED_PROVIDER && status[p] !== 'failed')
@@ -1294,6 +1331,7 @@ export default function WatchView({
           diskDisabled={(!epDiskFile && !diskElse) || diskBroken}
           online={{ title: onlineCat ? `Online · ${onlineCat.label}` : 'Online', k: onlineSub.sub, ...onlineSub }}
           expanded={sourcesShown}
+          versionsExpanded={versions.length > 1 ? versionsOpen : undefined}
           onPickDisk={pickDisk}
           onPickOnline={pickOnline}
         />
@@ -1306,6 +1344,16 @@ export default function WatchView({
           label="Sources"
         >
           {sourcesFor(() => setSourcesOpen(false))}
+        </DropCard>
+        <DropCard
+          open={versionsOpen && versions.length > 1}
+          anchor={pillBox}
+          cardRef={versionsBox}
+          onClose={() => setVersionsOpen(false)}
+          id="watch-versions"
+          label="Versions on disk"
+        >
+          <Versions files={versions} current={epDiskFile?.path} playing={playing && onDisk} onPick={pickVersion} />
         </DropCard>
       </div>
     </div>
@@ -1544,6 +1592,7 @@ export default function WatchView({
                   autoplay={autoplay}
                   handoffAt={position}
                   dead={sourceFailed}
+                  version={version}
                 >
                   {lineLead}
                   {popOut}
@@ -1689,6 +1738,7 @@ export default function WatchView({
               className="relative lg:fixed lg:top-24 lg:z-30 lg:w-(--col-w) lg:h-[calc(100dvh-7.25rem)] lg:transition-[width] lg:duration-[180ms] ease-smooth motion-reduce:transition-none"
             >
               <PlaylistRail
+                aiOf={aiOf}
                 season={season}
                 episodes={detail.episodes}
                 seasons={showSeasons}

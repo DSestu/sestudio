@@ -1,6 +1,6 @@
 # Spec: improved downloads (AI frames and resolution, saved as a file) — V1
 
-Status: approved (2026-12-25)
+Status: approved and built (2026-12-25). Not yet tried on a phone, a Chromecast or a DLNA TV.
 
 ## Objective
 

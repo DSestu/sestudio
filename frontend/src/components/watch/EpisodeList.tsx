@@ -5,6 +5,8 @@ import type { SeasonList } from '../../useSeasonLists'
 import LangSwitcher from '../season/LangSwitcher'
 import { clock } from '../../browsePath'
 import { fmtSize } from '../../downloadedLibrary'
+import EpisodeMist from './EpisodeMist'
+import { aiSaved } from './mist'
 import { ShuffleIcon } from './PlaylistRail'
 
 interface Props {
@@ -40,6 +42,8 @@ interface Props {
   onPlayOther: (season: ShowSeason, ep: EpisodeDetail) => void
   /** Watched flag and part-watched progress of any season's episode. */
   watchOf: (season: number, episode: number) => { watched: boolean; progress?: number }
+  /** The rate of the AI frames saved in an episode's file on disk, 0 for none. */
+  aiOf?: (season: number, episode: number) => number
   onSelect: (ep: EpisodeDetail) => void
   onToggle: (num: number) => void
   onToggleAll: () => void
@@ -87,7 +91,7 @@ export default function EpisodeList({
   episodes, currentNumber, checked, watchedNumbers, progress, langs, activeLang,
   epLangs, epTitles, downloadedLangs, isFilm, filmLabel = 'Film', season, seasons,
   onSelect, onToggle, onToggleAll, onLang, onToggleWatched, onSelectEpisodeLang,
-  seasonLists, onLoadSeason, onPlayOther, watchOf, headerAction, onHeaderClick,
+  seasonLists, onLoadSeason, onPlayOther, watchOf, aiOf = () => 0, headerAction, onHeaderClick,
   nextLabel, onNext, shuffle, nextNumber, onShuffle, autoplay, onAutoplay,
 }: Props) {
   // The list reads as a queue: it opens on the episode playing, with what comes
@@ -135,6 +139,7 @@ export default function EpisodeList({
     const current = ep.number === currentNumber
     const queued = shuffle && !current && ep.number === nextNumber
     const pct = progress[ep.number]
+    const ai = aiOf(season, ep.number)
     const available = epLangs[ep.number] ?? []
     // Listed, but not playable in the active language — either the site
     // said so, or the probe found it in another language only.
@@ -142,6 +147,7 @@ export default function EpisodeList({
     return (
       <li key={ep.number} className="ep-in">
         <div
+          data-mist={ai ? '' : undefined}
           className={`group flex items-center gap-2 rounded-[10px] px-2 py-2 transition-colors ${
             current ? 'bg-primary/22' : 'hover:bg-base-300/60'
           } ${queued ? 'ring-2 ring-inset ring-primary/70' : ''}`}
@@ -180,7 +186,8 @@ export default function EpisodeList({
                     {current ? '▶' : 'E'}{String(ep.number).padStart(2, '0')}
                   </span>
                 )}
-                <span className={`text-sm truncate flex-1 ${current ? 'text-primary' : ''}`}>{ep.title}</span>
+                <span data-mist-clear={current ? '' : undefined} className={`text-sm truncate flex-1 ${current ? 'text-primary' : ''}`}>{ep.title}</span>
+                {ai > 0 && <span className="sr-only">{aiSaved(ai)}</span>}
                 {queued && (
                   <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-primary shrink-0">
                     <ShuffleIcon />
@@ -387,9 +394,11 @@ export default function EpisodeList({
       {list.episodes.map(ep => {
         const w = watchOf(s.season_number, ep.number)
         const playable = Object.keys(ep.embed_urls).length > 0
+        const ai = aiOf(s.season_number, ep.number)
         return (
           <li key={ep.number} className="ep-in">
             <button
+              data-mist={ai ? '' : undefined}
               type="button"
               disabled={!playable}
               onClick={() => onPlayOther(s, ep)}
@@ -401,6 +410,7 @@ export default function EpisodeList({
               <div className="flex items-center gap-2">
                 <span className="text-xs font-mono shrink-0 text-base-content/65">E{String(ep.number).padStart(2, '0')}</span>
                 <span className="text-sm truncate flex-1">{ep.title}</span>
+                {ai > 0 && <span className="sr-only">{aiSaved(ai)}</span>}
                 {w.watched && <span className="text-success text-xs shrink-0" aria-label="Watched">✓</span>}
               </div>
               {w.progress !== undefined && w.progress > 0 && w.progress < 1 && (
@@ -559,7 +569,8 @@ export default function EpisodeList({
       </div>
       {/* Episodes. With several seasons each is a fold: opening one loads it in
           place, and a pill above scrolls it into view. */}
-      <div ref={scroller} className="relative overflow-y-auto flex-1 min-h-0 px-2 pb-2">
+      <div ref={scroller} className="relative isolate overflow-y-auto flex-1 min-h-0 px-2 pb-2">
+        <EpisodeMist list={scroller} />
         {!multi ? (
           <ul className="space-y-0.5">{episodeItems}</ul>
         ) : (
@@ -610,7 +621,7 @@ export default function EpisodeList({
                       isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
                     }`}
                   >
-                    <div className="overflow-hidden min-h-0">
+                    <div data-fold className="overflow-hidden min-h-0">
                       <div className="mt-1 mb-1.5 ml-2.5 pl-1.5 border-l border-base-content/10">{seasonBody(s)}</div>
                     </div>
                   </div>

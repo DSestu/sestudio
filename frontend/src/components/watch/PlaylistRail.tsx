@@ -1,7 +1,9 @@
-import type { CSSProperties } from 'react'
+import { useRef, type CSSProperties } from 'react'
 import type { EpisodeDetail } from '../../api'
 import type { SeasonList } from '../../useSeasonLists'
 import type { ShowSeason } from '../../useShowSeasons'
+import EpisodeMist from './EpisodeMist'
+import { aiSaved } from './mist'
 
 interface Props {
   /** The page's own season, whose episodes are `episodes`. */
@@ -13,6 +15,8 @@ interface Props {
   currentNumber: number | null
   nextLabel: string | null
   watchOf: (season: number, episode: number) => { watched: boolean; progress?: number }
+  /** The rate of the AI frames saved in an episode's file on disk, 0 for none. */
+  aiOf?: (season: number, episode: number) => number
   onPlay: (ep: EpisodeDetail) => void
   onPlayOther: (season: ShowSeason, ep: EpisodeDetail) => void
   onNext: () => void
@@ -44,9 +48,10 @@ export const ShuffleIcon = () => (
  * the nav rail. What is playing, what is next, and a square per episode.
  */
 export default function PlaylistRail({
-  season, episodes, seasons, seasonLists, currentNumber, nextLabel, watchOf, onPlay, onPlayOther,
+  season, episodes, seasons, seasonLists, currentNumber, nextLabel, watchOf, aiOf = () => 0, onPlay, onPlayOther,
   onNext, shuffle, nextNumber, onShuffle, autoplay, onAutoplay, onOpen, hidden, leaving,
 }: Props) {
+  const scroller = useRef<HTMLDivElement>(null)
   const groups = (seasons.length > 1 ? seasons : [{ season_number: season, page_url: '', source: '', current: true }]).map(s => ({
     s,
     list: s.season_number === season ? episodes : (seasonLists[s.season_number]?.status === 'ok'
@@ -57,6 +62,8 @@ export default function PlaylistRail({
     const here = s.season_number === season
     const playing = here && ep.number === currentNumber
     const w = watchOf(s.season_number, ep.number)
+    const ai = aiOf(s.season_number, ep.number)
+    const saved = ai ? ` · ${aiSaved(ai)}` : ''
     const started = !w.watched && w.progress !== undefined && w.progress > 0 && w.progress < 1
     const style: CSSProperties | undefined = started
       ? { background: `linear-gradient(90deg, color-mix(in oklch, var(--color-primary) 70%, transparent) ${Math.round(w.progress! * 100)}%, rgb(255 255 255 / .07) ${Math.round(w.progress! * 100)}%)` }
@@ -65,8 +72,9 @@ export default function PlaylistRail({
       <button
         key={ep.number}
         type="button"
-        title={`S${pad(s.season_number)}E${pad(ep.number)} · ${ep.title}`}
-        aria-label={`Play ${ep.title}`}
+        title={`S${pad(s.season_number)}E${pad(ep.number)} · ${ep.title}${saved}`}
+        aria-label={`Play ${ep.title}${saved}`}
+        data-mist={ai ? '' : undefined}
         aria-current={playing ? 'true' : undefined}
         onClick={() => (here ? onPlay(ep) : onPlayOther(s, ep))}
         style={style}
@@ -146,7 +154,8 @@ export default function PlaylistRail({
           Autoplay
         </button>
       )}
-      <div className="flex-1 min-h-0 w-full overflow-y-auto [scrollbar-width:none] flex flex-col gap-2 pt-1">
+      <div ref={scroller} className="relative isolate flex-1 min-h-0 w-full overflow-y-auto [scrollbar-width:none] flex flex-col gap-2 pt-1">
+        <EpisodeMist list={scroller} squares />
         {groups.map(({ s, list }) => (
           <div key={s.season_number}>
             <p className="mb-1 text-center text-[10px] font-bold text-base-content/55">S{s.season_number}</p>

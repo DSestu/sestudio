@@ -1,20 +1,22 @@
 import { useState } from 'react'
 import type { DownloadedFile, DownloadedTitle } from '../../api'
 import { deleteDownloadedFile } from '../../api'
-import { fmtSize, refreshDownloadedLibrary } from '../../downloadedLibrary'
+import { fmtSize, refreshDownloadedLibrary, versionName } from '../../downloadedLibrary'
 import { canSendFrom, parentOf, relOf, tickState, titleEntries, type OnTransfer } from '../../transfers'
 import { useStorages } from '../../storageChoice'
 import ResponsiveModal from '../ResponsiveModal'
 import { useModalBack } from '../../useModalBack'
 import TransferMenu, { COPY_ICON, MOVE_ICON, TransferIcon } from '../storage/TransferMenu'
 import Check from '../storage/Check'
+import AiBadge from '../AiBadge'
 
 /** `E03 · VF` — how one stored file is named in a list. */
 function label(title: DownloadedTitle, file: DownloadedFile): string {
   const number = title.is_film || !file.number
     ? ''
     : `E${String(file.number).padStart(2, '0')} · `
-  return `${number}${file.lang ? file.lang.toUpperCase() : 'No language'}`
+  const version = versionName(file)
+  return `${number}${file.lang ? file.lang.toUpperCase() : 'No language'}${version && ` · ${version}`}`
 }
 
 interface Props {
@@ -143,10 +145,10 @@ export default function DownloadedFilesModal({ name, titles, onClose, onPlay, ca
                   className={`flex items-center gap-2 rounded-box px-2 py-2 hover:bg-base-300/60 ${picked?.has(file.path) ? 'bg-primary/10' : ''}`}
                 >
                   {picked && (sendable(file)
-                    ? <Check state={picked.has(file.path)} label={`Select ${file.title}`} onChange={on => toggle([file], on)} />
+                    ? <Check state={picked.has(file.path)} label={`Select ${file.title}, ${label(title, file)}`} onChange={on => toggle([file], on)} />
                     : <span className="w-4 shrink-0" />)}
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm truncate">{file.title}</p>
+                    <p className="flex items-center gap-1.5 text-sm"><span className="truncate">{file.title}</span>{Boolean(file.ai_fps) && <AiBadge />}</p>
                     <p className="text-xs text-base-content/50 font-mono">
                       {label(title, file)} · {fmtSize(file.size)}
                       {storageLabel && ` · ${storageLabel(file.storage ?? 'local')}`}
@@ -177,7 +179,7 @@ export default function DownloadedFilesModal({ name, titles, onClose, onPlay, ca
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         onClick={() => onPlay(title, file)}
-                        aria-label={`Play ${file.title}`}
+                        aria-label={`Play ${file.title}, ${label(title, file)}`}
                         title="Play"
                         className="btn btn-ghost btn-square btn-sm"
                       >
@@ -187,7 +189,7 @@ export default function DownloadedFilesModal({ name, titles, onClose, onPlay, ca
                       </button>
                       {canDelete && <button
                         onClick={() => setConfirming(file)}
-                        aria-label={`Delete ${file.title} from disk`}
+                        aria-label={`Delete ${file.title}, ${label(title, file)}, from disk`}
                         title="Delete from disk"
                         className="btn btn-ghost btn-square btn-sm text-base-content/40 hover:text-error"
                       >

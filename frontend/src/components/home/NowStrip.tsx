@@ -8,6 +8,7 @@ import { useLive } from '../../liveNow'
 import type { Navigate } from '../../nav'
 import { cardFor, type OpenTitle } from '../../rowItems'
 import { useWatchers } from '../../watchers'
+import AiBadge from '../AiBadge'
 
 interface Props {
   /** When Home was last seen (ms), from useLastVisit. */
@@ -105,6 +106,7 @@ export default function NowStrip({ lastVisit, jobs, lang, onOpen, onNavigate, on
             <button type="button" onClick={open} className="flex items-center gap-2 h-full rounded-full focus-visible:outline-2 focus-visible:outline-primary">
               {thumb}
               <span>{item.text}</span>
+              {item.kind === 'ready' && Boolean(item.file.ai_fps) && <AiBadge />}
             </button>
             <button
               type="button"

@@ -53,7 +53,7 @@ export function nowItems(input: NowInput, lastVisit: number): NowItem[] {
     for (const title of input.downloaded) {
       const fresh = title.files.filter(f => f.mtime > since).sort((a, b) => a.number - b.number)
       if (!fresh.length) continue
-      const eps = fresh.filter(f => f.number > 0).map(f => `E${f.number}`)
+      const eps = [...new Set(fresh.filter(f => f.number > 0).map(f => `E${f.number}`))]
       items.push({
         kind: 'ready',
         key: `ready-${title.key}`,

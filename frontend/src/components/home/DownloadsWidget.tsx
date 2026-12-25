@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { DownloadRow } from '../../homeDownloads'
 import Widget from './Widget'
+import AiBadge from '../AiBadge'
 
 const poster = (url: string) => url
   ? <img src={url} alt="" className="w-[26px] h-[39px] shrink-0 rounded-[3px] object-cover outline outline-1 -outline-offset-1 outline-base-content/10" />
@@ -34,7 +35,7 @@ export default function DownloadsWidget({ rows, fill, lone, style, onOpen }: Pro
             {poster(r.poster_url)}
             <div className="min-w-0 leading-tight">
               <p className="truncate text-[13px] font-medium">{r.title}</p>
-              <p className="truncate text-xs text-base-content/50">{r.text}</p>
+              <p className="flex items-center gap-1.5 text-xs text-base-content/50"><span className="truncate">{r.text}</span>{r.ai && <AiBadge />}</p>
             </div>
           </li>
         ))}

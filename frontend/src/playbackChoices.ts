@@ -44,6 +44,7 @@ export function choicesOf(options: MediaOptions | null, quality: number | undefi
 
 function whyNoAi(options: MediaOptions | null): string | null {
   if (!options) return null
+  if (options.saved_fps) return 'The AI frames are in this file. Play the original to draw others.'
   if (options.measuring) return 'Measuring this video. More choices in a moment.'
   if (!options.fps) return 'The server could not measure this video, so it plays at its own rate.'
   if (options.ai === 'disabled') return 'AI frames are turned off in Settings.'

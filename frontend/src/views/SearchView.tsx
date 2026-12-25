@@ -38,7 +38,8 @@ import SortSelect from '../components/SortSelect'
 import { AWAY, useBarsHidden } from '../barsHidden'
 import { downloadToDevice } from '../deviceDownloads'
 import { fmtSize, useDownloadedLibrary } from '../downloadedLibrary'
-import { episodeCode, episodeHits, groupOnDisk, resumePoint } from '../diskShows'
+import { episodeCode, episodeHits, groupOnDisk, resumePoint, showHasAi } from '../diskShows'
+import AiBadge from '../components/AiBadge'
 import { patchParams } from '../nav'
 import ReleaseFilter from '../components/ReleaseFilter'
 import { ANY_DATES, isAnyDates, rangeLabel, yearOf } from '../releaseDates'
@@ -246,6 +247,7 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
         show.episodes > 1 ? `${show.episodes} episodes` : '',
         fmtSize(show.size),
       ].filter(Boolean).join(' · '),
+      ai: showHasAi(show),
       play: film ? 'Play · on disk' : `${at.resume ? 'Resume' : 'Play'} · ${episodeCode(at.season, at.episode)}`,
       onPlay: () => onOpenDownloaded(copy.title, copy.file),
     }
@@ -664,6 +666,7 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
             <path strokeLinecap="round" strokeLinejoin="round" d="M4 7v10c0 1.1.9 2 2 2h12a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H6a2 2 0 00-2 2z" />
           </svg>
           <span className="truncate">On disk: {namedOnDisk.map(s => s.name).join(' · ')}</span>
+          {namedOnDisk.some(showHasAi) && <AiBadge />}
           <a href={`#/media?q=${encodeURIComponent(lastQuery)}`} className="ml-auto shrink-0 text-primary hover:underline">All on disk ›</a>
         </p>
       )}

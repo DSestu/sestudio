@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   isHLSProvider, MediaPlayer, MediaProvider, Track, useMediaState, type MediaPlayerInstance, type VideoQuality,
 } from '@vidstack/react'
@@ -13,6 +13,7 @@ import { withFps } from '../../frameRates'
 import type { PlayableEpisode } from '../../providers'
 import { episodeKey, getProgress, saveProgress, setWatched } from '../../watchState'
 import { endBrowserPlayback, sameEpisode, startBrowserPlayback, updateBrowserPlayback, useCastSession } from '../../playbackSession'
+import { savedLight } from '../../aiAura'
 import { setBrowserPlayerControls, type BrowserPlayerControls } from '../../browserPlayerControls'
 import { loadPlayerPrefs, savePlayerPrefs } from '../../playerPrefs'
 import { applySubtitleStyle } from '../../subtitleStyle'
@@ -323,6 +324,16 @@ export default function VideoPane({
   // Expose play/pause + paused state to out-of-view surfaces (the mini-player).
   const [paused, setPaused] = useState(true)
   const fullscreen = useMediaState('fullscreen', playerRef)
+  // AI frames saved in the file (SPEC-improved-downloads D7): lit whenever it
+  // plays, whatever its quality, and out while it seeks or buffers as live.
+  const saved = Boolean(shown?.plan.saved_fps)
+  const started = useMediaState('started', playerRef)
+  const seeking = useMediaState('seeking', playerRef)
+  const waiting = useMediaState('waiting', playerRef)
+  const shines = useMemo(
+    () => (saved ? savedLight({ started, seeking, waiting }) : drawing ? light : UNLIT),
+    [saved, started, seeking, waiting, drawing, light],
+  )
   const [qualities, setQualities] = useState<number[]>([])
   // The same two dead ends the overlays below show, for the mini-player's own compact state.
   const failed = !displaySource && !probing && !pending && !source
@@ -333,7 +344,7 @@ export default function VideoPane({
   useEffect(() => {
     setBrowserPlayerControls({
       mode,
-      light: drawing ? light : UNLIT,
+      light: shines,
       qualities,
       failure: failed,
       retry: () => onRetryRef.current(),
@@ -361,7 +372,7 @@ export default function VideoPane({
         return q ? { total: q.totalVideoFrames, dropped: q.droppedVideoFrames } : null
       },
     })
-  }, [paused, qualities, failed, mode, drawing, light])
+  }, [paused, qualities, failed, mode, shines])
   useEffect(() => () => setBrowserPlayerControls(null), [])
 
   // A quality picked while it plays: Auto, or the rendition closest below.

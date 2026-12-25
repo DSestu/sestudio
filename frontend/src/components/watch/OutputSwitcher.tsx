@@ -3,7 +3,7 @@ import type { Renderer, StreamSource } from '../../api'
 import {
   dlnaPlay, listRenderers, downloadedFileUrl, mediaPlan, resolveStream, withPt,
 } from '../../api'
-import { fileFor, downloadedSnapshot } from '../../downloadedLibrary'
+import { fileFor, downloadedSnapshot, type Version } from '../../downloadedLibrary'
 import { castMime, castPath, castSeek, castToChromecast, describeCastError, loadCast, useCastState } from '../../cast'
 import { dlnaSeek, dlnaStarted, useDlnaState } from '../../dlnaControl'
 import { startCastQueue } from '../../castQueue'
@@ -77,6 +77,8 @@ interface Props {
   handoffAt: number
   /** No source plays, so there is nothing to send. */
   dead?: boolean
+  /** The version on disk picked for this title, for the episodes after this one. */
+  version?: Version | null
   /** Set beside the cast button, on its row (the browser's frame rate). */
   children?: ReactNode
 }
@@ -104,7 +106,7 @@ const DLNA_START_LIMIT = 30
  * different episode and casting it again swaps what's on the TV.
  */
 export default function OutputSwitcher({
-  episodes, index, source, autoplay, handoffAt, dead, children,
+  episodes, index, source, autoplay, handoffAt, dead, version, children,
 }: Props) {
   const [renderers, setRenderers] = useState<Renderer[] | null>(null)
   const [castAvailable, setCastAvailable] = useState(false)
@@ -251,7 +253,7 @@ export default function OutputSwitcher({
           // A folder season's episode carries the key of its own file.
           const local = next.disk_path
             ? { path: next.disk_path }
-            : fileFor(downloadedSnapshot(), next.series_name, next.season, next.number, next.lang)
+            : fileFor(downloadedSnapshot(), next.series_name, next.season, next.number, next.lang, version)
           if (local) {
             await sendTo({ url: downloadedFileUrl(local.path), kind: 'mp4' }, next.title, mode, udn)
             return

@@ -115,11 +115,54 @@ export function fileFor(
   season: number,
   number: number,
   lang: string,
+  version?: Version | null,
 ): DownloadedFile | undefined {
   const title = titleFor(all, series, season)
   if (!title) return undefined
   const episode = title.files.filter(f => title.is_film || f.number === number)
-  return episode.find(f => f.lang === lang) ?? episode.find(f => f.lang === UNKNOWN_LANG)
+  // The server lists the version to play first (docs/SPEC-improved-downloads.md, D6.2).
+  const file = episode.find(f => f.lang === lang) ?? episode.find(f => f.lang === UNKNOWN_LANG)
+  return (version && file && versionsOf(title, file).find(f => sameVersion(f, version))) || file
+}
+
+/** What a version changed from its original, 0 for what it kept. */
+export type Version = Pick<DownloadedFile, 'ai_fps' | 'height'>
+const sameVersion = (a: Version, b: Version) => (a.ai_fps ?? 0) === (b.ai_fps ?? 0) && (a.height ?? 0) === (b.height ?? 0)
+
+/** The files that are the same video as *file*, itself included: beside each
+ *  other, their names differing only by what was changed. */
+export function versionsOf(title: DownloadedTitle | undefined, file: DownloadedFile): DownloadedFile[] {
+  const stem = stemOf(file)
+  return title?.files.filter(f => stemOf(f) === stem) ?? [file]
+}
+
+/** Its path without the extension, nor what a version's name adds to it. */
+function stemOf(f: DownloadedFile): string {
+  const name = f.path.replace(/\.\w+$/, '')
+  return changed(f) ? name.replace(/ \([^()]*\)$/, '') : name
+}
+const changed = (f: Version) => Boolean(f.ai_fps || f.height)
+
+/** A title's videos, each once: the version that plays. */
+export function videosOf(title: DownloadedTitle): DownloadedFile[] {
+  if (!title.files.some(changed)) return title.files
+  const seen = new Set<string>()
+  return title.files.filter(f => !seen.has(stemOf(f)) && seen.add(stemOf(f)))
+}
+
+/** "60 fps, 720p": what a version changed; '' for an original. */
+export const versionName = (f: Version): string =>
+  [f.ai_fps && `${f.ai_fps} fps`, f.height && `${f.height}p`].filter(Boolean).join(', ')
+
+/** Whether AI frames are saved in one of its files, for the badge. */
+export const hasAi = (title: DownloadedTitle): boolean => title.files.some(f => f.ai_fps)
+
+/** The version a link opens at, and back; undefined for a title with only originals. */
+export const versionParam = (title: DownloadedTitle, file: DownloadedFile): string | undefined =>
+  title.files.some(changed) ? `${file.ai_fps ?? 0}x${file.height ?? 0}` : undefined
+export function versionOf(param: string | undefined): Version | null {
+  const [, fps, height] = /^(\d+)x(\d+)$/.exec(param ?? '') ?? []
+  return fps ? { ai_fps: Number(fps), height: Number(height) } : null
 }
 
 /** The original of a video on disk: what an improved one is made from. Its own
