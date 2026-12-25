@@ -27,6 +27,8 @@ _LANG = "fr-FR"
 _TIMEOUT = 10
 # The only date shape TMDB's discover filters accept.
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+# A cache key that belongs to one version of the cache.
+_VERSIONED = re.compile(r"v\d+:")
 _CAST_LIMIT = 8
 _RECOMMENDATION_LIMIT = 12
 # Bumped whenever _normalise gains fields, so stale disk-cache entries
@@ -104,8 +106,14 @@ def _load_disk_cache() -> dict[str, Any]:
     except Exception as exc:  # noqa: BLE001 — a corrupt cache must not break search
         logger.warning("Ignoring unreadable TMDB cache at %s: %s", path, exc)
         loaded = {}
-    _memory = loaded
-    return loaded
+    # No later version reads these, and the whole file is rewritten on each save.
+    current = f"v{_CACHE_VERSION}:"
+    _memory = {
+        key: value
+        for key, value in loaded.items()
+        if key.startswith(current) or not _VERSIONED.match(key)
+    }
+    return _memory
 
 
 _FLUSH_EVERY = 5.0  # seconds: a burst of lookups writes the cache file once

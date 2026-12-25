@@ -116,6 +116,17 @@ def test_second_lookup_is_served_from_cache(client, httpx_mock: HTTPXMock):
     assert len(httpx_mock.get_requests()) == before
 
 
+def test_entries_of_older_versions_are_dropped_on_load(client):
+    current = f"v{tmdb._CACHE_VERSION}:tv:dark:2017"
+    kept = {current: {"tmdb_id": 42}, "tvid:v2: the return": 7}
+    path = tmdb._cache_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({**kept, "v1:tv:dark:2017": {"tmdb_id": 1}}))
+    tmdb._memory = None
+
+    assert tmdb._load_disk_cache() == kept
+
+
 def test_no_match_returns_null_and_is_cached(client, httpx_mock: HTTPXMock):
     # Two empty results: the year-filtered search, then the retry without it.
     httpx_mock.add_response(url=SEARCH, json={"results": []})
