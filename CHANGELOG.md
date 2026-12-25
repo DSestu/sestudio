@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.36.0](https://github.com/DSestu/sestudio/compare/v1.35.0...v1.36.0) (2026-12-25)
+
+
+### New features
+
+* **discover:** sort TMDB by lowest rated, to find very bad films and series ([#802](https://github.com/DSestu/sestudio/issues/802)) ([9b18de1](https://github.com/DSestu/sestudio/commit/9b18de17087eba6baace31f01bc20811a0bfe150))
+* **downloads:** choose Original or Improved, and keep both as one title ([#808](https://github.com/DSestu/sestudio/issues/808)) ([bb2c534](https://github.com/DSestu/sestudio/commit/bb2c5342b2c8ed99788d14202f71bebe6f938bb5))
+* **downloads:** make an improved copy of a whole video ([#804](https://github.com/DSestu/sestudio/issues/804)) ([1155bec](https://github.com/DSestu/sestudio/commit/1155beccb741baae654ac0ae0390127da6d80650))
+* **links:** open a page with several videos as a series ([#800](https://github.com/DSestu/sestudio/issues/800)) ([acbd3e7](https://github.com/DSestu/sestudio/commit/acbd3e76be788a5860c95475a3af1d6c63b94468))
+* **settings:** AI frames are opt-in, except on Colab ([#806](https://github.com/DSestu/sestudio/issues/806)) ([6e0bf5d](https://github.com/DSestu/sestudio/commit/6e0bf5da62d4c34b0211b1435634bdd1426b4982))
+* **watch:** choose a file's version, and light and mist its saved AI frames ([#809](https://github.com/DSestu/sestudio/issues/809)) ([869b249](https://github.com/DSestu/sestudio/commit/869b249948b79d323443ce65e58d59c046d428de))
+
+
+### Bug fixes
+
+* **downloads:** an improve job waits for the AI to set itself up ([#810](https://github.com/DSestu/sestudio/issues/810)) ([f624c6b](https://github.com/DSestu/sestudio/commit/f624c6b89507bb1e0239b9c79a1a574a9676b40a))
+* **downloads:** measure AI speed only on a server with a GPU ([#805](https://github.com/DSestu/sestudio/issues/805)) ([fe50ab1](https://github.com/DSestu/sestudio/commit/fe50ab1ce389cbab4dee164e5800f8b8afff638d))
+* **watch:** a GPU slower than playback draws only AI frames that land in time ([#807](https://github.com/DSestu/sestudio/issues/807)) ([5711914](https://github.com/DSestu/sestudio/commit/5711914dc510055c7e038046ad60787bc66bd1c8))
+
 ## [1.35.0](https://github.com/DSestu/sestudio/compare/v1.34.0...v1.35.0) (2026-12-25)
 
 
