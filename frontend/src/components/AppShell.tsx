@@ -114,15 +114,6 @@ export default function AppShell({ view, onNavigate, downloadBadge = 0, unreadBa
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => { window.removeEventListener('scroll', onScroll); setBarsHidden(false) }
   }, [pinned, view])
-  // The player page pins its video to the top of the screen, so the phone top
-  // card only shows while the page is at the very top, never over the video.
-  const [watchScrolled, setWatchScrolled] = useState(false)
-  useEffect(() => {
-    if (view !== 'watch') return
-    const onScroll = () => setWatchScrolled(window.scrollY > 8)
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => { window.removeEventListener('scroll', onScroll); setWatchScrolled(false) }
-  }, [view])
   // Asking for the search (Ctrl K, or the rail's Search button) brings the card back.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -199,7 +190,7 @@ export default function AppShell({ view, onNavigate, downloadBadge = 0, unreadBa
       {/* Phone top card. Pages with their own (<PageHeader>) replace this
           default: the wordmark, and on Home what is new. */}
       {!pageHeader && (
-        <TopCard away={view === 'watch' && watchScrolled}>
+        <TopCard inPage={view === 'watch'}>
           <div className="flex items-center gap-2 min-h-11">
             <div className="min-w-0 flex-1 leading-tight">
               <Wordmark />
