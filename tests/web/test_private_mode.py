@@ -142,6 +142,8 @@ def test_passphrase_search_calls_no_site_and_looks_empty(c):
     hit = c.get("/api/search", params={"q": f" {PASS} "})
     assert hit.status_code == 200
     assert hit.json() == {"cards": [], "sources": []}
+    streamed = c.get("/api/search/stream", params={"q": f" {PASS} "})
+    assert streamed.json() == {"sources": []}  # a single line, no site asked
     assert Counting.calls == []
     assert c.get("/api/search?q=stargate").json()["cards"]
     assert Counting.calls == ["stargate"]  # a normal q still hits the site
@@ -181,6 +183,8 @@ def _line(path: str) -> logging.LogRecord:
 def test_scrub_filter():
     rec = _line("/api/search?q=secret")
     assert scrub(rec) and rec.getMessage().endswith('"GET /api/search HTTP/1.1" 200')
+    rec = _line("/api/search/stream?q=secret")
+    assert scrub(rec) and "secret" not in rec.getMessage()
     rec = _line("/api/tmdb/suggest?q=secret")
     assert scrub(rec) and "secret" not in rec.getMessage()
     rec = _line("/api/music/search?q=secret&x=1")

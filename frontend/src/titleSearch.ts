@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { SeasonCard } from './api'
 import { cachedSearch, searchSeasonsCached } from './api'
+import { SETTLE_MS, appendNew } from './searchArrival'
 import { useMergedCards } from './useMergedCards'
 import { useTitlesMeta, type TitleRef } from './useTitlesMeta'
 
@@ -71,19 +72,28 @@ interface Answer {
 const SHOWN = 4
 
 /** Search every source for `query` as it is typed (debounced), merged into one
- *  card per title. A query already searched this session answers at once. */
+ *  card per title. A query already searched this session answers at once, and a
+ *  slow source is not waited for past SETTLE_MS: it adds to the end. */
 export function useTitleSearch(query: string, kind: Kind, merge: MergeOptions, rate: boolean): TitleSearch {
   const [answer, setAnswer] = useState<Answer | null>(null)
   useEffect(() => {
     if (!query) return
     let cancelled = false
     const hit = cachedSearch(query)
+    let settled = false
+    let settle: ReturnType<typeof setTimeout> | undefined
+    let soFar: SeasonCard[] = []
+    const show = (cards: SeasonCard[]) => {
+      if (!cancelled) setAnswer(a => ({ query, cards: settled && a?.query === query ? appendNew(a.cards, cards) : cards, failed: false }))
+    }
     const timer = setTimeout(() => {
-      searchSeasonsCached(query)
-        .then(cards => { if (!cancelled) setAnswer({ query, cards, failed: false }) })
+      settle = setTimeout(() => { if (soFar.length) show(soFar); settled = true }, SETTLE_MS)
+      searchSeasonsCached(query, cards => { soFar = cards; if (settled && cards.length) show(cards) })
+        .then(show)
         .catch(() => { if (!cancelled) setAnswer({ query, cards: [], failed: true }) })
+        .finally(() => clearTimeout(settle))
     }, hit ? 0 : 300)
-    return () => { cancelled = true; clearTimeout(timer) }
+    return () => { cancelled = true; clearTimeout(timer); clearTimeout(settle) }
   }, [query])
 
   const current = query && answer?.query === query ? answer : null

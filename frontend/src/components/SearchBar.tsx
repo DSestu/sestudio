@@ -10,13 +10,15 @@ interface Props {
   /** Called with the results and the query they belong to ('' when cleared). */
   /** `failed`: no source answered, which is not the same as nothing found. */
   onResults: (cards: SeasonCard[], query: string, failed?: boolean) => void
+  /** Called with what there is so far each time a source answers. */
+  onPartial: (cards: SeasonCard[], query: string) => void
   /** Externally-driven query (e.g. clicking a browse-row card). */
   term?: string | null
   /** Open a pasted YouTube or Twitch link in the watch view. */
   onOpenLink?: (card: SeasonCard) => void
 }
 
-export default function SearchBar({ onResults, term, onOpenLink }: Props) {
+export default function SearchBar({ onResults, onPartial, term, onOpenLink }: Props) {
   const [query, setQuery] = useState(term ?? '')
   // A pasted YouTube or Twitch link opens a sheet to play it instead of a search.
   const linkSite = onOpenLink ? linkSource(query) : null
@@ -33,7 +35,8 @@ export default function SearchBar({ onResults, term, onOpenLink }: Props) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const onResultsRef = useRef(onResults)
-  useEffect(() => { onResultsRef.current = onResults })
+  const onPartialRef = useRef(onPartial)
+  useEffect(() => { onResultsRef.current = onResults; onPartialRef.current = onPartial })
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -55,20 +58,27 @@ export default function SearchBar({ onResults, term, onOpenLink }: Props) {
     if (!q || linkSite) { onResultsRef.current([], ''); return }
     const cached = cachedSearch(q)
     if (cached) { onResultsRef.current(cached, q); return }
+    // A search left behind by more typing must not replace the newer one's results.
+    let stale = false
     timer.current = setTimeout(async () => {
       setLoading(true)
       try {
-        const results = await searchSeasonsCached(q)
+        const results = await searchSeasonsCached(q, cards => { if (!stale) onPartialRef.current(cards, q) })
+        if (stale) return
         setError(null)
         onResultsRef.current(results, q)
       } catch {
+        if (stale) return
         setError('Search failed — is the server reachable?')
         onResultsRef.current([], q, true)
-      } finally {
-        setLoading(false)
       }
+      setLoading(false)
     }, 300)
-    return () => { if (timer.current) clearTimeout(timer.current) }
+    return () => {
+      stale = true
+      setLoading(false)
+      if (timer.current) clearTimeout(timer.current)
+    }
   }, [query, linkSite])
 
   return (
