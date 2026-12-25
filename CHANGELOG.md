@@ -1,5 +1,34 @@
 # Changelog
 
+## [1.31.0](https://github.com/DSestu/sestudio/compare/v1.30.0...v1.31.0) (2026-12-25)
+
+
+### New features
+
+* **discover:** Back from a title returns to the same poster ([#774](https://github.com/DSestu/sestudio/issues/774)) ([791eb94](https://github.com/DSestu/sestudio/commit/791eb94bfa16e3e3be9926b4c243fce34d37b72e))
+* **discover:** one tap for good recent titles, and filters you can read ([#769](https://github.com/DSestu/sestudio/issues/769)) ([9d9cf0f](https://github.com/DSestu/sestudio/commit/9d9cf0f753d001d3e7b841a1f1a5ed2a0fbc3812))
+* **discover:** shelves for films and for series, and a way out of empty lists ([#772](https://github.com/DSestu/sestudio/issues/772)) ([24c1660](https://github.com/DSestu/sestudio/commit/24c1660ca6fd5b7bd5b4cbd4cf9639eaf37d5383))
+* **ui:** every sheet closes on Esc, keeps the focus and says its name ([#768](https://github.com/DSestu/sestudio/issues/768)) ([d2b85a2](https://github.com/DSestu/sestudio/commit/d2b85a21d0ffaf5a2e4f491ba6a3cfcc770479a9))
+* **watch:** Playback opens on its button, beside the video ([#762](https://github.com/DSestu/sestudio/issues/762)) ([deeb2fa](https://github.com/DSestu/sestudio/commit/deeb2faffc8eeb8549d8e0cfff7038f6c802e9eb))
+
+
+### Bug fixes
+
+* **discover:** TMDB filters keep what you type, stay removed and say when TMDB fails ([#764](https://github.com/DSestu/sestudio/issues/764)) ([217122b](https://github.com/DSestu/sestudio/commit/217122b65735a0e1336b38228881f4acdd6d8dd7))
+* **tmdb:** a title gets its own details, not a more popular namesake's ([#770](https://github.com/DSestu/sestudio/issues/770)) ([0a1dfc1](https://github.com/DSestu/sestudio/commit/0a1dfc14314139be0d02fb996aa76b01a21c3d8c))
+* **watch:** banner, sources card, phone header and source switch under the player ([#766](https://github.com/DSestu/sestudio/issues/766)) ([322e647](https://github.com/DSestu/sestudio/commit/322e6479db72fdd9541e1f096f672e4da85a624b))
+* **watch:** easier taps, plainer words and quicker motion under the player ([#773](https://github.com/DSestu/sestudio/issues/773)) ([e620dfa](https://github.com/DSestu/sestudio/commit/e620dfa68ebd7479b6111b87e41cacd7359a3a10))
+
+
+### Documentation
+
+* spec, mockups and plan for finding something to watch on TMDB ([#767](https://github.com/DSestu/sestudio/issues/767)) ([68109fd](https://github.com/DSestu/sestudio/commit/68109fd9b22443441ed64f8fa657507945ce8eea))
+
+
+### Performance improvements
+
+* **tmdb:** drop cached details no version reads any more ([#771](https://github.com/DSestu/sestudio/issues/771)) ([9012871](https://github.com/DSestu/sestudio/commit/9012871aad03cb18953775b20532355460d44d0e))
+
 ## [1.30.0](https://github.com/DSestu/sestudio/compare/v1.29.0...v1.30.0) (2026-12-25)
 
 
