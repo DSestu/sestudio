@@ -8,8 +8,12 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
+from collections import Counter
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, wait
 from typing import Any
-from urllib.parse import unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 import httpx
 import yt_dlp
@@ -18,19 +22,32 @@ from yt_dlp.utils.networking import std_headers
 
 from sestudio import guard, warp
 from sestudio.catalogs import TtlCache
+from sestudio.downloaded import glance_stream
 from sestudio.downloader import js_runtime_args
 from sestudio.http_client import BROWSER_UA, Upstream
 from sestudio.media import is_hls
-from sestudio.models import StreamSource
+from sestudio.models import Episode, StreamSource
 from sestudio.providers.base import StreamProvider
 from sestudio.sites import split
-from sestudio.sites.base import SiteError, StreamCandidate
-from sestudio.sites.creators import YTDLP_ARGS, _YtDlpSite, video_card
+from sestudio.sites.base import PageResult, SiteError, StreamCandidate
+from sestudio.sites.creators import LANG, YTDLP_ARGS, _YtDlpSite, video_card
 
 # How a page is asked for, in order: (as Chrome, through WARP).
 WAYS = ((False, False), (True, False), (True, True))
 # A signed stream address can end sooner than YouTube's: read the page again.
 _INFO_TTL = 30 * 60
+
+_MOST_VIDEOS = 50
+_MEASURE_SECONDS = 10
+# A video listed by address only, as against one read with the page.
+_ELSEWHERE = ("url", "url_transparent")
+_GONE = re.compile(r"\[(private|deleted) video\]", re.I)
+# What names one of a page's videos, after the page's own address.
+_IN_PAGE = "#video="
+# Where a file's name ends, before what a host adds for its version.
+_FILE_END = re.compile(r"\.(?:mp4|m4v|webm|mov|mkv|avi|ogv|m3u8|mpd)\b.*", re.I)
+# File names that say nothing of the video.
+_NO_NAMES = ("", "index", "master", "manifest", "playlist", "video", "videoplayback")
 
 # An AVI, FLV or OGV is taken only when it is all there is.
 _PLAYED = ("mp4", "m4v", "webm", "mov")
@@ -97,9 +114,10 @@ def _extract(url: str, chrome: bool, through_warp: bool) -> dict[str, Any]:
         guard.proxy_url(through_warp),
         *(["--impersonate", "chrome"] if chrome else []),
         "--no-playlist",
-        # shortcut: a page of several videos gives its first, until PR 3.
-        "--playlist-items",
-        "1",
+        # The videos of a list with pages of their own are read as they are played.
+        "--flat-playlist",
+        "--playlist-end",
+        str(_MOST_VIDEOS),
         url,
     ]
     try:
@@ -109,13 +127,8 @@ def _extract(url: str, chrome: bool, through_warp: bool) -> dict[str, Any]:
             cookies = ydl.cookiejar
     except yt_dlp.utils.YoutubeDLError as exc:
         raise SiteError(str(exc).removeprefix("ERROR: ")) from exc
-    if "entries" in info:
-        info = next((e for e in info["entries"] if e), {})
-    if not info.get("formats"):
+    if "entries" not in info and not info.get("formats"):
         raise SiteError(NO_VIDEO)
-    if info.get("extractor_key") in ("HTML5MediaEmbed", "Generic"):
-        # The page's title, numbered even when the video is alone on it.
-        info["title"] = (info.get("title") or "").removesuffix(" (1)")
     info["_cookies"] = cookies
     return info
 
@@ -126,6 +139,12 @@ def _reason(message: str) -> str:
             return said
     # "[generic] some-id: what went wrong"
     return re.sub(r"^\[[^\]]+\] (?:\S+: )?", "", message)
+
+
+def _height(f: dict[str, Any]) -> int:
+    """A format's height, else the one its file name gives ("clip.480p.webm")."""
+    named = re.search(r"(?<!\d)(\d{3,4})p(?![a-z\d])", f["url"].rsplit("/", 1)[-1])
+    return f.get("height") or (int(named[1]) if named else 0)
 
 
 def pick(info: dict[str, Any]) -> tuple[dict[str, Any], str] | None:
@@ -151,7 +170,7 @@ def pick(info: dict[str, Any]) -> tuple[dict[str, Any], str] | None:
         files,
         key=lambda f: (
             f.get("ext") in _PLAYED,
-            f.get("height") or 0,
+            _height(f),
             f.get("ext") == "mp4",  # Safari and TVs play no WebM
         ),
     )
@@ -194,7 +213,7 @@ def _choose(info: dict[str, Any], cookies, chrome: bool, through_warp: bool) -> 
     if pictures and (
         whole is None
         or not is_hls(whole[1])
-        and pictures[0]["height"] > (whole[0].get("height") or 0)
+        and pictures[0]["height"] > _height(whole[0])
     ):
         reader = upstream(pictures[0])
         referer = info.get("webpage_url") or ""
@@ -210,6 +229,24 @@ def _choose(info: dict[str, Any], cookies, chrome: bool, through_warp: bool) -> 
     info.update(_stream=whole[1], _upstream=upstream(whole[0]), _first=whole[1])
 
 
+def _name(videos: list[dict[str, Any]], title: str, url: str) -> None:
+    """Name each of a page's *videos*, and give those with no page of their own
+    an address: the page's, with the video's file name."""
+    numbered = re.compile(rf"{re.escape(title)}(?: \(\d+\))?")
+    files: Counter[str] = Counter()
+    for v in videos:
+        name = v.get("title") or ""
+        if "_stream" in v:
+            file = unquote(urlsplit(v["_first"]).path.rsplit("/", 1)[-1])
+            files[file] += 1
+            again = f"-{files[file]}" if files[file] > 1 else ""
+            v["_embed"] = f"{url}{_IN_PAGE}{quote(file, safe='')}{again}"
+            if numbered.fullmatch(name):  # the page's title says nothing of it
+                name = _FILE_END.sub("", file).replace("_", " ")
+                name = "" if name.lower() in _NO_NAMES else f"{name}{again}"
+        v["title"] = name
+
+
 class WebSite(_YtDlpSite):
     id = "web"
     display_name = "Web link"
@@ -223,6 +260,11 @@ class WebSite(_YtDlpSite):
         # The first of WAYS worth trying, for links whose stream refused one
         # their page had accepted.
         self._from: dict[str, int] = {}
+        # What was measured, by video: a page read again isn't measured again.
+        self._lengths: dict[str, float] = {}
+        # This server's own address for a stream, set by the app: ffmpeg measures
+        # through it, with the link's headers and route.
+        self.local_url: Callable[[StreamSource], str | None] | None = None
 
     def owns_url(self, url: str) -> bool:
         # Never claimed: a link saved without its source must still reach the
@@ -250,16 +292,158 @@ class WebSite(_YtDlpSite):
                     continue
                 raise SiteError(_reason(str(exc))) from exc
             info["_way"] = n
+            cookies = info.pop("_cookies")
+            if "entries" in info:
+                return self._several(info, url, cookies, chrome, through_warp)
+            if info.get("extractor_key") in ("HTML5MediaEmbed", "Generic"):
+                # The page's title, numbered even when the video is alone on it.
+                info["title"] = (info.get("title") or "").removesuffix(" (1)")
             info["title"] = title_of(info, url)
-            _choose(info, info.pop("_cookies"), chrome, through_warp)
+            _choose(info, cookies, chrome, through_warp)
             return info
         raise SiteError(REFUSED)
 
+    def _several(
+        self, info: dict[str, Any], url: str, cookies, chrome: bool, through_warp: bool
+    ) -> dict[str, Any]:
+        """What a page with a list of videos comes to: the videos under
+        ``_videos``, or where the only one is under ``_at``."""
+        title = info.get("title") or host_of(url)
+        entries = [e for e in info["entries"] if e]
+        # A list made by its site, or a feed, keeps its order; videos found loose
+        # in a page have none, so the longest goes first.
+        loose = info.get("extractor_key") in (None, "Generic") and not all(
+            e.get("_type") in _ELSEWHERE and e.get("title") for e in entries
+        )
+        found: dict[str, dict[str, Any]] = {}  # by address: listed twice is one
+        for e in entries:
+            if e.get("_type") in _ELSEWHERE:
+                address = str(e.get("url"))
+                if address.startswith("http") and not _GONE.match(e.get("title") or ""):
+                    found.setdefault(address, {**e, "_embed": address})
+            elif e.get("formats"):
+                try:
+                    _choose(e, cookies, chrome, through_warp)
+                except SiteError:
+                    continue
+                found.setdefault(e["_first"], e)
+        videos = list(found.values())
+        _name(videos, title, url)
+        if loose and len(videos) > 1:
+            videos = self._measured(videos)
+        if not videos:
+            raise SiteError(NO_VIDEO)
+        if len(videos) == 1:
+            [only] = videos
+            if "_stream" not in only:
+                return {"_at": only["_embed"]}
+            return {
+                **only,
+                "title": title_of({"title": title}, url),
+                "_way": info["_way"],
+            }
+        for n, v in enumerate(videos, 1):
+            v["title"] = v["title"] or f"Video {n}"
+        listed = info.get("playlist_count") or 0
+        return {
+            "title": title,
+            "_way": info["_way"],
+            "_videos": videos,
+            "_loose": loose,
+            "_listed": listed if listed > _MOST_VIDEOS else len(videos),
+        }
+
+    def _measured(self, videos: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """*videos* longest first, then the biggest of those whose length can't
+        be read, then as listed; without those that can't be opened."""
+        stop = threading.Event()
+
+        def measure(v: dict[str, Any]) -> None:
+            if "_stream" not in v:
+                inside = self._follow(v["_embed"])[1]
+                for key in ("title", "duration", "thumbnail"):
+                    v[key] = inside.get(key) or v.get(key)
+                return
+            source = self._source(v, v.get("webpage_url") or "")
+            if not v.get("duration"):
+                known = self._lengths.get(v["_embed"])
+                v["duration"] = known or self._length(source, stop)
+                self._lengths[v["_embed"]] = v["duration"]
+            if not v.get("duration"):
+                v["filesize"] = v.get("filesize") or _size(source, v["_first"])
+
+        pool = ThreadPoolExecutor(8, "measure")
+        runs = [pool.submit(measure, v) for v in videos]
+        done, _late = wait(runs, timeout=_MEASURE_SECONDS)
+        stop.set()
+        pool.shutdown(wait=False, cancel_futures=True)
+        # A copy: one still being read changes nothing once they are in order.
+        kept = [
+            dict(v)
+            for v, run in zip(videos, runs, strict=True)
+            if not (run in done and isinstance(run.exception(), SiteError))
+        ]
+        return sorted(
+            kept, key=lambda v: (-(v.get("duration") or 0), -(v.get("filesize") or 0))
+        )
+
+    def _length(self, source: StreamSource, stop: threading.Event) -> float:
+        url = self.local_url(source) if self.local_url else None
+        if url is None:
+            return 0
+        seen = glance_stream(url, hls=is_hls(source.url), stop=stop)
+        return seen.duration if seen else 0
+
+    def _follow(self, url: str) -> tuple[str, dict[str, Any]]:
+        """What *url* holds and where: a page's only video may be another's."""
+        for _ in range(3):
+            info = self.info(url)
+            if "_at" not in info:
+                return url, info
+            url = info["_at"]
+        raise SiteError(NO_VIDEO)
+
+    def fetch_page(self, url: str, lang: str = LANG) -> PageResult:
+        try:
+            url, info = self._follow(url)
+        except SiteError:
+            info = {}  # said by the player, as for any video
+        if not (videos := info.get("_videos")):
+            return super().fetch_page(url, lang)
+        episodes = [
+            Episode(
+                number=n,
+                title=v["title"],
+                season=1,
+                embed_urls={self.id: v["_embed"]},
+                langs=[LANG],
+                duration=v.get("duration") or 0,
+                size=v.get("filesize") or 0,
+            )
+            for n, v in enumerate(videos, 1)
+        ]
+        return PageResult(
+            season=1, episodes=episodes, is_film=False, available_langs=[LANG]
+        )
+
     def video(self, url: str) -> dict[str, Any]:
-        info = self.info(url)
+        info = self._follow(url)[1]
+        if videos := info.get("_videos"):
+            lengths = [v.get("duration") or 0 for v in videos]
+            info = {
+                "title": info["title"],
+                "thumbnail": next(
+                    filter(None, (v.get("thumbnail") for v in videos)), ""
+                ),
+                "duration": sum(lengths) if all(lengths) else 0,
+                "count": len(videos),
+                "listed": info["_listed"],
+                "longest_first": info["_loose"],
+            }
         # Its own address, not the site's canonical one: what is read is kept by it.
         return {
             **video_card(info, self.id, url),
+            **{k: info[k] for k in ("count", "listed", "longest_first") if k in info},
             "page_url": url,
             "channel": info.get("channel") or info.get("uploader") or host_of(url),
             "channel_url": "",
@@ -271,25 +455,38 @@ class WebSite(_YtDlpSite):
         host_resolvers: dict[str, StreamProvider],
     ) -> StreamSource:
         url = candidate.embed_url
-        while True:
-            info = self.info(url)
-            if info.get("is_live"):
-                self._info.drop(url)  # good only while the stream runs
-            source = StreamSource(
-                url=info["_stream"],
-                referer=info.get("webpage_url") or url,
-                provider=self.id,
-                user_agent=BROWSER_UA,
-                # Downloads too go through the app's proxy, which has the
-                # headers, the cookies and the route.
-                via_proxy=True,
-                upstream=info["_upstream"],
-            )
-            if not _refused(source, info["_first"]):
+        for _ in range(10):  # pages that only point at each other end too
+            page, _, _name = url.partition(_IN_PAGE)
+            page, info = self._follow(page)
+            video = info
+            if videos := info.get("_videos"):
+                video = next((v for v in videos if v["_embed"] == url), videos[0])
+                if "_stream" not in video:
+                    if video["_embed"] == url:
+                        raise SiteError(NO_VIDEO)
+                    url = video["_embed"]
+                    continue
+            if video.get("is_live"):
+                self._info.drop(page)  # good only while the stream runs
+            source = self._source(video, page)
+            if not _refused(source, video["_first"]):
                 return source
             # The page let this server in but the stream didn't: next way.
-            self._from[url] = info["_way"] + 1
-            self._info.drop(url)
+            self._from[page] = info["_way"] + 1
+            self._info.drop(page)
+        raise SiteError(NO_VIDEO)
+
+    def _source(self, video: dict[str, Any], page: str) -> StreamSource:
+        return StreamSource(
+            url=video["_stream"],
+            referer=video.get("webpage_url") or page,
+            provider=self.id,
+            user_agent=BROWSER_UA,
+            # Downloads too go through the app's proxy, which has the headers,
+            # the cookies and the route.
+            via_proxy=True,
+            upstream=video["_upstream"],
+        )
 
 
 def _refused(source: StreamSource, url: str) -> bool:
@@ -302,6 +499,24 @@ def _refused(source: StreamSource, url: str) -> bool:
     except httpx.HTTPError:
         pass  # the player will say what is wrong with it
     return False
+
+
+def _size(source: StreamSource, url: str) -> int:
+    """How many bytes a file has, from a one-byte read; 0 when not said."""
+    via = source.upstream
+    assert via is not None
+    client = via.client()
+    headers = via.dress({"User-Agent": BROWSER_UA, "Referer": source.referer})
+    try:
+        with client.stream(
+            "GET", url, headers={**headers, "Range": "bytes=0-0"}
+        ) as response:
+            total = response.headers.get("content-range", "").rpartition("/")[2]
+            return int(total) if response.is_success and total.isdigit() else 0
+    except httpx.HTTPError:
+        return 0
+    finally:
+        via.release(client)
 
 
 def _head(via: Upstream, url: str, referer: str, most: int) -> bytes:

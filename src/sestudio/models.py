@@ -41,6 +41,9 @@ class Episode:
     # season is rarely uniform: the newest episodes often carry vostfr only.
     # Empty means the site could not say.
     langs: list[str] = field(default_factory=list)
+    # Seconds and bytes, for a source that knows them; 0 otherwise.
+    duration: float = 0
+    size: int = 0
 
     @property
     def filename(self) -> str:

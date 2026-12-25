@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import type { VideoInfo } from '../../api'
-import { downloadVideo } from '../../api'
+import { downloadPage, downloadVideo } from '../../api'
 import FollowButton from '../FollowButton'
 import type { LinkState } from '../../videoLinks'
 import { clock } from '../../browsePath'
-import { channelHref, linkHost, videoMeta } from '../../videoLinks'
+import { channelHref, linkHost, pageCount, pageMeta, videoMeta } from '../../videoLinks'
 
 /** A 16:9 thumbnail with its duration, or LIVE, in the corner. */
 export function VideoThumb({ info, className = '' }: { info: VideoInfo; className?: string }) {
@@ -38,11 +38,12 @@ export default function LinkCard({ link, url, source, onPlay }: Props) {
   const [queued, setQueued] = useState<'idle' | 'busy' | 'done' | 'failed'>('idle')
   const site = source === 'twitch' ? 'Twitch' : source === 'youtube' ? 'YouTube' : linkHost(url)
   const { info } = link
+  const meta = info && (info.count ? pageMeta(info) : videoMeta({ ...info, channel: '' }))
 
   async function download(v: VideoInfo) {
     setQueued('busy')
     try {
-      await downloadVideo(v)
+      await (v.count ? downloadPage(v) : downloadVideo(v))
       setQueued('done')
     } catch {
       setQueued('failed')
@@ -52,7 +53,7 @@ export default function LinkCard({ link, url, source, onPlay }: Props) {
   return (
     <div className="flex flex-col gap-2 p-1">
       <p className="text-xs text-base-content/50">
-        Link · {site} {info?.is_live ? 'live stream' : 'video'}
+        Link · {site}{info?.count ? ` · ${pageCount(info)}` : info?.is_live ? ' live stream' : ' video'}
       </p>
       {link.error ? (
         <p role="alert" className="text-sm text-error">{link.error}</p>
@@ -66,7 +67,7 @@ export default function LinkCard({ link, url, source, onPlay }: Props) {
         </div>
       ) : (
         <div className="flex flex-col sm:flex-row gap-3">
-          <VideoThumb info={info} className="w-full sm:w-48" />
+          <VideoThumb info={info.count ? { ...info, duration: 0 } : info} className="w-full sm:w-48" />
           <div className="flex-1 min-w-0 flex flex-col gap-1">
             <p className="font-semibold leading-snug line-clamp-2">{info.title}</p>
             <p className="text-xs text-base-content/60 truncate">
@@ -75,7 +76,7 @@ export default function LinkCard({ link, url, source, onPlay }: Props) {
                   {info.channel}
                 </a>
               ) : info.channel}
-              {videoMeta({ ...info, channel: '' }) && ` · ${videoMeta({ ...info, channel: '' })}`}
+              {meta && ` · ${meta}`}
             </p>
             <div className="mt-2 grid grid-cols-2 sm:flex gap-2">
               <button type="button" className="btn btn-primary btn-sm" onClick={() => onPlay(info)}>
@@ -88,7 +89,7 @@ export default function LinkCard({ link, url, source, onPlay }: Props) {
                 disabled={queued === 'busy' || queued === 'done'}
                 onClick={() => download(info)}
               >
-                {queued === 'done' ? 'Queued' : queued === 'failed' ? 'Retry download' : info.is_live ? 'Record' : 'Download'}
+                {queued === 'done' ? 'Queued' : queued === 'failed' ? 'Retry download' : info.is_live ? 'Record' : info.count ? `Download all ${info.count}` : 'Download'}
               </button>
               {info.channel_url && (
                 <FollowButton

@@ -79,6 +79,18 @@ export function videoMeta(info: VideoInfo): string {
   ].filter(Boolean).join(' · ')
 }
 
+/** What a page of several videos holds, for the label over its card. */
+export function pageCount({ count = 0, listed = 0 }: VideoInfo): string {
+  return listed > count ? `${count} of ${listed} videos` : `${count} videos`
+}
+
+/** How a page's videos are sorted and how long they are, whichever are known. */
+export function pageMeta({ longest_first, duration }: VideoInfo): string {
+  const min = Math.max(1, Math.round(duration / 60))
+  const long = min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`
+  return [longest_first && 'Longest first', duration && `${long} in all`].filter(Boolean).join(' · ')
+}
+
 /** Where a YouTube or Twitch channel's page opens in the app. A plain link,
  *  so it works from anywhere without passing navigation down. */
 export function channelHref(url: string, source: string): string {

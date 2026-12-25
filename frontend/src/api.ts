@@ -41,6 +41,9 @@ export interface EpisodeDetail {
   /** A folder season's file: its path inside `storage` ("/" separated). */
   path?: string
   storage?: string
+  /** A web page's video: seconds, or its bytes when the length is unknown. */
+  duration?: number
+  size?: number
 }
 
 export interface SeasonDetail {
@@ -1783,6 +1786,11 @@ export interface VideoInfo {
   restricted?: boolean
   /** The channel's avatar, when the list carries it (related videos). */
   channel_avatar?: string
+  /** A page of several videos: how many are read, how many it lists, and
+   *  whether they are sorted by length rather than in the site's order. */
+  count?: number
+  listed?: number
+  longest_first?: boolean
 }
 
 export async function fetchLink(url: string): Promise<VideoInfo> {
@@ -1796,16 +1804,17 @@ export async function fetchLink(url: string): Promise<VideoInfo> {
 
 /** The card that opens a video in the watch view. Named after the video, not
  *  its channel: watch state is keyed by title, season and episode, and every
- *  video of a channel is its own one-item title. */
+ *  video of a channel is its own one-item title. A page of several videos is
+ *  one season. */
 export function videoSeasonCard(v: VideoInfo): SeasonCard {
   return {
     newsid: '',
     title: v.title,
     series_name: v.title,
-    season_number: 0,
+    season_number: v.count ? 1 : 0,
     poster_url: v.thumbnail,
     page_url: v.page_url,
-    is_film: true,
+    is_film: !v.count,
     is_anime: false,
     source: v.source,
   }
@@ -1826,6 +1835,23 @@ export function downloadVideo(v: VideoInfo): Promise<DownloadJob[]> {
     poster_url: v.thumbnail,
     page_url: v.page_url,
   }])
+}
+
+/** Queue every video of a page of several. */
+export async function downloadPage(v: VideoInfo): Promise<DownloadJob[]> {
+  const { season, episodes } = await getSeason(v.page_url, 'vo', v.source)
+  return postDownloads(episodes.map(e => ({
+    embed_url: e.embed_urls[v.source],
+    provider: v.source,
+    episode_name: e.filename,
+    series_name: v.title,
+    season,
+    lang: 'vo',
+    all_providers: e.embed_urls,
+    source: v.source,
+    poster_url: v.thumbnail,
+    page_url: v.page_url,
+  })))
 }
 
 /** A YouTube or Twitch channel and its latest videos, as `/api/channel` lists them. */

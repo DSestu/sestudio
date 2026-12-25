@@ -59,6 +59,29 @@ class _Pages(BaseHTTPRequestHandler):
                 first, last = int(asked[1]), int(asked[2] or len(body) - 1)
                 extra = {"Content-Range": f"bytes {first}-{last}/{len(body)}"}
                 status, body = 206, body[first : last + 1]
+        elif self.path == "/several":
+            names = ("short", "big", "long", "short", "small")
+            tags = "".join(f'<video src="/v/{n}.mp4"></video>' for n in names)
+            body = f"<title>Clips</title>{tags}".encode()
+        elif self.path == "/twice":
+            body = b"<title>Same</title>" + 2 * b'<video src="/v/one.mp4"></video>'
+        elif self.path.startswith("/v/"):
+            kind, body = "video/mp4", self.path.encode() * 9
+            if self.headers["Range"]:
+                status, body = 206, body[:1]
+                size = 900 if "big" in self.path else 90
+                extra = {"Content-Range": f"bytes 0-0/{size}"}
+        elif self.path == "/feed":
+            kind = "application/rss+xml"
+            items = "".join(
+                f"<item><title>Part {n}</title><link>{self.server.base}/v/{n}.mp4"
+                "</link></item>"
+                for n in range(1, 53)
+            )
+            body = (
+                '<?xml version="1.0"?><rss version="2.0"><channel><title>Show</title>'
+                f"{items}</channel></rss>"
+            ).encode()
         elif self.path == "/text":
             body = b"<title>Words</title>Nothing to watch"
         self.send_response(status)
@@ -136,6 +159,11 @@ def test_the_tallest_file_a_browser_plays_is_picked():
     silent = file("mp4", 2160, acodec="none")
     assert web.pick({"formats": [*files, silent]})[1].endswith("/720.mp4")
     assert web.pick({"formats": [file("avi", 480)]})[1].endswith("/480.avi")
+    named = [
+        {**file("webm", 0), "url": f"https://cdn.example/{n}"}
+        for n in ("a.240p.vp9.webm", "a.480p.vp9.webm")
+    ]
+    assert web.pick({"formats": named})[1].endswith("/a.480p.vp9.webm")
     hls = {"url": "https://cdn.example/a?x=1", "protocol": "m3u8_native"}
     assert web.pick({"formats": [hls, *files]})[1].endswith("#.m3u8")
     assert web.pick({"formats": [silent]}) is None
@@ -287,3 +315,62 @@ def test_the_guard_serves_only_http(pages):
     """Another scheme, or a request for the guard itself, gets no answer from it."""
     port = urlsplit(guard.proxy_url()).port
     assert httpx.get(f"http://127.0.0.1:{port}/").status_code >= 400
+
+
+@pytest.fixture()
+def lengths(monkeypatch):
+    """How long each video is, by file name; the others can't be measured."""
+    known = {"short": 60, "long": 3600}
+
+    def length(self, source, stop):
+        return known.get(source.url.rsplit("/", 1)[-1].removesuffix(".mp4"), 0)
+
+    monkeypatch.setattr(web.WebSite, "_length", length)
+
+
+def _season(client: TestClient, url: str) -> dict:
+    return client.get("/api/season", params={"url": url, "source": "web"}).json()
+
+
+def test_several_videos_on_a_page_are_a_season_longest_first(client, pages, lengths):
+    url = f"{pages.base}/several"
+    card = client.get("/api/link", params={"url": url}).json()
+    assert (card["title"], card["count"], card["listed"]) == ("Clips", 4, 4)
+    assert card["longest_first"] is True
+    assert card["duration"] == 0  # not all are known
+
+    season = _season(client, url)
+    assert (season["season"], season["is_film"]) == (1, False)
+    rows = [(e["title"], e["duration"], e["size"]) for e in season["episodes"]]
+    assert rows == [("long", 3600, 0), ("short", 60, 0), ("big", 0, 900)] + [
+        ("small", 0, 90)
+    ]
+    assert season["episodes"][0]["filename"] == "S01E01 - long.mp4"
+
+    # Each has its own address, which plays that video and no other.
+    for episode in season["episodes"]:
+        stream = _resolve(client, episode["embed_urls"]["web"])
+        assert client.get(stream).content.startswith(f"/v/{episode['title']}".encode())
+
+
+def test_a_video_listed_twice_is_one_video(client, pages, lengths):
+    url = f"{pages.base}/twice"
+    card = client.get("/api/link", params={"url": url}).json()
+    assert card["title"] == "Same"
+    assert "count" not in card
+    season = _season(client, url)
+    assert season["is_film"] is True
+    assert [e["embed_urls"] for e in season["episodes"]] == [{"web": url}]
+
+
+def test_a_feed_keeps_its_order_and_its_first_fifty(client, pages, lengths):
+    url = f"{pages.base}/feed"
+    card = client.get("/api/link", params={"url": url}).json()
+    assert (card["title"], card["count"], card["listed"]) == ("Show", 50, 52)
+    assert card["longest_first"] is False
+    episodes = _season(client, url)["episodes"]
+    assert [e["title"] for e in episodes] == [f"Part {n}" for n in range(1, 51)]
+    assert not any("/v/" in asked for asked in pages.asked)  # read when played
+
+    stream = _resolve(client, episodes[1]["embed_urls"]["web"])
+    assert client.get(stream).content.startswith(b"/v/2")

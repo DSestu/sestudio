@@ -42,6 +42,8 @@ async def get_season(
                 # one; empty when the site cannot say. An episode with no
                 # embeds but a non-empty list exists in another language only.
                 "langs": ep.langs,
+                "duration": ep.duration,
+                "size": ep.size,
             }
             for ep in page.episodes
         ],

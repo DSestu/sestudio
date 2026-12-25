@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { onOpen } from './privateMode'
-import { getDownloadedLibrary, type DownloadedFile, type DownloadedTitle } from './api'
+import { getDownloadedLibrary, type DownloadedFile, type DownloadedTitle, type EpisodeDetail } from './api'
 
 // What has been downloaded, held once for the whole app: the watch view reads it
 // to prefer a local copy, and the library surfaces render it. A shared store
@@ -85,6 +85,17 @@ export function titleFor(
   return all.find(
     t => t.season === season && (t.series === series || t.series === folder),
   )
+}
+
+/** A web page's downloaded videos, numbered as the page lists them now: it gains
+ *  videos, so the number in a file's name is that of the day it was saved. */
+export function renumbered(all: DownloadedTitle[], series: string, season: number, episodes: EpisodeDetail[]): DownloadedTitle[] {
+  const title = titleFor(all, series, season)
+  if (!title) return all
+  const nameOf = (file: string) => file.replace(/^.*[/:\\]/, '').replace(/^S\d+E\d+ - /, '').replace(/\.\w+$/, '')
+  const numbers = new Map(episodes.map(e => [nameOf(e.filename), e.number]))
+  const files = title.files.map(f => ({ ...f, number: numbers.get(nameOf(f.path)) ?? 0 }))
+  return all.map(t => (t === title ? { ...t, files } : t))
 }
 
 /** The server's language for a file stored without a language folder. */
