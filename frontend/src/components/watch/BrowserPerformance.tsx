@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { hillText, WINDOW } from '../../aiHill'
 import { mediaMetrics, type MediaMetrics, type StreamSource } from '../../api'
 import { setBrowserFps, setBrowserQuality, useBrowserAiShown, useBrowserFps, useBrowserQuality } from '../../browserFps'
 import { useBrowserPlayerControls } from '../../browserPlayerControls'
@@ -7,6 +8,7 @@ import { lastMediaFetch } from '../../mediaFetches'
 import { cellName, gpuFit, linkFit, mb, speedText, verdictOf, type Cell, type Fit } from '../../perfMatrix'
 import { useAiSetup } from '../../useAiSetup'
 import { useMediaOptions } from '../../useMediaOptions'
+import AiHill from './AiHill'
 import PerfKpis, { AiTag, Circle, Diamond, type Kpi } from './PerfKpis'
 import PerfMatrix from './PerfMatrix'
 
@@ -159,10 +161,17 @@ export default function BrowserPerformance({ source, compact }: { source: Stream
       sub: link === null ? 'Measuring…' : `${name} needs ${mb(cur.bps)} (${Math.round((cur.bps / link) * 100)}%)`,
       bar: link === null ? 0 : Math.min(1, cur.bps / link), state: linkSlow ? 'bad' : undefined,
     }
+  // A live stream has no pieces to place: its card keeps the plain bar.
+  const pieces = hasAi ? m.ai_pieces : null
   const plrCard: Kpi = {
-    id: 'plr', title: 'Player', value: sample.client, fmt: v => `${Math.round(v)} s`,
-    sub: linkSlow ? 'draining' : !hasAi ? 'buffered' : (m.client_ai ?? 0) > 0 ? `buffered · ${Math.round(m.client_ai!)} s of it AI` : 'buffered · 0 s AI',
-    bar: sample.client / 30, state: linkSlow ? 'bad' : undefined, preview: pv ? { dim: true } : undefined,
+    id: 'plr', title: 'Player', value: sample.client, fmt: v => `${Math.round(v)}`, unit: ' s',
+    sub: linkSlow ? 'draining' : 'buffered', bar: sample.client / WINDOW,
+    ...(pieces && {
+      ...hillText(pieces, cur.drawn, controls.position(), sample.client, m.ai_ahead ?? 0, m.client_ai ?? 0),
+      ...(linkSlow && { sub: 'draining' }), phoneSub: true,
+      bar: <AiHill pieces={cur.drawn ? pieces : []} speed={cur.speed ?? 0} controls={controls} bad={linkSlow && !pv} />,
+    }),
+    state: linkSlow ? 'bad' : undefined, preview: pv ? { dim: true } : undefined,
   }
   const withAi = hasAi || preparing
   const kpis = compact

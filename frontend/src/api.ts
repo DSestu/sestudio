@@ -670,6 +670,10 @@ export async function mediaOptions(url: string | undefined, quality: number): Pr
 }
 
 /** What the server's machine is doing, and how far ahead it has a video ready. */
+/** A piece of the video drawn by AI: where it lies in seconds, whether the
+ *  player was sent it, and for how long it has been drawing, null once done. */
+export interface AiPiece { start: number; end: number; sent: boolean; drawing: number | null }
+
 export interface MediaMetrics {
   /** CPU load, percent; null where the system will not say (Android). */
   cpu: number | null
@@ -684,6 +688,10 @@ export interface MediaMetrics {
   ai_ahead: number | null
   /** Seconds of the player's buffer that were sent drawn by AI. */
   client_ai: number | null
+  /** The pieces of the video drawn by AI or being drawn, from the one before
+   *  the position on. Null for a live stream or a DLNA TV; missing from an
+   *  older server in front of this one. */
+  ai_pieces?: AiPiece[] | null
   /** How many times faster than playback its AI frames were last drawn; null
    *  when none were lately. */
   ai_speed: number | null
