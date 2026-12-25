@@ -20,7 +20,11 @@ main() {
   set -e
   apt-get update
   DEBIAN_FRONTEND=noninteractive apt-get install -y curl ca-certificates
-  [ -x ~/.local/bin/uv ] || curl -LsSf https://astral.sh/uv/install.sh | sh
+  # Pinned: uv 0.14 cannot install inside proot, and breaks its cache (UV_VERSION in Runtime.kt says why).
+  ~/.local/bin/uv --version 2>/dev/null | grep -qF "uv 0.13.17 " || {
+    curl -LsSf https://astral.sh/uv/0.13.17/install.sh | sh
+    ~/.local/bin/uv cache clean
+  }
   mkdir -p ~/.config/sestudio /sdcard/Movies/sestudio
   # A first config: downloads land in the phone'"'"'s Movies folder, and AI frame
   # rates stay off, as the phone'"'"'s GPU is out of reach from here.
