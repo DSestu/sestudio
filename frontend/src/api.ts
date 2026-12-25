@@ -305,8 +305,9 @@ export interface CatalogInfo {
 export interface FilterField {
   key: string
   label: string
-  type: 'select' | 'multi' | 'range'
-  options: { value: string; label: string }[]
+  type: 'select' | 'multi' | 'range' | 'preset'
+  /** A range's are its named values; `hint` is read beside the label. */
+  options: { value: string; label: string; hint?: string }[]
   default: string
   min: number
   max: number
@@ -317,6 +318,16 @@ export interface FilterField {
   max_selected: number
   /** Shown as one-click chips where there is room (genres). */
   quick: boolean
+  /** Always first, never counted as set: every option side by side, or in a menu. */
+  lead: '' | 'switch' | 'menu'
+  /** The options to show before the rest ([] = all). */
+  common: string[]
+  /** The multi this select says how to combine: drawn with it. */
+  modifies: string
+  /** One line under the choices. */
+  hint: string
+  /** preset: the values one tap sets, or removes, by field key. */
+  sets: CatalogValues
 }
 
 /** Non-default filter values, by field key. */
@@ -348,8 +359,11 @@ export interface CatalogPage {
   cards: CatalogCard[]
   page: number
   has_more: boolean
-  /** Set when the catalogue had to ignore part of the request. */
+  /** What the catalogue left out of the request, or could not do. */
   note: string
+  /** How many titles match and how that reads ("561 films"), where it can tell. */
+  total?: number
+  total_label?: string
 }
 
 /** The server's `detail` for a failed request, or its status. */

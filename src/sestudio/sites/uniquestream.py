@@ -418,6 +418,7 @@ class UniqueStreamSite(ContentSite, Catalog):
                 "select",
                 [{"value": v, "label": label} for v, label in _SORTS],
                 default="trending",
+                lead="menu",
             ),
             FilterField(
                 "type",
@@ -429,6 +430,7 @@ class UniqueStreamSite(ContentSite, Catalog):
                     {"value": "movies", "label": "Movies"},
                 ],
                 default="all",
+                lead="switch",
             ),
             FilterField(
                 "genres",

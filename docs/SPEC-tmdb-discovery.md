@@ -45,11 +45,11 @@ a genre, and every filter can be understood, changed and removed where it is sho
 | Filter | Values | Default | Notes |
 |---|---|---|---|
 | Type | Films, Series | Films | A two-way switch, always visible |
-| Sort | Most popular, Top rated, Newest, Oldest, Title A–Z | Most popular | Top rated keeps the 200-vote minimum of #764 and says so in the menu |
+| Sort | Most popular, Top rated, Newest, Oldest, Title A–Z | Most popular | Top rated keeps the 200-vote minimum of #764, or 50 over a recent period, and says so in the menu |
 | Genres | TMDB's list, several at once | none | Any of these / All of these, offered from two genres |
 | Years | Last 3, 6 or 12 months; 2020s to 1970s; Before 1970; or From–To | any | One choice at a time. A recent period is counted back from today, each time the list opens |
 | Language | Any, French, English, Korean, Japanese, Spanish, Italian, then more | Any | The original language (`with_original_language`), one at a time |
-| Score | Any, 6+, 7+, 8+, 9+ | Any | A minimum only. Setting one also asks for 100+ votes for films and 50+ for series, and the menu says so |
+| Score | Any, 6+, 7+, 8+, 9+ | Any | A minimum only. Setting one also asks for 50+ votes, and the menu says so |
 | Release | Out now, Coming soon, Both | Out now | |
 
 - Votes and Lowest rated are removed. An old link that carries them opens without them.
@@ -66,6 +66,7 @@ a genre, and every filter can be understood, changed and removed where it is sho
   titles people know. Top rated over the same year is led by small titles with devoted fans.
 - For series, recent means the series itself started in that period. Counting new seasons fills the
   list with long runners (Doraemon, The Simpsons, NCIS).
+- It asks for at least 50 votes, for films and series, whatever the sort (settled 2026-12-25).
 - Films still only in cinemas stay in: they were 13 of the 164.
 
 ### 3.3 Desktop
@@ -176,7 +177,7 @@ Build:           cd frontend && npm run build
 1. From the landing page, one tap on a genre, or none at all, shows known titles. (1)
 2. Films / Series is visible on every TMDB screen at both sizes, and one tap switches. (2)
 3. Thriller + 1990s takes at most three taps on desktop and four on phone. (3)
-4. Top rated, alone or with any one genre, shows no title with fewer than 200 votes. (4)
+4. Top rated, alone or with any one genre and no recent period, shows no title with fewer than 200 votes. (4)
 5. Korean lists only titles whose original language is Korean. (5)
 6. Every set filter is on screen or one swipe away, and can be changed or removed from there. (6)
 7. The count above the grid equals TMDB's total, and matches the sheet's button. (7)

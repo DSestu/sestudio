@@ -92,6 +92,7 @@ class DleCatalog(Catalog):
                     ],
                     default=next(iter(self.listings.kinds)),
                     reload=True,
+                    lead="switch",
                 )
             )
         fields.append(
@@ -101,6 +102,7 @@ class DleCatalog(Catalog):
                 "select",
                 [{"value": v, "label": label} for v, label in _SORTS],
                 default="date",
+                lead="menu",
             )
         )
         if kind.genres:
