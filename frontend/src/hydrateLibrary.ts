@@ -5,6 +5,7 @@ import { foldToTitles, hydrateCollections } from './collections'
 import type { PlayerPrefs } from './playerPrefs'
 import { hydratePlayerPrefs } from './playerPrefs'
 import { hydrateLibraryLayout } from './libraryLayout'
+import { hydrateCheckSources } from './checkSources'
 import { hydrateCollapsed } from './playlistCollapsed'
 import type { WatchEntry } from './watchState'
 import { hydrateWatch } from './watchState'
@@ -102,6 +103,7 @@ function apply(s: LibrarySnapshot): void {
   hydratePlayerPrefs(s.player)
   hydrateCollapsed(s.playlist_collapsed)
   hydrateLibraryLayout(s.library_layout)
+  if (s.check_sources !== undefined) hydrateCheckSources(s.check_sources)
 }
 
 export async function hydrateLibrary(): Promise<void> {

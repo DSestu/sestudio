@@ -46,6 +46,8 @@ export interface MediaCardItem {
   /** Why it cannot play right now ("On NAS films · offline"): the artwork greys
    *  and this sits across its foot (SPEC-storage S14). */
   away?: string
+  /** Laid over the whole artwork, under its rating. */
+  mark?: ReactNode
 }
 
 export interface Selection {
@@ -148,6 +150,7 @@ export default function MediaCard({ item, removeContext, selection }: Props) {
           {item.rating !== undefined && (
             <RatingBadge rating={item.rating} className="absolute top-1.5 right-1.5 z-10" />
           )}
+          {item.mark}
           {/* Opposite corner from the rating, so the two never collide. */}
           {item.badge && (
             <span className="absolute top-1.5 left-1.5 z-10 flex items-center justify-center w-7 h-7 rounded-box bg-base-100/85 text-base-content/80 backdrop-blur-sm">

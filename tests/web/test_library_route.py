@@ -40,6 +40,7 @@ def test_get_library_empty(client):
         "player": None,
         "playlist_collapsed": True,
         "library_layout": None,
+        "check_sources": False,
     }
 
 

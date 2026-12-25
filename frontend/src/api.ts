@@ -346,7 +346,7 @@ export interface CatalogCard {
   badge: string
   genres: string[]
   /** A site's own title opens directly; a TMDB title is searched for. */
-  open: { card?: SeasonCard; search?: { term: string; year: number } }
+  open: { card?: SeasonCard; search?: { term: string; year: number; film: boolean } }
 }
 
 export interface Shelf {
@@ -411,6 +411,20 @@ export async function getShelves(id: string, landing?: CatalogValues): Promise<S
 export async function discoverCatalog(id: string, values: CatalogValues, page: number): Promise<CatalogPage> {
   const params = new URLSearchParams({ ...values, page: String(page) })
   const res = await fetch(`${BASE}/catalogs/${id}/discover?${params}`)
+  if (!res.ok) throw new Error(await errorDetail(res))
+  return res.json()
+}
+
+/** Which sources list a title, out of how many asked. */
+export interface SourceCheck {
+  found: { id: string; name: string }[]
+  /** Didn't answer: they may have it. */
+  silent: { id: string; name: string }[]
+  checked: number
+}
+
+export async function checkSources(title: string, year: number, film: boolean): Promise<SourceCheck> {
+  const res = await fetch(`${BASE}/sources/check?${new URLSearchParams({ title, year: String(year), film: String(film) })}`)
   if (!res.ok) throw new Error(await errorDetail(res))
   return res.json()
 }
@@ -1073,6 +1087,8 @@ export interface LibrarySnapshot {
   playlist_collapsed: boolean
   /** Per-tab library layout, or null before anything was ever set (#26). */
   library_layout: unknown
+  /** Whether Discover marks which sources have each title. */
+  check_sources?: boolean
 }
 
 /** The whole library, for hydrating the client stores on load. */
@@ -1144,7 +1160,7 @@ export async function batchLibrary(batch: LibraryBatch): Promise<void> {
   if (!res.ok) throw new Error('Library batch failed')
 }
 
-export type PreferenceKey = 'player' | 'playlist_collapsed' | 'library_layout'
+export type PreferenceKey = 'player' | 'playlist_collapsed' | 'library_layout' | 'check_sources'
 
 export async function putPreference(key: PreferenceKey, value: unknown): Promise<void> {
   await fetch(`${BASE}/library/preferences/${key}`, {

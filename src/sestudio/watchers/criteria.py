@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from sestudio import tmdb
+from sestudio.availability import same_title
 from sestudio.config import load_config
 from sestudio.sites.base import ContentSite
 from sestudio.watchers.keys import tmdb_item_key
@@ -89,15 +90,7 @@ def _candidates(config: dict[str, Any]) -> list[dict[str, Any]]:
 def _carried_by(
     title: str, year: int, sites: list[ContentSite]
 ) -> tuple[str, str, str] | None:
-    """Stage 2: the first site that has this title, as (site id, page url, name).
-
-    Matching is by normalised title, and by year when both sides state one — a
-    site's own title text is all there is to go on, since no site exposes a TMDB
-    id.
-    """
-    wanted = _normalise(title)
-    if not wanted:
-        return None
+    """Stage 2: the first site that has this title, as (site id, page url, name)."""
     for site in sites:
         try:
             cards = site.search(title)
@@ -105,20 +98,9 @@ def _carried_by(
             logger.debug("Criteria stage 2: %s search failed: %s", site.id, exc)
             continue
         for card in cards:
-            if (
-                _normalise(card.series_name) != wanted
-                and _normalise(card.title) != wanted
-            ):
-                continue
-            if year and card.year and abs(card.year - year) > 1:
-                continue
-            return site.id, card.page_url, card.series_name or card.title
+            if same_title(card, title, year):
+                return site.id, card.page_url, card.series_name or card.title
     return None
-
-
-def _normalise(name: str) -> str:
-    """Loose title identity: case, accents-as-written and punctuation dropped."""
-    return "".join(ch for ch in name.casefold() if ch.isalnum())
 
 
 def collect_criteria_hits(watcher: Watcher, sites: dict[str, ContentSite]) -> list[Hit]:

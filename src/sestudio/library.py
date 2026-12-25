@@ -411,6 +411,7 @@ def get_snapshot(with_private: bool = False) -> dict[str, Any]:
         "player": prefs.get("player"),
         "playlist_collapsed": bool(prefs.get("playlist_collapsed", True)),
         "library_layout": prefs.get("library_layout"),
+        "check_sources": bool(prefs.get("check_sources")),
     }
 
 
