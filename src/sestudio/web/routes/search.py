@@ -8,7 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from sestudio import private
+from sestudio import availability, private
 from sestudio.config import load_config
 from sestudio.sites import ContentSite
 
@@ -83,6 +83,19 @@ async def search(q: str, request: Request, sites: str = "") -> dict[str, Any]:
             detail="; ".join(f"{r['id']}: {r['status']}" for r in report),
         )
     return {"cards": cards, "sources": report}
+
+
+@router.get("/sources/check")
+async def check_sources(
+    title: str, request: Request, year: int = 0, film: bool = True
+) -> dict[str, Any]:
+    """Which enabled sites list this title, and which ones didn't answer."""
+    if private.is_passphrase_search(title):
+        return {"found": [], "silent": [], "checked": 0}
+    registered: dict[str, ContentSite] = request.app.state.sites
+    disabled = set(load_config().disabled_sites)
+    sites = [s for sid, s in registered.items() if s.searchable and sid not in disabled]
+    return await availability.check(sites, title, year, film)
 
 
 @router.get("/browse")

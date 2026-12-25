@@ -1,6 +1,6 @@
 # Spec: finding something to watch on TMDB — V1
 
-> Status: approved 2026-12-25, with its stories and mockups.
+> Status: built 2026-12-25 (#768, #769, #772, #774 and Check my sources), from the approved stories and mockups.
 > Mockups, desktop and phone: `docs/proto/discovery/tmdb-discovery.html`.
 > Starts after #764, which fixed the filter bugs.
 
@@ -120,6 +120,8 @@ a genre, and every filter can be understood, changed and removed where it is sho
 - A source gets 4 seconds. One that doesn't answer is left out for 10 minutes and named beside the
   switch ("UniqueStream didn't answer"), so one slow site doesn't slow every poster. If none
   answer, posters get no mark.
+- A source is asked one title at a time, a second apart. Asked faster, FStream and French-Manga refuse
+  every search for a while, normal ones included (measured 2026-12-25).
 - The mark is a count, not languages: a site search doesn't return VF / VOSTFR.
 
 ### 3.8 Other catalogues

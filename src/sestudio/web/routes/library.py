@@ -11,7 +11,7 @@ from sestudio import library, private
 router = APIRouter()
 
 _LISTS = ("watchlist", "favourites")
-_PREF_KEYS = ("player", "playlist_collapsed", "library_layout")
+_PREF_KEYS = ("player", "playlist_collapsed", "library_layout", "check_sources")
 
 
 class PrefBody(BaseModel):

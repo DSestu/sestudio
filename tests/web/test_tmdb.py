@@ -346,7 +346,7 @@ def test_catalogue_maps_generic_filters_onto_tmdb(client, httpx_mock: HTTPXMock)
     card = data["cards"][0]
     assert card["genres"] == ["Drame"]
     assert card["badge"] == "2999-01-01"
-    assert card["open"] == {"search": {"term": "Série", "year": 2999}}
+    assert card["open"] == {"search": {"term": "Série", "year": 2999, "film": False}}
     sent = next(
         r for r in httpx_mock.get_requests() if "/discover/" in str(r.url)
     ).url.params

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { CatalogCard } from '../api'
 import RatingBadge from './RatingBadge'
 import { saveEntry } from './resultMeta'
@@ -6,13 +7,15 @@ import SaveToggles from './SaveToggles'
 interface Props {
   cards: CatalogCard[]
   onSelect: (card: CatalogCard) => void
+  /** Laid over a card's whole poster. */
+  mark?: (card: CatalogCard) => ReactNode
 }
 
 /**
  * Browse results as rows with the synopsis, genres and year — the reading
  * layout, against the poster grid's scanning layout.
  */
-export default function BrowseList({ cards, onSelect }: Props) {
+export default function BrowseList({ cards, onSelect, mark }: Props) {
   return (
     <div className="flex flex-col gap-2">
       {cards.map(card => (
@@ -23,13 +26,14 @@ export default function BrowseList({ cards, onSelect }: Props) {
           <button
             onClick={() => onSelect(card)}
             aria-label={`Open ${card.title}`}
-            className="shrink-0 self-start w-24 sm:w-30 rounded-box overflow-hidden bg-base-300"
+            className="relative shrink-0 self-start w-24 sm:w-30 rounded-box overflow-hidden bg-base-300"
           >
             {card.poster_url ? (
               <img src={card.poster_url} alt="" loading="lazy" className="w-full aspect-[2/3] object-cover" />
             ) : (
               <div className="w-full aspect-[2/3] flex items-center justify-center text-base-content/30 text-2xl">?</div>
             )}
+            {mark?.(card)}
           </button>
 
           <div className="flex-1 min-w-0 flex flex-col gap-1">
@@ -44,7 +48,7 @@ export default function BrowseList({ cards, onSelect }: Props) {
                 </span>
               )}
               {card.year > 0 && (
-                <span className="text-base-content/50 text-xs font-mono">{card.year}</span>
+                <span className="text-base-content/60 text-xs font-mono">{card.year}</span>
               )}
               <RatingBadge rating={card.rating} />
               {card.open.card && (
@@ -53,7 +57,7 @@ export default function BrowseList({ cards, onSelect }: Props) {
             </div>
 
             {card.genres.length > 0 && (
-              <p className="text-xs text-base-content/50">{card.genres.slice(0, 4).join(' · ')}</p>
+              <p className="text-xs text-base-content/60">{card.genres.slice(0, 4).join(' · ')}</p>
             )}
 
             {card.overview && (

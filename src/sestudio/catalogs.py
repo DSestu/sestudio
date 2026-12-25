@@ -107,7 +107,7 @@ def card(
     genres: list[str] | None = None,
 ) -> dict[str, Any]:
     """A catalogue card. `open_` is {"card": <SeasonCard dict>} for a title a
-    site plays directly, or {"search": {"term", "year"}} for one the sites
+    site plays directly, or {"search": {"term", "year", "film"}} for one the sites
     must be searched for."""
     return {
         "key": key,
@@ -422,7 +422,13 @@ class TmdbCatalog(Catalog):
                 f"{r['kind']}-{r['tmdb_id']}",
                 r["title"],
                 r["poster_url"],
-                {"search": {"term": r["title"], "year": r["year"]}},
+                {
+                    "search": {
+                        "term": r["title"],
+                        "year": r["year"],
+                        "film": r["kind"] == "movie",
+                    }
+                },
                 year=r["year"],
                 rating=r["rating"],
                 overview=r["overview"],

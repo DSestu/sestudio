@@ -46,6 +46,8 @@ export interface MediaCardItem {
   /** Why it cannot play right now ("On NAS films · offline"): the artwork greys
    *  and this sits across its foot (SPEC-storage S14). */
   away?: string
+  /** Laid over the whole artwork, under its rating. */
+  mark?: ReactNode
 }
 
 export interface Selection {
@@ -148,6 +150,7 @@ export default function MediaCard({ item, removeContext, selection }: Props) {
           {item.rating !== undefined && (
             <RatingBadge rating={item.rating} className="absolute top-1.5 right-1.5 z-10" />
           )}
+          {item.mark}
           {/* Opposite corner from the rating, so the two never collide. */}
           {item.badge && (
             <span className="absolute top-1.5 left-1.5 z-10 flex items-center justify-center w-7 h-7 rounded-box bg-base-100/85 text-base-content/80 backdrop-blur-sm">
@@ -176,12 +179,12 @@ export default function MediaCard({ item, removeContext, selection }: Props) {
         </div>
         <p className="text-xs sm:text-sm font-medium leading-tight truncate mt-2">{item.title}</p>
         {item.subtitle && (
-          <p className="text-xs text-base-content/50 mt-0.5 truncate">{item.subtitle}</p>
+          <p className="text-xs text-base-content/60 mt-0.5 truncate">{item.subtitle}</p>
         )}
         {/* Two at most, as on search result cards: a third genre wraps the line
             in a narrow grid column for very little added information. */}
         {item.genres && item.genres.length > 0 && (
-          <p className="text-[11px] leading-tight text-base-content/40 mt-1 truncate">
+          <p className="text-[11px] leading-tight text-base-content/60 mt-1 truncate">
             {item.genres.slice(0, 2).join(' · ')}
           </p>
         )}

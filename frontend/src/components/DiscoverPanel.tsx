@@ -2,12 +2,14 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { CatalogCard, CatalogInfo, CatalogValues, FilterField, SeasonCard, Shelf } from '../api'
 import { discoverCatalog, getCatalogSchema, getShelves } from '../api'
 import type { MediaCardItem } from './MediaCard'
+import { setCheckSources, useCheckSources } from '../checkSources'
 import { setLibraryLayout, useLibraryLayout } from '../libraryLayout'
 import { useTitlesMeta, type TitleRef } from '../useTitlesMeta'
 import { currentParams, patchParams } from '../nav'
 import BrowseList from './BrowseList'
 import CatalogFilters from './discover/CatalogFilters'
 import { goToPlace, keepPlace, placeHere, type Fetched } from './discover/place'
+import SourceMark from './discover/SourceMark'
 import SourcePicker from './discover/SourcePicker'
 import { landingValues, matchOf, offered, setValues as setFilters, valueOf, withValue } from './discover/values'
 import WaysOut from './discover/WaysOut'
@@ -75,6 +77,12 @@ export default function DiscoverPanel({ catalogs, catalogId, onOpenCard, onSearc
   const [attempt, setAttempt] = useState(0)
   const [loadingMore, setLoadingMore] = useState(false)
   const layout = useLibraryLayout().browse
+  const checking = useCheckSources()
+  // The sources that left a check unanswered, named beside the switch.
+  const [silent, setSilent] = useState<string[]>([])
+  const addSilent = useCallback((names: string[]) => {
+    setSilent(prev => (names.every(n => prev.includes(n)) ? prev : [...new Set([...prev, ...names])]))
+  }, [])
 
   const open = (c: CatalogCard) => {
     if (panel.current) keepPlace(panel.current, { values, schema, shelves, fetched })
@@ -94,6 +102,11 @@ export default function DiscoverPanel({ catalogs, catalogId, onOpenCard, onSearc
     // Only a site's own title can be saved: a TMDB card has no page to reopen.
     actions: c.open.card && <SaveToggles size="sm" entry={saveEntry(c.open.card, c.poster_url)} />,
   })
+
+  // Not while a new list is on its way: the checks still waiting are for nothing.
+  const mark = (c: CatalogCard) => checking && current && c.open.search && (
+    <SourceMark key={c.key} title={c.open.search.term} year={c.open.search.year} film={c.open.search.film} onSilent={addSilent} />
+  )
 
   // Only the fields marked `reload` change the schema itself (TMDB's genres
   // differ between films and series); every other change keeps it.
@@ -222,6 +235,7 @@ export default function DiscoverPanel({ catalogs, catalogId, onOpenCard, onSearc
 
   function change(next: CatalogValues) {
     setError('')
+    setSilent([])
     setValues(next)
   }
 
@@ -314,6 +328,21 @@ export default function DiscoverPanel({ catalogs, catalogId, onOpenCard, onSearc
             <button onClick={showShelves} className="btn btn-ghost btn-sm max-md:h-11 -mx-3 text-base-content/80">
               {anySet ? 'Clear all' : <><span aria-hidden="true">←</span> Shelves</>}
             </button>
+            {fetched?.cards.some(c => c.open.search) && (
+              <label className="flex items-center gap-2 text-sm cursor-pointer max-md:min-h-11">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className="toggle toggle-primary toggle-sm"
+                  checked={checking}
+                  onChange={e => { setSilent([]); setCheckSources(e.target.checked) }}
+                />
+                Check my sources
+              </label>
+            )}
+            {checking && silent.length > 0 && (
+              <p role="status" className="text-sm text-warning">{new Intl.ListFormat('en').format(silent)} didn't answer</p>
+            )}
             {/* A phone shows posters; one that was left on details can still go back. */}
             <div className={`ml-auto ${layout === 'detail' ? '' : 'max-md:hidden'}`}>
               <LayoutToggle layout={layout} onChange={next => setLibraryLayout('browse', next)} />
@@ -326,8 +355,8 @@ export default function DiscoverPanel({ catalogs, catalogId, onOpenCard, onSearc
             <div {...waiting(!current)}>
               {fetched.cards.length > 0 ? (
                 layout === 'detail'
-                  ? <BrowseList cards={fetched.cards.map(enrich)} onSelect={open} />
-                  : <PosterGrid items={fetched.cards.map(c => item(enrich(c)))} />
+                  ? <BrowseList cards={fetched.cards.map(enrich)} onSelect={open} mark={mark} />
+                  : <PosterGrid items={fetched.cards.map(c => ({ ...item(enrich(c)), mark: mark(c) }))} />
               ) : fetched.count ? (
                 <WaysOut
                   key={fetched.key}
