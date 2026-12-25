@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -94,6 +95,32 @@ def test_a_site_whose_front_page_answers_but_search_fails(client, down):
             "retry": "site",
         }
     ]
+
+
+def test_a_search_that_hangs_or_crashes_is_failing(client, monkeypatch):
+    release = threading.Event()
+
+    def self_test(site):
+        if site.id == "fstream":
+            release.wait(5)
+        else:
+            raise KeyError("series")
+
+    monkeypatch.setattr(health, "_self_test", self_test)
+    monkeypatch.setattr(health, "SEARCH_TIMEOUT_SECONDS", 0.1)
+    body = client.get("/api/health").json()
+    release.set()
+    assert {s["id"]: s["error"] for s in body["sites"]} == {
+        "fstream": "search didn't answer in 0.1 s",
+        "kisskh": "'series'",
+    }
+    assert all(s["search_failing"] for s in body["sites"])
+
+
+def test_another_server_asking_skips_the_sites(client, down):
+    body = client.get("/api/health?test_sites=false").json()
+    assert (body["sites"], down.probes) == ([], [])
+    assert body["version"]
 
 
 def test_disabled_sites_are_not_probed(client, down):

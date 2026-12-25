@@ -31,8 +31,10 @@ from sestudio.providers.base import StreamProvider
 from sestudio.sites.base import (
     ContentSite,
     PageResult,
+    SiteBusy,
     SiteError,
     StreamCandidate,
+    same_name,
 )
 
 logger = logging.getLogger(__name__)
@@ -68,6 +70,10 @@ _SORTS = [(_POPULAR, "Most popular"), (_UPDATED, "Last updated")]
 # Search fans out per type; each answers up to ~100 hits, more than a results
 # page (and its per-card TMDB lookups) should carry.
 _SEARCH_PER_TYPE = 20
+
+# kisskh takes about 20 requests at once, then one a second, and answers 429
+# past that (measured 2026-12-25). One more try after this long rides it out.
+_BUSY_WAIT_S = 1.0
 
 # How long the scraped key inputs are trusted before the next use re-reads them.
 _CONFIG_TTL = 6 * 3600.0
@@ -162,8 +168,15 @@ class KisskhSite(ContentSite, Catalog):
         try:
             with new_client(headers={"Referer": f"{BASE}/"}) as client:
                 resp = client.get(f"{API}/{path}", params=params or None)
+                if resp.status_code == 429:
+                    time.sleep(_BUSY_WAIT_S)
+                    resp = client.get(f"{API}/{path}", params=params or None)
+                if resp.status_code == 429:
+                    raise SiteBusy("kisskh is refusing requests for now (429)")
                 resp.raise_for_status()
                 return resp.json()
+        except SiteBusy:
+            raise
         except Exception as exc:
             raise SiteError(f"kisskh {path} failed: {exc}") from exc
 
@@ -183,6 +196,18 @@ class KisskhSite(ContentSite, Catalog):
             year=_year(title),
             source=self.id,
         )
+
+    def lookup(self, title: str) -> list[SeasonCard]:
+        # Without a type the search covers them all in one request, but doesn't
+        # say which hits are films. It matches loosely, so most titles get hits
+        # that aren't them: only one of that name is worth asking.
+        hits = self._get_json("DramaList/Search", q=title)
+        hits = [h for h in hits if same_name(self._card(h, _DRAMA), title)]
+        if not hits:
+            return []
+        movies = self._get_json("DramaList/Search", q=title, type=_MOVIE)
+        ids = {m["id"] for m in movies}
+        return [self._card(h, _MOVIE if h["id"] in ids else _DRAMA) for h in hits]
 
     def search(self, query: str) -> list[SeasonCard]:
         kinds = (_DRAMA, _MOVIE, _ANIME, _HOLLYWOOD)

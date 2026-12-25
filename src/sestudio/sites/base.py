@@ -55,6 +55,28 @@ class SiteError(Exception):
     """Raised by a site for scrape/parse failures (routes map it to 502)."""
 
 
+class SiteBusy(SiteError):
+    """The site works but refuses us for now: too many requests (429)."""
+
+
+# A search that always finds something: how Health tells a working site from
+# one whose front page alone is up.
+PROBE_QUERY = "star"
+
+
+def _normalise(name: str) -> str:
+    """Loose title identity: case, accents-as-written and punctuation dropped."""
+    return "".join(ch for ch in name.casefold() if ch.isalnum())
+
+
+def same_name(card: SeasonCard, title: str) -> bool:
+    wanted = _normalise(title)
+    return bool(wanted) and wanted in (
+        _normalise(card.series_name),
+        _normalise(card.title),
+    )
+
+
 class ContentSite(ABC):
     """A content catalog website (search + title pages + stream candidates).
 
@@ -90,6 +112,13 @@ class ContentSite(ABC):
         pages live at another address than the one this app keys titles by."""
         return url
 
+    def lookup(self, title: str) -> list[SeasonCard]:
+        """The cards that may be this very title, for a check over many titles.
+
+        A site whose search costs several requests overrides this with less.
+        """
+        return self.search(title)
+
     def refresh(self) -> None:
         """Re-resolve whatever the site caches about itself.
 
@@ -101,10 +130,18 @@ class ContentSite(ABC):
     def self_test(self) -> str | None:
         """Why the site is broken though its front page answers, or None.
 
-        Health asks this after the front page probe. Most sites have nothing
-        deeper to check; one whose front page can stay up while its search
-        is gone checks the search here.
+        Health asks this after the front page probe: a front page can stay up
+        (cached, or a mere landing page) while the search behind it is gone.
         """
+        if not self.searchable:
+            return None
+        try:
+            if not self.search(PROBE_QUERY):
+                return f"search finds nothing for {PROBE_QUERY!r}"
+        except SiteBusy:
+            return None
+        except SiteError as exc:
+            return str(exc)
         return None
 
     def provider_order(self) -> tuple[str, ...]:
