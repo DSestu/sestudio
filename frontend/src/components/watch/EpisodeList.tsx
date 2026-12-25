@@ -59,6 +59,9 @@ interface Props {
   /** The pick Next plays, marked in the list while shuffle is on. */
   nextNumber?: number
   onShuffle?: (on: boolean) => void
+  /** The next episode plays by itself when one ends. */
+  autoplay?: boolean
+  onAutoplay?: (on: boolean) => void
 }
 
 /** Scroll a season's header to the top of its list, on the first click even
@@ -86,7 +89,7 @@ export default function EpisodeList({
   epLangs, epTitles, downloadedLangs, isFilm, filmLabel = 'Film', season, seasons,
   onSelect, onToggle, onToggleAll, onLang, onToggleWatched, onSelectEpisodeLang,
   seasonLists, onLoadSeason, onPlayOther, watchOf, headerAction, followIn, onHeaderClick,
-  nextLabel, onNext, shuffle, nextNumber, onShuffle,
+  nextLabel, onNext, shuffle, nextNumber, onShuffle, autoplay, onAutoplay,
 }: Props) {
   /** Class and delay that make a block follow the sheet in (see .follow-row). */
   const fr = (i: number): { className?: string; style?: CSSProperties } =>
@@ -512,8 +515,8 @@ export default function EpisodeList({
             })}
           </div>
         )}
-        {/* The rail's Next and Shuffle, reachable from the open list too. */}
-        {!isFilm && (nextLabel || onShuffle) && (
+        {/* The rail's Next, Shuffle and Autoplay, reachable from the open list too. */}
+        {!isFilm && (nextLabel || onShuffle || onAutoplay) && (
           <div style={fr(2).style} className={`flex gap-1.5 ${fr(2).className ?? ''}`}>
             {nextLabel && (
               <button
@@ -538,6 +541,19 @@ export default function EpisodeList({
               >
                 <ShuffleIcon />
                 Shuffle
+              </button>
+            )}
+            {onAutoplay && (
+              <button
+                type="button"
+                aria-pressed={!!autoplay}
+                title="Autoplay: the next episode starts when this one ends"
+                onClick={() => onAutoplay(!autoplay)}
+                className={`shrink-0 rounded-[10px] px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                  autoplay ? 'bg-primary/22 text-primary' : 'bg-white/6 text-base-content/65 hover:text-base-content'
+                }`}
+              >
+                Autoplay
               </button>
             )}
           </div>

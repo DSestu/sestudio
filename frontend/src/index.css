@@ -23,11 +23,9 @@
   @keyframes dock-rise {
     from { opacity: 0; transform: translateY(100%); }
   }
-  /* A new verdict in the performance panel settles, never blanking (docs/SPEC-perf-panel.md). */
-  --animate-perf-swap: perf-swap 140ms cubic-bezier(.2, .8, .2, 1);
-  @keyframes perf-swap {
-    from { opacity: .45; transform: translateY(2px); }
-  }
+  /* A new verdict in the Playback panel (docs/SPEC-playback-panel.md). */
+  --animate-verdict: verdict 120ms ease-out;
+  @keyframes verdict { from { opacity: .25; } }
   /* Live now's on-air light: its ring swells and fades every 2 s. */
   --animate-tally: tally 2s ease-in-out infinite;
   @keyframes tally {
@@ -318,9 +316,8 @@
 /* The playlist's episodes fade in one after another when a season opens (docs/SPEC-watch-page.md). */
 @keyframes ep-in { from { opacity: 0; translate: 0 6px; } }
 @keyframes ep-fade { from { opacity: 0; } }
-/* The watch page's phone sheet and desktop sources popover (docs/SPEC-below-player.md). */
+/* The watch page's sheets and sources card (docs/SPEC-below-player.md). */
 @keyframes sheet-fade { from { opacity: 0; } }
-@keyframes sheet-up { from { opacity: 0; translate: 0 40px; } }
 /* The countdown bar under "trying X in 3 s": kept under reduced motion, it carries the timing. */
 @keyframes count-bar { from { transform: scaleX(0); } }
 @keyframes pop-in { from { opacity: 0; translate: 0 -6px; filter: blur(6px); } }

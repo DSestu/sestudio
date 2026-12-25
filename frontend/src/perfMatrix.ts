@@ -1,8 +1,8 @@
-// The performance panel's quality × frame rate matrix, and the sentence on
-// what limits playback (docs/SPEC-perf-panel.md). Pure: the panel feeds it
-// what it measures.
+// How each quality at each frame rate would play, and the one sentence on how
+// playback goes (docs/SPEC-playback-panel.md). Pure: the panel feeds it what
+// it measures.
 
-import { IDLE, isIdle, LOW, serverSlow } from './playbackDiagnosis'
+import { isIdle, LOW } from './playbackDiagnosis'
 
 export type Fit = 'ok' | 'warn' | 'err'
 
@@ -18,7 +18,6 @@ export interface Cell {
   speed: number | null
 }
 
-export const cellName = (c: Pick<Cell, 'height' | 'rate'>) => `${c.height}p${c.rate ? Math.round(c.rate) : ''}`
 export const mb = (bps: number) => (bps / 1e6).toFixed(1)
 /** × real time: two decimals at most, no trailing zero ("0.9", "1.25"). */
 export const speedText = (x: number) => x.toFixed(2).replace(/0$/, '')
@@ -31,29 +30,40 @@ export const linkFit = (bps: number, link: number | null): Fit | null =>
 export const gpuFit = (speed: number | null): Fit | null =>
   speed === null ? null : speed >= 1.2 ? 'ok' : 'warn'
 
-/** A cell's word and colour: Won't fit, then the source's rate when the GPU
- *  falls behind, then Tight, else Fits. */
-export function cellStatus(c: Cell, link: number | null, sourceFps: number): { tone: Fit; word: string } {
-  if (link !== null && c.bps > link) return { tone: 'err', word: "Won't fit" }
-  if (c.speed !== null && c.speed < 1) return { tone: 'warn', word: `${Math.round(sourceFps)} fps` }
-  if (linkFit(c.bps, link) === 'warn' || gpuFit(c.speed) === 'warn') return { tone: 'warn', word: 'Tight' }
-  return { tone: 'ok', word: 'Fits' }
+/** Why a choice would not play with room to spare, for the mark on it; null when it would. */
+export function cellTrouble(c: Cell, link: number | null, sourceFps: number): string | null {
+  const byLink = linkFit(c.bps, link)
+  if (byLink === 'err') return `needs ${mb(c.bps)} Mb/s, more than your connection's ${mb(link!)}`
+  if (c.speed !== null && c.speed < 1) return `too heavy for the GPU, plays at ${Math.round(sourceFps)} fps`
+  if (byLink === 'warn') return 'close to what your connection carries'
+  if (gpuFit(c.speed) === 'warn') return 'close to what the GPU can draw'
+  return null
 }
 
-/** Whether a cell plays with room to spare on both counts. */
-const fits = (c: Cell, link: number | null) =>
-  linkFit(c.bps, link) === 'ok' && (c.speed === null || c.speed >= 1.2)
+/** Whether a choice plays with room to spare on both counts. */
+const fits = (c: Cell, link: number | null) => linkFit(c.bps, link) !== 'warn' && linkFit(c.bps, link) !== 'err'
+  && gpuFit(c.speed) !== 'warn'
 
 export interface Situation {
+  /** Nothing answered, or what played died. */
+  failed: boolean
+  paused: boolean
+  /** Every choice on offer; none for a video the server cannot measure. */
   cells: Cell[]
-  current: Cell
+  current: Cell | null
+  /** The height playing, 0 while unknown. */
+  height: number
+  /** What plays is the source's own best quality. */
+  best: boolean
   /** The connection's speed, bits a second; null before any was measured. */
   link: number | null
-  /** The live draw speed of what plays, under 1: AI frames fall behind. */
+  /** The live draw speed of what plays is under 1: AI frames fall behind. */
   behind: boolean
   /** The frames on screen are AI's, not the source's while those are drawn. */
   aiShown: boolean
-  /** Seconds the server has encoded past the playhead. */
+  /** Seconds until they are; null while it cannot be told. */
+  aiIn: number | null
+  /** Seconds the server has encoded past the playhead; null when it encodes nothing. */
   serverAhead: number | null
   /** Whether the server is making any of it now; null when it cannot be told. */
   working: boolean | null
@@ -62,105 +72,79 @@ export interface Situation {
   /** The server's busiest part, if maxed out. */
   busy?: { label: string; value: number }
   sourceFps: number
-  /** AI frame rates are being set up on the server. */
-  preparing: boolean
-  /** Whether the server can draw any rate. */
-  hasAi: boolean
+  /** Frames a second the video showed over the last second; null before a count. */
+  shown: number | null
+  /** Frames it dropped over the last 10 s, and over the last minute. */
+  dropped: { lately: number; minute: number }
 }
 
-/** One line on what limits playback, as a lead and a muted hint, with a short
- *  one for the phone. *key* changes only when the limiting part or the setting
- *  does: the line's settle animation follows it, not every new figure. */
+/** What to press to get out of it: a lighter choice, or another source. */
+export type Fix = { to: 'source' } | { to: 'height'; height: number } | { to: 'rate'; rate: number }
+
 export interface Verdict {
-  tone: Fit
-  key: string
-  lead: string
-  hint: string
-  shortLead: string
-  shortHint: string
+  /** Changes with what limits playback, not with every new figure: what fades and is read aloud follows it. */
+  kind: 'failed' | 'paused' | 'idle' | 'server' | 'link' | 'gpu' | 'fill' | 'drops' | 'frozen' | 'ai-wait' | 'smooth'
+  tone: 'ok' | 'warn' | 'ai' | 'rest'
+  title: string
+  line: string
+  fix?: Fix
 }
 
+/** How playback goes and what to do about it. The first that is true is said. */
 export function verdictOf(s: Situation): Verdict {
   const { current: cur, link, cells } = s
-  const name = cellName(cur)
+  const rate = Math.round(cur?.rate ?? 0)
   const src = Math.round(s.sourceFps)
-  const sameRate = cells.filter(c => c.rate === cur.rate && fits(c, link)).sort((a, b) => b.bps - a.bps)[0]
-  const make = (tone: Fit, kind: string, lead: string, hint: string, shortLead: string, shortHint = '') =>
-    ({ tone, key: `${kind}:${name}`, lead, hint, shortLead, shortHint })
+  const height = cur?.height || s.height
+  const setting = [height && `${height}p`, rate && `${rate} fps`].filter(Boolean).join(' at ')
 
-  if (isIdle(s)) {
-    return make('ok', 'idle', IDLE, 'Press play; if it stays stuck, pick another frame rate.', IDLE, 'Press play.')
-  }
+  if (s.failed) return { kind: 'failed', tone: 'warn', title: 'Nothing is playing', line: 'No source answered.', fix: { to: 'source' } }
+  if (s.paused) return { kind: 'paused', tone: 'rest', title: 'Paused', line: setting }
+  if (isIdle(s)) return { kind: 'idle', tone: 'rest', title: 'Waiting for the player', line: 'Press play.' }
   if (s.serverAhead !== null && s.serverAhead < LOW && s.working !== false) {
-    const why = `it has ${Math.round(s.serverAhead)} s ready past the playhead${s.busy ? `, ${s.busy.label} at ${Math.round(s.busy.value)}%` : ''}`
-    return make('warn', 'server', serverSlow('server', why), 'Lower the frame rate or the quality.',
-      'The server can’t keep up.', 'Try a lower quality.')
+    const why = `${Math.round(s.serverAhead)} s ready${s.busy ? `, ${s.busy.label} at ${Math.round(s.busy.value)}%` : ''}`
+    return { kind: 'server', tone: 'warn', title: 'The server can’t keep up', line: why, fix: lighter(s) }
   }
-  if (link !== null && link < cur.bps) {
-    const other = sameRate && cellName(sameRate)
-    return make('err', 'link',
-      `Your connection is the slow part: ${mb(link)} Mb/s, but ${name} needs ${mb(cur.bps)}.`,
-      `The buffer is draining${other ? `; ${other} fits` : ''}.`,
-      `${name} needs ${mb(cur.bps)} Mb/s, you have ${mb(link)}.`,
-      `Try ${other ?? 'a lower quality'}.`)
+  if (cur && link !== null && link < cur.bps) {
+    return {
+      kind: 'link', tone: 'warn', title: 'Your connection is too slow',
+      line: `needs ${mb(cur.bps)}, you have ${mb(link)} Mb/s`, fix: lighter(s),
+    }
   }
-  if (s.behind && cur.speed !== null) {
-    const lowerRate = cells.filter(c => c.height === cur.height && c.drawn && c.rate < cur.rate && fits(c, link))
-      .sort((a, b) => b.rate - a.rate)[0]
-    const ways = [sameRate, lowerRate].filter(Boolean).map(c => cellName(c!))
-    return make('warn', 'gpu',
-      `AI frames are the slow part: the GPU draws ${name} at ${speedText(cur.speed)}× real time, so you see the source’s ${src} fps.`,
-      ways.length ? `${ways.join(' or ')} keep the AI frames on screen.` : '',
-      `The GPU can’t draw ${name} in time, so you see ${src} fps.`,
-      ways.length ? `Try ${ways[0]}.` : '')
+  if (cur && s.behind) {
+    const other = cells.filter(c => c.height === cur.height && c.rate < cur.rate && fits(c, link)).sort((a, b) => b.rate - a.rate)[0]
+    return {
+      kind: 'gpu', tone: 'warn', title: `${rate} fps is too heavy`, line: `Playing at ${src} fps instead.`,
+      fix: other && { to: 'rate', rate: other.rate },
+    }
   }
   if (s.clientAhead < LOW) {
-    return make('ok', 'fill', `Filling the buffer, ${Math.round(s.clientAhead)} s so far: the server and your connection are keeping up.`, '',
-      'Filling the buffer.')
+    return { kind: 'fill', tone: 'rest', title: 'Filling the buffer', line: `${Math.round(s.clientAhead)} s so far` }
   }
-  if (cur.drawn && cur.speed !== null) {
-    if (!s.aiShown) {
-      return make('ok', 'ai-wait',
-        `AI frames on their way: the GPU draws ${name} at ${speedText(cur.speed)}× real time.`,
-        `You see the source’s ${src} fps until then.`,
-        `AI frames on their way, ${speedText(cur.speed)}× real time.`)
+  if (s.dropped.lately > 0) {
+    return { kind: 'drops', tone: 'warn', title: 'This device is dropping frames', line: `${s.dropped.minute} in the last minute`, fix: lighter(s) }
+  }
+  // Loaded, yet no picture moves: never called smooth.
+  if (s.shown === 0) return { kind: 'frozen', tone: 'rest', title: 'Waiting for the player', line: 'No new frames on screen yet.' }
+  if (cur?.drawn && !s.aiShown) {
+    return {
+      kind: 'ai-wait', tone: 'ai', title: !s.aiIn ? `${rate} fps starts soon` : `${rate} fps starts in ${Math.ceil(s.aiIn)} s`,
+      line: `Playing ${src} fps until then.`,
     }
-    const up = upgrade(s)
-    return make('ok', 'ai',
-      `AI frames on screen: the GPU draws ${name} at ${speedText(cur.speed)}× real time, with room to spare.`,
-      up ? `Your connection could carry ${cellName(up)}.` : '',
-      `AI frames on screen, ${speedText(cur.speed)}× real time.`)
   }
-  return make('ok', 'calm', 'Nothing is limiting playback.',
-    s.preparing ? 'AI frame rates are being set up.' : roomHint(s),
-    s.preparing ? 'AI frame rates are being set up.' : 'Nothing is limiting playback.')
+  return {
+    kind: 'smooth', tone: 'ok', title: 'Playing smoothly',
+    line: `${setting}${cur?.drawn ? ', with AI frames' : s.best && cur ? ', same as the source' : ''}`,
+  }
 }
 
-/** The most demanding setting at least as good as what plays on both counts
- *  that still fits with room. */
-function upgrade(s: Situation): Cell | undefined {
-  const { current: cur } = s
-  return s.cells
-    .filter(c => c.rate >= cur.rate && c.height >= cur.height && (c.rate > cur.rate || c.height > cur.height) && fits(c, s.link))
-    .sort((a, b) => b.bps - a.bps)[0]
-}
-
-/** What the connection could carry instead, or how the next quality up fares. */
-function roomHint(s: Situation): string {
-  const up = upgrade(s)
-  const rates = [...new Set(s.cells.map(c => c.rate))].sort((a, b) => b - a)
-  const label = (c: Cell) => (rates.length > 1 ? cellName(c) : `${c.height}p`)
-  if (up) return `Your connection could carry ${label(up)}${up.drawn ? ' with AI' : ''}.`
-  if (s.hasAi || s.link === null) return ''
-  const next = Math.min(...s.cells.map(c => c.height).filter(h => h > s.current.height))
-  if (!Number.isFinite(next)) return ''
-  const fares = (c: Cell) => (c.bps > s.link! ? "won't fit" : 'would be tight')
-  const row = rates.map(r => s.cells.find(c => c.height === next && c.rate === r)).filter((c): c is Cell => !!c)
-  if (rates.length === 1) {
-    return row[0].bps > s.link ? `${next}p won't fit your connection.` : `${next}p would be tight on your connection.`
-  }
-  const parts = row.map((c, i) => (i === 0
-    ? `${next}p at ${Math.round(c.rate)} fps ${fares(c)}`
-    : `at ${Math.round(c.rate)} fps it ${fares(c)}`))
-  return `${parts.join('; ')}.`
+/** The next choice down that plays with room to spare: a lower quality at the
+ *  same rate first, else a lower rate at the same quality. */
+function lighter({ cells, current: cur, link }: Situation): Fix | undefined {
+  if (!cur) return undefined
+  const under = cells.filter(c => c.bps <= cur.bps && fits(c, link))
+  const lower = under.filter(c => c.rate === cur.rate && c.height < cur.height).sort((a, b) => b.height - a.height)[0]
+  if (lower) return { to: 'height', height: lower.height }
+  const slower = under.filter(c => c.height === cur.height && c.rate < cur.rate).sort((a, b) => b.rate - a.rate)[0]
+  return slower && { to: 'rate', rate: slower.rate }
 }
