@@ -27,12 +27,13 @@ _LANG = "fr-FR"
 _TIMEOUT = 10
 # The only date shape TMDB's discover filters accept.
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+# A cache key that belongs to one version of the cache.
+_VERSIONED = re.compile(r"v\d+:")
 _CAST_LIMIT = 8
 _RECOMMENDATION_LIMIT = 12
 # Bumped whenever _normalise gains fields, so stale disk-cache entries
 # (missing the new fields) are refetched instead of served.
 _CACHE_VERSION = 4
-_VERSIONED = re.compile(r"v\d+:")
 
 # The sort orders the TMDB website itself offers on its discover pages.
 _MOVIE_SORTS = frozenset(
