@@ -14,6 +14,7 @@ import { castLive, type MediaPlan } from './api'
 import { castEnded, clearCastQueue } from './castQueue'
 import { withFps } from './frameRates'
 import { endCastSession, getCastSession } from './playbackSession'
+import { endCastPass } from './privateMode'
 import { saveProgress } from './watchState'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Cast SDK is untyped
@@ -105,6 +106,7 @@ function bindRemotePlayer(w: Cast) {
       state.canSeek = !!player.canSeek
       state.canControlVolume = !!player.canControlVolume
       state.mediaUrl = player.mediaInfo?.contentId ?? ''
+      castPt = ptOf(state.mediaUrl) || castPt
       state.deviceName = w.cast.framework.CastContext.getInstance().getCurrentSession()?.getCastDevice?.()?.friendlyName ?? ''
       state.liveId = LADDER_URL.test(state.mediaUrl)
         ? new URL(state.mediaUrl).searchParams.get('live') ?? ''
@@ -127,11 +129,22 @@ function bindRemotePlayer(w: Cast) {
       if (ps === 'PLAYING') sawPlaying = true
       else if (sawPlaying && ps === 'IDLE' && player.isConnected) {
         sawPlaying = false
+        const media = w.cast.framework.CastContext.getInstance().getCurrentSession()?.getMediaSession?.()
+        if (media?.idleReason === 'FINISHED') castPass('')
         castEnded()
       }
       if (!state.connected) endCastSession('chromecast')
     },
   )
+}
+
+/** The pass the receiver reads a private file with, '' for any other video. */
+let castPt = ''
+const ptOf = (url: string) => /[?&]pt=([^&]+)/.exec(url)?.[1] ?? ''
+/** The receiver plays something else now: the pass *before* opens nothing more. */
+function castPass(pt: string, before = castPt) {
+  if (before !== pt) endCastPass(before)
+  castPt = pt
 }
 
 let sawPlaying = false
@@ -293,7 +306,9 @@ export async function castToChromecast(
     const wanted = subtitles.findIndex(s => s.default)
     request.activeTrackIds = captions ? [(wanted === -1 ? 0 : wanted) + 1] : []
   }
+  const before = castPt
   await loadOrPlain(session, request, plain)
+  castPass(ptOf(url), before)
 
   state.textTracks = subtitles.map((sub, index) => ({
     id: index + 1,
@@ -375,6 +390,7 @@ export function castVolumeBy(delta: number) {
 /** Stop playback and end the session (disconnects the receiver). */
 export function castStop() {
   clearCastQueue()
+  castPass('')
   const w = window as Cast
   w.cast?.framework?.CastContext?.getInstance()?.endCurrentSession(true)
 }
