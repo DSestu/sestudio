@@ -58,6 +58,7 @@ describe('the line of state', () => {
     ({ dub: true, subtitles: true, balance: true, setup: null, starts: 0, until: 100, done: false, ...more })
   it.each([
     [{ starts: null, until: null }, 'French voices on their way. Original voices until then.'],
+    [{ starts: null, until: null, loading: true }, 'French voices on their way: the AI is loading, which takes about a minute. Original voices until then.'],
     [{ starts: 11.2, until: 60 }, 'French voices in about 12 s. Original voices until then.'],
     [{ until: 860, speed: 2.11 }, 'French voices ready up to 14:20, made 2.1× faster than playback.'],
     [{ until: 13, speed: 0.6 }, 'French voices fell behind, made 0.6× the speed of playback. Original voices until they catch up.'],
@@ -72,6 +73,7 @@ describe('the line of state', () => {
   })
   it.each([
     [{ starts: null, until: null }, 'ai', 'French voices start soon'],
+    [{ starts: null, until: null, loading: true }, 'ai', 'The AI voices are loading'],
     [{ starts: 11.2, until: 60 }, 'ai', 'French voices start in 12 s'],
     [{ until: 13, speed: 0.6 }, 'warn', 'French voices fell behind'],
     [{ error: 'out of memory.' }, 'warn', 'French voices stopped'],

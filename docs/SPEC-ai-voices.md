@@ -48,14 +48,18 @@ Success:
 ## D1. The engine
 
 - A process of its own, with its own Python environment under the config folder, so its
-  packages can't disturb the server's. It starts on the first ask and stops after 5 idle minutes.
+  packages can't disturb the server's. It starts when a video that asks for it is opened, and
+  stops after 5 idle minutes. With "Keep AI voices ready" (Settings, off by default) its models
+  move to the computer's memory instead, about 12 GB, and load there as the server starts.
 - Packages, llama.cpp and models are pinned to exact versions.
 - The voices need 13.5 GB of the card. The translator takes what is left: all of it on the
   card, part, or none. Measured for 6 lines: 0.8 s, 3.4 to 6.5 s, 14 s.
+  What did not fit moves to the card once there is room.
+- The speed told counts all the work on a second of video, without the models' loading.
 - AI frames give their memory back when none has been drawn for 30 s.
 
 **Done when** a server with nothing installed installs from Settings, says how far it is and
-why it failed, and the process is gone 5 minutes after the last use.
+why it failed, and the card is free again 5 minutes after the last use.
 
 ## D2. The sound of a video
 

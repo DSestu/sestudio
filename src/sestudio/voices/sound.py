@@ -260,6 +260,9 @@ class Take:
         self._cues: tuple[list[list[Any]], str] | None = None
         self._cues_read = False
         self._cues_lock = threading.Lock()
+        #: Seconds spans took to take apart, by their start: a dub's speed counts
+        #: them too.
+        self.apart: dict[float, float] = {}
         with contextlib.suppress(OSError, ValueError, TypeError, KeyError):
             kept = json.loads((self.folder / "spans.json").read_text(encoding="utf-8"))
             if kept.get("made") != MADE:
@@ -721,7 +724,11 @@ def _take_apart(found: Take, ask: Ask, at: float) -> None:
         # Whole segments: one is played as asked only if all of it is there.
         start = at - at % hls_encode.HLS_SEGMENT_SECONDS
         at = max([start, *(s.b for s in found.spans if start < s.b <= at)])
-    short = media.live or (fresh and not here)
+    # Small ones until the dub is under way: the first is heard sooner.
+    began_dub = any(
+        ask.voice in s.said and at - 60 < s.b < at + 0.05 for s in found.spans
+    )
+    short = media.live or (fresh and not here) or bool(ask.voice and not began_dub)
     length = min(after - at, FIRST_SPAN if short else SPAN)
     if media.whole:
         at, after = 0.0, media.duration
@@ -756,30 +763,34 @@ def _take_apart(found: Take, ask: Ask, at: float) -> None:
     found.language = answer["language"] or found.language
     to = [g for g in ask.to if into[g] == _prompt("into", g)]
     found.put(Span(at, answer["to"], ask.text, bool(cues), to, answer["lines"]))
-    if not ask.voice:
-        _paced(found, answer["to"] - at, began)
+    took = time.monotonic() - began - answer.get("loading", 0.0)
+    if ask.voice:
+        found.apart[at] = took
+    else:
+        _paced(found, answer["to"] - at, took)
 
 
 def _say(found: Take, span: Span, language: str, tries: int) -> None:
     began, how = time.monotonic(), _prompt("voice", language)
-    engine.ENGINE.ask(
+    answer = engine.ENGINE.ask(
         "say", media=found.media.key, work=str(found.folder), at=span.a,
         lines=span.lines, to=language, tries=tries, how=how,
     )  # fmt: skip
     if how != _prompt("voice", language) or language not in span.to:
         return  # changed meanwhile: said again
-    took = time.monotonic() - began
+    # Less the models' loading, or it would seem too slow to make what is near.
+    took = time.monotonic() - began - answer.get("loading", 0.0)
     spoken = sum(x["b"] - x["a"] for x in span.lines)
     if tries == 1 and spoken > 3:
         _rate[0] += 0.4 * (took / spoken - _rate[0])
     with found.lock:
         span.said[language] = tries
         found.save()
-    _paced(found, span.b - span.a, began)
+    _paced(found, span.b - span.a, took + found.apart.pop(span.a, 0.0))
 
 
-def _paced(found: Take, seconds: float, began: float) -> None:
-    took = max(0.01, time.monotonic() - began)
+def _paced(found: Take, seconds: float, took: float) -> None:
+    took = max(0.01, took)
     before = SPEED.get(found.media.key)
     now = seconds / took
     SPEED[found.media.key] = now if before is None else 0.6 * before + 0.4 * now

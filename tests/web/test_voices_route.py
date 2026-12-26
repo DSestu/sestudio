@@ -74,6 +74,23 @@ def test_nothing_is_offered_until_switched_on(client, monkeypatch):
     assert not state(client)["subtitles"]
 
 
+def test_an_open_video_has_only_what_it_needs_loaded(client, monkeypatch):
+    woken = []
+    monkeypatch.setattr(engine.ENGINE, "wake", woken.append)
+
+    def wake(ask):
+        assert client.post("/api/voices/wake", json={"ask": ask}).status_code == 204
+
+    wake("fr,0,")
+    assert woken == []  # not switched on
+    on("ai_dubbing")
+    on("ai_subtitles")
+    wake("fr,0,")
+    wake(",0,src")
+    wake("nonsense")
+    assert woken == [engine.PARTS, ["separate", "listen"]]
+
+
 def test_a_dub_is_planned_as_segments_and_subtitles_alone_are_not(client):
     def mode(ai):
         body = {"url": URL, "screen": "browser", "ai": ai}

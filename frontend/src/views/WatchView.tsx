@@ -7,7 +7,7 @@ import type {
 import type { DownloadedTrack, StreamSubtitle } from '../api'
 import {
   DOWNLOADED_SOURCE, FOLDER_SOURCE, downloadedFileUrl,
-  downloadedTracks, WEB_SOURCE,
+  downloadedTracks, WEB_SOURCE, wakeVoices,
 } from '../api'
 import { pickHost } from '../downloadPrefs'
 import { keyOf, type Pick, type TrackSeason } from '../downloadPicks'
@@ -1169,6 +1169,7 @@ export default function WatchView({
   const underPlayer = () => (playerBox.current?.getBoundingClientRect().bottom ?? 0) + 8
   const controls = useBrowserPlayerControls()
   const voices = useVoicesAsk(current, source)
+  useEffect(() => { if (voices) wakeVoices(voices) }, [voices])
   const voicesNow = useVoicesState()
 
   const currentListing = listings.find(l => l.current)

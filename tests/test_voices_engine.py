@@ -2,6 +2,8 @@
 
 import subprocess
 import sys
+import time
+from types import SimpleNamespace
 
 import httpx
 import numpy as np
@@ -61,6 +63,81 @@ def test_it_stops_after_a_while_unused(worker, monkeypatch):
     if proc is not None:
         proc.wait(10)
     assert not worker.running()
+
+
+def test_kept_ready_it_leaves_the_card_and_not_the_memory(worker, monkeypatch):
+    monkeypatch.setattr(engine, "kept_ready", lambda: True)
+    worker.ask("say")
+    proc = worker._proc
+    worker.let_go()
+    assert worker.parked and worker._proc is proc and proc.poll() is None
+    worker.wake(["separate"])  # a video is opened
+    until = time.monotonic() + 10
+    while (worker.parked or worker._waking.locked()) and time.monotonic() < until:
+        time.sleep(0.01)
+    assert not worker.parked and worker._proc is proc
+    monkeypatch.setattr(engine, "kept_ready", lambda: False)  # switched off
+    worker.let_go()
+    assert not worker.running()
+
+
+def test_models_that_do_not_come_back_well_are_loaded_afresh(worker, monkeypatch):
+    monkeypatch.setattr(engine, "kept_ready", lambda: True)
+    worker.ask("say")
+    worker.let_go()
+    worker.ask("span")
+    with pytest.raises(engine.EngineError, match="no such line"):
+        worker.ask("bad")
+    assert not worker.running() and not worker.parked
+
+
+def test_it_loads_before_it_is_asked_and_says_so(worker, monkeypatch):
+    asked, ask = [], worker.ask
+
+    def spy(op, **said):
+        assert op == "warm"
+        asked.append((said["parts"], worker.loading))
+        return ask(op, **said)
+
+    monkeypatch.setattr(worker, "ask", spy)
+    worker.wake(["separate", "speak"])
+    until = time.monotonic() + 10
+    while (len(asked) < 2 or worker.loading) and time.monotonic() < until:
+        time.sleep(0.01)
+    assert [parts for parts, _ in asked] == [["separate"], ["speak"]]
+    assert asked[1][1] and not worker.loading
+    worker.wake(["separate", "speak"])  # at work already
+    time.sleep(0.05)
+    assert len(asked) == 2
+
+
+def test_a_translator_on_the_processor_moves_to_the_card_once_it_fits(
+    monkeypatch, tmp_path
+):
+    w = worker_of_models
+    started, free = [], [8.0]
+    cuda = SimpleNamespace(memory_reserved=lambda: 0)
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(cuda=cuda))
+    monkeypatch.setattr(w, "_models", {})
+    monkeypatch.setattr(w, "free_memory", lambda: free[0])
+    (tmp_path / "mt").mkdir()
+    (tmp_path / "mt" / "x.gguf").touch()
+    a = SimpleNamespace(models=tmp_path, llama="llama", layers=0)
+    monkeypatch.setattr(w, "A", a, raising=False)
+
+    def popen(command, **_said):
+        started.append("-ngl" in command)
+        return SimpleNamespace(kill=lambda: None, poll=lambda: None)
+
+    monkeypatch.setattr(w.subprocess, "Popen", popen)
+    w.start_translator()
+    assert started == [False]  # another program had the card
+    free[0] = 24.0
+    w.start_translator()
+    assert started == [False]  # not looked at for every line
+    w._models["look again"] = 0.0
+    w.start_translator()
+    assert started == [False, True] and a.layers == 99
 
 
 @pytest.mark.parametrize(
