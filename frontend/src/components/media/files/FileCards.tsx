@@ -72,10 +72,10 @@ export default function FileCards({ label, rows, ...rest }: Props) {
   )
 }
 
-/** The row in the middle of the screen, half a second after scrolling stopped; -1
- *  before that, and where nothing is to play by itself. */
-function useMiddleRow(list: RefObject<HTMLElement | null>, rowAt: (y: number) => number, on: boolean): number {
-  const [row, setRow] = useState(-1)
+/** The rows on screen half a second after scrolling stopped, first and last, and how
+ *  many stops there were; no row before the first. */
+function useRowsAtRest(list: RefObject<HTMLElement | null>, rowAt: (y: number) => number, on: boolean) {
+  const [rest, setRest] = useState({ first: 0, last: -1, stops: 0 })
   const at = useRef(rowAt)
   useEffect(() => { at.current = rowAt })
   useEffect(() => {
@@ -83,17 +83,17 @@ function useMiddleRow(list: RefObject<HTMLElement | null>, rowAt: (y: number) =>
     let timer = 0
     const wait = () => {
       clearTimeout(timer)
-      setRow(-1)
       timer = window.setTimeout(() => {
-        const box = list.current?.getBoundingClientRect()
-        if (box && box.top < innerHeight && box.bottom > 0 && !covered()) setRow(at.current(innerHeight / 2 - box.top))
+        const top = list.current?.getBoundingClientRect().top
+        if (top !== undefined && !covered()) setRest(r => ({ first: at.current(-top), last: at.current(innerHeight - top), stops: r.stops + 1 }))
       }, 500)
     }
     wait()
     addEventListener('scroll', wait, { passive: true })
-    return () => { removeEventListener('scroll', wait); clearTimeout(timer) }
+    addEventListener('resize', wait)
+    return () => { removeEventListener('scroll', wait); removeEventListener('resize', wait); clearTimeout(timer) }
   }, [list, on])
-  return on ? row : -1
+  return rest
 }
 
 function Grid({ label, rows, shape, width, above, bars = false, sort, picked, onPick, selecting, onSelecting, actions }: Props & {
@@ -121,8 +121,7 @@ function Grid({ label, rows, shape, width, above, bars = false, sort, picked, on
   const rowAt = (y: number) => tops.findLastIndex(t => t <= y)
   const { list, from, to } = useRowsOnScreen(tops.length - 1, rowAt, 2, above)
   const still = useMedia('(prefers-reduced-motion: reduce)')
-  // Past either end, the row nearest to it.
-  const middle = useMiddleRow(list, y => Math.min(Math.max(0, rowAt(y)), tops.length - 2), shape !== 'tile' && !still && !selecting)
+  const { first, last, stops } = useRowsAtRest(list, rowAt, shape !== 'tile' && !still && !selecting)
   const most = Math.max(1, ...rows.map(r => r.size))
   return (
     <ul ref={list} aria-label={label} className="relative" style={{ height: tops.at(-1) }}>
@@ -136,7 +135,7 @@ function Grid({ label, rows, shape, width, above, bars = false, sort, picked, on
             key={row.key}
             row={row}
             shape={shape}
-            plays={still || selecting ? undefined : line === middle}
+            plays={still || selecting ? undefined : line >= first && line <= last ? stops : 0}
             place={place}
             of={rows.length}
             // Its menu opens leftwards: pushed back where that would leave the screen.
@@ -161,8 +160,9 @@ function Grid({ label, rows, shape, width, above, bars = false, sort, picked, on
 function Card({ row, shape, plays, place, of, style, lines, date, share, tick, wide, boxes, selecting, onSelecting, onPick, actions }: {
   row: FileRow
   shape: Shape
-  /** Whether its frames go by on their own now; undefined where they never do. */
-  plays?: boolean
+  /** Which stop of the scrolling its frames go by on their own for, 0 for none;
+   *  undefined where they never do. */
+  plays?: number
   place: number
   of: number
   style: CSSProperties
@@ -184,10 +184,10 @@ function Card({ row, shape, plays, place, of, style, lines, date, share, tick, w
   const canPick = row.copies.length > 0
   const press = useRowPress({ canPick, selecting, tick, wide, onSelecting, onPick: on => onPick(row, on), onOpen: () => actions.onOpen(row) })
   const [hovered, setHovered] = useState(false)
-  // Gone through already, or left by the mouse: it rests until it is its row's turn again.
-  const [rested, setRested] = useState(false)
-  if (rested && !plays) setRested(false)
-  const playing = plays !== undefined && (hovered || (plays && !rested))
+  // Gone through already, or left by the mouse: it rests until the next stop.
+  const [rested, setRested] = useState(0)
+  const rest = () => setRested(plays ?? 0)
+  const playing = plays !== undefined && (hovered || (plays > 0 && plays !== rested))
   const size = canPick ? fmtSize(row.size) : ''
   const entry = row.entry && !row.entry.watched && row.entry.duration > 0 ? row.entry : undefined
   const tile = shape === 'tile'
@@ -198,7 +198,7 @@ function Card({ row, shape, plays, place, of, style, lines, date, share, tick, w
   return (
     <li
       onPointerEnter={e => { if (e.pointerType === 'mouse') setHovered(true) }}
-      onPointerLeave={() => { if (hovered) { setHovered(false); setRested(true) } }}
+      onPointerLeave={() => { if (hovered) { setHovered(false); rest() } }}
       aria-posinset={place + 1}
       aria-setsize={of}
       style={style}
@@ -211,7 +211,7 @@ function Card({ row, shape, plays, place, of, style, lines, date, share, tick, w
           style={tile ? { height: (style.width as number) * SHAPES.tile.tall - 19 } : undefined}
         >
           {tile ? <Pictures row={row} /> : sound ? <TransferIcon d={AI_ICON} className="m-auto size-10 text-base-content/40" /> : <Poster url={cover || downloadedThumbUrl(row.copies[0].file.path)} className="h-full w-full" />}
-          {!isFolder && !sound && !cover && playing && <Slides path={row.copies[0].file.path} once={!hovered} onOver={() => setRested(true)} cropped={poster} />}
+          {!isFolder && !sound && !cover && playing && <Slides path={row.copies[0].file.path} once={!hovered} onOver={rest} cropped={poster} />}
           {!isFolder && (
             <>
               {row.done > 0 && <span className="absolute right-1.5 top-1.5 rounded-full bg-black/70 p-1 text-primary"><WatchedMark /></span>}

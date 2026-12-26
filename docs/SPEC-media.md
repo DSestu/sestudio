@@ -194,10 +194,10 @@ the place kept through Back, every control named, reachable by keyboard and at l
 **Slideshow.** A file card that shows a frame can play ten of them, spread evenly from 5 % to 90 %
 of the video (at 95 %, 3 of 7 tried showed the end credits). Posters and folder tiles stay still.
 
-- **By itself, on phone and desktop:** half a second after the page opens or scrolling stops, the
-  row nearest the middle of
-  the screen goes through its ten frames once, 0.8 s each with a 180 ms fade, then rests on its
-  cover. Scrolling stops it. Nothing plays while selecting, under an open menu or sheet, or when the
+- **By itself, on phone and desktop:** half a second after the page opens or scrolling stops, every
+  card on screen goes through its ten frames once, 0.8 s each with a 180 ms fade, then rests on its
+  cover until the next stop. A card already playing carries on through a scroll.
+  Nothing plays while selecting, under an open menu or sheet, or when the
   page is hidden.
 - **With a mouse,** the card under it also plays, over and over, then goes back to the cover.
 - Ten small marks at the bottom of the picture show the place; the length and the play button hide
@@ -205,7 +205,7 @@ of the video (at 95 %, 3 of 7 tried showed the end credits). Posters and folder 
 - With *reduce motion* on, nothing plays.
 - **Making the frames:** `GET /api/downloaded/frames?path=…` gives one JPEG strip of ten 320×180
   pictures, 202 while it is being made, or 204 when there are none. It is made the first time a card plays, two at a time at most, never for the whole
-  library ahead of time, and cached beside the stills under the same name rules. Until it is there
+  library ahead of time; a card scrolled away before its turn is passed over. It is cached beside the stills under the same name rules. Until it is there
   the cover stays. A private file's strip is sealed and never kept by the browser, as its still is.
 - **One ffmpeg, ten keyframe jumps, one decoder:** a `concat` list naming the file ten times, each
   with an `inpoint` and an `outpoint` 0.05 s later, read with `-skip_frame nokey -threads 1` into
@@ -232,7 +232,8 @@ peaks at 150 MB of memory on 4K; ten inputs at once take 1.3 GB. It needs no new
 
 Slideshow tests: the ten times; the list escapes a quote in a path; a broken or slow file keeps its
 cover and isn't retried; a private strip is sealed and `no-store`; a locked one is refused. In the
-browser: the middle row plays once, scrolling stops it, reduced motion plays nothing.
+browser: every card on screen plays once, again after a scroll, reduced motion plays
+nothing.
 
 Not included: a size slider for the cards, choosing a folder's cover, and a slideshow for files on
 network storages.
