@@ -2,6 +2,9 @@ import type { TmdbMeta } from '../../api'
 import type { PlayableEpisode } from '../../providers'
 import { minutesLeft, relativeTime } from '../../rowItems'
 import { setWatched, type WatchingItem } from '../../watchState'
+import { LISTEN_SOURCE, fileOf } from '../../listen'
+import { parseFolderUrl } from '../../api'
+import Picture from '../media/listen/Picture'
 import SaveToggles from '../SaveToggles'
 import DetailRow from './DetailRow'
 import RemoveFromWatching from './RemoveFromWatching'
@@ -29,6 +32,7 @@ function playableFor(item: WatchingItem): PlayableEpisode {
     page_url: item.page_url,
     lang: item.lang,
     source: item.source,
+    file_key: item.file_key,
   }
 }
 
@@ -36,6 +40,7 @@ function playableFor(item: WatchingItem): PlayableEpisode {
 export default function WatchingRow({ item, onOpen, selection, meta }: Props) {
   const started = item.resume.position > 0 && item.resume.duration > 0
   const context = watchingContext(item)
+  const heard = item.source === LISTEN_SOURCE ? fileOf(item.file_key) : null
 
   const watchedOf = item.seasonEpisodes
     ? `${item.watchedCount} of ${item.seasonEpisodes} watched`
@@ -46,6 +51,8 @@ export default function WatchingRow({ item, onOpen, selection, meta }: Props) {
   return (
     <DetailRow
       poster_url={item.poster_url}
+      wide={!!heard}
+      picture={heard && <Picture storage={heard.storage} folder={parseFolderUrl(item.page_url).path} path={heard.path} at={item.resume.position} />}
       title={item.series}
       meta={context}
       submeta={[watchedOf, relativeTime(item.updatedAt)].filter(Boolean).join(' · ')}
@@ -72,7 +79,7 @@ export default function WatchingRow({ item, onOpen, selection, meta }: Props) {
           <button
             onClick={() => setWatched(playableFor(item), true)}
             // The label collapses to its icon on a phone, where the row is narrow.
-            aria-label={`Mark ${episodeLabel(item.season, item.resume.number)} watched`}
+            aria-label={`Mark ${item.season ? episodeLabel(item.season, item.resume.number) : context} watched`}
             title="Mark watched"
             className="btn btn-ghost btn-sm gap-1.5"
           >
@@ -83,7 +90,7 @@ export default function WatchingRow({ item, onOpen, selection, meta }: Props) {
           </button>
           {/* Saving is a one-tap action here rather than something buried in the
               overflow — the same ☆/♥ pair used everywhere else. */}
-          <SaveToggles size="sm" entry={entryFor(item)} className="justify-center" />
+          {!heard && <SaveToggles size="sm" entry={entryFor(item)} className="justify-center" />}
           <RemoveFromWatching item={item} size="sm" />
         </>
       }

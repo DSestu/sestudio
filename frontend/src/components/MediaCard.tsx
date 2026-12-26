@@ -37,6 +37,8 @@ export interface MediaCardItem {
   /** TMDB genres — the first two render as muted text under the caption. */
   genres?: string[]
   poster_url: string
+  /** Drawn in place of the artwork, on a 16:9 frame. */
+  picture?: ReactNode
   /** The artwork is a 16:9 frame of the video, not a 2:3 poster. */
   wide?: boolean
   /** Marks what kind of thing the card is, over the artwork's top-left corner.
@@ -146,7 +148,9 @@ export default function MediaCard({ item, removeContext, selection }: Props) {
             selection?.selected ? 'ring-2 ring-primary' : 'ring-base-300 group-hover:ring-primary/70'
           }`}
         >
-          {item.poster_url ? (
+          {item.picture ? (
+            <div className={item.away ? 'grayscale brightness-50' : undefined}>{item.picture}</div>
+          ) : item.poster_url ? (
             <div className={item.away ? 'grayscale brightness-50' : undefined}><Poster url={item.poster_url} className={item.wide ? 'w-full aspect-video' : undefined} /></div>
           ) : (
             <div className={`w-full ${item.wide ? 'aspect-video' : 'aspect-[2/3]'} bg-base-300 flex items-center justify-center text-base-content/30 text-3xl`}>

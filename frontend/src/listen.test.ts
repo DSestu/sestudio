@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { Said, Span, VoicesState } from './api'
+import type { DownloadedFile, DownloadedTitle, Said, Span, VoicesState } from './api'
 import {
-  PLAIN, POINTS, againFrom, bandsOf, choiceKey, coloursOf, inOrder, lastPlayed, lineAt, long, markIn, openingOf, pageAsk, readChoice, readWhole, readyLine,
-  rowAt, rowsOf, shownOf, soundAsk, stepFrom, tongues,
+  PLAIN, POINTS, againFrom, audioFolders, bandsOf, choiceKey, coloursOf, goingFolders, inOrder, lastPlayed, lineAt, long, markIn, openingOf, pageAsk, pictured, readChoice, readWhole, readyLine,
+  rowAt, rowsOf, shownOf, soundAsk, stepFrom, tongues, withNextHeard,
 } from './listen'
-import type { WatchEntry } from './watchState'
+import { watching, type WatchEntry } from './watchState'
 
 const line = (a: number, b: number, who = 0): Said => ({ a, b, who, src: `at ${a}` })
 // Nobody speaks from 8 to 15; read up to 30, then from 60.
@@ -135,4 +135,52 @@ it('marks what was looked for, whatever its accents', () => {
   expect(markIn('Il monta l\u2019Escalier très vite', "L'ESCALIER  tres")).toEqual(['Il monta ', 'l\u2019Escalier très', ' vite'])
   expect(markIn('Rien ici', 'marche')).toBeNull()
   expect(markIn('Rien ici', ' ')).toBeNull()
+})
+
+describe('folders of audio in Watch', () => {
+  const file = (rel: string, minutes: number, sound = true) =>
+    ({ path: `nas:${rel}`, rel, storage: 'nas', title: rel, duration: minutes * 60, mtime: 1, ...(sound && { kind: 'audio' }) }) as DownloadedFile
+  const titles = (...files: DownloadedFile[]) => [{ files } as DownloadedTitle]
+  const entry = (path: string, more: Partial<WatchEntry> = {}) => ({
+    [`file|nas|${path}`]: {
+      series: 'Radio', season: 0, number: 0, title: path, source: 'listen', page_url: 'folder:nas|Radio', file_key: `file|nas|${path}`,
+      position: 600, duration: 1800, watched: false, updatedAt: 5, ...more,
+    } as WatchEntry,
+  })
+  const radio = titles(file('Radio/1.mp3', 30), file('Radio/2.mp3', 30), file('Radio/10.mp3', 8))
+  const songs = titles(file('Songs/a.mp3', 3), file('Songs/b.mp3', 12), file('Songs/c.mp4', 90, false))
+  const names = (t: DownloadedTitle[], w = {}) => audioFolders(t, w).map(f => f.name)
+
+  it('takes a folder whose files last ten minutes on average, and leaves songs out', () => {
+    expect(names([...radio, ...songs])).toEqual(['Radio'])
+    expect(names(titles(file('A/a.mp3', 10)))).toEqual(['A'])
+    expect(names(titles(file('A/a.mp3', 9.9)))).toEqual([])
+    expect(names(titles(file('A/a.mp3', 0)))).toEqual([])
+  })
+  it('takes a folder of songs once one was played from Media', () => {
+    expect(names(songs, entry('Songs/a.mp3'))).toEqual(['Songs'])
+  })
+  it('goes on with the file stopped halfway, then with the one after', () => {
+    const going = (w: Record<string, WatchEntry>) => goingFolders(audioFolders(radio, w), w).map(g => [g.path, g.kind, g.at])
+    expect(going({})).toEqual([])
+    expect(going(entry('Radio/2.mp3'))).toEqual([['Radio/2.mp3', 'resume', 600]])
+    expect(going(entry('Radio/2.mp3', { watched: true }))).toEqual([['Radio/10.mp3', 'next', 0]])
+    expect(going(entry('Radio/10.mp3', { watched: true }))).toEqual([])
+    expect(going(entry('Radio/2.mp3', { dismissedAt: 6 }))).toEqual([])
+  })
+  it('puts the next file in the list of what is under way, once', () => {
+    const list = (w: Record<string, WatchEntry>) => withNextHeard(watching(w), audioFolders(radio, w), w).map(i => [i.series, i.resume.title, i.isNextUp, i.file_key])
+    expect(list(entry('Radio/2.mp3', { title: '2' }))).toEqual([['Radio', '2', false, 'file|nas|Radio/2.mp3']])
+    expect(list(entry('Radio/2.mp3', { watched: true }))).toEqual([['Radio', '10', true, 'file|nas|Radio/10.mp3']])
+  })
+  it('keeps apart two folders with one name', () => {
+    expect(watching({ ...entry('Radio/1.mp3'), ...entry('B/Radio/1.mp3', { page_url: 'folder:nas|B/Radio' }) })).toHaveLength(2)
+  })
+  it('is pictured by the file to go on with, else the first one read', () => {
+    const f = (path: string, read: Span[]) => ({ path, read, duration: 9, language: null, voices: [] })
+    const files = [f('10', [[0, 9]]), f('2', [[0, 9]]), f('3', [])]
+    expect(pictured(files, '10')!.path).toBe('10')
+    expect(pictured(files, '3')!.path).toBe('2')
+    expect(pictured([f('3', [])], '3')).toBeUndefined()
+  })
 })

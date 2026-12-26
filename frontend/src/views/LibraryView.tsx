@@ -27,6 +27,8 @@ import { useTitlesMeta, type TitleRef } from '../useTitlesMeta'
 import type { SortKey } from '../sortItems'
 import { SORTS_FOR, defaultSortFor, sortItems } from '../sortItems'
 import { dismissMany, setWatched, useWatchState, watching, type WatchingItem } from '../watchState'
+import { LISTEN_SOURCE, audioFolders, withNextHeard } from '../listen'
+import { useDownloadedLibrary } from '../downloadedLibrary'
 
 const TABS = [
   { id: 'watching', label: 'Watching' },
@@ -129,7 +131,8 @@ export default function LibraryView({ settings, onOpen, onNavigate }: Props) {
     })
   }
 
-  const inProgress = watching(watch)
+  const files = useDownloadedLibrary()
+  const inProgress = withNextHeard(watching(watch), audioFolders(files, watch), watch)
   const saved: Record<'watchlist' | 'favourites', CollectionEntry[]> = {
     watchlist: collectionEntries('watchlist', collections),
     favourites: collectionEntries('favourites', collections),
@@ -152,7 +155,7 @@ export default function LibraryView({ settings, onOpen, onNavigate }: Props) {
     tab === 'watching' ? [] : saved[tab]
 
   const titles: TitleRef[] = tab === 'watching'
-    ? inProgress.map(i => ({ key: `w-${i.series}-${i.season}`, name: i.series, isFilm: i.season === 0 }))
+    ? inProgress.filter(i => i.source !== LISTEN_SOURCE).map(i => ({ key: `w-${i.series}-${i.season}`, name: i.series, isFilm: i.season === 0 }))
     : savedOnTab.map(e => ({ key: refKey(e), name: e.series, isFilm: e.season === 0 }))
 
   const metas = useTitlesMeta(titles, settings.tmdb_configured)

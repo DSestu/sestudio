@@ -41,10 +41,10 @@ import WatchView from './views/WatchView'
 import LanWarningModal from './components/LanWarningModal'
 import { isLoopback, useServerLan } from './serverLan'
 import { useActiveServerWatch } from './servers'
-import { playsAs, versionParam } from './downloadedLibrary'
+import { downloadedSnapshot, playsAs, versionParam } from './downloadedLibrary'
 import { fileProgressIn, pickUp } from './mediaItems'
 import { watchSnapshot } from './watchState'
-import { LISTEN_SOURCE, lastPlayed } from './listen'
+import { LISTEN_SOURCE, audioFolders, goingFolders, lastPlayed } from './listen'
 import { listenTo, useListening, useShownHere } from './listenPlayer'
 import ListenBar from './components/media/listen/ListenBar'
 import ListenView from './views/ListenView'
@@ -198,7 +198,9 @@ export default function App() {
   function openTitle(card: SeasonCard, episode: number, lang: string) {
     // A folder of audio: the file played last in it.
     if (card.source === LISTEN_SOURCE) {
-      const last = lastPlayed(card.page_url, Object.values(watchSnapshot()))
+      const watched = watchSnapshot()
+      const going = goingFolders(audioFolders(downloadedSnapshot(), watched), watched).find(g => g.folder.key === card.page_url)
+      const last = going ? { storage: going.folder.storage, path: going.path } : lastPlayed(card.page_url, Object.values(watched))
       if (last) listen(last.storage, last.path)
       return
     }

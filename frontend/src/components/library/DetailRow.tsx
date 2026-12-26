@@ -4,6 +4,8 @@ import AiBadge from '../AiBadge'
 
 interface Props {
   poster_url: string
+  /** Drawn in place of the poster. */
+  picture?: ReactNode
   /** Why it cannot play right now ("On NAS films · offline"): the artwork greys. */
   away?: string
   /** AI frames are saved in one of its files. */
@@ -42,7 +44,7 @@ interface Props {
  * stretch to fill the row, above it they size to their content.
  */
 export default function DetailRow({
-  poster_url, wide = false, title, meta, submeta, rating, genres, synopsis, away, ai,
+  poster_url, picture, wide = false, title, meta, submeta, rating, genres, synopsis, away, ai,
   progress, onOpen, actions, overflow, selection,
 }: Props) {
   // In selection mode both tap targets select, and the row's own actions step aside.
@@ -63,11 +65,11 @@ export default function DetailRow({
         {...checkboxProps}
         className={`shrink-0 self-start ${wide ? 'w-36 sm:w-48' : 'w-24 sm:w-30'} rounded-box overflow-hidden bg-base-300`}
       >
-        {poster_url ? (
+        {picture ?? (poster_url ? (
           <img src={poster_url} alt="" loading="lazy" className={`w-full ${wide ? 'aspect-video' : 'aspect-[2/3]'} object-cover ${away ? 'grayscale brightness-50' : ''}`} />
         ) : (
           <div className={`w-full ${wide ? 'aspect-video' : 'aspect-[2/3]'} flex items-center justify-center text-base-content/30 text-2xl`}>?</div>
-        )}
+        ))}
       </button>
 
       <div className="flex-1 min-w-0 flex flex-col gap-1">

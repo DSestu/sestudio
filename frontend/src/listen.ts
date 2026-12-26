@@ -1,7 +1,7 @@
-import { type RibbonFile, type Said, type Span, type VoicesState } from './api'
+import { folderPageUrl, type DownloadedFile, type DownloadedTitle, type RibbonFile, type Said, type Span, type VoicesState } from './api'
 import { LANGUAGE, voicesPhase, writeAsk, type Dub, type VoicesAsk } from './aiVoices'
-import { clock } from './browsePath'
-import type { WatchEntry } from './watchState'
+import { clock, segments } from './browsePath'
+import { fileKey, type WatchEntry, type WatchingItem } from './watchState'
 
 // Listening to the audio files of Media (docs/SPEC-media-listen.md): the rules.
 // The sound itself is in listenPlayer.ts, the page in components/media/listen/.
@@ -222,6 +222,72 @@ export function openingOf(paths: string[], progressOf: (path: string) => WatchEn
   const at = seen[i]?.position ?? 0
   return at > 0 ? { path: paths[i], kind: 'resume', at } : { path: paths[i], kind: 'next', at: 0 }
 }
+
+/** A folder of audio, as Watch shows it (docs/SPEC-media-listen.md §11). */
+export interface AudioFolder {
+  key: string
+  storage: string
+  /** From the storage's top. */
+  path: string
+  /** '' for files loose at the top. */
+  name: string
+  files: DownloadedFile[]
+  mtime: number
+  private: boolean
+}
+type Watched = Record<string, WatchEntry>
+const entryOf = (f: DownloadedFile, watched: Watched): WatchEntry | undefined => watched[fileKey(f.storage ?? 'local', f.rel ?? f.path)]
+
+/** A folder of songs is Music's: shorter than this on average, it stays out of Listen. */
+const TALK = 600
+
+/** The folders of audio to listen to, the last added first. */
+export function audioFolders(titles: DownloadedTitle[], watched: Watched): AudioFolder[] {
+  const all = new Map<string, AudioFolder>()
+  for (const t of titles) {
+    for (const f of t.files) {
+      if (f.kind !== 'audio') continue
+      const storage = f.storage ?? 'local', path = segments(f.rel ?? f.path).slice(0, -1).join('/')
+      const key = folderPageUrl(storage, path)
+      const folder = all.get(key) ?? { key, storage, path, name: segments(path).pop() ?? '', files: [], mtime: 0, private: !!t.private }
+      folder.files.push(f)
+      folder.mtime = Math.max(folder.mtime, f.mtime)
+      all.set(key, folder)
+    }
+  }
+  const talk = ({ files }: AudioFolder) => {
+    const known = files.filter(f => f.duration)
+    return known.length > 0 && known.reduce((n, f) => n + f.duration!, 0) / known.length >= TALK
+  }
+  return [...all.values()].filter(f => talk(f) || f.files.some(x => entryOf(x, watched))).sort((a, b) => b.mtime - a.mtime)
+}
+
+/** Where a folder opens, and when it was last listened to: 0 when it never was. */
+export function goingOn(folder: AudioFolder, watched: Watched): Opening & { last: number } {
+  const seen = new Map(folder.files.map(f => [f.rel ?? f.path, entryOf(f, watched)]))
+  const entries = [...seen.values()].filter(e => e !== undefined)
+  const last = Math.max(0, ...entries.map(e => e.updatedAt))
+  const paths = inOrder([...seen.keys()].map(path => ({ path }))).map(f => f.path)
+  // What was taken off the Watching list stays off, until it is listened to again.
+  return { ...openingOf(paths, p => seen.get(p))!, last: last > Math.max(0, ...entries.map(e => e.dismissedAt ?? 0)) ? last : 0 }
+}
+/** What Continue holds of audio: stopped halfway, or the file after one heard to its end. */
+export const goingFolders = (folders: AudioFolder[], watched: Watched) =>
+  folders.map(folder => ({ folder, ...goingOn(folder, watched) })).filter(g => g.last && g.kind !== 'start')
+
+/** *items* with the folders whose next file is not started: the files know it, not the list. */
+export function withNextHeard(items: WatchingItem[], folders: AudioFolder[], watched: Watched): WatchingItem[] {
+  const next = goingFolders(folders, watched).filter(g => g.kind === 'next' && !items.some(i => i.page_url === g.folder.key))
+  return [...items, ...next.map(({ folder, path, last }): WatchingItem => ({
+    series: folder.name || titleOf(path), season: 0, poster_url: '', page_url: folder.key, lang: '', source: LISTEN_SOURCE,
+    resume: { number: 0, title: titleOf(path), position: 0, duration: 0 }, isNextUp: true, file_key: fileKey(folder.storage, path),
+    watchedCount: 0, updatedAt: last,
+  }))].sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+/** The file whose ribbon stands for its folder: the one to go on with, else the first read. */
+export const pictured = (files: RibbonFile[], path: string): RibbonFile | undefined =>
+  files.find(f => f.path === path && f.read.length) ?? inOrder(files).find(f => f.read.length)
 
 /** "9 h 52", "47 min". */
 export function long(seconds: number): string {

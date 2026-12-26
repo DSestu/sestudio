@@ -1,3 +1,4 @@
+import { LISTEN_SOURCE } from '../../listen'
 import type { WatchingItem } from '../../watchState'
 
 // Label helpers for the Watching surfaces. Kept out of the component files so
@@ -10,6 +11,7 @@ export function episodeLabel(season: number, number: number): string {
 
 /** The line describing what to play next, reused as the action sheet's subtitle. */
 export function watchingContext(item: WatchingItem): string {
+  if (item.source === LISTEN_SOURCE) return item.isNextUp ? `Next: ${item.resume.title}` : item.resume.title
   if (item.isNextUp) return `Up next · ${episodeLabel(item.season, item.resume.number)}`
   if (item.season === 0) return item.resume.title || 'Film'
   return [episodeLabel(item.season, item.resume.number), item.resume.title]
