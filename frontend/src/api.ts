@@ -1875,10 +1875,11 @@ export function downloadedThumbUrl(path: string): string {
 /** Ten 16:9 frames of a file, side by side in one picture; null when there are none.
  *  They are made when first asked for, so it asks again until they are there. */
 export async function downloadedFrames(path: string, signal: AbortSignal): Promise<Blob | null> {
-  for (let i = 0; i < 30 && !signal.aborted; i++) {
+  // Up to four minutes: a screen of cards asks at once, and they are made two by two.
+  for (let i = 0; i < 125 && !signal.aborted; i++) {
     const res = await fetch(`${BASE}/downloaded/frames?path=${encodeURIComponent(path)}`, { signal })
     if (res.status !== 202) return res.status === 200 ? res.blob() : null
-    await new Promise(again => setTimeout(again, 400))
+    await new Promise(again => setTimeout(again, Math.min(2000, 400 + 200 * i)))
   }
   return null
 }
