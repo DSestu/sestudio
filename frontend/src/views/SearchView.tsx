@@ -451,7 +451,7 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
     }
   }
 
-  async function confirmDownload(destination: DownloadDestination, _audioOnly?: boolean, storage?: string, improve?: Improve) {
+  async function confirmDownload(destination: DownloadDestination, storage?: string, improve?: Improve) {
     if (!pendingItems) return
     if (destination === 'device' && !improve) {
       // Progress shows in Downloads — directly for relayed MP4s, or as a

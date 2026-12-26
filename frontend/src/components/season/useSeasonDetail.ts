@@ -174,7 +174,7 @@ export function useSeasonDetail(
   const epTitles = stated?.titles ?? (fresh ? fresh.titles : EMPTY_TITLES)
 
   return {
-    detail, loading, error, setError, activeLang, setActiveLang, langs,
+    detail, loading, error, activeLang, setActiveLang, langs,
     sourceUrl, sourceId, epLangs, epTitles,
   }
 }
