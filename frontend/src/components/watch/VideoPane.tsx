@@ -226,7 +226,10 @@ export default function VideoPane({
   const [loaded, setLoaded] = useState(() => ({
     url: playUrl, fps: playingFps, ai, live: Math.random().toString(36).slice(2), at: startAt(),
   }))
-  if (loaded.url !== playUrl) {
+  // AI voices keep a live stream half a minute back, where another load of it
+  // starts: changed in place, it would stand still for as long.
+  const onAir = encoded && shown?.plan.kind === 'hls' && !shown.plan.duration
+  if (loaded.url !== playUrl || (onAir && !loaded.ai && ai)) {
     setLoaded(() => ({
       url: playUrl, fps: playingFps, ai, live: Math.random().toString(36).slice(2), at: startAt(),
     }))
@@ -345,7 +348,7 @@ export default function VideoPane({
     let have = ''
     let timer = 0
     const probe = new AbortController()
-    const goBack = async (p: MediaPlayerInstance) => {
+    const goBack = async (p: MediaPlayerInstance, onAir?: boolean) => {
       if (tried.current.src !== displaySource) tried.current = { src: displaySource, n: 0, when: -Infinity }
       const last = tried.current
       if (performance.now() - last.when < BACK_EVERY_MS * 2 ** (last.n - 1)) return
@@ -353,7 +356,8 @@ export default function VideoPane({
       const at = Math.floor(p.currentTime)
       const url = `${giveBack}&live=${Math.random().toString(36).slice(2)}&at=${at}`
       // Paused meanwhile, it stays as it is: a reload would play on.
-      if (await keepsUp(url, at, probe.signal) && live && !p.paused) setPlainFor(null)
+      // A live playlist counts from its own first segment.
+      if (await keepsUp(url, onAir ? 0 : at, probe.signal) && live && !p.paused) setPlainFor(null)
     }
     const captions = displaySource?.subtitles?.map(s => ({ url: s.proxy_url, lang: s.lang, label: s.label }))
     const tell = async () => {
@@ -362,7 +366,9 @@ export default function VideoPane({
       const state = await voicesState({ url: voicesUrl, position: at, ask: ai, playing: !(p?.paused ?? true), captions, have })
       if (!live) return
       if (state) setVoicesState(giveBack ? { ...state, plain: true } : state)
-      if (giveBack && p && !p.paused && state && (state.done || (state.until ?? 0) - at > BACK_AHEAD_S)) void goBack(p)
+      // A live stream makes none until it is played with them.
+      const due = state && (state.live || state.done || (state.until ?? 0) - at > BACK_AHEAD_S)
+      if (giveBack && p && !p.paused && due) void goBack(p, state.live)
       if (p && state && 'until' in state) {
         made.current.voices = voicing ? Math.max(0, (state.until ?? 0) - at) : Infinity
         if (voicing) readMade()

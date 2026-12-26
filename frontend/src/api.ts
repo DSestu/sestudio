@@ -546,6 +546,8 @@ export type PlayMode = 'untouched' | 'reencoded' | 'ai'
  *  rate: both go to `castLive` under the `live=` id the player adds. */
 export interface MediaPlan extends Playable {
   mode: PlayMode
+  /** Its length; null for a live stream. */
+  duration?: number | null
   /** The rate it is re-encoded at, 0 for the source's own. */
   fps: number
   /** The rate of the AI frames saved in the file itself, 0 for none. */
@@ -750,6 +752,8 @@ export interface VoicesState {
   crowded?: boolean
   /** The graphics card cannot make them and AI frames at once. */
   clash?: boolean
+  /** A live stream: played half a minute behind, for them to be made. */
+  live?: boolean
   /** The player gave up on the stream that carries them (said by the player). */
   plain?: boolean
   /** The AI subtitles, when they changed since those *have* names. */

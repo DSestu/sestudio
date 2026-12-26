@@ -14,10 +14,12 @@ import dataclasses
 import logging
 import math
 import re
+import subprocess
 import threading
 import time
 import urllib.parse
 import uuid
+import wave
 from concurrent.futures import Future
 from datetime import datetime
 from pathlib import Path
@@ -25,6 +27,7 @@ from pathlib import Path
 import httpx
 
 from sestudio import downloaded, hls_encode, interpolate
+from sestudio.voices import sound as voices
 from sestudio.web import hls as hls_builds
 
 logger = logging.getLogger(__name__)
@@ -43,6 +46,11 @@ VIEWER_FOR = 15.0
 DRAWN_BEHIND = 2
 #: Segments kept past those the source still lists, for a player that lags.
 LAGGING = 3
+#: Seconds behind the live edge a viewer with AI voices is kept: what they take.
+VOICED_BEHIND = 30.0
+#: Segments listed for one, and at least so many from the start: a stream just
+#: opened has less than that behind it, and catches up as they play.
+VOICED_LISTED, VOICED_FIRST = 6, 3
 #: Failed reads of the playlist after which the master is read again: some hosts
 #: end the address a master gave out.
 FAILURES = 3
@@ -170,6 +178,8 @@ class Live:
         self._offset = 0
         self._run = 0
         self._length = 0.0
+        #: Its sound for AI voices, once they are asked for (see `media`).
+        self._media: voices.Media | None = None
         self._restarted = False
         self._failures = 0
         self._lock = threading.Lock()
@@ -247,9 +257,21 @@ class Live:
                 )
                 self._length += piece.seconds
             self.oldest = pictures[0].seq + self._offset
-            gone = [n for n in self.segments if n < self.oldest - LAGGING]
+            back = VOICED_BEHIND + (VOICED_LISTED + LAGGING) * self.target
+            gone = [
+                n
+                for n, s in self.segments.items()
+                if n < self.oldest - LAGGING
+                and not (self._media and s.at > self._length - back)
+            ]
             for number in gone:
                 del self.segments[number]
+            if self._media:
+                self._media.duration = self._length
+                self._media.live = not self.ended
+                oldest = min((s.at for s in self.segments.values()), default=0.0)
+        if self._media and gone and (take := voices.TAKES.get(self._media.key)):
+            take.let_go(oldest)
         for number in gone:
             self._drop(f"-{number}-")
             for settings in list(self.shown):
@@ -294,6 +316,9 @@ class Live:
             hls_builds.DRAWN.call_off(self._key(settings))
             hls_builds.DRAW_SPEED.pop(self._key(settings), None)
         self._drop("-")
+        if self._media:
+            voices.WANTS.pop(self._media.key, None)
+            voices.drop(self._media.key)
 
     def _drop(self, part: str) -> None:
         for path in hls_encode._hls_dir().glob(f"live-{self.id}{part}*"):
@@ -304,15 +329,18 @@ class Live:
 
     # Read as one stream, for a TV.
 
-    def at(self, seconds: float | None) -> tuple[int, float]:
+    def at(self, seconds: float | None, voiced: bool = False) -> tuple[int, float]:
         """The segment *seconds* into the stream, and how far into it: the
-        closest still there. None: where a viewer who arrives now starts."""
+        closest still there. None: where a viewer who arrives now starts, held
+        back for AI voices when *voiced*."""
         self.asked = time.monotonic()
         self._read.wait(20)
         with self._lock:
             found = sorted(self.segments.values(), key=lambda s: s.number)
         if not found:
             return 0, 0.0
+        if seconds is None and voiced:
+            seconds = max(found[0].at, self._length - VOICED_BEHIND)
         if seconds is None:
             return found[-min(3, len(found))].number, 0.0
         here = max(
@@ -367,6 +395,78 @@ class Live:
             ]
             lines += [f"#EXTINF:{piece.seconds:.6f},", piece.uri]
         return [*lines, "#EXT-X-ENDLIST"] if self.ended else lines
+
+    # Its sound, for AI voices.
+
+    def media(self) -> voices.Media:
+        """This stream as :mod:`sestudio.voices.sound` takes it: its length is
+        what came of it so far."""
+        if self._media is None:
+            self._read.wait(20)
+            self._media = voices.Media(
+                f"live-{self.id}", self._length, self._sound, live=not self.ended
+            )
+        return self._media
+
+    def _sound(self, at: float, seconds: float, to: Path) -> None:
+        """Write its sound from *at* on, out of the segments made of it: the
+        source may not have its own any more."""
+        with self._lock:
+            wanted = [
+                s
+                for _, s in sorted(self.segments.items())
+                if s.at < at + seconds - 0.01 and s.at + s.video.seconds > at + 0.01
+            ]
+        settings = max(
+            self.viewers.values(), key=lambda v: v[1], default=((0, 0), 0.0, None)
+        )[0]
+        size = round(seconds * voices.RATE) * 4
+        heard = bytearray(size)
+        while wanted:
+            # Those that follow each other are read as one: their sound is whole.
+            run = [s for s in wanted if s.run == wanted[0].run]
+            wanted = wanted[len(run) :]
+            paths = [self._raw(settings, s.number).result(60) for s in run]
+            if None not in paths:
+                self._add_sound(heard, paths, run[0].at - at)
+                continue
+            for path, segment in zip(paths, run):  # silence for one not to be had
+                if path:
+                    self._add_sound(heard, [path], segment.at - at)
+        with wave.open(str(to), "wb") as f:
+            f.setnchannels(2)
+            f.setsampwidth(2)
+            f.setframerate(voices.RATE)
+            f.writeframes(bytes(heard[:size]))
+
+    @staticmethod
+    def _add_sound(heard: bytearray, paths: list[Path], at: float) -> None:
+        """Put the sound of the segments at *paths* into *heard*, *at* seconds in:
+        counted from their first picture, as a player does."""
+        pcm = subprocess.run(
+            [hls_encode.ffmpeg_binary(), "-nostdin", "-v", "error", "-copyts"]
+            + ["-f", "mpegts", "-i", "pipe:0", "-map", "0:a:0"]
+            + ["-af", f"asetpts=PTS-{clock_of(paths[0]):.4f}/TB,"
+               "aresample=async=1:first_pts=0"]
+            + ["-ac", "2", "-ar", str(voices.RATE), "-f", "s16le", "pipe:1"],
+            input=b"".join(p.read_bytes() for p in paths),
+            capture_output=True, timeout=60, check=False,
+        ).stdout  # fmt: skip
+        start = round(at * voices.RATE) * 4
+        pcm = pcm[max(0, -start) :]
+        start = max(0, start)
+        pcm = pcm[: len(heard) - start]
+        heard[start : start + len(pcm)] = pcm
+
+    def voiced(self) -> bool:
+        """Whether somebody plays it with AI voices now."""
+        return self._media is not None and self._media.key in voices.WANTS
+
+    def heard(self) -> float:
+        """Where the last segment sent to a viewer starts."""
+        sent = [(at, n) for _, at, n in list(self.viewers.values()) if n is not None]
+        last = self.segments.get(max(sent)[1]) if sent else None
+        return last.at if last else max(0.0, self._length - VOICED_BEHIND)
 
     # Making segments.
 
@@ -447,6 +547,10 @@ class Live:
         # A player starts about three segments from the end.
         start = min(sent) + 1 if sent else numbers[-1] - 4
         ahead = [n for n in numbers if n >= start][: hls_builds.READ_AHEAD]
+        if self.voiced():
+            # Up to the newest: its voices are made of them, half a minute ahead.
+            for number in [n for n in numbers if n >= start]:
+                self._raw(settings, number)
         for number in ahead:
             self._raw(settings, number)
         if not self.draws(settings):
@@ -465,17 +569,27 @@ class Live:
         last = self.viewers.get(viewer, (None, 0.0, None))[2]
         self.viewers[viewer] = (settings, self.asked, last)
 
-    def playlist(self, viewer: str, settings: Settings, uri: str) -> list[str] | None:
-        """Ours, as it is now; None when the source has none to give."""
+    def playlist(
+        self, viewer: str, settings: Settings, uri: str, ask: voices.Ask | None = None
+    ) -> list[str] | None:
+        """Ours, as it is now; None when the source has none to give. With AI
+        voices, what they *ask*, it is held back for them."""
         self._ask(viewer, settings)
         self._read.wait(20)
+        media = self.media() if ask else None
         behind = DRAWN_BEHIND if self.draws(settings) and not self.ended else 0
         with self._lock:
             numbers = [n for n in sorted(self.segments) if n >= self.oldest - behind]
             listed = [self.segments[n] for n in numbers]
         listed = listed[: max(1, len(listed) - behind)]
+        if ask and media:
+            listed = self._held_back(self.viewers[viewer][2])
         if not listed:
             return None
+        if ask and media and media.key not in voices.WANTS:
+            # Where a player starts, before it asks for a segment.
+            begins = listed[max(0, len(listed) - 3)].at
+            voices.want(voices.take(media), ask, begins)
         self._make(settings)
         longest = max(math.ceil(self.target), *(round(s.video.seconds) for s in listed))
         lines = [
@@ -495,6 +609,21 @@ class Live:
                 f"{uri}&index={segment.number}",
             ]
         return [*lines, "#EXT-X-ENDLIST"] if self.ended else lines
+
+    def _held_back(self, sent: int | None) -> list[Segment]:
+        """The segments listed for a viewer with AI voices, *sent* the last it had:
+        a playlist never takes back what it listed."""
+        with self._lock:
+            found = [s for _, s in sorted(self.segments.items())]
+        edge = math.inf if self.ended else self._length - VOICED_BEHIND
+        old = [
+            s
+            for s in found
+            if s.at + s.video.seconds <= edge or (sent and s.number <= sent)
+        ]
+        return (
+            old[-VOICED_LISTED:] if len(old) >= VOICED_FIRST else found[:VOICED_FIRST]
+        )
 
     async def segment(
         self, viewer: str, settings: Settings, number: int
@@ -519,6 +648,11 @@ class Live:
                 return found
         self.shown[settings] = False
         return await hls_builds.RAW.wait(self._key(plain), plain, number, asked)
+
+
+def clock_of(segment: Path) -> float:
+    """The timestamp of the first picture of *segment*."""
+    return next(iter(downloaded._packet_times([], str(segment), "0:v:0")), 0.0)
 
 
 #: The live streams followed now, by the URL they are read from.

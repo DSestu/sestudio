@@ -159,9 +159,10 @@ def tv_stream_command(
         index = f":si={subtitle.index}" if isinstance(subtitle, Track) else ""
         # The input seek restarts the clock at zero, and libass times cues by it,
         # so the film's own time is put back for the render and taken off after.
+        clock = f"setpts=PTS+{start:.3f}/TB"
+        timed = f"{clock},{video}" if into is None else f"{video},{clock}"
         graph = (
-            f"[0:v:{v}]setpts=PTS+{start:.3f}/TB,{video},"
-            f"subtitles=filename={name}{index},setpts=PTS-STARTPTS[v]"
+            f"[0:v:{v}]{timed},subtitles=filename={name}{index},setpts=PTS-STARTPTS[v]"
         )
     else:
         graph = f"[0:v:{v}]{video}[v]"
@@ -192,7 +193,7 @@ def tv_stream_command(
         "[v]",
         "-map",
         heard,
-        *(["-af", _live_cut(into, "a")] if into is not None else []),
+        *(["-af", _live_cut(into, "a")] if into is not None and not sound else []),
         *hls_encode._h264_args(hls_encode.h264_encoder(), 21, kbps),
         # Frames in display order, so a change mid-stream can continue right
         # after the last one sent (see web/tv.py `_live_piped`).
@@ -255,7 +256,7 @@ def tv_drawn_encode(
         "0:v",
         "-map",
         "1:a" if sound else f"1:a:{audio}?",
-        *(["-af", _live_cut(into, "a")] if into is not None else []),
+        *(["-af", _live_cut(into, "a")] if into is not None and not sound else []),
         "-vf",
         "scale=out_color_matrix=bt709:out_range=tv",
         "-colorspace",

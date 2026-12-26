@@ -64,6 +64,8 @@ describe('the line of state', () => {
     [{ done: true }, 'French voices ready to the end.'],
     [{ error: 'out of memory.' }, 'French voices stopped: out of memory. The original plays.'],
     [{ plain: true, done: true }, 'French voices loaded too slowly, so the original plays. Trying again by itself.'],
+    [{ live: true, starts: null, until: null }, 'French voices on their way. Live plays 30 s late from now on, the time they take.'],
+    [{ live: true, until: 28, speed: 1.4 }, 'French voices on, 30 s behind the live, made 1.4× faster than playback.'],
     [{ dub: false }, 'AI dubbing is off in Settings.'],
   ])('says one thing for %j', (more, line) => {
     expect(voicesLine(ask, state(more), 10)).toBe(line)

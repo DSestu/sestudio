@@ -148,6 +148,14 @@ class Media:
     beside: Path | None = None
     #: Whether a player said which subtitles it has, for a stream.
     captioned: bool = False
+    #: A live stream (see ``web/live_hls.py``): *duration* is what came so far,
+    #: and what is too old to be played again is dropped.
+    live: bool = False
+
+    def open_from(self, at: float) -> bool:
+        """Whether there is enough past *at* to take apart: of a live stream, a
+        whole span, or it would be cut in the middle of a word."""
+        return self.duration - at > (FIRST_SPAN if self.live else 0.05)
 
 
 def write_sound(
@@ -187,15 +195,16 @@ def _clock(t: float) -> str:
     )
 
 
-def as_vtt(lines: list[dict[str, Any]], subs: str) -> str:
-    """Subtitles of *lines* in *subs* (see :class:`Ask`)."""
+def as_vtt(lines: list[dict[str, Any]], subs: str, shift: float = 0.0) -> str:
+    """Subtitles of *lines* in *subs* (see :class:`Ask`), *shift* seconds later."""
     out = ["WEBVTT", ""]
     for line in lines:
         said = str(line.get("src" if subs == "src" else subs, "")).strip()
         if said:
             # "-->" would end the cue, "<" open a tag.
             said = said.replace("-->", "→").replace("&", "&amp;").replace("<", "&lt;")
-            out += [f"{_clock(line['a'])} --> {_clock(line['b'])}", said, ""]
+            a, b = _clock(line["a"] + shift), _clock(line["b"] + shift)
+            out += [f"{a} --> {b}", said, ""]
     return "\n".join(out)
 
 
@@ -349,6 +358,19 @@ class Take:
             for span in spans:
                 _add(mixed, self.file(span, which), span.a - a, gain)
         return (np.clip(mixed, -1, 1) * 32767).astype("<i2").tobytes()
+
+    def let_go(self, before: float) -> None:
+        """Drop what is made of a live stream *before* a second of it."""
+        with self.lock:
+            old = [s for s in self.spans if s.b < before]
+            if not old:
+                return
+            self.spans = [s for s in self.spans if s.b >= before]
+            self.save()
+        for span in old:
+            for path in self.folder.glob(f"{self.file(span, '*').name}"):
+                with contextlib.suppress(OSError):
+                    path.unlink()
 
     def put(self, span: Span) -> None:
         """Keep *span*, in place of what it covers."""
@@ -519,24 +541,22 @@ def step(
                 s for s in found.spans if s.has(ask) and ask.voice not in s.said
                 and s.b > position and s.a < position + lead
             ]  # fmt: skip
+        # Its last segment, at least, is to be ready when it plays.
+        last = 2.0 if media.live else hls_encode.HLS_SEGMENT_SECONDS
         for span in todo:
             spoken = sum(x["b"] - x["a"] for x in span.lines)
-            # Its last segment, at least, is to be ready when it plays.
-            if (
-                not tries
-                and span.b - hls_encode.HLS_SEGMENT_SECONDS
-                < position + 1 + spoken * _rate[0]
-            ):
+            if not tries and span.b - last < position + 1 + spoken * _rate[0]:
                 continue
             if (
                 tries
+                or media.live  # there is never much ahead
                 or written - position >= TEXT_FIRST
-                or written >= media.duration - 0.1
+                or not media.open_from(written)
             ):
                 _say(found, span, ask.voice, tries or _tries(span.a - position))
                 return True
             break
-    if written < min(media.duration - 0.05, position + lead):
+    if written < position + lead and media.open_from(written):
         _take_apart(found, ask, written)
         return True
     return False
@@ -554,7 +574,8 @@ def _take_apart(found: Take, ask: Ask, at: float) -> None:
         here = next(
             (s for s in found.spans if s.a <= at + 0.01 and s.b > at + 0.05), None
         )
-        after = next((s.a for s in found.spans if s.a > at + 0.05), media.duration)
+        end = float("inf") if media.live else media.duration
+        after = next((s.a for s in found.spans if s.a > at + 0.05), end)
         fresh = not any(abs(s.b - at) < 0.05 for s in found.spans)
     if here is not None and here.text and ask.text and not (
         here.cued and ask.subs == "src"
@@ -571,11 +592,12 @@ def _take_apart(found: Take, ask: Ask, at: float) -> None:
         return
     if here is not None:
         at, after = here.a, here.b
-    elif fresh:
+    elif fresh and not media.live:
         # Whole segments: one is played as asked only if all of it is there.
         start = at - at % hls_encode.HLS_SEGMENT_SECONDS
         at = max([start, *(s.b for s in found.spans if start < s.b <= at)])
-    length = min(after - at, FIRST_SPAN if fresh and not here else SPAN)
+    short = media.live or (fresh and not here)
+    length = min(after - at, FIRST_SPAN if short else SPAN)
     # No crumb left before what follows.
     if after - at - length < 4:
         length = after - at
@@ -708,12 +730,15 @@ MISSED: dict[str, set[int]] = {}
 
 
 def segment(
-    found: Take, ask: Ask, plain: Path, index: int, start: float, seconds: float
-) -> Path:
+    found: Take, ask: Ask, plain: Path, index: int, start: float, seconds: float,
+    clock: float | None = None,
+) -> Path:  # fmt: skip
     """Segment *index*, *plain* as it is, with the sound asked for; *plain* itself
     while that is not ready: a player never waits on the GPU.
 
-    With a dub late, its lines are shown in the picture, if those are ready."""
+    With a dub late, its lines are shown in the picture, if those are ready.
+    *clock*: the timestamp *start* has in *plain*, where they differ."""
+    clock = start if clock is None else clock
     missed = MISSED.setdefault(found.media.key, set())
     sound = found.window(start, seconds, ask) if ask.sounds else None
     late = ask.sounds and sound is None
@@ -752,11 +777,11 @@ def segment(
     try:
         command = head
         if sound is not None:
-            command += ["-itsoffset", f"{start:.3f}", "-f", "s16le"]
+            command += ["-itsoffset", f"{clock:.3f}", "-f", "s16le"]
             command += ["-ar", str(RATE), "-ac", "2", "-i", "pipe:0"]
         command += ["-map", "0:v:0", "-map", "0:a?" if sound is None else "1:a"]
         if lines:
-            titles.write_text(as_vtt(lines, burn), encoding="utf-8")
+            titles.write_text(as_vtt(lines, burn, clock - start), encoding="utf-8")
             command += ["-vf", f"subtitles=filename={_escaped(titles)}"]
             command += hls_encode._h264_args(hls_encode.h264_encoder(), 23)
             command += ["-bf", "0"]
@@ -806,8 +831,12 @@ def state(found: Take, ask: Ask, position: float) -> dict[str, Any]:
         "starts": None if ready is None else round(ready[0] - position, 1),
         #: The second of the video it is ready up to.
         "until": None if ready is None else round(ready[1], 1),
-        "done": ready is not None and ready[0] <= position and ready[1] >= whole - 0.1,
-        "swap": swap,
+        "done": ready is not None
+        and not found.media.live
+        and ready[0] <= position
+        and ready[1] >= whole - 0.1,
+        # A live stream's player has no time to fetch again.
+        "swap": swap and not found.media.live,
         "speed": SPEED.get(found.media.key),
         "language": found.language,
         "error": found.failed,

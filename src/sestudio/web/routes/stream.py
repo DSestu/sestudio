@@ -877,8 +877,9 @@ async def stream_hls(
     if durations is None:
         settings = await segment_settings(request, live, rung, fps, lambda: variants)
         followed = live_hls.follow(url, probe)
+        ask = voices.allowed(live_ask(request, live, ai))
         lines = await asyncio.to_thread(
-            followed.playlist, live or f"{settings}", settings, uri
+            followed.playlist, live or f"{settings}", settings, uri, ask
         )
         if lines is None:
             raise HTTPException(status_code=502, detail="That live stream sent nothing")
@@ -934,10 +935,12 @@ async def stream_segment(
     rung, fps = await segment_settings(request, live, rung, fps, variants)
     probe = await asyncio.to_thread(downloaded.probe_stream, url, hls=hls)
     durations = hls_encode.segment_durations(probe.duration if probe else None)
+    ask = live_ask(request, live, ai)
     if probe and probe.hls and durations is None:
-        segment = await live_hls.follow(url, probe).segment(
-            live or f"{(rung, fps)}", (rung, fps), index
-        )
+        followed = live_hls.follow(url, probe)
+        segment = await followed.segment(live or f"{(rung, fps)}", (rung, fps), index)
+        if segment is not None:
+            segment = await voices.live_segment(segment, ask, followed, index)
     else:
         segment = await serve_segment(
             url,
@@ -950,7 +953,6 @@ async def stream_segment(
         )
     if segment is None:
         raise HTTPException(status_code=404, detail="No such segment")
-    ask = live_ask(request, live, ai)
     if ask and durations:
         segment = await voices.segment(
             segment,

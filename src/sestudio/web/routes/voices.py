@@ -9,11 +9,13 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from sestudio import downloaded
 from sestudio import storage as storages
 from sestudio.config import load_config
 from sestudio.voices import engine, sound
 from sestudio.voices.sound import Ask, Media
 from sestudio.web import hls as hls_builds
+from sestudio.web import live_hls
 from sestudio.web import tv as tv_pipe
 from sestudio.web import voices
 from sestudio.web.routes.downloaded import _resolved, media_key
@@ -119,7 +121,30 @@ async def voices_state(body: StateRequest, request: Request) -> dict[str, Any]:
     changed = request.app.state.live.get(body.live) or {}
     audio = changed.get("audio") if body.audio is None else body.audio
 
+    def look_live() -> dict[str, Any] | None:
+        """A live stream's, where its segments get their sound as they are sent:
+        told on the player's own clock, which starts when it did. None for
+        what has a length."""
+        parsed = urllib.parse.urlparse(body.url)
+        if not parsed.path.startswith("/api/stream/"):
+            return None
+        token = urllib.parse.parse_qs(parsed.query).get("token", [""])[0]
+        source, hls = transcode_source(request, token)
+        probe = downloaded.probe_stream(source, hls=hls) if hls else None
+        if probe is None or probe.duration:
+            return None
+        followed = live_hls.LIVES.get(source)
+        if followed is None or not followed.voiced():
+            return {"live": True, "starts": None, "until": None}
+        at = followed.heard()
+        state = sound.state(sound.take(followed.media()), ask, at)
+        if state["until"] is not None:
+            state["until"] = round(state["until"] - at + body.position, 1)
+        return {**state, "live": True, "crowded": engine.ENGINE.crowded}
+
     def look() -> dict[str, Any]:
+        if (live := look_live()) is not None:
+            return live
         media, segments = media_at(
             request, body.url, private, audio,
             [c.model_dump() for c in body.captions],
