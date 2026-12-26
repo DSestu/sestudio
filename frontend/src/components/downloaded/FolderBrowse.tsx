@@ -1,12 +1,12 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { BrowseOfflineError, browseFolder, downloadedFileUrl, type DownloadedFile, type StorageInfo } from '../../api'
-import { browseFile, clock, crumbsOf, joinPath, parentPath, type BrowseFile } from '../../browsePath'
+import type { ReactNode } from 'react'
+import { downloadedFileUrl, type DownloadedFile, type StorageInfo } from '../../api'
+import { browseFile, clock, joinPath } from '../../browsePath'
 import { fmtSize } from '../../downloadedLibrary'
 import { parentOf, relOf, type OnTransfer } from '../../transfers'
+import { useFolder } from '../../useFolder'
+import FolderHeader from '../media/FolderHeader'
 import TransferMenu from '../storage/TransferMenu'
 import EmptyState from '../EmptyState'
-
-type Listing = { key: string; folders: string[]; files: BrowseFile[]; error?: 'offline' | 'failed' }
 
 interface Props {
   storage: StorageInfo
@@ -40,77 +40,12 @@ const when = (mtime: number) =>
 /**
  * A browse-only storage, one folder at a time (docs/SPEC-browse-only.md): the
  * folder is fetched when it is opened and nothing below it is read. No TMDB, no
- * titles, no sort. Back (the button, or the phone's) goes up one folder; the
- * folder lives in history state only, never in storage, so a private storage
- * leaves no trace on this device.
+ * titles, no sort.
  */
 export default function FolderBrowse({ storage, onPlay, onDelete, onTransfer, canSend = true, reloadKey = 0, progressOf, actions }: Props) {
-  const [path, setPath] = useState('')
-  const [listing, setListing] = useState<Listing | null>(null)
-  const away = storage.state === 'offline'
-  const key = `${storage.id}|${path}|${reloadKey}`
-
-  useEffect(() => {
-    if (away) return
-    let stale = false
-    browseFolder(storage.id, path).then(
-      r => { if (!stale) setListing({ key, ...r }) },
-      e => { if (!stale) setListing({ key, folders: [], files: [], error: e instanceof BrowseOfflineError ? 'offline' : 'failed' }) },
-    )
-    return () => { stale = true }
-  }, [storage.id, path, reloadKey, away, key])
-
-  // Phone back (and the browser's) goes up one folder. Each folder opened pushes
-  // one entry holding its path; a modal's own entry is not ours to read.
-  useEffect(() => {
-    const onPop = (e: PopStateEvent) => {
-      const state = e.state as { __browse?: { id: string; path: string }; __modal?: boolean } | null
-      if (state?.__modal) return
-      setPath(state?.__browse?.id === storage.id ? state.__browse.path : '')
-    }
-    window.addEventListener('popstate', onPop)
-    return () => window.removeEventListener('popstate', onPop)
-  }, [storage.id])
-
-  const open = (next: string) => {
-    window.history.pushState({ __browse: { id: storage.id, path: next } }, '')
-    setPath(next)
-  }
-
-  const shown = listing?.key === key ? listing : null
+  const folder = useFolder(storage, { reloadKey })
+  const { path, open, away, shown } = folder
   const files = (shown?.files ?? []).map(f => browseFile(storage.id, f))
-  const crumbs = crumbsOf(path)
-  const here = crumbs[crumbs.length - 1]?.name ?? storage.label
-
-  const header = (
-    <div className="flex flex-wrap items-center gap-2 min-h-9">
-      {path && (
-        <button type="button" onClick={() => open(parentPath(path))} className="btn btn-ghost btn-square btn-sm shrink-0" aria-label={`Back to ${parentPath(path).split('/').pop() || storage.label}`}>
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M15 5l-7 7 7 7" />
-          </svg>
-        </button>
-      )}
-      {/* Phone: the folder's name, with back beside it. */}
-      <h2 className="md:hidden font-semibold truncate min-w-0">{here}</h2>
-      {/* Desktop: the whole way down, each step a way back up. */}
-      <nav aria-label="Folder" className="hidden md:flex items-center gap-1 text-sm min-w-0 flex-wrap">
-        <button type="button" onClick={() => path && open('')} className={`truncate ${path ? 'link link-hover text-base-content/70' : 'font-semibold'}`}>
-          {storage.label}
-        </button>
-        {crumbs.map((c, i) => (
-          <span key={c.path} className="flex items-center gap-1 min-w-0">
-            <span className="text-base-content/30" aria-hidden="true">›</span>
-            {i === crumbs.length - 1
-              ? <span className="font-semibold truncate" aria-current="page">{c.name}</span>
-              : <button type="button" onClick={() => open(c.path)} className="link link-hover text-base-content/70 truncate">{c.name}</button>}
-          </span>
-        ))}
-      </nav>
-      {/* Phone: the actions get their own row, full width. */}
-      <div className="ml-auto flex items-center gap-2 shrink-0 max-md:ml-0 max-md:basis-full empty:hidden">{actions?.({ path, files })}</div>
-    </div>
-  )
 
   let body: ReactNode
   if (away || shown?.error === 'offline') {
@@ -192,7 +127,7 @@ export default function FolderBrowse({ storage, onPlay, onDelete, onTransfer, ca
 
   return (
     <div className="flex flex-col gap-2">
-      {header}
+      <FolderHeader storage={storage} folder={folder} actions={actions?.({ path, files })} />
       <div className="rounded-box border border-base-300 p-2">{body}</div>
     </div>
   )
