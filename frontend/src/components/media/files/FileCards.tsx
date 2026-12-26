@@ -88,10 +88,11 @@ function useRowsAtRest(list: RefObject<HTMLElement | null>, rowAt: (y: number) =
         if (top !== undefined && !covered()) setRest(r => ({ first: at.current(-top), last: at.current(innerHeight - top), stops: r.stops + 1 }))
       }, 500)
     }
-    wait()
     addEventListener('scroll', wait, { passive: true })
-    addEventListener('resize', wait)
-    return () => { removeEventListener('scroll', wait); removeEventListener('resize', wait); clearTimeout(timer) }
+    // Also says when it starts, and when a line above that comes or goes moves the cards.
+    const page = new ResizeObserver(wait)
+    page.observe(document.body)
+    return () => { removeEventListener('scroll', wait); page.disconnect(); clearTimeout(timer) }
   }, [list, on])
   return rest
 }
