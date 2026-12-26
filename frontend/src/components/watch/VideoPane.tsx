@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  isHLSProvider, MediaPlayer, MediaProvider, Track, useMediaState, type MediaPlayerInstance, type VideoQuality,
+  isHLSProvider, MediaPlayer, MediaProvider, TextTrack, Track, useMediaState, type MediaPlayerInstance, type VideoQuality,
 } from '@vidstack/react'
 import { defaultLayoutIcons, DefaultVideoLayout } from '@vidstack/react/player/layouts/default'
 import '@vidstack/react/player/styles/default/theme.css'
 import '@vidstack/react/player/styles/default/layouts/video.css'
-import { castLive, mediaPlan, mediaPlayhead, type MediaPlan, type StreamSource } from '../../api'
+import { castLive, mediaPlan, mediaPlayhead, voicesState, type MediaPlan, type StreamSource } from '../../api'
 import { isDocumentPiPSupported } from '../../documentPiP'
 import { useMediaOptions } from '../../useMediaOptions'
 import { setBrowserAiShown, useBrowserFps, useBrowserQuality } from '../../browserFps'
@@ -15,6 +15,7 @@ import { episodeKey, getProgress, saveProgress, setWatched } from '../../watchSt
 import { endBrowserPlayback, sameEpisode, startBrowserPlayback, updateBrowserPlayback, useCastSession } from '../../playbackSession'
 import { savedLight } from '../../aiAura'
 import { swapDue } from '../../aiSwap'
+import { LANGUAGE, pickVoices, readAsk, setVoicesState, useVoicesAsk } from '../../aiVoices'
 import { dropStreamCaptions } from '../../streamCaptions'
 import { setBrowserPlayerControls, type BrowserPlayerControls } from '../../browserPlayerControls'
 import { loadPlayerPrefs, savePlayerPrefs } from '../../playerPrefs'
@@ -100,6 +101,9 @@ function pickQuality(player: MediaPlayerInstance, height: number): void {
  *  falling behind: less than a segment. */
 const BEHIND_S = 6
 type Light = BrowserPlayerControls['light']
+/** The track the AI subtitles go in, apart from the video's own. */
+const AI_TRACK = 'ai-subtitles'
+const isAi = (track: { id: string } | null | undefined) => track?.id === AI_TRACK
 const UNLIT: Light = { on: false, jumped: false, behind: false }
 
 /** Drop what hls.js buffered past the next segment and fetch it again: the
@@ -147,6 +151,7 @@ export default function VideoPane({
   const remote = useActiveServer() !== null
   const quality = remote && pref === undefined ? 0 : pref
   const fps = useBrowserFps()
+  const ai = useVoicesAsk(ep, source)
   // Whether the picks are on offer: AI rates come once the server has set
   // itself up for them, all of them once it knows the video's length, and how
   // to play is then asked again.
@@ -172,7 +177,7 @@ export default function VideoPane({
     const asked = new AbortController()
     // `offered` only asks again: the server says itself which rates it draws.
     void offered
-    mediaPlan({ url: source.url, screen: 'browser', quality: quality ?? 0, auto: quality === 0, fps }, asked.signal)
+    mediaPlan({ url: source.url, screen: 'browser', quality: quality ?? 0, auto: quality === 0, fps, ai }, asked.signal)
       .then(plan => {
         if (asked.signal.aborted) return
         const was = playerRef.current?.state
@@ -187,7 +192,7 @@ export default function VideoPane({
         refusedRef.current()
       })
     return () => asked.abort()
-  }, [source, quality, fps, offered])
+  }, [source, quality, fps, offered, ai])
   const displaySource = shown?.source ?? null
 
   // A source whose re-encoding fell behind for good plays untouched instead
@@ -213,11 +218,11 @@ export default function VideoPane({
   // jump. Moving to or from the untouched video reloads the player where it was.
   // `at`: where it starts, so the server makes those segments first, not the opening ones.
   const [loaded, setLoaded] = useState(() => ({
-    url: playUrl, fps: playingFps, live: Math.random().toString(36).slice(2), at: startAt(),
+    url: playUrl, fps: playingFps, ai, live: Math.random().toString(36).slice(2), at: startAt(),
   }))
   if (loaded.url !== playUrl) {
     setLoaded(() => ({
-      url: playUrl, fps: playingFps, live: Math.random().toString(36).slice(2), at: startAt(),
+      url: playUrl, fps: playingFps, ai, live: Math.random().toString(36).slice(2), at: startAt(),
     }))
   }
   // Reloads of the source shown after an error (see `handleError`). A reload
@@ -226,7 +231,7 @@ export default function VideoPane({
   const [reload, setReload] = useState<{ src: StreamSource | null; n: number }>({ src: null, n: 0 })
   const reloads = reload.src === displaySource ? reload.n : 0
   const loadUrl = encoded
-    ? `${withFps(playUrl, loaded.fps)}&live=${loaded.live}${loaded.at ? `&at=${loaded.at}` : ''}`
+    ? `${withFps(playUrl, loaded.fps)}&live=${loaded.live}${loaded.ai ? `&ai=${loaded.ai}` : ''}${loaded.at ? `&at=${loaded.at}` : ''}`
     : playUrl
   const mediaUrl = loadUrl && reloads
     ? `${loadUrl}${loadUrl.includes('?') ? '&' : '?'}reload=${reloads}`
@@ -234,13 +239,14 @@ export default function VideoPane({
   const mediaUrlRef = useRef(mediaUrl)
   useEffect(() => { mediaUrlRef.current = mediaUrl }, [mediaUrl])
   const mediaKind = playable?.kind
-  const sentFps = useRef<Record<string, number>>({})
+  const sent = useRef<Record<string, { fps: number; ai: string }>>({})
   useEffect(() => {
     if (!encoded) return
-    if (playingFps === (sentFps.current[loaded.live] ?? loaded.fps)) return
-    sentFps.current[loaded.live] = playingFps
-    castLive(loaded.live, 0, playingFps).then(() => refetchAhead(playerRef.current)).catch(() => {})
-  }, [loaded, encoded, playingFps])
+    const was = sent.current[loaded.live] ?? loaded
+    if (playingFps === was.fps && ai === was.ai) return
+    sent.current[loaded.live] = { fps: playingFps, ai }
+    castLive(loaded.live, 0, playingFps, ai).then(() => refetchAhead(playerRef.current)).catch(() => {})
+  }, [loaded, encoded, playingFps, ai])
 
   // While AI frames are asked for, say where it plays every few seconds: the
   // server draws from just past there. It answers how far ahead it has them
@@ -261,13 +267,25 @@ export default function VideoPane({
   // The light round the picture (see `PictureAura`): AI frames on screen, but out the
   // moment playback jumps, until the server has answered for the new place.
   const [light, setLight] = useState(UNLIT)
+  // Seconds of AI frames, and of AI voices, ready past what plays: it reads
+  // ahead no further than the least of them. And its last swap, for either.
+  const made = useRef({ frames: Infinity, voices: Infinity })
+  const swapped = useRef<Parameters<typeof swapDue>[2]>(null)
+  const readMade = () => setReadAhead(
+    playerRef.current, Math.min(30, Math.max(8, Math.min(made.current.frames, made.current.voices) - 6)),
+  )
+  const swapNow = (p: MediaPlayerInstance, at: number) => {
+    if (!swapDue(performance.now(), p.paused ? at : null, swapped.current)) return
+    swapped.current = { when: performance.now(), at }
+    refetchAhead(p)
+  }
   useEffect(() => {
     if (!drawing) {
       setBrowserAiShown(false)
+      made.current.frames = Infinity
       return
     }
     let live = true
-    let swapped: Parameters<typeof swapDue>[2] = null
     const tell = async () => {
       const p = playerRef.current
       if (!p || !p.state.canPlay) return
@@ -282,22 +300,77 @@ export default function VideoPane({
           return next.on === was.on && next.jumped === was.jumped && next.behind === was.behind ? was : next
         })
       }
-      setReadAhead(p, Math.min(30, Math.max(8, ready - 6)))
-      if (swap && swapDue(performance.now(), p.paused ? at : null, swapped)) {
-        swapped = { when: performance.now(), at }
-        refetchAhead(p)
-      }
+      made.current.frames = ready
+      readMade()
+      if (swap) swapNow(p, at)
     }
     // Each second: LIVE follows within one of a segment's start.
     const timer = window.setInterval(() => { void tell() }, 1000)
     return () => { live = false; window.clearInterval(timer) }
   }, [drawing, playUrl])
 
+  // The AI voices: said every couple of seconds where it plays, which keeps the
+  // server working past there; it answers how far it is, when to fetch again
+  // what was sent without them, and the lines of the AI subtitles, which go in
+  // a track of their own beside the video's.
+  const asked = readAsk(ai)
+  const voicing = encoded && Boolean(asked.dub || asked.balance)
+  const voicesUrl = encoded ? playUrl : displaySource?.url ?? ''
+  useEffect(() => {
+    made.current.voices = Infinity
+    if (!voicesUrl) return
+    const p = playerRef.current
+    const { subs } = readAsk(ai)
+    const track = subs && p ? new TextTrack({
+      id: AI_TRACK, kind: 'subtitles', language: subs === 'src' ? '' : subs,
+      label: `${subs === 'src' ? 'As spoken' : LANGUAGE[subs]} (AI)`,
+    }) : null
+    if (track) {
+      p!.textTracks.add(track)
+      track.setMode('showing')
+    }
+    const held = new Set<string>()
+    let live = true
+    let have = ''
+    let timer = 0
+    const captions = displaySource?.subtitles?.map(s => ({ url: s.proxy_url, lang: s.lang, label: s.label }))
+    const tell = async () => {
+      const p = playerRef.current
+      const at = p?.currentTime ?? 0
+      const state = await voicesState({ url: voicesUrl, position: at, ask: ai, playing: !(p?.paused ?? true), captions, have })
+      if (!live) return
+      if (state) setVoicesState(state)
+      if (p && state && 'until' in state) {
+        made.current.voices = voicing ? Math.max(0, (state.until ?? 0) - at) : Infinity
+        if (voicing) readMade()
+        if (voicing && state.swap) swapNow(p, at)
+      }
+      if (track && state?.lines) {
+        have = state.lines_at ?? ''
+        for (const { a, b, text } of state.lines) {
+          const id = `${a} ${text}`
+          if (held.has(id)) continue
+          held.add(id)
+          track.addCue(new VTTCue(a, b, text))
+        }
+      }
+      // Nothing asked, or nothing that can be: once is enough to know what may be.
+      if (ai && (!state || 'until' in state || state.setup)) timer = window.setTimeout(() => { void tell() }, 2000)
+    }
+    void tell()
+    return () => {
+      live = false
+      window.clearTimeout(timer)
+      setVoicesState(null)
+      if (track) p!.textTracks.remove(track)
+    }
+  }, [ai, voicing, voicesUrl, displaySource])
+
   // Seconds the player reads ahead: hls.js's own half minute, or little more
   // than a segment to start with while AI frames are asked for — whatever it
   // holds at the source's rate plays before them. The check-in above raises it
   // as far as the server has them drawn.
-  const readAhead = drawing ? 8 : null
+  const readAhead = drawing || voicing ? 8 : null
   const readAheadRef = useRef(readAhead)
   useEffect(() => {
     readAheadRef.current = readAhead
@@ -335,6 +408,13 @@ export default function VideoPane({
     [saved, started, seeking, waiting, drawing, light],
   )
   const [qualities, setQualities] = useState<number[]>([])
+  const textTracks = useMediaState('textTracks', playerRef)
+  const textTrack = useMediaState('textTrack', playerRef)
+  const captions = useMemo(
+    () => textTracks.filter(t => !isAi(t) && (t.kind === 'subtitles' || t.kind === 'captions'))
+      .map(t => ({ label: t.label, lang: t.language, showing: t === textTrack })),
+    [textTracks, textTrack],
+  )
   // The same two dead ends the overlays below show, for the mini-player's own compact state.
   const failed = !displaySource && !probing && !pending && !source
     ? (failure ?? planFailure)?.replace(/^All providers failed — [\w-]+: /, '') || 'No playable source'
@@ -367,12 +447,19 @@ export default function VideoPane({
       },
       waiting: () => playerRef.current?.state.waiting ?? false,
       height: () => playerRef.current?.state.quality?.height ?? 0,
+      captions,
+      showCaption: index => {
+        const list = playerRef.current?.textTracks.toArray()
+          .filter(t => !isAi(t) && (t.kind === 'subtitles' || t.kind === 'captions')) ?? []
+        for (const [i, t] of list.entries()) t.setMode(i === index ? 'showing' : 'disabled')
+        savePlayerPrefs({ subtitleLang: index === null ? null : list[index]?.language ?? null })
+      },
       frames: () => {
         const q = playerRef.current?.el?.querySelector('video')?.getVideoPlaybackQuality?.()
         return q ? { total: q.totalVideoFrames, dropped: q.droppedVideoFrames } : null
       },
     })
-  }, [paused, qualities, failed, mode, shines])
+  }, [paused, qualities, failed, mode, shines, captions])
   useEffect(() => () => setBrowserPlayerControls(null), [])
 
   // A quality picked while it plays: Auto, or the rendition closest below.
@@ -524,7 +611,9 @@ export default function VideoPane({
     // vidstack matches `preferredLang` against the track languages itself, so
     // this re-selects the chosen subtitles on each new source. Left alone when
     // the user has never picked, so the host's own `default` track still wins.
-    if (prefs.subtitleLang !== undefined) {
+    const own = p.textTracks.getById(AI_TRACK)
+    if (own) own.setMode('showing')
+    else if (prefs.subtitleLang !== undefined) {
       p.textTracks.preferredLang = prefs.subtitleLang
     }
     // A freshly loaded source restarts the save throttle.
@@ -589,6 +678,9 @@ export default function VideoPane({
           // which would be remembered as captions turned off.
           onMediaTextTrackChangeRequest={({ index, mode }) => {
             const picked = mode === 'showing' ? playerRef.current?.textTracks[index] : null
+            if (isAi(picked)) return
+            // Another picked in the player's own menu, or none: not the AI ones any more.
+            if (readAsk(ai).subs) pickVoices(ep, { subs: '' })
             savePlayerPrefs({ subtitleLang: picked?.language ?? null })
           }}
           // In a series, Next comes after it instead.

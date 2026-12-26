@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
@@ -12,6 +13,8 @@ router = APIRouter()
 
 _LISTS = ("watchlist", "favourites")
 _PREF_KEYS = ("player", "playlist_collapsed", "library_layout", "check_sources")
+#: The AI voices picked for a series, one preference each.
+_VOICES_KEY = re.compile(r"ai_voices:[^/]{1,300}")
 
 
 class PrefBody(BaseModel):
@@ -102,10 +105,20 @@ async def batch(body: BatchBody) -> dict[str, str]:
     return {"status": "ok"}
 
 
+def _known(key: str) -> None:
+    if key not in _PREF_KEYS and not _VOICES_KEY.fullmatch(key):
+        raise HTTPException(status_code=400, detail=f"Unknown preference: {key}")
+
+
+@router.get("/library/preferences/{key}")
+async def get_preference(key: str) -> dict[str, Any]:
+    _known(key)
+    return {"value": await asyncio.to_thread(library.get_pref, key)}
+
+
 @router.put("/library/preferences/{key}")
 async def put_preference(key: str, body: PrefBody) -> dict[str, str]:
-    if key not in _PREF_KEYS:
-        raise HTTPException(status_code=400, detail=f"Unknown preference: {key}")
+    _known(key)
     await asyncio.to_thread(library.set_pref, key, body.value)
     return {"status": "ok"}
 

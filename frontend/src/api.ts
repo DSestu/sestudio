@@ -514,6 +514,8 @@ export interface StreamSource {
   /** Already known to load (a stored file the server has just read), so it
    *  is played without the check every other source gets first. */
   ready?: boolean
+  /** The languages its sound comes in, where known (a stored file's tracks). */
+  audioLangs?: string[]
   /** A GIF: played over and over. */
   loop?: boolean
 }
@@ -563,6 +565,8 @@ export async function mediaPlan(
     fps: number
     /** A stored file's audio track; the URL's own when left out. */
     audio?: number
+    /** The AI voices, as `writeAsk` writes them; '' for none. */
+    ai?: string
   },
   signal?: AbortSignal,
 ): Promise<MediaPlan> {
@@ -702,14 +706,66 @@ export async function listRenderers(): Promise<Renderer[]> {
 /** Change the quality and frame rate of a cast in progress without restarting
  *  it. *id* is "dlna" for the TV, else a Chromecast load's `live=` id. True when
  *  the TV was restarted anyway (it was playing the file itself): seek it back. */
-export async function castLive(id: string, quality: number, fps: number): Promise<boolean> {
+export async function castLive(id: string, quality: number, fps: number, ai?: string): Promise<boolean> {
   const res = await fetch(`${BASE}/cast/live`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id, quality, fps }),
+    body: JSON.stringify({ id, quality, fps, ai }),
   })
   if (!res.ok) throw new Error(`Could not change the cast: ${res.status}`)
   return Boolean((await res.json()).restarted)
+}
+
+/** Where the AI voices asked for a video are. All but the first three are
+ *  absent when nothing is asked of them, or they cannot run. */
+export interface VoicesState {
+  /** Whether each may be asked for: switched on, on a server that can. */
+  dub: boolean
+  subtitles: boolean
+  balance: boolean
+  /** Their installation, while it is not done. */
+  setup: VoicesSetup | null
+  /** Seconds until they start; null while that is not known. */
+  starts?: number | null
+  /** The second of the video they are ready up to. */
+  until?: number | null
+  done?: boolean
+  /** Fetch again what is buffered: it was sent without them. */
+  swap?: boolean
+  /** Seconds of video made in a second. */
+  speed?: number | null
+  /** The language spoken. */
+  language?: string | null
+  error?: string | null
+  /** Other programs hold the graphics card's memory, which slows them. */
+  crowded?: boolean
+  /** The graphics card cannot make them and AI frames at once. */
+  clash?: boolean
+  /** The AI subtitles, when they changed since those *have* names. */
+  lines_at?: string
+  lines?: { a: number; b: number; text: string }[]
+}
+
+/** Say where a video plays and which AI voices it is to have; null when the
+ *  server does not answer. */
+export async function voicesState(ask: {
+  url: string
+  position: number
+  ask: string
+  playing: boolean
+  captions?: { url: string; lang: string; label: string }[]
+  have?: string
+}): Promise<VoicesState | null> {
+  try {
+    const res = await fetch(`${BASE}/voices/state`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(ask),
+    })
+    return res.ok ? await res.json() : null
+  } catch {
+    return null
+  }
 }
 
 /** What a video can be played at. */
@@ -1306,9 +1362,17 @@ export async function batchLibrary(batch: LibraryBatch): Promise<void> {
 }
 
 export type PreferenceKey = 'player' | 'playlist_collapsed' | 'library_layout' | 'check_sources'
+  | `ai_voices:${string}`
+
+/** One preference, null when it was never set. */
+export async function getPreference(key: PreferenceKey): Promise<unknown> {
+  const res = await fetch(`${BASE}/library/preferences/${encodeURIComponent(key)}`)
+  if (!res.ok) throw new Error('Preference fetch failed')
+  return (await res.json()).value
+}
 
 export async function putPreference(key: PreferenceKey, value: unknown): Promise<void> {
-  await fetch(`${BASE}/library/preferences/${key}`, {
+  await fetch(`${BASE}/library/preferences/${encodeURIComponent(key)}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ value }),

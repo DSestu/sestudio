@@ -111,6 +111,8 @@ async def voices_state(body: StateRequest, request: Request) -> dict[str, Any]:
         take = sound.take(media)
         sound.want(take, ask, body.position, body.playing)
         state = sound.state(take, ask, body.position)
+        #: Other programs hold the graphics card's memory: slower.
+        state["crowded"] = engine.ENGINE.crowded
         # Both at work, and one of them too slow: the user says which goes.
         drawn = hls_builds.draw_speed(segments)
         state["clash"] = bool(

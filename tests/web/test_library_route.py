@@ -119,7 +119,16 @@ def test_library_layout_preference_roundtrip(client):
     assert client.get("/api/library").json()["library_layout"] == layout
 
 
+def test_a_series_ai_voices_are_kept_by_name(client):
+    address = "/api/library/preferences/ai_voices:夜空-erased"
+    assert client.get(address).json() == {"value": None}
+    assert client.put(address, json={"value": "fr,0,en"}).status_code == 200
+    assert client.get(address).json() == {"value": "fr,0,en"}
+
+
 def test_preferences_invalid_key_400(client):
+    assert client.get("/api/library/preferences/bogus").status_code == 400
+    assert client.get("/api/library/preferences/ai_voices:").status_code == 400
     assert (
         client.put("/api/library/preferences/bogus", json={"value": 1}).status_code
         == 400
