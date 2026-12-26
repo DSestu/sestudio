@@ -6,7 +6,7 @@
 # Each worktree gets its own fixed port, so several previews can run side by side.
 set -euo pipefail
 
-MAIN=/mnt/d/projets_python_ssd/Sencrop/perso/fstream_downloader
+MAIN=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 LIVE_CFG=/mnt/c/Users/david/.config/sestudio
 ROOT=$(git rev-parse --show-toplevel)
 NAME=$(basename "$ROOT")

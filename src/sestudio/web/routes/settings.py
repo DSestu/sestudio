@@ -25,6 +25,7 @@ from sestudio.config import (
 from sestudio.dlna import _local_ipv4s
 from sestudio.downloader import js_runtime
 from sestudio.logging_config import LOG_BUFFER
+from sestudio.voices import engine as voices_engine
 from sestudio.watchers.models import interval_source
 
 router = APIRouter()
@@ -54,6 +55,10 @@ class SettingsBody(BaseModel):
     allow_file_deletion: bool | None = None
     frame_interpolation: bool | None = None
     ai_max_hold: int | None = Field(default=None, ge=0, le=4)
+    ai_dubbing: bool | None = None
+    ai_subtitles: bool | None = None
+    ai_balance: bool | None = None
+    ai_prepare_new: bool | None = None
     ytmusic_cookies: str | None = None
     twitch_auth_token: str | None = None
     station_fps: int | None = Field(default=None, ge=10, le=30)
@@ -130,6 +135,9 @@ async def get_settings(request: Request) -> dict[str, Any]:
 async def put_settings(body: SettingsBody, request: Request) -> dict[str, Any]:
     pulls: list[tuple[str, int]] = []
     cfg = update_config(lambda cfg: _apply_settings(cfg, body, request, pulls))
+    if body.ai_dubbing or body.ai_subtitles or body.ai_balance:
+        # The first of them switched on fetches what all of them need.
+        await asyncio.to_thread(voices_engine.setup_if_needed)
     for source, latest in pulls:
         await asyncio.to_thread(_pull_forward, source, latest)
     return _public(cfg, request)
@@ -221,11 +229,27 @@ def _apply_settings(cfg, body: SettingsBody, request: Request, pulls: list) -> N
         cfg.allow_file_deletion = body.allow_file_deletion
     if body.frame_interpolation is not None:
         cfg.frame_interpolation = body.frame_interpolation
+    for name in ("ai_dubbing", "ai_subtitles", "ai_balance", "ai_prepare_new"):
+        if (on := getattr(body, name)) is not None:
+            setattr(cfg, name, on)
     if body.ai_max_hold is not None and body.ai_max_hold != cfg.ai_max_hold:
         cfg.ai_max_hold = body.ai_max_hold
         # Drawn with the old one: forgotten, so what plays is drawn again.
         for media in list(hls_builds.DRAWN.built):
             hls_builds.DRAWN.call_off(media)
+
+
+@router.get("/settings/voices")
+async def get_voices() -> dict[str, Any]:
+    """AI voices: whether this machine can, the setup's progress, its size."""
+    return await asyncio.to_thread(voices_engine.info)
+
+
+@router.post("/settings/voices/setup")
+async def post_voices_setup() -> dict[str, Any]:
+    """Install AI voices again; the models already here are kept."""
+    await asyncio.to_thread(voices_engine.setup, True)
+    return await asyncio.to_thread(voices_engine.info)
 
 
 @router.get("/settings/ai")

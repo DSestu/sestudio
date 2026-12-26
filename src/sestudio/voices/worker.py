@@ -1,0 +1,801 @@
+"""The models behind AI voices and subtitles, in a process of their own.
+
+Run by :mod:`sestudio.voices.engine` in the runtime it installs, never imported by
+the server: PyTorch and gigabytes of weights stay out of it, a crash in there
+leaves playback going, and stopping the process gives all the GPU's memory back.
+
+It reads one JSON request a line on stdin and answers one JSON line each on
+stdout. One at a time, on one thread: a compiled model belongs to the thread that
+compiled it. When stdin closes, the server is gone, and so is this.
+
+A *span* is the unit of work: some seconds of a video's sound, cut at a silence.
+First it is taken apart (voices, background, lines, their translation), which is
+quick; then its lines are said again by the same voices, which is not. Two steps,
+so that subtitles are there when the voices are late.
+"""
+
+from __future__ import annotations
+
+import argparse
+import difflib
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import traceback
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+SR = 44100
+LANGUAGES = {"fr": "French", "en": "English"}
+#: Said before a line of a few words, which alone comes out garbled or in
+#: another voice; then cut off.
+LEAD_IN = {"fr": "Écoute-moi bien.", "en": "Listen to me carefully."}
+#: Speakers closer than this (cosine) are one.
+SAME_VOICE = 0.32
+
+#: GPU memory everything but the translator takes, and the translator, in GB:
+#: measured on an RTX 4090. What does not fit goes to the processor: past the
+#: GPU's own memory, Windows swaps it and each step takes twenty times longer.
+VOICES_NEED = 13.5
+TRANSLATOR_NEED = 5.6
+TRANSLATOR_LAYERS = 33
+
+A: argparse.Namespace
+_models: dict[str, Any] = {}
+
+
+def bare(text: str) -> str:
+    return re.sub(r"[\W_]", "", text)
+
+
+def words(text: str) -> list[str]:
+    return re.sub(r"[^\w ]", " ", text.lower()).split()
+
+
+def loudness(x: np.ndarray) -> float:
+    """In dB, of the louder half: a pause does not make a line quieter."""
+    if not len(x):
+        return -99.0
+    return 20 * np.log10(np.sqrt(np.mean(np.sort(x**2)[len(x) // 2 :])) + 1e-6)
+
+
+def resample(x: np.ndarray, rate: int, to: int) -> np.ndarray:
+    import torch
+    import torchaudio
+
+    y = torch.from_numpy(np.ascontiguousarray(x, dtype=np.float32))
+    return torchaudio.functional.resample(y, rate, to).numpy()
+
+
+# --- the models, each loaded on first use ---------------------------------------
+
+
+def separator() -> Any:
+    if "separate" not in _models:
+        os.environ["TORCH_HOME"] = str(A.models / "torch")
+        from demucs.pretrained import get_model
+
+        _models["separate"] = get_model("htdemucs").cuda().eval()
+    return _models["separate"]
+
+
+def vad() -> Any:
+    if "vad" not in _models:
+        from silero_vad import load_silero_vad
+
+        _models["vad"] = load_silero_vad()
+    return _models["vad"]
+
+
+def speaker() -> Any:
+    if "speaker" not in _models:
+        from speechbrain.inference.speaker import EncoderClassifier
+        from speechbrain.utils.fetching import LocalStrategy
+
+        at = str(A.models / "ecapa")
+        _models["speaker"] = EncoderClassifier.from_hparams(
+            at, savedir=at, run_opts={"device": "cuda"},
+            local_strategy=LocalStrategy.NO_LINK,
+        )  # fmt: skip
+    return _models["speaker"]
+
+
+def listener() -> Any:
+    if "listen" not in _models:
+        import torch
+        from qwen_asr import Qwen3ASRModel
+
+        how = {"dtype": torch.bfloat16, "device_map": "cuda:0"}
+        _models["listen"] = Qwen3ASRModel.from_pretrained(
+            str(A.models / "asr"),
+            max_new_tokens=256,
+            forced_aligner=str(A.models / "align"),
+            forced_aligner_kwargs=how,
+            **how,
+        )
+    return _models["listen"]
+
+
+def voice() -> Any:
+    if "speak" not in _models:
+        from voxcpm import VoxCPM
+
+        _models["speak"] = VoxCPM.from_pretrained(
+            str(A.models / "vox"), load_denoiser=False, optimize=True
+        )
+    return _models["speak"]
+
+
+def free_memory() -> float:
+    """Of the GPU, in GB. Asked of the driver: under Windows PyTorch is told of
+    memory that other programs hold."""
+    out = subprocess.run(
+        ["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+        capture_output=True, text=True, timeout=10, check=True,
+    ).stdout  # fmt: skip
+    return int(out.split()[0]) / 1024
+
+
+def translator() -> str:
+    """The address of the translator, a llama.cpp server started here."""
+    if "translate" not in _models:
+        with __import__("socket").socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        gguf = next((A.models / "mt").glob("*.gguf"))
+        _models["llama"] = subprocess.Popen(
+            [str(A.llama), "-m", str(gguf), "-c", "2048", "-np", "1"]
+            + (["-ngl", str(A.layers)] if A.layers else ["--device", "none"])
+            + ["--host", "127.0.0.1", "--port", str(port)],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        url = f"http://127.0.0.1:{port}"
+        until = time.time() + 120
+        while True:
+            try:
+                urllib.request.urlopen(f"{url}/health", timeout=2)
+                break
+            except OSError as exc:
+                if time.time() > until or _models["llama"].poll() is not None:
+                    raise RuntimeError("the translator did not start") from exc
+                time.sleep(0.3)
+        _models["translate"] = url
+    return _models["translate"]
+
+
+def print_of(clip: np.ndarray) -> np.ndarray:
+    """What *clip* (16 kHz) sounds like: two of one speaker are close."""
+    import torch
+
+    clip = np.pad(clip, (0, max(0, 8000 - len(clip))))
+    with torch.no_grad():
+        found = speaker().encode_batch(
+            torch.from_numpy(np.ascontiguousarray(clip))[None]
+        )
+        return torch.nn.functional.normalize(found[0, 0], dim=0).cpu().numpy()
+
+
+# --- one span -------------------------------------------------------------------
+
+
+class Media:
+    """What is remembered of a video from one span to the next."""
+
+    def __init__(self) -> None:
+        self.language: str | None = None
+        self.said: list[str] = []
+        #: Lines heard so far, as voice samples: (start, clip, print, speaker).
+        self.bank: list[tuple[float, np.ndarray, np.ndarray, int]] = []
+        #: Per speaker, the sum of its prints.
+        self.speakers: list[np.ndarray] = []
+        #: Per language, a dubbed line that runs past its span, and where from.
+        self.tails: dict[str, tuple[float, np.ndarray]] = {}
+
+
+MEDIA: dict[str, Media] = {}
+
+
+def separate(mix: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The voices of *mix* (2×n), and the rest."""
+    import torch
+    from demucs.apply import apply_model
+
+    model = separator()
+    with torch.no_grad():
+        w = torch.from_numpy(mix)
+        m, s = w.mean(), w.std() + 1e-8
+        stems = apply_model(
+            model, ((w - m) / s)[None].cuda(), device="cuda", split=True, overlap=0.1
+        )[0]
+        voices = (stems[model.sources.index("vocals")] * s + m).cpu().numpy()
+    return voices, mix - voices
+
+
+def speech(
+    v16: np.ndarray, gap: int, longest: float = 1e9
+) -> list[tuple[float, float]]:
+    import torch
+    from silero_vad import get_speech_timestamps
+
+    found = get_speech_timestamps(
+        torch.from_numpy(v16), vad(), min_silence_duration_ms=gap, speech_pad_ms=80,
+        max_speech_duration_s=longest, min_speech_duration_ms=200,
+    )  # fmt: skip
+    return [(x["start"] / 16000, x["end"] / 16000) for x in found]
+
+
+def cut_point(
+    talk: list[tuple[float, float]], cues: list | None, length: float
+) -> float:
+    """Where to end a span of *length* seconds: in a silence, and between cues,
+    so that no line is cut in two. The whole of it when somebody never stops."""
+    edges = [b for b, a in zip([0.0, *(b for _, b in talk)], [*(a for a, _ in talk), length])
+             if a - b > 0.25]  # fmt: skip
+    if not talk or length - talk[-1][1] > 0.4:
+        at = length
+    else:
+        late = [b + 0.12 for b in edges if b > length * 0.4]
+        at = late[-1] if late else length
+    for a, b, _text in sorted(cues or [], reverse=True):
+        if a < at < b and a > length * 0.4:
+            at = a - 0.02
+    return at
+
+
+def from_cues(cues: list, talk: list[tuple[float, float]], end: float) -> list[list]:
+    """Lines from subtitles that exist already, moved onto the speech they go
+    with. A cue nobody speaks under is a sign or a title."""
+    units: list[list] = []
+    for a, b, text in cues:
+        text = re.sub(r"<[^>]*>|\{[^}]*\}", "", text).strip()
+        if a >= end or b <= 0 or not re.search(r"\w", text):
+            continue
+        on = [
+            (max(p, a - 0.3), min(q, b + 0.3))
+            for p, q in talk
+            if min(q, b) - max(p, a) > 0.1
+        ]
+        if sum(q - p for p, q in on) < 0.25:
+            continue
+        a, b = max(0.0, on[0][0]), min(end, on[-1][1])
+        parts = [text]
+        if re.match(r"\s*[-–]", text):  # "- one\n- two" is two speakers
+            parts = [
+                p.strip() for p in re.split(r"(?:^|\n)\s*[-–]\s*", text) if p.strip()
+            ]
+        total, t = sum(map(len, parts)), a
+        for p in parts:
+            e = t + (b - a) * len(p) / total
+            units.append([t, e, " ".join(p.split())])
+            t = e
+    units.sort()
+    for p, q in zip(units, units[1:]):
+        p[1] = max(p[0] + 0.2, min(p[1], q[0]))
+    return units
+
+
+def heard(media: Media, v16: np.ndarray, names: list[str]) -> list[list]:
+    """Lines from listening: one a sentence, timed by its words."""
+    asr = listener()
+    spans = speech(v16, 500, 12)
+    if not spans:
+        return []
+    clips = [v16[int(a * 16000) : int(b * 16000)] for a, b in spans]
+    if media.language is None:
+        # Locked for the whole video by its longest clips: guessed for each, a
+        # shout is now Korean, now Chinese.
+        votes = [
+            r.language
+            for r in asr.transcribe(
+                audio=[(c, 16000) for c in sorted(clips, key=len)[-4:]], language=None
+            )
+        ]
+        best = max(set(votes), key=votes.count)
+        if sum(map(len, clips)) > 6 * 16000:
+            media.language = best
+    language = media.language or best
+    found: list[Any] = []
+    for i in range(0, len(clips), 8):
+        found += asr.transcribe(
+            audio=[(c, 16000) for c in clips[i : i + 8]],
+            context=" ".join(names),
+            language=language,
+            return_time_stamps=True,
+        )
+    units: list[list] = []
+    for i, ((a, b), r) in enumerate(zip(spans, found)):
+        if sum(n in r.text for n in names) >= 3:  # reading the hint back
+            r = asr.transcribe(
+                audio=(clips[i], 16000), language=language, return_time_stamps=True
+            )[0]
+        marks = [(bare(k.text), k.start_time, k.end_time) for k in r.time_stamps or []]
+        j = 0
+        for x in re.split(r"(?<=[。！？])|(?<=[a-z,]{2}[.!?])\s+", r.text):
+            if not x or not bare(x):
+                continue
+            left, first = len(bare(x)), j
+            while j < len(marks) and left > 0:
+                left -= len(marks[j][0])
+                j += 1
+            if j > first:
+                start = a + marks[first][1]
+                stop = min(b, a + marks[j - 1][2] + 0.1)
+                units.append([start, max(start + 0.35, stop), x.strip()])
+            elif units:
+                units[-1][2] += " " + x.strip()
+    return units
+
+
+def told_apart(
+    media: Media, at: float, units: list[list], v16: np.ndarray
+) -> list[dict[str, Any]]:
+    """*units* with who says each, joined where one person goes on talking."""
+    clips = [
+        v16[int(max(0, a - 0.05) * 16000) : int((b + 0.05) * 16000)]
+        for a, b, _ in units
+    ]
+    prints = [print_of(c) if len(c) > 6400 else None for c in clips]
+    who: list[int | None] = []
+    for (a, b, _), p in zip(units, prints):
+        if p is None:
+            who.append(None)
+            continue
+        close = [float(p @ s / np.linalg.norm(s)) for s in media.speakers]
+        best = int(np.argmax(close)) if close else -1
+        # A short clip's print is rough: only a long one is somebody new.
+        if best < 0 or (b - a >= 1.2 and close[best] < SAME_VOICE):
+            media.speakers.append(p.copy())
+            best = len(media.speakers) - 1
+        elif b - a >= 1.2:
+            media.speakers[best] += p
+        who.append(best)
+    lines: list[dict[str, Any]] = []
+    spaced = media.language not in ("Japanese", "Chinese", "Cantonese")
+    for i, (a, b, text) in enumerate(units):
+        k = who[i]
+        if k is None:  # too short to tell: whoever is nearest in time
+            near = [j for j in range(len(units)) if who[j] is not None]
+            k = who[min(near, key=lambda j: abs(units[j][0] - a))] if near else 0
+        p = lines[-1] if lines else None
+        if (
+            p
+            and p["who"] == k
+            and a - p["b"] < 0.6
+            and b - p["a"] < 9
+            and (
+                p["b"] - p["a"] < 1.5
+                or b - a < 1.5
+                or not re.search(r"[.!?…。！？]$", p["src"])
+            )
+        ):
+            p["b"] = b
+            p["src"] += (" " if spaced else "") + text
+        else:
+            lines.append({"a": a, "b": b, "who": k, "src": text})
+    for line in lines:
+        clip = v16[int(line["a"] * 16000) : int(line["b"] * 16000)]
+        line["clip"], line["print"] = clip, print_of(clip)
+        media.bank.append((at + line["a"], clip, line["print"], line["who"]))
+    # shortcut: the last ten minutes or so of lines; more only slows the search.
+    del media.bank[:-240]
+    return lines
+
+
+def sample_of(media: Media, at: float, line: dict[str, Any]) -> np.ndarray:
+    """What to clone a line's voice from: the line itself, then the lines that
+    sound most like it, until there are two seconds — four for a short one."""
+    own = line["clip"]
+    long = len(own) / 16000
+    parts = [own] if long > 0.8 else []
+    have = sum(map(len, parts)) / 16000
+    others = sorted(
+        (b for b in media.bank if b[0] != at + line["a"] and len(b[1]) > 1.2 * 16000),
+        key=lambda b: (
+            float(b[2] @ line["print"])
+            + (0.1 if b[3] == line["who"] else 0)
+            - 0.002 * abs(b[0] - at - line["a"])
+        ),
+        reverse=True,
+    )
+    for _a, clip, seen, _who in others:
+        if have >= (2 if long >= 2 else 4) or (
+            parts and float(seen @ line["print"]) < 0.3
+        ):
+            break
+        parts.append(clip)
+        have += len(clip) / 16000
+    gap = np.zeros(3200, np.float32)
+    joined = np.concatenate([x for p in reversed(parts or [own]) for x in (p, gap)])
+    return joined[-12 * 16000 :]
+
+
+def translate(text: str, before: list[str], to: str, names: dict[str, str]) -> str:
+    glossary = "".join(f"{a} 翻译成 {b}\n" for a, b in names.items() if a in text)
+    context = "\n".join(before)
+    language = LANGUAGES[to]
+    ask = f"参考下面的翻译：\n{glossary}\n" if glossary else ""
+    if context:
+        ask += (
+            f"{context}\n参考上面的信息，把下面的文本翻译成{language}，"
+            f"注意不需要翻译上文，也不要额外解释：\n{text}"
+        )
+    else:
+        ask += (
+            f"Translate the following segment into {language}, "
+            f"without additional explanation.\n\n{text}"
+        )
+    body = {
+        "messages": [{"role": "user", "content": ask}],
+        "temperature": 0,
+        "max_tokens": 200,
+    }
+    request = urllib.request.Request(
+        translator() + "/v1/chat/completions",
+        json.dumps(body).encode(),
+        {"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=60) as r:
+        said = json.load(r)["choices"][0]["message"]["content"]
+    return " ".join(said.split())
+
+
+class Speaker:
+    """Says lines in a language with cloned voices."""
+
+    def __init__(self, language: str, work: Path) -> None:
+        self.language = language
+        self.model = voice()
+        self.rate = self.model.tts_model.sample_rate
+        self.sample = work / f"sample-{os.getpid()}.wav"
+
+    def say(self, text: str) -> np.ndarray:
+        made = self.model.generate(
+            text=text, reference_wav_path=str(self.sample),
+            cfg_value=2.0, inference_timesteps=10,
+        )  # fmt: skip
+        return np.asarray(made, np.float32).reshape(-1)
+
+    def trim(self, y: np.ndarray) -> np.ndarray:
+        loud = np.where(np.abs(y) > 0.006)[0]
+        if not len(loud):
+            return y[:0]
+        y = y[
+            max(0, loud[0] - int(0.02 * self.rate)) : loud[-1] + int(0.05 * self.rate)
+        ].copy()
+        n = min(len(y) // 4, int(0.008 * self.rate))
+        if n:
+            y[:n] *= np.linspace(0, 1, n)
+            y[-n:] *= np.linspace(1, 0, n)
+        return y
+
+    def hear(self, y: np.ndarray, marks: bool = False) -> Any:
+        heard = np.pad(resample(y, self.rate, 16000), 4800)
+        return listener().transcribe(
+            audio=(heard, 16000), language=LANGUAGES[self.language],
+            return_time_stamps=marks,
+        )[0]  # fmt: skip
+
+    @staticmethod
+    def match(want: str, got: str) -> float:
+        return difflib.SequenceMatcher(
+            None, "".join(words(want)), "".join(words(got))
+        ).ratio()
+
+    def led(self, text: str) -> tuple[np.ndarray | None, float]:
+        """*text* said after :data:`LEAD_IN`, which is then cut off at the
+        quietest point between the two."""
+        lead = LEAD_IN[self.language]
+        y = self.say(f"{lead} {text}")
+        marks = [k for k in self.hear(y, True).time_stamps or [] if words(k.text)]
+        n = len(words(lead))
+        if len(marks) <= n:
+            return None, 0.0
+        a = int(max(0, marks[n - 1].end_time - 0.35) * self.rate)
+        b = int(max(a / self.rate + 0.06, marks[n].start_time - 0.25) * self.rate)
+        q = int(0.03 * self.rate)
+        at = min(
+            range(a, max(a + 1, b), q // 2),
+            key=lambda i: (
+                float(np.abs(y[i : i + q]).mean()) if len(y[i : i + q]) else 9
+            ),
+        )
+        got = " ".join(k.text for k in marks[n:])
+        return self.trim(y[at + q // 2 :]), self.match(text, got)
+
+    def line(
+        self, text: str, sample: np.ndarray, room: float, tries: int
+    ) -> np.ndarray | None:
+        """*text* in the voice of *sample* (16 kHz), to fit in *room* seconds:
+        the best of up to *tries*, each listened to again."""
+        import soundfile as sf
+
+        sf.write(self.sample, sample, 16000)
+        short = len(words(text)) <= 3
+        target = print_of(sample) if tries > 1 else None
+        best: tuple[float, np.ndarray] | None = None
+        for n in range(tries + 1):
+            if n == tries and best is not None:
+                break
+            if short and n % 2 == 0:
+                y, ok = self.led(text)
+            else:
+                y = self.trim(self.say(text))
+                ok = 1.0
+                if tries > 1 and len(y):
+                    ok = self.match(text, self.hear(y).text)
+            if y is None or len(y) < 0.12 * self.rate:
+                continue
+            long = max(0.0, len(y) / self.rate / room - 1.2)
+            same = 1.0
+            if target is not None:
+                same = float(print_of(resample(y, self.rate, 16000)) @ target)
+            score = ok + 0.8 * same - 0.5 * long
+            if best is None or score > best[0]:
+                best = (score, y)
+            if ok > 0.85 and same > (0.3 if short else 0.35) and not long:
+                break
+        return None if best is None else best[1]
+
+    def fitted(self, y: np.ndarray, room: float) -> np.ndarray:
+        """*y* at 44.1 kHz, said faster when it is longer than *room*."""
+        import imageio_ffmpeg
+
+        faster = min(max(len(y) / self.rate / room, 1.0), 1.35)
+        if faster < 1.02:
+            return resample(y, self.rate, SR)
+        out = subprocess.run(
+            [imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-f", "f32le"]
+            + ["-ar", str(self.rate), "-ac", "1", "-i", "pipe:0", "-af"]
+            + [f"atempo={faster:.3f}", "-ar", str(SR), "-f", "f32le", "pipe:1"],
+            input=y.astype("<f4").tobytes(),
+            capture_output=True,
+            check=True,
+        ).stdout
+        return np.frombuffer(out, "<f4").copy()
+
+
+def dubbed(
+    media: Media, at: float, lines: list[dict[str, Any]], language: str,
+    voices: np.ndarray, background: np.ndarray, tries: int, work: Path,
+) -> np.ndarray:  # fmt: skip
+    """The voices of a span, its lines said in *language*, and everything that
+    is not a line (a sigh, a cry) kept."""
+    n = voices.shape[1]
+    out = np.zeros((2, n + 20 * SR), np.float32)
+    keep = np.ones(n, np.float32)
+    left = media.tails.pop(language, None)
+    if left and abs(left[0] - at) < 0.05:
+        out[:, : len(left[1])] += left[1][: out.shape[1]]
+    who = Speaker(language, work)
+    for i, line in enumerate(lines):
+        a, b = int(line["a"] * SR), int(line["b"] * SR)
+        own = voices[:, a:b].mean(0)
+        if loudness(own) < -50:  # nobody speaks here
+            continue
+        until = lines[i + 1]["a"] if i + 1 < len(lines) else n / SR + 0.3
+        room = max(line["b"] - line["a"], until - line["a"] - 0.05)
+        y = who.line(line[language], sample_of(media, at, line), room, tries)
+        if y is None:
+            continue
+        y = who.fitted(y, room)
+        under = background[:, a : a + len(y)].mean(0)
+        aim = max(loudness(own), min(loudness(under) + 4, loudness(own) + 8))
+        y = y * min(10 ** ((aim - loudness(y)) / 20), 6)
+        out[:, a : a + len(y)] += y[: out.shape[1] - a]
+        keep[a:b] = 0
+    window = np.hanning(883)
+    keep = np.convolve(keep, window / window.sum(), "same").astype(np.float32)
+    out[:, :n] += voices * keep
+    tail = out[0, n:]
+    if np.abs(tail).max() > 1e-4:
+        media.tails[language] = (
+            at + n / SR,
+            tail[: np.nonzero(tail)[0][-1] + 1].copy(),
+        )
+    return out[:, :n]
+
+
+def _sound(path: str | Path) -> np.ndarray:
+    import soundfile as sf
+
+    y, rate = sf.read(path, dtype="float32", always_2d=True)
+    if rate != SR:
+        raise ValueError(f"{SR} Hz expected")
+    return y.T if y.shape[1] == 2 else np.repeat(y.T[:1], 2, 0)
+
+
+def _write(work: str, at: float, what: str, y: np.ndarray) -> None:
+    """`<start in ms>-<what>.wav`, whole or not there."""
+    import soundfile as sf
+
+    out = Path(work) / f"{round(at * 1000):09d}-{what}.wav"
+    part = out.with_suffix(".part")
+    sf.write(part, np.clip(y, -1, 1).T, SR, subtype="PCM_16", format="WAV")
+    part.replace(out)
+
+
+def span(
+    media: str, work: str, src: str, at: float, pre: float = 0.0, last: bool = False,
+    cues: list | None = None, cues_in: str | None = None, names: dict | None = None,
+    to: list[str] | None = None, text: bool = True,
+) -> dict[str, Any]:  # fmt: skip
+    """Take a span of *media* apart: its voices, the rest, and with *text* its
+    lines, translated into each language of *to*.
+
+    *src* is its sound, from *pre* seconds before *at* on. *cues*: subtitles that
+    exist, [start, end, text] on the video's clock, in the language *cues_in*.
+    Says where the span ends, which is where the next one is to start: the end of
+    *src* when it is the *last*, or runs into one that is done.
+    """
+    to, names = to or [], names or {}
+    known = MEDIA.setdefault(media, Media())
+    mix = _sound(src)
+    voices, background = separate(mix)
+    skip = int(pre * SR)
+    voices, background = voices[:, skip:], background[:, skip:]
+    v16 = resample(voices.mean(0), SR, 16000)
+    length = voices.shape[1] / SR
+    talk = speech(v16, 150)
+    mine = None if cues is None else [[a - at, b - at, t] for a, b, t in cues]
+    n = int((length if last else cut_point(talk, mine, length)) * SR)
+    end = n / SR
+    voices, background, v16 = voices[:, :n], background[:, :n], v16[: int(end * 16000)]
+    lines: list[dict[str, Any]] = []
+    if text:
+        if mine is not None:
+            units = from_cues([c for c in mine if c[0] < end - 0.1], talk, end)
+        else:
+            units = heard(known, v16, list(names))
+        lines = told_apart(known, at, units, v16)
+        spoken = cues_in or known.language or ""
+        for line in lines:
+            for g in to:
+                same = spoken in (g, LANGUAGES[g])
+                line[g] = (
+                    line["src"]
+                    if same
+                    else translate(line["src"], known.said[-5:], g, names)
+                )
+            known.said.append(line["src"])
+        del known.said[:-5]
+    _write(work, at, "voices", voices)
+    _write(work, at, "background", background)
+    return {
+        "to": round(at + end, 4),
+        "language": cues_in or known.language,
+        "lines": [
+            {
+                "a": round(at + x["a"], 2),
+                "b": round(at + x["b"], 2),
+                "who": x["who"],
+                **{k: x[k] for k in ("src", *to)},
+            }
+            for x in lines
+        ],
+    }
+
+
+def say(
+    media: str, work: str, at: float, lines: list[dict[str, Any]], to: str,
+    tries: int = 1,
+) -> dict[str, Any]:  # fmt: skip
+    """The *lines* of a span already taken apart, said in the language *to*."""
+    known = MEDIA.setdefault(media, Media())
+    stem = f"{round(at * 1000):09d}"
+    voices = _sound(Path(work) / f"{stem}-voices.wav")
+    background = _sound(Path(work) / f"{stem}-background.wav")
+    v16 = resample(voices.mean(0), SR, 16000)
+    own = []
+    for line in lines:
+        a, b = line["a"] - at, line["b"] - at
+        clip = v16[int(a * 16000) : int(b * 16000)]
+        own.append({**line, "a": a, "b": b, "clip": clip, "print": print_of(clip)})
+    heard_at = {round(b[0], 1) for b in known.bank}
+    # Taken apart by a process since stopped: its voices are not in the bank.
+    known.bank += [
+        (at + x["a"], x["clip"], x["print"], x["who"])
+        for x in own
+        if round(at + x["a"], 1) not in heard_at
+    ]
+    made = dubbed(known, at, own, to, voices, background, tries, Path(work))
+    _write(work, at, to, made)
+    return {}
+
+
+def translate_lines(
+    lines: list[dict[str, Any]], to: str, language: str | None = None
+) -> dict[str, Any]:
+    """*lines* written down already, in one more language."""
+    said, before = [], []
+    for line in lines:
+        same = language in (to, LANGUAGES[to])
+        said.append(
+            line["src"] if same else translate(line["src"], before[-5:], to, {})
+        )
+        before.append(line["src"])
+    return {"said": said}
+
+
+def warm(parts: list[str]) -> dict[str, Any]:
+    """Load models before they are needed. The voice is compiled as it first
+    speaks, which takes a minute or two."""
+    took = {}
+    for part in parts:
+        clock = time.time()
+        if part == "separate":
+            separate(
+                np.random.default_rng(0).normal(0, 0.01, (2, SR)).astype(np.float32)
+            )
+            vad()
+            speaker()
+        elif part == "listen":
+            listener()
+        elif part == "translate":
+            translator()
+        elif part == "speak":
+            who = Speaker("en", A.work)
+            t = np.arange(3 * 16000) / 16000
+            hum = 0.1 * np.sin(2 * np.pi * 150 * t) * (1 + np.sin(2 * np.pi * 3 * t))
+            __import__("soundfile").write(who.sample, hum.astype(np.float32), 16000)
+            for text in ("Hello, how are you today?", "Good morning."):
+                who.say(text)
+        took[part] = round(time.time() - clock, 1)
+    # The translator did not fit on the graphics card beside the rest.
+    return {"took": took, "crowded": A.layers < 99}
+
+
+def forget(media: str) -> dict[str, Any]:
+    MEDIA.pop(media, None)
+    return {}
+
+
+OPS = {
+    "span": span,
+    "say": say,
+    "translate": translate_lines,
+    "warm": warm,
+    "forget": forget,
+}
+
+
+def main() -> None:
+    global A
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--models", type=Path, required=True)
+    parser.add_argument("--llama", type=Path, required=True)
+    parser.add_argument("--work", type=Path, required=True)
+    A = parser.parse_args()
+    # Settled before anything is loaded, by what other programs left.
+    spare = (free_memory() - VOICES_NEED) / TRANSLATOR_NEED
+    A.layers = 99 if spare >= 1 else max(0, int(spare * TRANSLATOR_LAYERS))
+    print(f"translator layers on the GPU: {A.layers}", file=sys.stderr, flush=True)
+    # Libraries print where they like: answers go to the real stdout, and what
+    # they print to the log.
+    answers = os.fdopen(os.dup(1), "w", encoding="utf-8", buffering=1)
+    os.dup2(2, 1)
+    try:
+        for raw in sys.stdin.buffer:
+            request = json.loads(raw)
+            try:
+                found = OPS[request.pop("op")](**request)
+                answers.write(json.dumps({"ok": found}) + "\n")
+            except Exception as exc:  # noqa: BLE001 — said to the server, which goes on
+                traceback.print_exc()
+                answers.write(
+                    json.dumps({"error": f"{type(exc).__name__}: {exc}"}) + "\n"
+                )
+    finally:
+        if "llama" in _models:
+            _models["llama"].kill()
+
+
+if __name__ == "__main__":
+    main()

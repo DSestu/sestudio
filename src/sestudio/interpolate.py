@@ -366,6 +366,19 @@ def _ncnn_session() -> _NcnnSession | None:
 
 _session_cache: list[Any] = []
 _session_lock = threading.Lock()
+#: The providers of a session let go of (see :func:`release`).
+_released: list[str] = []
+#: When a frame was last drawn.
+_drew_at = [0.0]
+
+
+def release() -> None:
+    """Give back the GPU memory of a session nothing has used for a while; the
+    next frame drawn makes it again. AI voices need the room."""
+    if _session_cache and time.monotonic() - _drew_at[0] > 30:
+        with _session_lock, _run_lock:
+            _released[:] = _session_cache[0].get_providers()
+            _session_cache.clear()
 
 
 def _session() -> Any | None:
@@ -378,6 +391,7 @@ def _session() -> Any | None:
     with _session_lock:
         if not _session_cache and (session := _new_session()) is not None:
             _session_cache.append(session)
+            _released.clear()
     return _session_cache[0] if _session_cache else None
 
 
@@ -791,6 +805,7 @@ def setup() -> None:
     if _setup["step"] in _BUSY:
         return
     _session_cache.clear()
+    _released.clear()
     _costs.clear()
     if "onnxruntime" not in sys.modules:
         for folder in (config_dir() / "runtime").glob(f"{runtime_dir().name}*"):
@@ -852,6 +867,13 @@ def status() -> dict[str, Any]:
     if not load_config().frame_interpolation:
         return {"available": False, "provider": None, "disabled": True}
     session = _session_cache[0] if _session_cache and _costs else None
+    if session is None and _released and _costs:
+        # Let go of, not gone: it is made again when a frame is drawn.
+        return {
+            "available": True,
+            "provider": _released[0],
+            "gpu": _released[0] != "CPUExecutionProvider",
+        }
     if session is None:
         with _prepare_lock:
             now = time.monotonic()
@@ -881,6 +903,7 @@ def interpolate(a: Any, b: Any, t: float) -> Any:
     session = _session()
     assert session is not None, "interpolation is not available"
     feed = {"a": a, "b": b, "t": np.array([t], dtype=np.float32)}
+    _drew_at[0] = time.monotonic()
     with _run_lock:
         return session.run(None, feed)[0]
 

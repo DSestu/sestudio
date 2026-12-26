@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import AiHeldFrames from '../../components/AiHeldFrames'
 import AiSetupProgress from '../../components/AiSetupProgress'
-import { runAiSetup } from '../../api'
+import { getVoicesSetup, runAiSetup, runVoicesSetup } from '../../api'
 import { setBrowserQuality } from '../../browserFps'
 import { loadPlayerPrefs, qualityPref, qualityValue } from '../../playerPrefs'
-import { isSettingUp, useAiSetup } from '../../useAiSetup'
+import { isSettingUp, useAiSetup, useVoicesSetup } from '../../useAiSetup'
 import { forgetMediaOptions } from '../../useMediaOptions'
 import { Choice, RowSelect, SettingRow, SettingsGroup, ToggleRow } from './rows'
 import type { SettingsProps } from './SettingsView'
@@ -33,6 +33,7 @@ export default function Playback({ settings, onUpdate }: SettingsProps) {
       </SettingsGroup>
 
       <AiSection settings={settings} onUpdate={onUpdate} />
+      <VoicesSection settings={settings} onUpdate={onUpdate} />
     </>
   )
 }
@@ -153,6 +154,87 @@ function AiSection({ settings, onUpdate }: SettingsProps) {
           <button onClick={run} disabled={busy} className="btn btn-sm">
             {setup.step === 'idle' ? 'Set up now' : 'Reinstall'}
           </button>
+        </SettingRow>
+      )}
+    </SettingsGroup>
+  )
+}
+
+/**
+ * AI voices (docs/SPEC-ai-voices.md): one switch each for dubs, subtitles and
+ * the balance, over the one engine they share.
+ */
+function VoicesSection({ settings, onUpdate }: SettingsProps) {
+  const [setup, setSetup] = useVoicesSetup()
+  const [error, setError] = useState('')
+  const on = Boolean(settings.ai_dubbing || settings.ai_subtitles || settings.ai_balance)
+  const busy = isSettingUp(setup)
+  const refused = setup?.refused
+  const locked = !setup || Boolean(refused)
+  const [status, tone] = refused ? ['Not available', 'text-warning']
+    : busy ? ['Setting up', 'text-info']
+      : setup?.step === 'ready' ? ['Ready', 'text-success']
+        : setup?.step === 'failed' ? ['Failed', 'text-error']
+          : ['Not set up', 'text-base-content/50']
+
+  function flip(change: Partial<typeof settings>) {
+    // The server starts the setup with the first of them: asked how it goes.
+    void Promise.resolve(onUpdate(change)).then(() => getVoicesSetup()).then(setSetup, () => {})
+  }
+
+  function run() {
+    setError('')
+    runVoicesSetup().then(setSetup, (e: Error) => setError(e.message))
+  }
+
+  return (
+    <SettingsGroup
+      title="AI voices and subtitles"
+      footnote={setup && !refused && (on || busy) && (
+        <div className="flex flex-col gap-1.5">
+          {(setup.error || error) && !busy && <p className="text-error break-words">{error || setup.error}</p>}
+          <AiSetupProgress setup={setup} />
+          {setup.crowded && (
+            <p className="text-warning">
+              Other programs hold memory on the graphics card, so dubs are made more slowly. Closing them helps.
+            </p>
+          )}
+          <p>Everything is made on the server: no sound or text leaves it.</p>
+        </div>
+      )}
+    >
+      <ToggleRow
+        label="AI dubbing"
+        help="French or English, in the speakers' own voices. Off downloads nothing"
+        checked={settings.ai_dubbing === true}
+        disabled={locked && !settings.ai_dubbing}
+        onChange={ai_dubbing => flip({ ai_dubbing })}
+      />
+      <ToggleRow
+        label="AI subtitles"
+        help="What is said, or its translation, where a video has none"
+        checked={settings.ai_subtitles === true}
+        disabled={locked && !settings.ai_subtitles}
+        onChange={ai_subtitles => flip({ ai_subtitles })}
+      />
+      <ToggleRow
+        label="Voices and background"
+        help="Turn either down: clearer speech, or a song without its singer"
+        checked={settings.ai_balance === true}
+        disabled={locked && !settings.ai_balance}
+        onChange={ai_balance => flip({ ai_balance })}
+      />
+      {setup && (
+        <SettingRow
+          label="Engine"
+          help={refused ?? [setup.gpu, setup.step === 'ready' ? `${setup.size_gb} GB on the server's disk` : `Downloads ${setup.size_gb} GB once`].filter(Boolean).join(' · ')}
+        >
+          <span className={`text-xs font-medium whitespace-nowrap ${tone}`}>{status}</span>
+          {!refused && on && (
+            <button onClick={run} disabled={busy} className="btn btn-sm">
+              {setup.step === 'idle' ? 'Set up now' : 'Reinstall'}
+            </button>
+          )}
         </SettingRow>
       )}
     </SettingsGroup>

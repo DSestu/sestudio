@@ -146,6 +146,14 @@ class AppConfig:
     # repeated for up to that many frames is drawn across as one, so AI frames
     # smooth it out; held longer, it is a pause and stays still. 0, off.
     ai_max_hold: int = 4
+    # AI voices (docs/SPEC-ai-voices.md), each off by default: the first one
+    # switched on fetches 25 GB of models. A dub in the speakers' own voices,
+    # subtitles written and translated, voices apart from the background.
+    ai_dubbing: bool = False
+    ai_subtitles: bool = False
+    ai_balance: bool = False
+    # New episodes of a followed series watched with any of them are prepared.
+    ai_prepare_new: bool = False
     # Music libraries beyond the download root (SPEC-music §13.1): dicts
     # `{id, kind, label, path | url, token}`; see `sestudio.music.libraries`.
     music_libraries: list[dict] = field(default_factory=list)
@@ -288,6 +296,10 @@ def load_config() -> AppConfig:
             allow_file_deletion=bool(data.get("allow_file_deletion", False)),
             frame_interpolation=bool(data.get("frame_interpolation", False)),
             ai_max_hold=int(data.get("ai_max_hold", 4)),
+            ai_dubbing=bool(data.get("ai_dubbing", False)),
+            ai_subtitles=bool(data.get("ai_subtitles", False)),
+            ai_balance=bool(data.get("ai_balance", False)),
+            ai_prepare_new=bool(data.get("ai_prepare_new", False)),
             music_libraries=[
                 d for d in data.get("music_libraries", []) or [] if isinstance(d, dict)
             ],

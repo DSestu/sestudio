@@ -102,6 +102,12 @@ export interface AppSettings {
   /** Drawings held up to this many frames are drawn across as one by AI
    *  (anime); 0, off. */
   ai_max_hold?: number
+  /** AI voices (docs/SPEC-ai-voices.md), each off by default: dubs, subtitles,
+   *  the voices' balance with the background, new episodes prepared ahead. */
+  ai_dubbing?: boolean
+  ai_subtitles?: boolean
+  ai_balance?: boolean
+  ai_prepare_new?: boolean
   /** Server started with SESTUDIO_LAB=1: unfinished pages under #/lab are reachable. */
   lab?: boolean
   /** CallMeBot number, international form without the leading '+'. Not secret. */
@@ -1191,6 +1197,37 @@ export async function getAiSetup(): Promise<AiSetup> {
 export async function runAiSetup(): Promise<AiSetup> {
   const res = await fetch(`${BASE}/settings/ai/setup`, { method: 'POST' })
   if (!res.ok) throw new Error('AI setup failed to start')
+  return res.json()
+}
+
+/** Where the AI voices' setup is, and whether the server can run them. */
+export interface VoicesSetup {
+  enabled: boolean
+  /** "idle" before it ever ran; "runtime", "models" or "test" while it runs;
+   *  then "ready" or "failed". */
+  step: string
+  /** 0..1 while the models download, else null. */
+  progress: number | null
+  error: string | null
+  /** Why this server cannot run them, in words; null when it can. */
+  refused: string | null
+  gpu: string | null
+  /** What it takes on the server's disk. */
+  size_gb: number
+  /** The graphics card has no room for all of it, so it is slower. */
+  crowded: boolean
+}
+
+export async function getVoicesSetup(): Promise<VoicesSetup> {
+  const res = await fetch(`${BASE}/settings/voices`)
+  if (!res.ok) throw new Error('AI voices status fetch failed')
+  return res.json()
+}
+
+/** Install the AI voices again; the models already there are kept. */
+export async function runVoicesSetup(): Promise<VoicesSetup> {
+  const res = await fetch(`${BASE}/settings/voices/setup`, { method: 'POST' })
+  if (!res.ok) throw new Error('AI voices setup failed to start')
   return res.json()
 }
 
