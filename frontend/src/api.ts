@@ -1493,7 +1493,9 @@ export interface DownloadedFile {
   disc?: number
   /** Seconds. A video's is absent until it has been read; 0 when it does not say. */
   duration?: number
-  /** Audio files only: the stable track id and its tags. */
+  /** Set on a file with sound only (docs/SPEC-media-listen.md). */
+  kind?: 'audio'
+  /** Audio files only: its tags, and the stable track id of one Music lists. */
   id?: string
   artist?: string
   album?: string

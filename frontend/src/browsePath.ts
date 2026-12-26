@@ -21,7 +21,7 @@ export function crumbsOf(path: string): { name: string; path: string }[] {
 }
 
 /** What `GET /storages/{id}/browse` lists for a file. */
-export interface BrowseFile { name: string; size: number; mtime: number; path: string }
+export interface BrowseFile { name: string; size: number; mtime: number; path: string; kind?: 'audio' }
 
 /** The key a file plays, casts and deletes by: `local` keeps its bare path, any other storage prefixes its id. */
 export const mediaKey = (storage: string, path: string): string => (storage === 'local' ? path : `${storage}:${path}`)
@@ -37,8 +37,12 @@ export function browseFile(storage: string, f: BrowseFile): DownloadedFile {
     lang: '',
     size: f.size,
     mtime: f.mtime,
+    ...(f.kind && { kind: f.kind }),
   }
 }
+
+/** Of a folder's files, the ones a card or a player of videos can show. */
+export const videosOf = (files: BrowseFile[]): BrowseFile[] => files.filter(f => f.kind !== 'audio')
 
 /** 95 -> "1:35", 3725 -> "1:02:05": where a half-watched file resumes. */
 export function clock(seconds: number): string {

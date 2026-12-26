@@ -56,7 +56,7 @@ def _audio(path: str) -> tuple[int, bool]:
                     if _is_dir(e):
                         if not _skipped(e):
                             stack.append(e.path)
-                    elif Path(e.name).suffix.lower() in downloaded._AUDIO_SUFFIXES:
+                    elif Path(e.name).suffix.lower() in downloaded._TRACK_SUFFIXES:
                         count += 1
         except OSError:
             continue

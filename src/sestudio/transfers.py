@@ -294,7 +294,7 @@ def _natural(name: str) -> list[Any]:
 
 
 def browse(storage_id: str, rel: str = "", private: bool = False) -> dict[str, Any]:
-    """One level of *rel* on a storage: its folders and video files, in natural order
+    """One level of *rel* on a storage: its folders, its video and audio files, in natural order
     (SPEC-browse-only). Any storage, scanned or not."""
     s = storage.get(storage_id, private)
     if not storage.online(s):
@@ -316,7 +316,9 @@ def browse(storage_id: str, rel: str = "", private: bool = False) -> dict[str, A
                 continue
             if c.is_dir():
                 folders.append(c.name)
-            elif PurePosixPath(c.name).suffix.lower() in downloaded._VIDEO_SUFFIXES:
+            elif (
+                suffix := PurePosixPath(c.name).suffix.lower()
+            ) in downloaded._VIDEO_SUFFIXES | downloaded._AUDIO_SUFFIXES:
                 st = c.stat()
                 files.append(
                     {
@@ -325,6 +327,11 @@ def browse(storage_id: str, rel: str = "", private: bool = False) -> dict[str, A
                         "mtime": st.st_mtime,
                         "path": "/".join([*parts, c.name]),
                     }
+                    | (
+                        {"kind": "audio"}
+                        if suffix in downloaded._AUDIO_SUFFIXES
+                        else {}
+                    )
                 )
     except OSError as exc:
         raise Invalid(f"That folder cannot be read: {exc}") from None

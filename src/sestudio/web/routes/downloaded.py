@@ -116,10 +116,7 @@ def _arranged(
         said = media_names.arrange(
             (f for f in files if f.kind != "audio"), fixes, _key(storage_id, "")
         )
-        # Audio comes from ``local`` only: a music folder elsewhere is a music
-        # library, listed by the music page, not here.
-        if storage_id == storages.LOCAL:
-            said += [media_names.Said(f, "") for f in files if f.kind == "audio"]
+        said += [media_names.Said(f, "") for f in files if f.kind == "audio"]
         kept = _ARRANGED[storage_id] = (files, fixes, said)
     return kept[2]
 
@@ -137,7 +134,7 @@ def _scanned(
     for s in _listed(only, private):
         files = files_of(s)
         said = (
-            [media_names.Said(f, "") for f in files if f.kind != "audio"]
+            [media_names.Said(f, "") for f in files]
             if raw
             else _arranged(s["id"], files, fixes)
         )
@@ -239,14 +236,19 @@ def _listing(
         group["said"].append((storage_id in hidden, said))
         if file.kind == "audio":
             entry.update(
-                id=file.track_id,
+                kind="audio",
                 artist=file.artist,
                 album=file.album,
                 duration=file.duration,
-                library=downloaded.LOCAL_LIBRARY,
-                library_label=downloaded.LOCAL_LIBRARY_LABEL,
-                source="file",
             )
+            # What Music plays it by: a folder elsewhere is its own library there.
+            if storage_id == storages.LOCAL and file.is_track:
+                entry.update(
+                    id=file.track_id,
+                    library=downloaded.LOCAL_LIBRARY,
+                    library_label=downloaded.LOCAL_LIBRARY_LABEL,
+                    source="file",
+                )
         else:
             key = lengths.key_of(
                 pstore.cache_key(path) if storage_id in hidden else path,
@@ -453,7 +455,8 @@ async def folder_season(
     found = await asyncio.to_thread(
         _transfer, transfers.browse, storage, path, private=pstore.session(request)
     )
-    if not found["files"]:
+    videos = [f for f in found["files"] if f.get("kind") != "audio"]
+    if not videos:
         raise HTTPException(status_code=404, detail="No videos in that folder")
     return {
         "season": 1,
@@ -472,7 +475,7 @@ async def folder_season(
                 "path": f["path"],
                 "storage": storage,
             }
-            for n, f in enumerate(found["files"], 1)
+            for n, f in enumerate(videos, 1)
         ],
     }
 
@@ -585,7 +588,11 @@ def folder_lengths(
         raise HTTPException(status_code=404, detail="No such storage") from None
     if s.get("browse_only"):
         listed = _transfer(transfers.browse, storage, path, private=private)["files"]
-        files = [(f["path"], f["mtime"], f["size"]) for f in listed]
+        files = [
+            (f["path"], f["mtime"], f["size"])
+            for f in listed
+            if f.get("kind") != "audio"
+        ]
     else:
         under = f"{path.strip('/')}/" if path.strip("/") else ""
         files = [
@@ -1452,7 +1459,7 @@ async def share_listing(storage: str | None = None) -> list[dict[str, Any]]:
     out = []
     for t in titles:
         files = [f for f in t["files"] if f.get("storage") in own]
-        if t["kind"] != "audio" and files:
+        if files:
             out.append({**t, "files": files})
     return out
 
