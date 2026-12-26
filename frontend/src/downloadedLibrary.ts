@@ -9,23 +9,34 @@ import { getDownloadedLibrary, type DownloadedFile, type DownloadedTitle, type E
 
 let titles: DownloadedTitle[] = []
 let loaded = false
+let checking = false
+let again: ReturnType<typeof setTimeout> | undefined
 let inflight: Promise<void> | null = null
 const listeners = new Set<() => void>()
 
 const onFocus = () => { void refreshDownloadedLibrary() }
 onOpen(() => { void refreshDownloadedLibrary() })
 
+function askAgain(ms: number) {
+  clearTimeout(again)
+  if (listeners.size) again = setTimeout(() => { void refreshDownloadedLibrary() }, ms)
+}
+
 /** Refetch the listing. Concurrent callers share the one request in flight. */
 export function refreshDownloadedLibrary(): Promise<void> {
   if (inflight) return inflight
   inflight = getDownloadedLibrary()
     .then(next => {
-      titles = next
-      loaded = true
+      titles = next.titles
+      checking = next.checking
+      // An empty list means nothing until the disk has been read once.
+      loaded = !checking || titles.length > 0
+      if (checking) askAgain(2000)
       listeners.forEach(l => l())
     })
     .catch(() => {
       // Server down: keep whatever was listed rather than blanking the view.
+      if (!loaded) askAgain(5000)
     })
     .finally(() => { inflight = null })
   return inflight
@@ -36,10 +47,13 @@ function subscribe(cb: () => void): () => void {
   // Downloads land minutes after they are queued and only the server knows
   // when, so returning to the tab is when it is worth looking again.
   if (listeners.size === 1) window.addEventListener('focus', onFocus)
-  if (!loaded) void refreshDownloadedLibrary()
+  if (!loaded || (checking && listeners.size === 1)) void refreshDownloadedLibrary()
   return () => {
     listeners.delete(cb)
-    if (listeners.size === 0) window.removeEventListener('focus', onFocus)
+    if (listeners.size === 0) {
+      window.removeEventListener('focus', onFocus)
+      clearTimeout(again)
+    }
   }
 }
 
@@ -47,9 +61,14 @@ export function useDownloadedLibrary(): DownloadedTitle[] {
   return useSyncExternalStore(subscribe, () => titles)
 }
 
-/** Whether the listing has answered once, so an empty list can be told from one still loading. */
+/** Whether the listing has answered once with the disk read, so an empty list can be told from one still loading. */
 export function useDownloadedLoaded(): boolean {
   return useSyncExternalStore(subscribe, () => loaded)
+}
+
+/** Whether the server is still reading the disk: what is listed may miss new files. */
+export function useDownloadedChecking(): boolean {
+  return useSyncExternalStore(subscribe, () => checking)
 }
 
 /** The listing outside React — for callbacks that run after a render, such as
