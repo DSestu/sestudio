@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -1536,3 +1537,89 @@ def test_a_local_disk_waking_up_stays_online_until_it_answers(monkeypatch):
         time.sleep(0.02)
     assert storage._state["fsleepy"]["state"] == "offline"
     assert storage._state["fsleepy"]["since"]
+
+
+# --- ten frames in a strip, for a card to go through (SPEC-media §7) -------- #
+
+
+def _strip_of(client, path, **ask):
+    for _ in range(200):
+        r = client.get("/api/downloaded/frames", params={"path": path, **ask})
+        if r.status_code != 202:
+            return r
+        time.sleep(0.05)
+    raise AssertionError("never made")
+
+
+def test_frames_are_spread_past_the_logos_and_before_the_credits():
+    from sestudio import tv_encode
+
+    times = tv_encode.frame_times(100)
+    assert (len(times), round(times[0]), round(times[-1])) == (10, 5, 90)
+    # The fourth is the still the card already shows.
+    assert times[3] == pytest.approx(100 / 3)
+
+
+@pytest.mark.parametrize("listed", [10, 3], ids=["the list", "a short list"])
+def test_ten_frames_of_a_file_whose_name_has_a_quote(client, out, monkeypatch, listed):
+    from sestudio import tv_encode
+
+    ff = _ffmpeg_or_skip()
+    # An AVI's sound can end a jump before its picture: the list then gives fewer.
+    jumps = tv_encode._jumps
+    monkeypatch.setattr(
+        tv_encode,
+        "_jumps",
+        lambda *a: "".join(jumps(*a).splitlines(True)[: 1 + 3 * listed]),
+    )
+    clip = out / "L'été d'un 'film'.mp4"
+    clip.parent.mkdir(parents=True, exist_ok=True)
+    make_clip(clip)
+    downloaded.invalidate()
+
+    resp = _strip_of(client, clip.name)
+    assert resp.status_code == 200
+    assert resp.headers["cache-control"] == "public, max-age=86400"
+    pixels = subprocess.run(
+        [ff, "-loglevel", "error", "-i", "-", "-vf", "crop=3200:180,scale=10:1"]
+        + ["-pix_fmt", "rgb24", "-f", "rawvideo", "-"],
+        input=resp.content,
+        capture_output=True,
+        check=True,
+    ).stdout
+    first, fifth, last = (pixels[3 * k : 3 * k + 3] for k in (0, 4, 9))
+    assert [max(range(3), key=c.__getitem__) for c in (first, fifth, last)] == [0, 1, 2]
+
+
+def test_a_file_without_frames_says_so_and_is_not_tried_again(client, out, monkeypatch):
+    from sestudio import lengths, tv_encode
+
+    _write(out / "Broken.mp4")
+    downloaded.invalidate()
+    monkeypatch.setattr(lengths, "of", lambda *_: 60.0)
+    runs = []
+    real = tv_encode.subprocess.run
+    monkeypatch.setattr(
+        tv_encode.subprocess, "run", lambda *a, **k: runs.append(1) or real(*a, **k)
+    )
+    resp = _strip_of(client, "Broken.mp4")
+    assert (resp.status_code, resp.content) == (204, b"")
+    tried = len(runs)
+    assert _strip_of(client, "Broken.mp4").status_code == 204
+    assert len(runs) == tried > 0
+
+
+def test_frames_are_not_asked_of_a_file_elsewhere_nor_of_a_name_with_a_line_break(
+    tmp_path,
+):
+    from pathlib import PurePosixPath
+
+    from sestudio import tv_encode
+
+    assert tv_encode.no_frames(PurePosixPath("/nas/x.mp4"), "nas:x.mp4")
+    assert tv_encode.no_frames(tmp_path / "x\nfile y.mp4", "x\nfile y.mp4")
+
+
+def test_frames_refuse_traversal(client):
+    resp = client.get("/api/downloaded/frames", params={"path": "../../etc/passwd"})
+    assert resp.status_code == 403

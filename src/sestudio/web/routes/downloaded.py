@@ -69,6 +69,9 @@ _THUMB_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="thumb")
 # What is being made right now, so a card that asks again while it waits does
 # not queue a second ffmpeg run for the same still.
 _THUMBS_PENDING: dict[str, Future[bytes | None]] = {}
+# The ten frames of a card, two files at a time: they are only for what is looked at.
+_FRAMES_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="frames")
+_FRAMES_PENDING: set[str] = set()
 
 
 def video_storages(private: bool = False) -> list[dict[str, Any]]:
@@ -1210,8 +1213,35 @@ def get_downloaded_thumb(
             detail="Still not made yet",
             headers={"Retry-After": "3", "Cache-Control": "no-store"},
         )
+    return _picture(thumb, key)
+
+
+@router.get("/downloaded/frames")
+def get_downloaded_frames(
+    path: str = Query(...),
+    storage_id: str = Query(storages.LOCAL, alias="storage"),
+    private: bool = Depends(media_gate),
+) -> Response:
+    """Ten frames of a stored file in one strip, for its card to go through
+    (SPEC-media §7). 202 while they are being made, 204 when there are none."""
+    target = _resolved(path, storage_id, private)
+    key = media_key(storage_id, path)
+    if strip := tv_encode.cached_thumbnail(target, key, "ten"):
+        return _picture(strip, key)
+    if tv_encode.no_frames(target, key):
+        return Response(status_code=204)
+    if key not in _FRAMES_PENDING:
+        _FRAMES_PENDING.add(key)
+        _FRAMES_POOL.submit(tv_encode.make_frames, target, key).add_done_callback(
+            lambda _f: _FRAMES_PENDING.discard(key)
+        )
+    return Response(status_code=202, headers={"Cache-Control": "no-store"})
+
+
+def _picture(jpeg: bytes, key: str) -> Response:
+    """A picture of the file *key*, as the browser may keep it."""
     return Response(
-        thumb,
+        jpeg,
         media_type="image/jpeg",
         # The browser keeps no picture of a private file: it would outlive the lock.
         # Any other is good for a day: a new rule or a replaced file makes a new one
