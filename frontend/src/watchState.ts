@@ -78,7 +78,7 @@ const keyOf = episodeKey
 
 /** Where a file stopped, or undefined if it never played. */
 export function fileProgress(storage: string, path: string): WatchEntry | undefined {
-  return store[fileKey(storage, path)]
+  return view[fileKey(storage, path)]
 }
 
 type Store = Record<string, WatchEntry>
@@ -95,7 +95,42 @@ function load(): Store {
 let store: Store = load()
 const listeners = new Set<() => void>()
 
+/** An episode on disk whose key changed as its folder was read better: a numbered
+ *  file that used to count as a film (docs/SPEC-media.md §4). */
+export interface Renamed {
+  /** The key it had, which its progress may still be under. */
+  was: string
+  key: string
+  now: Pick<WatchEntry, 'series' | 'season' | 'number' | 'page_url' | 'seasonEpisodes'>
+}
+
+let renamed: Renamed[] = []
+/** What is read: the store, with progress under a former key found under the new
+ *  one. The store itself keeps it where it was, until that episode plays again. */
+let view: Store = store
+
+function look(): Store {
+  if (!renamed.length) return store
+  const out = { ...store }
+  for (const { was, key, now } of renamed) {
+    const old = store[was]
+    if (!old) continue
+    delete out[was]
+    if (!out[key]) out[key] = { ...old, ...now }
+  }
+  return out
+}
+
+/** Tell the store which episodes on disk had another key. */
+export function setRenamed(next: Renamed[]): void {
+  if (!next.length && !renamed.length) return
+  renamed = next
+  view = look()
+  listeners.forEach(l => l())
+}
+
 function persist() {
+  view = look()
   // Memory-only while private mode is open (SPEC-private-mode §3.6).
   // Private entries never reach it, even if a snapshot lands before the lock state is known.
   if (!privateOpenNow()) try {
@@ -114,14 +149,14 @@ function subscribe(cb: () => void): () => void {
 
 /** React hook: re-renders when any watch-state changes. */
 export function useWatchState(): Store {
-  return useSyncExternalStore(subscribe, () => store)
+  return useSyncExternalStore(subscribe, () => view)
 }
 
 /** The same outside React. */
-export const watchSnapshot = (): Store => store
+export const watchSnapshot = (): Store => view
 
 export function getProgress(ep: PlayableEpisode): WatchEntry | undefined {
-  return store[keyOf(ep)]
+  return view[keyOf(ep)]
 }
 
 /** The identity fields every write carries, so the two writers can't drift. */
@@ -157,7 +192,7 @@ function commit(key: string, entry: WatchEntry): void {
 export function saveProgress(ep: PlayableEpisode, position: number, duration: number): void {
   if (!isFinite(position) || position < MIN_POSITION) return
   const key = keyOf(ep)
-  const prev = store[key]
+  const prev = view[key]
   const atEnd = duration > 0 && position / duration >= WATCHED_THRESHOLD
   // Hold an explicit un-watch while playback is still past the threshold; once
   // it drops below, normal auto-marking resumes.
@@ -178,7 +213,7 @@ export function saveProgress(ep: PlayableEpisode, position: number, duration: nu
  */
 export function setWatched(ep: PlayableEpisode, watched: boolean): void {
   const key = keyOf(ep)
-  const prev = store[key]
+  const prev = view[key]
   const duration = prev?.duration ?? 0
   commit(key, {
     ...identity(ep, prev),
@@ -197,7 +232,7 @@ export function setWatched(ep: PlayableEpisode, watched: boolean): void {
  */
 export function dismissSeries(series: string, season: number): void {
   const now = Date.now()
-  for (const [key, entry] of Object.entries(store)) {
+  for (const [key, entry] of Object.entries(view)) {
     if (entry.series !== series || entry.season !== season) continue
     // updatedAt is deliberately preserved — bumping it would out-date the
     // watermark on the spot and the series would never actually leave.
@@ -224,7 +259,7 @@ export async function dismissMany(series: { series: string; season: number }[]):
   const next = { ...store }
   const writes: { key: string; entry: WatchEntry }[] = []
   const privateWrites: Promise<void>[] = []
-  for (const [key, entry] of Object.entries(store)) {
+  for (const [key, entry] of Object.entries(view)) {
     if (!wanted.has(`${entry.series}|S${entry.season}`)) continue
     const updated = { ...entry, dismissedAt: now }
     next[key] = updated
@@ -280,7 +315,7 @@ export interface WatchingItem {
  * absent we offer the next number anyway — the old behaviour, now the fallback
  * rather than the rule.
  */
-export function watching(state: Store = store): WatchingItem[] {
+export function watching(state: Store = view): WatchingItem[] {
   const groups = new Map<string, WatchEntry[]>()
   for (const entry of Object.values(state)) {
     const key = `${entry.series}|S${entry.season}`

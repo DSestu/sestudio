@@ -176,6 +176,7 @@ export function voicesLine(ask: VoicesAsk, state: VoicesState | null, at: number
       : `AI voices are being installed${state.setup.progress != null ? `, ${Math.round(state.setup.progress * 100)}%` : ''}.${plays}`
   }
   if (state.error) return `${what} stopped: ${state.error} The original plays.`
+  if (state.plain) return `${what} loaded too slowly, so the original plays. Trying again by itself.`
   if (state.done) return `${what} ready to the end.`
   const busy = state.crowded ? ' Other programs hold memory on the graphics card, which slows this.' : ''
   if (state.until == null || state.starts == null) return `${what} on ${ask.dub || !ask.balance ? 'their' : 'its'} way.${plays}${busy}`

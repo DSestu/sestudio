@@ -750,6 +750,8 @@ export interface VoicesState {
   crowded?: boolean
   /** The graphics card cannot make them and AI frames at once. */
   clash?: boolean
+  /** The player gave up on the stream that carries them (said by the player). */
+  plain?: boolean
   /** The AI subtitles, when they changed since those *have* names. */
   lines_at?: string
   lines?: { a: number; b: number; text: string }[]
@@ -1437,21 +1439,50 @@ export interface DownloadedFile {
    *  height it was scaled down to. 0 for what it did not change. */
   ai_fps?: number
   height?: number
+  /** The watch key it had before its folder was read as a show's (`watchState`). */
+  was?: string
+  /** For a show kept in parts, its folder: "Saga 05 - Thriller Bark". */
+  part?: string
+  /** When it was recorded from the TV, as "2025-12-08T16:37". */
+  recorded?: string
+  /** Which disc of a film cut in several. */
+  disc?: number
+  /** Seconds. A video's is absent until it has been read; 0 when it does not say. */
+  duration?: number
   /** Audio files only: the stable track id and its tags. */
   id?: string
   artist?: string
   album?: string
-  duration?: number
   library?: string
   library_label?: string
   /** Set by tempo analysis when it has run. */
   bpm?: number
 }
 
+/** What a title on disk is, on TMDB (docs/SPEC-media.md §4). */
+export interface TitleMeta {
+  id: number
+  kind: 'movie' | 'tv'
+  title: string
+  original: string
+  year: number
+  poster: string
+  rating: number
+  genres: string[]
+}
+
 export interface DownloadedTitle {
   key: string
-  /** 'audio' for a folder of music, else video. */
+  /** 'audio' for a folder of music; for videos 'show', 'film' or 'other'. */
   kind?: string
+  /** Its name without what the release added to it. */
+  name?: string
+  /** What the titles of one show, or the copies of one film, share. */
+  show?: string
+  /** The year in its files' names; 0 for none. */
+  year?: number
+  /** What TMDB says it is; null when not identified, and always for a private one. */
+  meta?: TitleMeta | null
   /** Directory that named this title, relative to the download root, with the
    *  season and language folders stripped. '' for a file loose in the root. */
   folder: string

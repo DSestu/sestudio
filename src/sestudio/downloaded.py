@@ -225,7 +225,7 @@ def _walk(root: Path, depth: int = 0) -> Iterator[Path]:
                 continue
 
 
-def _episode_of(stem: str) -> tuple[int, int, str] | None:
+def episode_of(stem: str) -> tuple[int, int, str] | None:
     """(season, number, title) read out of a filename, or None if it names no
     episode. The title is whatever follows the marker, which for our own files
     is the episode title and for a scene release is usually junk — either way it
@@ -237,6 +237,12 @@ def _episode_of(stem: str) -> tuple[int, int, str] | None:
         rest = stem[match.end() :].strip(" -_.\u2013\u2014")
         return int(match.group(1)), int(match.group(2)), rest
     return None
+
+
+def before_episode(stem: str) -> str:
+    """What a name says before its episode marker: mostly the show's name."""
+    marker = next((m for p in _EPISODE_RES if (m := p.search(stem))), None)
+    return stem[: marker.start()] if marker else ""
 
 
 def _describe(file: Path, root: Path, siblings: set[str]) -> DownloadedFile:
@@ -270,7 +276,7 @@ def _describe(file: Path, root: Path, siblings: set[str]) -> DownloadedFile:
 
     number = 0
     title = stem
-    episode = _episode_of(stem)
+    episode = episode_of(stem)
     if episode is not None:
         from_name, number, rest = episode
         # The folder wins when it gave one: `Season 02` is deliberate, whereas a
@@ -357,7 +363,7 @@ def _common_prefix(values: list[str]) -> str:
     return first
 
 
-def _numbered_run(stems: list[str]) -> str | None:
+def numbered_run(stems: list[str]) -> str | None:
     """The shared prefix when these names differ only by a number, else None.
 
     This is what tells `One Piece/` (one show, a thousand files named alike)
@@ -380,7 +386,7 @@ def _numbered_run(stems: list[str]) -> str | None:
     return prefix if numeric >= len(stems) * _RUN_MIN_NUMERIC else None
 
 
-def _trailing_number(stem: str, prefix: str, fallback: int) -> int:
+def trailing_number(stem: str, prefix: str, fallback: int) -> int:
     """The number that distinguishes this file within its run."""
     digits = re.findall(r"\d+", stem[len(prefix) :] or stem)
     return int(digits[-1]) if digits else fallback
@@ -394,7 +400,7 @@ def _regroup_run(films: list[DownloadedFile], folder: str) -> None:
     they are one title, and the lookup is one TMDB actually answers.
     """
     # Versions of one film share its title, and are not a run.
-    prefix = _numbered_run(list({f.title for f in films}))
+    prefix = numbered_run(list({f.title for f in films}))
     if prefix is None:
         return
     for index, film in enumerate(films, start=1):
@@ -402,7 +408,7 @@ def _regroup_run(films: list[DownloadedFile], folder: str) -> None:
         # Season 1 is a claim, but a modest one: the point is that these belong
         # together, and one flat folder gives nothing better to say.
         film.season = 1
-        film.number = _trailing_number(film.title.lower(), prefix, index)
+        film.number = trailing_number(film.title.lower(), prefix, index)
 
 
 def _scan_uncached(root: Path) -> list[DownloadedFile]:

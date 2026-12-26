@@ -15,6 +15,7 @@ import { episodeKey, getProgress, saveProgress, setWatched } from '../../watchSt
 import { endBrowserPlayback, sameEpisode, startBrowserPlayback, updateBrowserPlayback, useCastSession } from '../../playbackSession'
 import { savedLight } from '../../aiAura'
 import { swapDue } from '../../aiSwap'
+import { keepsUp } from '../../keepsUp'
 import { LANGUAGE, pickVoices, readAsk, setVoicesState, useVoicesAsk } from '../../aiVoices'
 import { dropStreamCaptions } from '../../streamCaptions'
 import { setBrowserPlayerControls, type BrowserPlayerControls } from '../../browserPlayerControls'
@@ -34,6 +35,10 @@ const RELOADS = 2
 /** How long a re-encoded stream may sit with nothing to play before the
  *  source's own stream plays instead. A segment takes the server a few seconds. */
 const STUCK_MS = 20_000
+/** Given up on that way, the AI voices are tried again in the background once
+ *  ready this far ahead, each try twice as long after the last as the one before. */
+const BACK_AHEAD_S = 30
+const BACK_EVERY_MS = 60_000
 
 /** Saved position worth resuming from, or null (unwatched and not near the end). */
 function resumePointFor(ep: PlayableEpisode): number | null {
@@ -196,9 +201,10 @@ export default function VideoPane({
   const displaySource = shown?.source ?? null
 
   // A source whose re-encoding fell behind for good plays untouched instead
-  // (see `STUCK_MS`); the pick stays for the next source, and another rate
-  // picked tries the re-encoding again.
-  const [plainFor, setPlainFor] = useState<{ src: StreamSource; fps: number } | null>(null)
+  // (see `STUCK_MS`); the pick stays for the next source, and another rate or
+  // other voices picked try the re-encoding again.
+  const [plainFor, setPlainFor] = useState<{ src: StreamSource; fps: number; ai: string } | null>(null)
+  if (plainFor && plainFor.ai !== ai) setPlainFor(null)
   const fallback = shown?.plan.untouched
   const forcedPlain = Boolean(fallback) && plainFor?.src === displaySource && plainFor?.fps === fps
   const playable = forcedPlain ? fallback : shown?.plan
@@ -316,6 +322,11 @@ export default function VideoPane({
   const asked = readAsk(ai)
   const voicing = encoded && Boolean(asked.dub || asked.balance)
   const voicesUrl = encoded ? playUrl : displaySource?.url ?? ''
+  // The untouched video plays in place of the voices asked for: this is the
+  // stream to go back to, once they are ready and it keeps up.
+  const giveBack = forcedPlain && shown && (asked.dub || asked.balance)
+    ? `${withFps(shown.plan.url, shown.plan.fps)}&ai=${ai}` : ''
+  const tried = useRef<{ src: StreamSource | null; n: number; when: number }>({ src: null, n: 0, when: 0 })
   useEffect(() => {
     made.current.voices = Infinity
     if (!voicesUrl) return
@@ -333,13 +344,25 @@ export default function VideoPane({
     let live = true
     let have = ''
     let timer = 0
+    const probe = new AbortController()
+    const goBack = async (p: MediaPlayerInstance) => {
+      if (tried.current.src !== displaySource) tried.current = { src: displaySource, n: 0, when: -Infinity }
+      const last = tried.current
+      if (performance.now() - last.when < BACK_EVERY_MS * 2 ** (last.n - 1)) return
+      tried.current = { src: displaySource, n: last.n + 1, when: performance.now() }
+      const at = Math.floor(p.currentTime)
+      const url = `${giveBack}&live=${Math.random().toString(36).slice(2)}&at=${at}`
+      // Paused meanwhile, it stays as it is: a reload would play on.
+      if (await keepsUp(url, at, probe.signal) && live && !p.paused) setPlainFor(null)
+    }
     const captions = displaySource?.subtitles?.map(s => ({ url: s.proxy_url, lang: s.lang, label: s.label }))
     const tell = async () => {
       const p = playerRef.current
       const at = p?.currentTime ?? 0
       const state = await voicesState({ url: voicesUrl, position: at, ask: ai, playing: !(p?.paused ?? true), captions, have })
       if (!live) return
-      if (state) setVoicesState(state)
+      if (state) setVoicesState(giveBack ? { ...state, plain: true } : state)
+      if (giveBack && p && !p.paused && state && (state.done || (state.until ?? 0) - at > BACK_AHEAD_S)) void goBack(p)
       if (p && state && 'until' in state) {
         made.current.voices = voicing ? Math.max(0, (state.until ?? 0) - at) : Infinity
         if (voicing) readMade()
@@ -360,11 +383,12 @@ export default function VideoPane({
     void tell()
     return () => {
       live = false
+      probe.abort()
       window.clearTimeout(timer)
       setVoicesState(null)
       if (track) p!.textTracks.remove(track)
     }
-  }, [ai, voicing, voicesUrl, displaySource])
+  }, [ai, voicing, voicesUrl, displaySource, giveBack])
 
   // Seconds the player reads ahead: hls.js's own half minute, or little more
   // than a segment to start with while AI frames are asked for — whatever it
@@ -524,12 +548,12 @@ export default function VideoPane({
       }
       stuckSince ??= performance.now()
       if (performance.now() - stuckSince >= STUCK_MS) {
-        setPlainFor({ src, fps })
+        setPlainFor({ src, fps, ai })
         setReload({ src: null, n: 0 })
       }
     }, 1000)
     return () => window.clearInterval(timer)
-  }, [reencoded, displaySource, mediaUrl, fps])
+  }, [reencoded, displaySource, mediaUrl, fps, ai])
 
   // Pending retry of a refused autoplay; cleared on unmount so a torn-down
   // player never starts playing into nothing.
@@ -584,7 +608,7 @@ export default function VideoPane({
       if (n < RELOADS) setReload({ src, n: n + 1 })
       // The re-encoding failed: the source's own stream before giving the source up.
       else if (reencoded && src) {
-        setPlainFor({ src, fps })
+        setPlainFor({ src, fps, ai })
         setReload({ src: null, n: 0 })
       } else onSourceError()
     }, 2000 * (n + 1))

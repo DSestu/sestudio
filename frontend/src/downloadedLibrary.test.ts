@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DownloadedFile, DownloadedTitle, EpisodeDetail } from './api'
-import { fileFor, langsFor, renumbered, versionName, versionOf, versionParam, versionsOf, videosOf } from './downloadedLibrary'
+import { fileFor, langsFor, renamedIn, renumbered, versionName, versionOf, versionParam, versionsOf, videosOf } from './downloadedLibrary'
 
 const file = (number: number, lang: string): DownloadedFile =>
   ({ path: `S01E0${number}.${lang}.mkv`, number, title: '', lang, size: 1, mtime: 0 })
@@ -75,4 +75,13 @@ describe('a title holding versions', () => {
     expect(versionName(files[0] as DownloadedFile)).toBe('60 fps, 720p')
     expect(versionParam({ ...title, files: [files[2]] } as typeof title, files[2] as DownloadedFile)).toBeUndefined()
   })
+})
+
+it('says which episodes were listed under another key', () => {
+  const all = [title([{ ...file(1, 'vf'), was: 'Britannia - 01 - Name|S0|E0' }, file(9, 'vf')])]
+  expect(renamedIn(all)).toEqual([{
+    was: 'Britannia - 01 - Name|S0|E0',
+    key: 'Britannia|S1|E1',
+    now: { series: 'Britannia', season: 1, number: 1, page_url: expect.stringContaining('Britannia'), seasonEpisodes: 9 },
+  }])
 })

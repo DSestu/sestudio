@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
@@ -23,7 +24,9 @@ from fastapi.responses import FileResponse
 from sestudio import downloaded, library
 from sestudio import private as pstore
 from sestudio import hls_encode
+from sestudio import identify
 from sestudio import lengths
+from sestudio import media_names
 from sestudio import tv_encode
 from sestudio import remotefs
 from sestudio import transfers
@@ -95,20 +98,40 @@ def _listed(only: set[str] | None, private: bool) -> list[dict[str, Any]]:
     ]
 
 
-def _scanned(
-    only: set[str] | None, private: bool, files_of: Callable[[dict[str, Any]], Any]
-) -> list[tuple[str, downloaded.DownloadedFile]]:
-    """Every file of those storages, with the storage it is on.
+#: What the names say of a storage's files, for the listing they were read from.
+_ARRANGED: dict[str, tuple[Any, list[media_names.Said]]] = {}
 
-    Audio comes from ``local`` only: a music folder elsewhere is a music
-    library, listed by the music page, not here.
-    """
-    return [
-        (s["id"], f)
-        for s in _listed(only, private)
-        for f in files_of(s)
-        if s["id"] == storages.LOCAL or f.kind != "audio"
-    ]
+
+def _arranged(storage_id: str, files: list[Any]) -> list[media_names.Said]:
+    kept = _ARRANGED.get(storage_id)
+    if kept is None or kept[0] is not files:
+        said = media_names.arrange(f for f in files if f.kind != "audio")
+        # Audio comes from ``local`` only: a music folder elsewhere is a music
+        # library, listed by the music page, not here.
+        if storage_id == storages.LOCAL:
+            said += [media_names.Said(f, "") for f in files if f.kind == "audio"]
+        kept = _ARRANGED[storage_id] = (files, said)
+    return kept[1]
+
+
+def _scanned(
+    only: set[str] | None,
+    private: bool,
+    files_of: Callable[[dict[str, Any]], Any],
+    raw: bool,
+) -> list[tuple[str, media_names.Said]]:
+    """Every file of those storages, with the storage it is on. *raw*: as they lie,
+    which is what another sestudio is told, as it reads the names itself."""
+    out = []
+    for s in _listed(only, private):
+        files = files_of(s)
+        said = (
+            [media_names.Said(f, "") for f in files if f.kind != "audio"]
+            if raw
+            else _arranged(s["id"], files)
+        )
+        out += [(s["id"], one) for one in said]
+    return out
 
 
 def _listing(
@@ -116,6 +139,8 @@ def _listing(
     private: bool = False,
     files_of: Callable[[dict[str, Any]], Any] = storages.files_of,
     unread: list[tuple[str, str]] | None = None,
+    unknown: list[identify.Asked] | None = None,
+    raw: bool = False,
 ) -> list[dict[str, Any]]:
     """Downloaded files of every video storage, grouped into titles.
 
@@ -124,14 +149,19 @@ def _listing(
     title whose ``storages`` say where its files are. The manifest then supplies
     the display name and artwork for whichever files it knows about.
 
-    *unread* receives the videos whose length is not known yet (see `lengths`).
+    *unread* receives the videos whose length is not known yet (see `lengths`), and
+    *unknown* the public titles, for TMDB to say what they are (see `identify`).
     """
+    # Keys that changed as names are read better, with what they were: progress is
+    # looked for under both (SPEC-media §4).
+    renamed: Counter[str] = Counter()
     manifest = library.downloaded_files(private)
     hidden = storages.private_ids() if private else set()
     seconds = lengths.known()
 
     groups: dict[tuple[str, int, str], dict[str, Any]] = {}
-    for storage_id, file in _scanned(only, private, files_of):
+    for storage_id, said in _scanned(only, private, files_of, raw):
+        file = said.file
         path = _key(storage_id, file.path)
         meta = manifest.get(path, {})
         title = (file.series, file.season, file.kind)
@@ -156,12 +186,13 @@ def _listing(
                 "files": [],
                 "size": 0,
                 "mtime": 0.0,
+                "said": [],
             }
         # A later file may be the one carrying metadata, so fill any gaps.
         for field in ("poster_url", "page_url", "source"):
             if not group[field] and meta.get(field):
                 group[field] = meta[field]
-        if meta.get("series_name"):
+        if meta.get("series_name") and not said.was:
             group["series"] = meta["series_name"]
 
         if file.lang and file.lang not in group["langs"]:
@@ -183,6 +214,16 @@ def _listing(
             "ai_fps": file.ai_fps,
             "height": file.height,
         }
+        for field in ("part", "recorded", "disc"):
+            if value := getattr(said, field):
+                entry[field] = value
+        if said.was:
+            series, season, number = said.was
+            series = meta.get("series_name") or series
+            entry["was"] = f"{series}|S{season}|E{number}"
+            renamed[entry["was"]] += 1
+        # A private file's name is asked of nobody, so it does not name the title.
+        group["said"].append((storage_id in hidden, said))
         if file.kind == "audio":
             entry.update(
                 id=file.track_id,
@@ -212,6 +253,10 @@ def _listing(
         # Known from private storages only: the pages ask nobody about its name.
         if hidden.issuperset(group["storages"]):
             group["private"] = True
+        for entry in group["files"]:
+            # Several files went by that one: whose progress it was cannot be told.
+            if renamed[entry.get("was", "")] > 1:
+                del entry["was"]
         group["langs"].sort()
         # Whoever takes the first file that fits gets the version to play.
         group["files"].sort(
@@ -221,8 +266,62 @@ def _listing(
                 downloaded.version_rank(f["ai_fps"], f["height"]),
             )
         )
+    asks = _name(list(groups.values()), raw)
+    if unknown is not None:
+        unknown += asks
     # Newest first: what you just downloaded is what you most likely want.
     return sorted(groups.values(), key=lambda g: g["mtime"], reverse=True)
+
+
+#: An unknown video shorter than this, with no year in its name, is no film.
+_FILM_LEAST = 40 * 60
+
+
+def _name(titles: list[dict[str, Any]], raw: bool) -> list[identify.Asked]:
+    """Give each title its clean name, its kind, what TMDB says it is, and the show
+    it is a part of (SPEC-media §4): two seasons, or two copies of a film, share one.
+    Returns the public ones, as TMDB is asked about them."""
+    asks = []
+    cards: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
+    for title in titles:
+        said = title.pop("said")
+        if raw or title["kind"] == "audio":
+            continue
+        # The public files name it when there are any.
+        told = [s for hidden, s in said if not hidden] or [s for _, s in said]
+        name = Counter(s.name for s in told).most_common(1)[0][0]
+        title["name"] = name
+        title["year"] = max(s.year for s in told)
+        taped = any(s.recorded for s in told)
+        title["kind"] = "other" if taped else "film"
+        if not title["is_film"]:
+            title["kind"] = "show"
+        year = title["year"] if title["kind"] == "film" else ""
+        cards[title["kind"], f"{media_names.fold(name)}|{year}"].append(title)
+
+    known = identify.known()
+    for (kind, card), parts in cards.items():
+        public = [t for t in parts if not t.get("private")]
+        year = max((t["year"] for t in public), default=0)
+        ask = "tv" if kind == "show" else "movie"
+        asked = identify.Asked(ask, parts[0]["name"], year)
+        meta = known.get(asked.key) if public else None
+        if public:
+            asks.append(asked)
+        for t in parts:
+            t["meta"] = None if t.get("private") else meta
+            t["show"] = f"{ask}:{meta['id']}" if t["meta"] else f"{kind}|{card}"
+            if kind != "show":
+                t["kind"] = "film" if t["meta"] else _unknown_kind(t)
+    return asks
+
+
+def _unknown_kind(title: dict[str, Any]) -> str:
+    """Whether a video TMDB does not know looks like a film all the same."""
+    if title["kind"] == "other":
+        return "other"
+    longest = max((f.get("duration") or 0 for f in title["files"]), default=0)
+    return "other" if 0 < longest < _FILM_LEAST and not title["year"] else "film"
 
 
 @router.get("/downloaded")
@@ -237,12 +336,14 @@ async def list_downloaded(request: Request, response: Response) -> list[dict[str
     def listing() -> tuple[bool, list[dict[str, Any]]]:
         checking = storages.refresh(_listed(None, private))
         unread: list[tuple[str, str]] = []
-        titles = _listing(None, private, storages.last_files, unread)
+        unknown: list[identify.Asked] = []
+        titles = _listing(None, private, storages.last_files, unread, unknown)
         lengths.fill(
             unread,
             _open_media,
             lambda: any(j.status in ("queued", "downloading") for j in jobs.all_jobs()),
         )
+        identify.fill(unknown)
         return checking, titles
 
     checking, titles = await asyncio.to_thread(listing)
@@ -1145,7 +1246,7 @@ async def share_listing(storage: str | None = None) -> list[dict[str, Any]]:
     }
     # Only its own storages are scanned: one reached through another sestudio is
     # never shared on, so asking it would only cost a round trip.
-    titles = await asyncio.to_thread(_listing, own)
+    titles = await asyncio.to_thread(_listing, own, raw=True)
     out = []
     for t in titles:
         files = [f for f in t["files"] if f.get("storage") in own]
