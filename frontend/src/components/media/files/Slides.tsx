@@ -7,6 +7,12 @@ const FRAMES = 10
 const STAY = 800
 /** As long as the cover's return, below. */
 const FADE = 180
+/** How long until the page's next beat, one every STAY: every card changes frame on it.
+ *  One nearer than half of that is left out, for a frame just shown. */
+const toBeat = (now: number) => {
+  const left = STAY - now % STAY
+  return left < STAY / 2 ? left + STAY : left
+}
 
 /** Ten frames of a file over its cover, one after the other (docs/SPEC-media.md §7,
  *  Slideshow). It starts once they are there, and stays out of the way until then. */
@@ -38,8 +44,9 @@ export default function Slides({ path, once, onOver, cropped }: {
         timer = window.setTimeout(() => now.current.onOver(), FADE)
         return
       }
+      setUrl(made)
       setStep(n)
-      timer = window.setTimeout(show, STAY, n + 1)
+      timer = window.setTimeout(show, toBeat(performance.now()), n + 1)
     }
     const begin = async () => {
       const strip = await downloadedFrames(path, stop.signal).catch(() => null)
@@ -49,8 +56,9 @@ export default function Slides({ path, once, onOver, cropped }: {
       img.src = made
       await img.decode().catch(() => { /* then it fills in as it is drawn */ })
       if (stop.signal.aborted) return
-      setUrl(made)
-      show(0)
+      // Under a mouse it answers at once, and falls in step from its second frame.
+      if (now.current.once) timer = window.setTimeout(show, STAY - performance.now() % STAY, 0)
+      else show(0)
     }
     // A mouse only crossing the card asks for nothing.
     timer = window.setTimeout(begin, now.current.once ? 0 : 150)
