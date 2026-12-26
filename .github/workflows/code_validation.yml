@@ -35,6 +35,10 @@ jobs:
       - name: Run code checkers
         run: uv run pre-commit run --all-files
 
+      # The code checkers above installed node_modules for the frontend build.
+      - name: Run frontend tests
+        run: npm --prefix frontend test
+
       - name: Minimize uv cache
         run: uv cache prune --ci
 

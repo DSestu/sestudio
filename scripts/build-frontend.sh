@@ -24,5 +24,5 @@ if [ ! -x frontend/node_modules/.bin/vite ]; then
   npm --prefix frontend ci
 fi
 
-npm --prefix frontend run build
+scripts/heavy.sh npm --prefix frontend run build
 git add frontend/dist
