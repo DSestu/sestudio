@@ -1,17 +1,21 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { downloadedFrames } from '../../../api'
 import { covered } from '../../../covered'
 
 const FRAMES = 10
 /** How long each frame stays, in milliseconds. */
 const STAY = 800
+/** As long as the cover's return, below. */
+const FADE = 180
 
 /** Ten frames of a file over its cover, one after the other (docs/SPEC-media.md §7,
  *  Slideshow). It starts once they are there, and stays out of the way until then. */
-export default function Slides({ path, once, cropped }: {
+export default function Slides({ path, once, onOver, cropped }: {
   path: string
   /** One time through, then the cover again; else over and over. */
   once: boolean
+  /** The cover is back. */
+  onOver: () => void
   /** Shown in a 2:3 poster's place, by its middle. */
   cropped: boolean
 }) {
@@ -20,12 +24,20 @@ export default function Slides({ path, once, cropped }: {
   const [step, setStep] = useState(0)
   const [over, setOver] = useState(false)
 
+  // A mouse can come onto a card that is already playing: it goes on from there.
+  const now = useRef({ once, onOver })
+  useEffect(() => { now.current = { once, onOver } })
+
   useEffect(() => {
     const stop = new AbortController()
     let made = ''
     let timer = 0
     const show = (n: number) => {
-      if (covered() || (once && n === FRAMES)) { setOver(true); return }
+      if (covered() || (now.current.once && n >= FRAMES)) {
+        setOver(true)
+        timer = window.setTimeout(() => now.current.onOver(), FADE)
+        return
+      }
       setStep(n)
       timer = window.setTimeout(show, STAY, n + 1)
     }
@@ -41,9 +53,9 @@ export default function Slides({ path, once, cropped }: {
       show(0)
     }
     // A mouse only crossing the card asks for nothing.
-    timer = window.setTimeout(begin, once ? 0 : 150)
+    timer = window.setTimeout(begin, now.current.once ? 0 : 150)
     return () => { stop.abort(); clearTimeout(timer); URL.revokeObjectURL(made) }
-  }, [path, once])
+  }, [path])
 
   if (!url) return null
   // How many times wider a frame is than the place it is seen through.
