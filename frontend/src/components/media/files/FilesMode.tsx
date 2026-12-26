@@ -90,7 +90,9 @@ export default function FilesMode({ downloads, forDownloads, canDelete, onSearch
   const choice = useStorageChoice()
   const video = videoStorages(storages)
   const here = video.find(s => s.id === choice)
-  const everywhere = choice === ALL_STORAGES && video.length > 1
+  // Until the storages are read, the files say whether there are several.
+  const everywhere = choice === ALL_STORAGES
+    && (storages.length ? video.length > 1 : new Set(everything.flatMap(t => t.storages)).size > 1)
   const unscanned = Boolean(here?.browse_only)
   const away = offlineIds(storages)
 
@@ -314,7 +316,7 @@ export default function FilesMode({ downloads, forDownloads, canDelete, onSearch
   if (view === 'downloads') body = <Downloads downloads={downloads} bar={bar(true)} onPlay={play} onSearch={onSearch} />
   else if (unscanned && (folder.away || folder.shown?.error === 'offline')) body = <EmptyState title={`${top} is away`} message={`Nothing to show until ${top} is back.`} />
   else if (folder.shown?.error) body = <EmptyState title="Could not open this folder" message="The storage did not answer. Try again in a moment." action={{ label: 'Back to the top', onClick: () => folder.open('') }} />
-  else if (unscanned ? !folder.shown : !loaded) {
+  else if (unscanned ? !folder.shown : !loaded || (!storages.length && !listed.length)) {
     body = (
       <p role="status" className="py-16 text-center text-sm text-base-content/60">
         <span className="loading loading-spinner loading-sm mr-2 align-middle" />{unscanned ? 'Opening' : 'Reading your files'}
