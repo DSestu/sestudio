@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import base64
+import subprocess
+import sys
 import threading
 import time
 
@@ -476,3 +478,37 @@ def test_mini_racer_engines_are_created_one_at_a_time(monkeypatch):
 
     assert results == ["ok"] * 4
     assert overlaps == []
+
+
+@pytest.mark.skipif(jsdecode.MiniRacer is None, reason="mini-racer not installed")
+def test_v8_starts_at_import_so_that_every_worker_can_use_it():
+    # In a process of its own: V8 starts once per process, and the failure is a
+    # segfault. Only CPUs with protection keys crash, so the start is checked too.
+    script = """
+import sys, threading
+sys.modules["quickjs"] = None  # not importable, as in a normal install
+from sestudio.providers import jsdecode
+from py_mini_racer import _dll
+assert _dll._dll_handle is not None, "V8 is not started at import"
+
+gate = threading.Barrier(4)
+results = []
+
+def decode():
+    gate.wait()
+    for _ in range(5):
+        results.append(jsdecode.run_inline_decoder("return s", "aGVsbG8="))
+
+threads = [threading.Thread(target=decode) for _ in range(4)]
+for thread in threads: thread.start()
+for thread in threads: thread.join()
+assert results == ["aGVsbG8="] * 20, results
+"""
+    done = subprocess.run(
+        [sys.executable, "-c", script],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert done.returncode == 0, done.stderr
