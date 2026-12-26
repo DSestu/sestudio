@@ -1,48 +1,67 @@
-import { useState, type ReactNode } from 'react'
-import type { DownloadJob } from '../api'
-import DownloadQueue from '../components/DownloadQueue'
+import { useEffect, useState } from 'react'
+import type { DownloadedFile, DownloadedTitle } from '../api'
 import StorageSwitcher from '../components/downloaded/StorageSwitcher'
-import EmptyState from '../components/EmptyState'
+import FilesMode from '../components/media/files/FilesMode'
+import WatchMode from '../components/media/WatchMode'
 import PageHeader from '../components/PageHeader'
-import { clearDeviceDownloads, useDeviceDownloads } from '../deviceDownloads'
 import { currentParams, patchParams, type View } from '../nav'
-import { useTransfers } from '../transfers'
+import { privateOpenNow } from '../privateMode'
+import type { DownloadJobsApi } from '../useDownloadJobs'
+import type { Place } from '../usePlace'
 
 const TABS = [
-  { id: 'collection', label: 'Collection' },
-  { id: 'queue', label: 'Queue' },
+  { id: 'watch', label: 'Watch' },
+  { id: 'files', label: 'Files' },
 ] as const
 type MediaTab = (typeof TABS)[number]['id']
 
+const MODE_KEY = 'sestudio.mediaMode.v1'
+
+/** The mode a link asks for, else the one Media was last left in. Older links to the
+ *  downloads (*queue*) and to the files (*collection*) land in Files. */
+function tabAsked(): MediaTab {
+  const asked = currentParams().get('tab')
+  if (asked) return asked === 'watch' ? 'watch' : 'files'
+  try { return localStorage.getItem(MODE_KEY) === 'files' ? 'files' : 'watch' } catch { return 'watch' }
+}
+const downloadsAsked = () => currentParams().get('tab') === 'queue'
+
 interface Props {
-  jobs: DownloadJob[]
-  /** Jobs still running: opens the Queue tab, and its badge. */
-  activeCount: number
-  onCancel: (id: string) => void
-  onClearHistory: () => void
+  downloads: DownloadJobsApi
   onNavigate: (v: View) => void
-  /** What the finished jobs became: the downloaded-files listing. */
-  downloadedLibrary: ReactNode
+  canDelete: boolean
+  onPlay: (title: DownloadedTitle, file: DownloadedFile) => void
+  /** Play a file in its folder, as one season. */
+  onPlayFile: (file: DownloadedFile) => void
+  onPlayFolder: (storage: string, path: string, shuffle: boolean) => void
 }
 
-/** What is on disk (Collection) and what is on its way there (Queue). */
-export default function MediaView({
-  jobs, activeCount, onCancel, onClearHistory, onNavigate, downloadedLibrary,
-}: Props) {
-  const deviceDownloads = useDeviceDownloads()
-  const transfers = useTransfers()
+/** What there is to watch, and the files it is made of (docs/SPEC-media.md). */
+export default function MediaView({ downloads, onNavigate, canDelete, ...play }: Props) {
   // Kept in the URL, so browser-back from a title reopens the tab it left.
-  // Without one, a running download is the likelier reason to come here.
-  const [tab, setTab] = useState<MediaTab>(
-    () => TABS.find(t => t.id === currentParams().get('tab'))?.id
-      ?? (activeCount > 0 ? 'queue' : 'collection'),
-  )
+  const [at, setAt] = useState(() => ({ tab: tabAsked(), forDownloads: downloadsAsked() }))
+  useEffect(() => {
+    const follow = () => setAt({ tab: tabAsked(), forDownloads: downloadsAsked() })
+    window.addEventListener('popstate', follow)
+    return () => window.removeEventListener('popstate', follow)
+  }, [])
 
-  function changeTab(next: MediaTab) {
-    setTab(next)
-    patchParams({ tab: next })
+  function changeTab(tab: MediaTab) {
+    setAt({ tab, forDownloads: false })
+    patchParams({ tab })
+    // Nothing is kept while private.
+    if (!privateOpenNow()) try { localStorage.setItem(MODE_KEY, tab) } catch { /* only a nicety */ }
   }
 
+  /** One step on from the sheet, so Back reopens it. */
+  function showInFiles(place: Place) {
+    window.history.replaceState(window.history.state, '', '#/media?tab=watch')
+    window.history.pushState({ __media: place }, '', '#/media?tab=files')
+    setAt({ tab: 'files', forDownloads: false })
+    window.scrollTo({ top: 0 })
+  }
+
+  const { activeCount } = downloads
   return (
     <div className="flex flex-col gap-5">
       {/* The page name and its tabs live in the top card. */}
@@ -51,29 +70,15 @@ export default function MediaView({
         status={activeCount > 0
           ? <><em className="not-italic text-primary font-semibold">{activeCount}</em> downloading</>
           : undefined}
-        tabs={TABS.map(t => ({ ...t, count: t.id === 'queue' && activeCount > 0 ? activeCount : undefined }))}
-        tab={tab}
+        tabs={TABS.map(t => ({ ...t, count: t.id === 'files' && activeCount > 0 ? activeCount : undefined }))}
+        tab={at.tab}
         onTab={changeTab}
-        scope={tab === 'collection' ? <StorageSwitcher /> : undefined}
+        scope={<StorageSwitcher />}
       />
-      <div role="tabpanel" id={`media-panel-${tab}`} aria-label={TABS.find(t => t.id === tab)?.label}>
-        {tab === 'collection' ? (
-          downloadedLibrary
-        ) : !jobs.length && !deviceDownloads.length && !transfers.length ? (
-          <EmptyState
-            title="No downloads yet"
-            message="Pick a season or episode and choose “Download” — progress shows up here, whether it lands on the server or on this device."
-            action={{ label: 'Search', onClick: () => onNavigate('search') }}
-          />
-        ) : (
-          <DownloadQueue
-            jobs={jobs}
-            deviceDownloads={deviceDownloads}
-            transfers={transfers}
-            onCancel={onCancel}
-            onClearHistory={() => { onClearHistory(); clearDeviceDownloads() }}
-          />
-        )}
+      <div role="tabpanel" id={`media-panel-${at.tab}`} aria-label={TABS.find(t => t.id === at.tab)?.label}>
+        {at.tab === 'watch'
+          ? <WatchMode {...play} canDelete={canDelete} onShowInFiles={showInFiles} />
+          : <FilesMode {...play} canDelete={canDelete} downloads={downloads} forDownloads={at.forDownloads} onSearch={() => onNavigate('search')} />}
       </div>
     </div>
   )

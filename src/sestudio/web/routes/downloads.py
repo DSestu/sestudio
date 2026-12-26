@@ -104,6 +104,11 @@ def _job_to_dict(job: DownloadJob) -> dict[str, Any]:
         "series": job.series,
         "season": job.season,
         "poster_url": job.poster_url,
+        "lang": job.spec.lang if job.spec else "",
+        # Its key in `/downloaded`, once it is there.
+        "file": (
+            f"{job.kept_in}{job.output_path.name}" if job.kept_in is not None else None
+        ),
         "improve": (
             {"fps": job.improve.fps, "height": job.improve.height}
             if job.improve
@@ -362,6 +367,27 @@ async def clear_history(request: Request) -> dict[str, Any]:
     store = request.app.state.job_store
     count = store.clear_terminal()
     return {"cleared": count}
+
+
+@router.post("/downloads/{job_id}/retry")
+async def retry_download(job_id: str, request: Request) -> dict[str, Any]:
+    """Ask again for what failed or was cancelled; the new job takes its place."""
+    store = request.app.state.job_store
+    live = private.session(request)
+    job = store.get(job_id)
+    if job is None or job.spec is None or (job.hidden and not live):
+        raise HTTPException(status_code=404, detail="Job not found")
+    if job.status not in ("failed", "cancelled"):
+        raise HTTPException(status_code=409, detail=f"Job is {job.status}")
+    outcome = await queue_download(
+        job.spec, store=store, sites=request.app.state.sites, live=live
+    )
+    if outcome.status == "error":
+        raise HTTPException(status_code=502, detail=outcome.error)
+    store.clear_terminal(job_id)
+    if outcome.job is None:
+        return {"episode_name": outcome.episode_name, "status": "skipped"}
+    return _job_to_dict(outcome.job)
 
 
 @router.delete("/downloads/{job_id}")

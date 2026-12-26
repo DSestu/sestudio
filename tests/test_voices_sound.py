@@ -244,7 +244,7 @@ def plain(tmp_path):
     out = tmp_path / "seg.ts"
     subprocess.run(
         [ffmpeg_binary(), "-v", "error", "-f", "lavfi", "-i", "color=black:s=320x180:r=24"]
-        + ["-f", "lavfi", "-i", "sine=1000:r=44100", "-t", "6", "-c:v", "libx264"]
+        + ["-f", "lavfi", "-i", "sine=1000:r=48000", "-t", "6", "-c:v", "libx264"]
         + ["-pix_fmt", "yuv420p", "-bf", "0", "-c:a", "aac", "-output_ts_offset", "6"]
         + ["-muxdelay", "0", "-muxpreload", "0", *hls_encode._TS_OUTPUT, str(out)],
         check=True,
@@ -268,6 +268,8 @@ def test_a_segment_ready_has_the_dub_on_the_same_clock(take, plain):
     for kind in "av":
         was, now = probe(plain, kind), probe(out, kind)
         assert now == pytest.approx(was, abs=0.05), kind
+    # hls.js plays all of a stream at the rate its first sound had.
+    assert sound._like(out) == sound._like(plain) == ["-ar", "48000", "-ac", "1"]
     # Made once: the same is sent again, another balance is another.
     assert sound.segment(take, Ask("fr"), plain, 1, 6.0, 6.0) == out
     assert sound.segment(take, Ask("fr", 40), plain, 1, 6.0, 6.0) != out

@@ -295,6 +295,9 @@ def _queue_from_disk(
         storage_id=target["id"],
         improve=Improve(fps, height, stem, original=file),
     )
+    job.spec = spec
+    if not spec.to_device:
+        job.kept_in = _kept_in(target["id"], rel)
     return QueueResult(spec.episode_name, "queued", job=job)
 
 
@@ -344,7 +347,16 @@ def _prepare_from_disk(
         storage_id=target["id"],
         prepare=prepare,
     )
+    job.spec = spec
+    job.kept_in = _kept_in(target["id"], rel)
     return QueueResult(spec.episode_name, "queued", job=job)
+
+
+def _kept_in(storage_id: str, rel: str) -> str:
+    """How the listing's keys begin for what sits beside *rel* on a storage."""
+    folder = rel.rpartition("/")
+    prefix = "" if storage_id == storage.LOCAL else f"{storage_id}:"
+    return f"{prefix}{folder[0]}{folder[1]}"
 
 
 def _writing(store: JobStore, path: Path) -> bool:
@@ -507,4 +519,7 @@ async def queue_download(
             spec, target, out_path.relative_to(target["path"]).as_posix(), False
         ),
     )
+    job.spec = spec
+    if not spec.to_device:
+        job.kept_in = _kept_in(move_to or target["id"], rel)
     return QueueResult(spec.episode_name, "queued", job=job)

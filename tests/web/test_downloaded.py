@@ -1324,6 +1324,44 @@ def test_delete_on_a_storage_forgets_its_own_row(nas):
     assert REL in rows and f"{nas_id}:{REL}" not in rows
 
 
+def _delete_all(client, *items):
+    return client.post(
+        "/api/downloaded/delete",
+        json={"items": [{"storage": s, "path": p} for s, p in items]},
+    )
+
+
+def test_deleting_several_files_is_refused_unless_turned_on(nas, out):
+    c, nas_id, root = nas
+    assert _delete_all(c, ("local", REL), (nas_id, REL)).status_code == 403
+    assert (out / REL).exists() and (root / REL).exists()
+
+
+def test_deleting_several_files_goes_on_past_one_that_fails(nas, out):
+    c, nas_id, root = nas
+    _allow_deletion(c)
+    library.set_downloaded_file(REL, {"series_name": "local one"})
+    kept = out / "My Show" / "Season 01" / "VF" / "S01E02 - Deux.mp4"
+    _write(kept)
+
+    resp = _delete_all(
+        c,
+        ("local", REL),
+        ("local", "Gone.mp4"),
+        ("local", "../../etc/passwd"),
+        ("nowhere", REL),
+        (nas_id, REL),
+    )
+
+    assert resp.status_code == 200
+    assert [bool(r["error"]) for r in resp.json()] == [False, True, True, True, False]
+    assert not (out / REL).exists() and not (root / REL).exists()
+    assert kept.exists()
+    assert library.downloaded_files() == {}
+    listed = [f["path"] for t in _titles(c) for f in t["files"]]
+    assert listed == ["My Show/Season 01/VF/S01E02 - Deux.mp4"]
+
+
 def test_playlists_carry_the_storage_down_to_segments(nas, monkeypatch):
     c, nas_id, root = nas
     _write(root / "Film.avi")

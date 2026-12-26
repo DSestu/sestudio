@@ -104,6 +104,7 @@ export function sanitizeName(name: string): string {
 
 /** Bytes as a short human size — these files run to hundreds of MB or a few GB. */
 export function fmtSize(bytes: number): string {
+  if (bytes >= 1e12) return `${(bytes / 1e12).toFixed(1)} TB`
   if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`
   if (bytes >= 1e6) return `${Math.round(bytes / 1e6)} MB`
   return `${Math.max(1, Math.round(bytes / 1e3))} KB`
@@ -198,6 +199,10 @@ export function versionOf(param: string | undefined): Version | null {
   const [, fps, height] = /^(\d+)x(\d+)$/.exec(param ?? '') ?? []
   return fps ? { ai_fps: Number(fps), height: Number(height) } : null
 }
+
+/** Whether the watch page, given *file*'s number, language and version, plays that very file. */
+export const playsAs = (title: DownloadedTitle, file: DownloadedFile): boolean =>
+  fileFor([title], title.series, title.season, file.number, file.lang, versionOf(versionParam(title, file)))?.path === file.path
 
 /** The original of a video on disk: what an improved one is made from. Its own
  *  language first, and a version only when the original is gone. */
