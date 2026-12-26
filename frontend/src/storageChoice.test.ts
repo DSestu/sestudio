@@ -24,6 +24,10 @@ describe('effectiveChoice', () => {
     expect(effectiveChoice(list, 'local')).toBe('local')
     expect(effectiveChoice(list, ALL_STORAGES)).toBe(ALL_STORAGES)
   })
+  it('holds the pick, or this machine, until the list is read', () => {
+    expect(effectiveChoice([], null)).toBe('local')
+    expect(effectiveChoice([], 'nas')).toBe('nas')
+  })
   it('drops a pick that is gone or holds no video', () => {
     expect(effectiveChoice(list, 'removed')).toBe('nas')
     expect(effectiveChoice(list, 'music')).toBe('nas')

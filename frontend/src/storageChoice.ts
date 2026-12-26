@@ -85,6 +85,9 @@ export function canChangeFolder(s: Pick<StorageInfo, 'kind'> & { proto?: string 
 /** What the Media page shows: one storage's id, or `all`. A choice whose
  *  storage is gone falls back to the download target. */
 export function effectiveChoice(list: StorageInfo[], picked: string | null): string {
+  // Not read yet (once read, `local` is always in it): the likely answer, since a
+  // page that changes storage when the list lands loses the folder open on it.
+  if (!list.length) return picked ?? 'local'
   const video = videoStorages(list)
   if (picked === ALL_STORAGES) return ALL_STORAGES
   if (picked && video.some(s => s.id === picked)) return picked
