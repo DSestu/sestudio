@@ -824,6 +824,15 @@ export const heardIn = (storage: string, path: string) => listenGet<Heard>('line
 /** The audio files of a folder, with their ribbons. */
 export const ribbonsOf = async (storage: string, path: string) =>
   (await listenGet<{ files: RibbonFile[] }>('ribbons', storage, path)).files
+/** A line something was found in; *voice* is its place among those of its file, by who is heard first. */
+export interface SaidHit extends Said { path: string; voice: number }
+export interface FoundSaid { files: number; read: number; places: number; hits: SaidHit[] }
+/** Where *q* is said in the audio files of a folder and of those below it. */
+export async function findSaid(storage: string, path: string, q: string): Promise<FoundSaid> {
+  const res = await fetch(`${BASE}/voices/search?${new URLSearchParams({ storage, path, q })}`)
+  if (!res.ok) throw new Error(`Could not search what is said (${res.status})`)
+  return res.json()
+}
 /** How loud a file is all along, 0 to 9; '' when it cannot be read. */
 export const shapeOf = async (storage: string, path: string) =>
   (await listenGet<{ shape: string }>('shape', storage, path)).shape

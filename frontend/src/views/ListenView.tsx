@@ -10,18 +10,23 @@ import {
 import { colourOf } from '../components/media/listen/draw'
 import Dock from '../components/media/listen/Dock'
 import { IconButton } from '../components/media/listen/icons'
+import PrepareSheet from '../components/media/listen/PrepareSheet'
 import ReadAlong from '../components/media/listen/ReadAlong'
 import Ribbon from '../components/media/listen/Ribbon'
 import { replaceParams, type Navigate } from '../nav'
+import TransferMenu, { AI_ICON } from '../components/storage/TransferMenu'
+import { useVoicesSetup } from '../useAiSetup'
 import { useStorages } from '../storageChoice'
 
 /** An audio file of Media, read as it is heard (docs/SPEC-media-listen.md §5).
  *  A private one is opened by who shows it: its path never reaches the address. */
-export default function ListenView({ params, first, navigate }: {
+export default function ListenView({ params, first, navigate, onQueued }: {
   params: URLSearchParams
   /** Nothing came before it, to go back to. */
   first: boolean
   navigate: Navigate
+  /** Files were sent to be prepared. */
+  onQueued: () => void
 }) {
   const file = useListening()
   const storage = params.get('s'), path = params.get('p')
@@ -54,16 +59,20 @@ export default function ListenView({ params, first, navigate }: {
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden bg-base-100 md:left-27">
-      {file && <Page key={`${file.storage}|${file.path}`} file={file} onBack={back} />}
+      {file && <Page key={`${file.storage}|${file.path}`} file={file} onBack={back} onQueued={onQueued} />}
     </div>
   )
 }
 
-function Page({ file, onBack }: { file: Listening; onBack: () => void }) {
+function Page({ file, onBack, onQueued }: { file: Listening; onBack: () => void; onQueued: () => void }) {
   const { lines, read, duration, state, choice, language, aside } = file
   const at = usePlace()
   const storages = useStorages()
   const [held, setHeld] = useState(false)
+  const [setup] = useVoicesSetup()
+  const parts = setup?.parts ?? []
+  const [preparing, setPreparing] = useState<{ paths?: string[] } | null>(null)
+  const whole = parts.length > 0 && file.files.length > 1 ? () => setPreparing({}) : undefined
   const rows = useMemo(() => rowsOf(lines, read, duration), [lines, read, duration])
   const colours = useMemo(() => coloursOf(lines), [lines])
   const bands = useMemo(() => bandsOf(lines, duration), [lines, duration])
@@ -88,7 +97,7 @@ function Page({ file, onBack }: { file: Listening; onBack: () => void }) {
           onOther={r => { setHeld(false); if (r.kind === 'line') void sayOnce(lines.indexOf(r.line)) }}
         />
       )}
-      {shown === 'first' && <First file={file} dub={hear === 'src' ? null : LANGUAGE[hear]} />}
+      {shown === 'first' && <First file={file} dub={hear === 'src' ? null : LANGUAGE[hear]} onPrepare={whole} />}
       {flat && <Silent file={file} shown={shown} at={at} />}
 
       <header className="absolute inset-x-0 top-0 z-10 flex items-center gap-2 px-2 pt-[calc(0.625rem+env(safe-area-inset-top))] md:px-4.5 md:pt-4">
@@ -99,6 +108,15 @@ function Page({ file, onBack }: { file: Listening; onBack: () => void }) {
             {segments(file.folder).pop() ?? storages.find(s => s.id === file.storage)?.label ?? ''}
           </p>
         </div>
+        {parts.length > 0 && (
+          <TransferMenu
+            name={file.title} className="[&>summary]:size-11"
+            extra={[
+              { label: 'Prepare this file…', icon: AI_ICON, onClick: () => setPreparing({ paths: [file.path] }) },
+              ...(whole ? [{ label: 'Prepare the folder…', icon: AI_ICON, onClick: whole }] : []),
+            ]}
+          />
+        )}
       </header>
 
       {wrong ? (
@@ -114,6 +132,12 @@ function Page({ file, onBack }: { file: Listening; onBack: () => void }) {
         </Float>
       )}
       <Dock file={file} bands={bands} shown={shown} />
+      {preparing && (
+        <PrepareSheet
+          of={{ storage: file.storage, folder: file.folder, paths: preparing.paths, private: file.private, choice }} parts={parts}
+          onQueued={onQueued} onClose={() => setPreparing(null)}
+        />
+      )}
     </div>
   )
 }
@@ -123,7 +147,7 @@ const Float = ({ children }: { children: ReactNode }) => (
   <div className="pointer-events-none absolute inset-x-3 bottom-[calc(12.5rem+env(safe-area-inset-bottom))] z-10 flex justify-center *:pointer-events-auto md:bottom-28">{children}</div>
 )
 
-function First({ file, dub }: { file: Listening; dub: string | null }) {
+function First({ file, dub, onPrepare }: { file: Listening; dub: string | null; onPrepare?: () => void }) {
   const { setup, starts } = file.state!
   return (
     <div className="absolute inset-x-7 top-[30dvh] mx-auto max-w-[34rem]">
@@ -136,6 +160,7 @@ function First({ file, dub }: { file: Listening; dub: string | null }) {
         {dub ? `You hear the original until the ${dub} voices are ready.` : 'You hear the original, and read it as soon as it is written down.'}
         {!file.private && ' Both are kept for next time.'}
       </p>
+      {onPrepare && <button type="button" onClick={onPrepare} className="mt-5 h-11 rounded-xl bg-white/8 px-4 text-sm font-medium hover:bg-white/14">Prepare the whole folder</button>}
     </div>
   )
 }

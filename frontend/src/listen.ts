@@ -203,3 +203,50 @@ export function lastPlayed(folderUrl: string, entries: Iterable<WatchEntry>): { 
   }
   return fileOf(last?.file_key)
 }
+
+/** Whether a file was read to its end. */
+export const readWhole = (f: Pick<RibbonFile, 'read' | 'duration'>): boolean =>
+  f.read.length > 0 && heardIn(f.read, 0, f.duration || Infinity) >= f.duration - 2
+
+/** What a folder opens on: the file it stopped in, the one after a file heard to
+ *  its end, or its first. */
+export interface Opening { path: string; kind: 'start' | 'resume' | 'next'; at: number }
+export function openingOf(paths: string[], progressOf: (path: string) => WatchEntry | undefined): Opening | null {
+  if (!paths.length) return null
+  const seen = paths.map(progressOf)
+  let last = -1
+  seen.forEach((e, i) => { if (e && e.updatedAt > (seen[last]?.updatedAt ?? 0)) last = i })
+  if (last < 0) return { path: paths[0], kind: 'start', at: 0 }
+  const i = seen[last]!.watched ? seen.findIndex((e, k) => k > last && !e?.watched) : last
+  if (i < 0) return { path: paths[0], kind: 'start', at: 0 } // all heard: once more from the top
+  const at = seen[i]?.position ?? 0
+  return at > 0 ? { path: paths[i], kind: 'resume', at } : { path: paths[i], kind: 'next', at: 0 }
+}
+
+/** "9 h 52", "47 min". */
+export function long(seconds: number): string {
+  const m = Math.round(seconds / 60)
+  return m < 60 ? `${Math.max(1, m)} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`
+}
+
+/** *text* without capitals nor accents, as the server compares it, and where each of its letters was. */
+function folded(text: string): { text: string; from: number[] } {
+  let out = ''
+  const from: number[] = []
+  let at = 0
+  for (const c of text) {
+    for (const f of c.replace('\u2019', "'").normalize('NFKD').replace(/[\u0300-\u036f\u3099\u309a]/g, '').toLowerCase()) { out += f; from.push(at) }
+    at += c.length
+  }
+  return { text: out, from: [...from, at] }
+}
+
+/** Where *q* is in *text*: before it, it, and after it; null when it is not there. */
+export function markIn(text: string, q: string): [string, string, string] | null {
+  const want = folded(q).text.split(/\s+/).filter(Boolean).join(' ')
+  const { text: plain, from } = folded(text)
+  const i = want ? plain.indexOf(want) : -1
+  if (i < 0) return null
+  const a = from[i], b = from[i + want.length]
+  return [text.slice(0, a), text.slice(a, b), text.slice(b)]
+}

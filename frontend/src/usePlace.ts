@@ -12,6 +12,8 @@ export interface Place {
   file?: string
   /** The folder open in Files, on the storage that was chosen then. */
   at?: { choice: string; path: string }
+  /** A folder of audio is shown as the usual list. */
+  manage?: boolean
 }
 
 const read = (): Place | undefined => (window.history.state as { __media?: Place } | null)?.__media

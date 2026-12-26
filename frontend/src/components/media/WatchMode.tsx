@@ -52,10 +52,12 @@ interface Props {
   /** Play a file in its folder, as one season. */
   onPlayFile: (file: DownloadedFile) => void
   onPlayFolder: (storage: string, path: string, shuffle: boolean) => void
+  onListen: (storage: string, path: string, at?: number) => void
+  onQueued: () => void
   /** The setting that allows deleting files is on. */
   canDelete: boolean
   /** Open the Files mode at a place. */
-  onShowInFiles: (place: Place) => void
+  onShowInFiles: (place: Place, browsing?: { id: string; path: string }) => void
 }
 
 /**
@@ -63,7 +65,7 @@ interface Props {
  * there is, on shelves. A private library has its own shelves, made of its frames,
  * and one that is never scanned is walked folder by folder.
  */
-export default function WatchMode({ onPlay, onPlayFile, onPlayFolder, canDelete, onShowInFiles }: Props) {
+export default function WatchMode({ onPlay, onPlayFile, onPlayFolder, onListen, onQueued, canDelete, onShowInFiles }: Props) {
   const everything = useDownloadedLibrary()
   const loaded = useDownloadedLoaded()
   const watched = useWatchState()
@@ -176,6 +178,9 @@ export default function WatchMode({ onPlay, onPlayFile, onPlayFolder, canDelete,
         }}
         onPlayFile={onPlayFile}
         onPlayFolder={onPlayFolder}
+        onListen={onListen}
+        onQueued={onQueued}
+        onManage={() => onShowInFiles({ see: 'folders', at: { choice: here.id, path: folder.path }, manage: true }, here.browse_only ? { id: here.id, path: folder.path } : undefined)}
       />
     )
   } else if (!items.length) {

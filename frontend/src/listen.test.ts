@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Said, Span, VoicesState } from './api'
 import {
-  PLAIN, POINTS, againFrom, bandsOf, choiceKey, coloursOf, inOrder, lastPlayed, lineAt, pageAsk, readChoice, readyLine,
+  PLAIN, POINTS, againFrom, bandsOf, choiceKey, coloursOf, inOrder, lastPlayed, lineAt, long, markIn, openingOf, pageAsk, readChoice, readWhole, readyLine,
   rowAt, rowsOf, shownOf, soundAsk, stepFrom, tongues,
 } from './listen'
 import type { WatchEntry } from './watchState'
@@ -107,4 +107,32 @@ describe('a folder', () => {
     expect(lastPlayed('folder:nas|R', [entry('R/a|b.mp3', 5), entry('R/2.mp3', 3), entry('X/9.mp3', 9, 'folder:nas|X')])).toEqual({ storage: 'nas', path: 'R/a|b.mp3' })
     expect(lastPlayed('folder:nas|Z', [])).toBeNull()
   })
+})
+
+describe('a folder', () => {
+  const seen = (at: number, position: number, watched = false) => ({ updatedAt: at, position, duration: 100, watched }) as WatchEntry
+  const open = (kept: Record<string, WatchEntry>) => openingOf(['a', 'b', 'c'], p => kept[p])
+  it('opens where it stopped, on the next file, or at the top', () => {
+    expect(openingOf([], () => undefined)).toBeNull()
+    expect(open({})).toEqual({ path: 'a', kind: 'start', at: 0 })
+    expect(open({ a: seen(5, 40), b: seen(9, 12) })).toEqual({ path: 'b', kind: 'resume', at: 12 })
+    expect(open({ a: seen(9, 99, true) })).toEqual({ path: 'b', kind: 'next', at: 0 })
+    expect(open({ a: seen(9, 99, true), b: seen(3, 99, true) })).toEqual({ path: 'c', kind: 'next', at: 0 })
+    expect(open({ a: seen(9, 99, true), b: seen(3, 30) })).toEqual({ path: 'b', kind: 'resume', at: 30 })
+    expect(open({ c: seen(9, 99, true) })).toEqual({ path: 'a', kind: 'start', at: 0 })
+  })
+  it('knows what is left to read', () => {
+    expect(readWhole({ read: [], duration: 90 })).toBe(false)
+    expect(readWhole({ read: [[0, 40]], duration: 90 })).toBe(false)
+    expect(readWhole({ read: [[0, 40], [40, 89]], duration: 90 })).toBe(true)
+  })
+  it('says how long it is', () => {
+    expect([20, 47 * 60, 9 * 3600 + 52 * 60, 7200].map(long)).toEqual(['1 min', '47 min', '9 h 52', '2 h 00'])
+  })
+})
+
+it('marks what was looked for, whatever its accents', () => {
+  expect(markIn('Il monta l\u2019Escalier très vite', "L'ESCALIER  tres")).toEqual(['Il monta ', 'l\u2019Escalier très', ' vite'])
+  expect(markIn('Rien ici', 'marche')).toBeNull()
+  expect(markIn('Rien ici', ' ')).toBeNull()
 })

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { browseFolder, downloadedThumbUrl, type DownloadedFile, type StorageInfo } from '../../api'
-import { browseFile, folderOf, joinPath, segments, videosOf } from '../../browsePath'
+import { browseFile, folderOf, joinPath, parentPath, segments, videosOf } from '../../browsePath'
 import { count, pickUp, timeLeft } from '../../mediaItems'
 import { matchKey } from '../../topMatch'
 import type { Folder } from '../../useFolder'
@@ -10,6 +10,8 @@ import MediaCard from '../MediaCard'
 import ContinueCard from './ContinueCard'
 import FolderHeader from './FolderHeader'
 import { WatchedMark } from './ItemCard'
+import ListenFolder from './listen/ListenFolder'
+import TransferMenu from '../storage/TransferMenu'
 import Shelf from './Shelf'
 
 type Progress = (file: DownloadedFile) => WatchEntry | undefined
@@ -30,19 +32,35 @@ interface Props {
   watched: Record<string, WatchEntry>
   onPlayFile: (file: DownloadedFile) => void
   onPlayFolder: (storage: string, path: string, shuffle: boolean) => void
+  onListen: (storage: string, path: string, at?: number) => void
+  onQueued: () => void
+  /** Show this folder in the Files mode. */
+  onManage: () => void
 }
 
 /**
  * One folder of a storage as cards: what is in it, never below it (docs/SPEC-media.md
  * §8). What is under way in the storage comes above its top folder.
  */
-export default function FolderCards({ storage, folder, find, fresh, progressOf, watched, onPlayFile, onPlayFolder }: Props) {
+export default function FolderCards({ storage, folder, find, fresh, progressOf, watched, onPlayFile, onPlayFolder, onListen, onQueued, onManage }: Props) {
   const { path, open, away, shown } = folder
   const want = matchKey(find)
   const has = (name: string) => !want || matchKey(name).includes(want)
   const all = videosOf(shown?.files ?? []).map(f => browseFile(storage.id, f))
   const files = all.filter(f => has(f.title) && !(fresh && progressOf(f)?.watched))
   const folders = (shown?.folders ?? []).filter(has)
+
+  // Audio alone is listened to (docs/SPEC-media-listen.md §4).
+  if (path && shown?.files.length && !all.length) {
+    return (
+      <ListenFolder
+        key={path} storage={storage.id} path={path} name={segments(path).pop()!} folders={shown.folders} isPrivate={!!storage.private} named={find}
+        onBack={() => open(parentPath(path))} onFolder={name => open(joinPath(path, name))} onOpen={(file, at) => onListen(storage.id, file, at)}
+        onManage={onManage} onQueued={onQueued}
+        menu={extra => <TransferMenu name={segments(path).pop()!} extra={extra} className="[&>summary]:max-lg:size-11" />}
+      />
+    )
+  }
 
   let body: ReactNode
   if (away || shown?.error === 'offline') {
@@ -113,7 +131,7 @@ export default function FolderCards({ storage, folder, find, fresh, progressOf, 
  *  find the picture: the video to watch next there, else its first. */
 function FolderCard({ storage, path, progressOf, onOpen }: { storage: string; path: string; progressOf: Progress; onOpen: () => void }) {
   const box = useRef<HTMLDivElement>(null)
-  const [held, setHeld] = useState<{ folders: string[]; files: DownloadedFile[] } | null>(null)
+  const [held, setHeld] = useState<{ folders: string[]; files: DownloadedFile[]; audio: number } | null>(null)
   useEffect(() => {
     if (!box.current) return
     let gone = false
@@ -121,7 +139,7 @@ function FolderCard({ storage, path, progressOf, onOpen }: { storage: string; pa
       if (!e.isIntersecting) return
       seen.disconnect()
       browseFolder(storage, path).then(
-        r => { if (!gone) setHeld({ folders: r.folders, files: videosOf(r.files).map(f => browseFile(storage, f)) }) },
+        r => { if (!gone) setHeld({ folders: r.folders, files: videosOf(r.files).map(f => browseFile(storage, f)), audio: r.files.length - videosOf(r.files).length }) },
         () => {}, // it says so when it is opened
       )
     }, { rootMargin: '200px' })
@@ -134,7 +152,7 @@ function FolderCard({ storage, path, progressOf, onOpen }: { storage: string; pa
       <MediaCard item={{
         key: path,
         title: segments(path).pop() ?? path,
-        subtitle: held ? [held.folders.length && count(held.folders.length, 'folder'), held.files.length && count(held.files.length, 'video')].filter(Boolean).join(' · ') || 'Empty' : ' ',
+        subtitle: held ? [held.folders.length && count(held.folders.length, 'folder'), held.files.length && count(held.files.length, 'video'), held.audio && count(held.audio, 'audio file')].filter(Boolean).join(' · ') || 'Empty' : ' ',
         poster_url: file ? downloadedThumbUrl(file.path) : '',
         wide: true,
         badge: <FolderMark />,

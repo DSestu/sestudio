@@ -130,6 +130,7 @@ def test_a_word_is_found_in_the_folder_and_below_whatever_its_accents(talks, tmp
     found = asked(talks, "search", "Talks", q="FORET d'ete")
     assert (found["files"], found["read"], found["places"]) == (3, 2, 1)
     [hit] = found["hits"]
+    assert hit["voice"] == 0
     assert (hit["path"], hit["a"], hit["src"]) == (
         "Talks/Deep/Three.mp3",
         1,

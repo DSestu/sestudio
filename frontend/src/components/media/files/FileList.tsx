@@ -9,7 +9,7 @@ import { useRowsOnScreen } from '../../../useRowsOnScreen'
 import { useMedia } from '../../../useMedia'
 import { Poster } from '../../MediaCard'
 import Check from '../../storage/Check'
-import TransferMenu, { type FolderPlay } from '../../storage/TransferMenu'
+import TransferMenu, { AI_ICON, TransferIcon, type FolderPlay } from '../../storage/TransferMenu'
 
 /** The columns past the name: for files, and for a list of folders only. */
 const COLS = { files: 'lg:grid-cols-[1.25rem_minmax(0,1fr)_6.5rem_3.5rem_6rem_5rem_2.25rem]', folders: 'lg:grid-cols-[1.25rem_minmax(0,1fr)_7rem_6rem_8rem_5rem_2.25rem]' }
@@ -212,10 +212,11 @@ export function RowMenu({ row, actions, className }: { row: FileRow; actions: Ro
 /** The poster, else a frame of the file, else a folder. */
 function Picture({ row }: { row: FileRow }) {
   const file = row.folder === undefined ? row.copies[0]?.file : undefined
-  const url = row.item?.poster || (file && downloadedThumbUrl(file.path))
+  const sound = file?.kind === 'audio'
+  const url = row.item?.poster || (file && !sound && downloadedThumbUrl(file.path))
   return (
     <span className="relative flex h-11 w-8 shrink-0 items-center justify-center overflow-hidden rounded bg-base-300">
-      {url ? <Poster url={url} className="h-full w-full" /> : (
+      {url ? <Poster url={url} className="h-full w-full" /> : sound ? <TransferIcon d={AI_ICON} className="size-4.5 text-base-content/60" /> : (
         <svg className="w-4 h-4 text-base-content/60" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" aria-hidden="true"><path d="M4 7v10a2 2 0 002 2h12a2 2 0 002-2V9a2 2 0 00-2-2h-6L10 5H6a2 2 0 00-2 2z" /></svg>
       )}
       {file && (

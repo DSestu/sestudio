@@ -92,6 +92,13 @@ export function usePlace(): number {
   return at
 }
 
+/** Whether what plays is on screen in its folder, which its bar would only repeat. */
+let shownHere = false
+export function showHere(on: boolean) {
+  if (on !== shownHere) { shownHere = on; tell() }
+}
+export const useShownHere = (): boolean => useSyncExternalStore(subscribe, () => shownHere)
+
 const key = () => mediaKey(now!.storage, now!.path)
 
 function episode(l: Listening): PlayableEpisode {
