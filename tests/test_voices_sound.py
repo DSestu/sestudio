@@ -399,6 +399,8 @@ def test_a_tv_s_stream_starts_again_with_the_next_lines(take, unmade):
     whole = ForTv(take, ask, 0.0, lambda: 0.0)
     assert whole.until == pytest.approx(SECONDS)
     assert not whole.stale(SECONDS) and not whole.waits(SECONDS, 30)
+    for run in (before, after, whole):
+        run.stop()  # or it goes on saying that somebody watches
 
 
 def test_a_segment_is_waited_for_only_when_it_is_almost_ready(take, monkeypatch):
