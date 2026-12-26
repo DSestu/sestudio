@@ -5,7 +5,7 @@ import type { WatchEntry } from './watchState'
 const held: { titles: Partial<DownloadedTitle>[]; watch: Record<string, Partial<WatchEntry>> } = { titles: [], watch: {} }
 vi.mock('./downloadedLibrary', () => ({ downloadedSnapshot: () => held.titles, sanitizeName: (n: string) => n.replace(':', '-') }))
 vi.mock('./watchState', () => ({ watchSnapshot: () => held.watch }))
-const enrichTitle = vi.fn(async (_title: string, _year?: number, _isFilm?: boolean) => null)
+const enrichTitle = vi.fn<(title: string) => Promise<null>>(async () => null)
 vi.mock('./api', () => ({ enrichTitle: (...a: [string]) => enrichTitle(...a) }))
 
 import { lookupTmdb } from './useTmdb'
