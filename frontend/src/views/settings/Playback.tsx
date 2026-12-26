@@ -188,6 +188,7 @@ function VoicesSection({ settings, onUpdate }: SettingsProps) {
   }
 
   return (
+    <>
     <SettingsGroup
       title="AI voices and subtitles"
       footnote={setup && !refused && (on || busy) && (
@@ -245,5 +246,76 @@ function VoicesSection({ settings, onUpdate }: SettingsProps) {
         </SettingRow>
       )}
     </SettingsGroup>
+    {on && (settings.ai_dubbing || settings.ai_subtitles) && <PromptsSection settings={settings} onUpdate={onUpdate} />}
+    </>
+  )
+}
+
+const PROMPTS = [
+  { key: 'voice-fr', label: 'French voice', help: 'Accent and tone, in a few words' },
+  { key: 'voice-en', label: 'English voice', help: 'Accent and tone, in a few words' },
+  { key: 'into-fr', label: 'French translation', help: 'Ends the sentence “Translate into …”' },
+  { key: 'into-en', label: 'English translation', help: 'Ends the sentence “Translate into …”' },
+]
+
+/** What the models are told, each to change and to put back. */
+function PromptsSection({ settings, onUpdate }: SettingsProps) {
+  return (
+    <SettingsGroup
+      title="AI instructions"
+      footnote="A change applies to what plays next, and to the rest of what is playing. Videos prepared ahead, and songs already made, keep what they have. Keep the voices' short: long ones can garble a line."
+    >
+      {PROMPTS.filter(p => settings.ai_dubbing || p.key.startsWith('into-')).map(p => (
+        <PromptRow
+          key={p.key}
+          id={`set-${p.key}`}
+          label={p.label}
+          help={p.help}
+          value={settings.ai_prompts?.[p.key] ?? ''}
+          standard={settings.default_ai_prompts?.[p.key] ?? ''}
+          onSave={text => onUpdate({ ai_prompts: { [p.key]: text } })}
+        />
+      ))}
+    </SettingsGroup>
+  )
+}
+
+function PromptRow({ id, label, help, value, standard, onSave }: {
+  id: string
+  label: string
+  help: string
+  value: string
+  standard: string
+  onSave: (text: string) => void
+}) {
+  // null while it shows what is stored.
+  const [draft, setDraft] = useState<string | null>(null)
+  const text = draft ?? value
+  function save(next: string) {
+    if (next !== value) onSave(next)
+    setDraft(null)
+  }
+  return (
+    <SettingRow label={label} help={help} htmlFor={id} stacked>
+      <form className="flex flex-wrap items-center gap-2" onSubmit={e => { e.preventDefault(); save(text) }}>
+        <input
+          id={id}
+          className="input input-sm h-9 flex-1 basis-52 bg-base-100 border-0 text-sm"
+          value={text}
+          maxLength={200}
+          placeholder="Nothing: as the voice comes"
+          onChange={e => setDraft(e.target.value)}
+        />
+        <button type="submit" disabled={text === value} className="btn btn-sm h-9 btn-primary">Save</button>
+        <button
+          type="button"
+          disabled={text === standard && value === standard}
+          onClick={() => save(standard)}
+          className="btn btn-sm h-9 btn-ghost"
+        >
+          Reset to default
+        </button>
+      </form>
+    </SettingRow>
   )
 }

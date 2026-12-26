@@ -76,6 +76,17 @@ DEFAULT_SITE_ORDER: list[str] = [
 ]
 
 
+#: What the AI voices are told, per language of a dub: how to speak, said to the
+#: voice before each line, and what to translate into. A setting can change each.
+AI_PROMPTS: dict[str, str] = {
+    # Of five tried, the one that never made a line nonsense, as longer ones did.
+    "voice-fr": "accent français de France",
+    "voice-en": "",
+    "into-fr": "French as spoken in France",
+    "into-en": "English",
+}
+
+
 @dataclass
 class AppConfig:
     output_root: str = "."
@@ -154,6 +165,8 @@ class AppConfig:
     ai_balance: bool = False
     # New episodes of a followed series watched with any of them are prepared.
     ai_prepare_new: bool = False
+    # What the models are told, where it is not :data:`AI_PROMPTS`.
+    ai_prompts: dict[str, str] = field(default_factory=dict)
     # Music libraries beyond the download root (SPEC-music §13.1): dicts
     # `{id, kind, label, path | url, token}`; see `sestudio.music.libraries`.
     music_libraries: list[dict] = field(default_factory=list)
@@ -300,6 +313,11 @@ def load_config() -> AppConfig:
             ai_subtitles=bool(data.get("ai_subtitles", False)),
             ai_balance=bool(data.get("ai_balance", False)),
             ai_prepare_new=bool(data.get("ai_prepare_new", False)),
+            ai_prompts={
+                k: str(v)
+                for k, v in (data.get("ai_prompts") or {}).items()
+                if k in AI_PROMPTS
+            },
             music_libraries=[
                 d for d in data.get("music_libraries", []) or [] if isinstance(d, dict)
             ],

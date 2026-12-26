@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import os
+import re
 import subprocess
 import threading
 import time
@@ -17,6 +18,7 @@ from sestudio import hls_encode
 from sestudio.web import hls as hls_builds
 from sestudio.web import voices
 from sestudio.config import (
+    AI_PROMPTS,
     DEFAULT_DOWNLOAD_ORDER,
     DEFAULT_SITE_ORDER,
     load_config,
@@ -27,6 +29,7 @@ from sestudio.dlna import _local_ipv4s
 from sestudio.downloader import js_runtime
 from sestudio.logging_config import LOG_BUFFER
 from sestudio.voices import engine as voices_engine
+from sestudio.voices import sound as voices_sound
 from sestudio.watchers.models import interval_source
 
 router = APIRouter()
@@ -60,6 +63,7 @@ class SettingsBody(BaseModel):
     ai_subtitles: bool | None = None
     ai_balance: bool | None = None
     ai_prepare_new: bool | None = None
+    ai_prompts: dict[str, str] | None = None
     ytmusic_cookies: str | None = None
     twitch_auth_token: str | None = None
     station_fps: int | None = Field(default=None, ge=10, le=30)
@@ -109,6 +113,8 @@ def _public(cfg, request: Request) -> dict[str, Any]:
     data["known_hosts"] = _known_hosts(request)
     data["default_hosts"] = list(DEFAULT_DOWNLOAD_ORDER)
     data["default_sites"] = list(DEFAULT_SITE_ORDER)
+    data["ai_prompts"] = {**AI_PROMPTS, **cfg.ai_prompts}
+    data["default_ai_prompts"] = AI_PROMPTS
     # Empty when YouTube can't be extracted properly; Settings warns about it.
     data["js_runtime"] = js_runtime()
     # Unfinished pages (the music lab) show only on an instance started for them.
@@ -135,10 +141,13 @@ async def get_settings(request: Request) -> dict[str, Any]:
 @router.put("/settings")
 async def put_settings(body: SettingsBody, request: Request) -> dict[str, Any]:
     pulls: list[tuple[str, int]] = []
+    before = load_config().ai_prompts
     cfg = update_config(lambda cfg: _apply_settings(cfg, body, request, pulls))
     if body.ai_dubbing or body.ai_subtitles or body.ai_balance:
         # The first of them switched on fetches what all of them need.
         await asyncio.to_thread(voices_engine.setup_if_needed)
+    if changed := {k for k, _ in before.items() ^ cfg.ai_prompts.items()}:
+        await asyncio.to_thread(voices_sound.reword, changed)
     for source, latest in pulls:
         await asyncio.to_thread(_pull_forward, source, latest)
     return _public(cfg, request)
@@ -233,6 +242,15 @@ def _apply_settings(cfg, body: SettingsBody, request: Request, pulls: list) -> N
     for name in ("ai_dubbing", "ai_subtitles", "ai_balance", "ai_prepare_new"):
         if (on := getattr(body, name)) is not None:
             setattr(cfg, name, on)
+    for key, text in (body.ai_prompts or {}).items():
+        if key not in AI_PROMPTS:
+            continue
+        # A bracket would end what the voice is told, and the rest be read aloud.
+        text = " ".join(re.sub(r"[()（）]", " ", text).split())[:200]
+        if text == AI_PROMPTS[key] or (not text and key.startswith("into-")):
+            cfg.ai_prompts.pop(key, None)  # so a better default reaches it
+        else:
+            cfg.ai_prompts[key] = text
     if body.ai_max_hold is not None and body.ai_max_hold != cfg.ai_max_hold:
         cfg.ai_max_hold = body.ai_max_hold
         # Drawn with the old one: forgotten, so what plays is drawn again.

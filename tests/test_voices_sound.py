@@ -141,6 +141,42 @@ def test_a_language_asked_later_is_translated_not_heard_again(take):
     )  # fmt: skip
 
 
+def test_what_the_models_are_told_is_the_settings_and_a_change_is_made_again(
+    take, monkeypatch
+):
+    from sestudio.config import update_config
+
+    asked = []
+    real = engine.ENGINE.ask
+
+    def ask(op, **with_):
+        asked.append((op, with_.get("how"), with_.get("into")))
+        return real(op, **with_)
+
+    monkeypatch.setattr(engine.ENGINE, "ask", ask)
+    finish(take, Ask("fr"))
+    assert {a[2]["fr"] for a in asked if a[0] == "span"} == {
+        "French as spoken in France"
+    }
+    assert {a[1] for a in asked if a[0] == "say"} == {"accent français de France"}
+
+    asked.clear()
+    update_config(lambda c: c.ai_prompts.update({"voice-fr": "whispered"}))
+    sound.reword({"voice-fr"})
+    assert take.window(6.0, 6.0, Ask("fr")) is None
+    finish(take, Ask("fr"))
+    assert {a[:2] for a in asked} == {("say", "whispered")}
+
+    asked.clear()
+    update_config(lambda c: c.ai_prompts.update({"into-fr": "Belgian French"}))
+    sound.TAKES.clear()  # one that no player has open
+    sound.reword({"into-fr"})
+    again = sound.take(take.media)
+    finish(again, Ask("fr"))
+    assert {a[0] for a in asked} == {"translate", "say"}
+    assert {a[2] for a in asked if a[0] == "translate"} == {"Belgian French"}
+
+
 def test_subtitles_it_has_are_its_lines_but_not_what_is_spoken(take):
     take.media.cues = lambda: ([[1.0, 2.0, "Salut"], [5.0, 6.0, "Oui"]], "fr")
     finish(take, Ask(subs="en"))

@@ -29,7 +29,7 @@ def _write(work, at, what, y):
 
 
 def span(media, work, src, at, pre=0.0, last=False, cues=None, cues_in=None,
-         names=None, to=None, text=True, sung=False):  # fmt: skip
+         names=None, to=None, text=True, sung=False, into=None):  # fmt: skip
     y = _read(src)[int(pre * SR) :] // 2
     # A real one ends at a silence: here a second short, unless it is the last.
     n = len(y) if last else len(y) - SR
@@ -49,7 +49,7 @@ def span(media, work, src, at, pre=0.0, last=False, cues=None, cues_in=None,
     return {"to": end, "language": cues_in or "Japanese", "lines": lines}
 
 
-def say(media, work, at, lines, to, tries=1):
+def say(media, work, at, lines, to, tries=1, how=""):
     voices = _read(Path(work) / f"{round(at * 1000):09d}-voices.wav")
     t = np.arange(len(voices)) / SR
     tone = 8000 * np.sin(2 * np.pi * TONE[to] * t)
@@ -57,7 +57,7 @@ def say(media, work, at, lines, to, tries=1):
     return {}
 
 
-def translate(lines, to, language=None):
+def translate(lines, to, language=None, into=""):
     return {"said": [f"{x['src']} ({to})" for x in lines]}
 
 

@@ -39,7 +39,9 @@ Success:
 2. It needs an NVIDIA card with 16 GB of memory, on Windows or Linux. Elsewhere the rows are
    hidden and Settings says why.
 3. The dub's settings are those the user picked by ear on ERASED, Bleach and Loki. Code around
-   them may change; they do not without another listening round.
+   them may change; they do not without another listening round. What the models are told is
+   the user's to change in Settings, one text per language: how the voice speaks, and what is
+   translated into. Each goes back to its default (`AI_PROMPTS` in `config.py`).
 4. Lines run past their time by a little rather than being cut.
 5. Nothing of a private title is saved outside its own cache, and its choice isn't remembered.
 
