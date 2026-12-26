@@ -15,9 +15,10 @@ from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import quote
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -28,6 +29,7 @@ from sestudio import hls_encode
 from sestudio import identify
 from sestudio import lengths
 from sestudio import media_names
+from sestudio import tmdb
 from sestudio import tv_encode
 from sestudio import remotefs
 from sestudio import transfers
@@ -100,19 +102,23 @@ def _listed(only: set[str] | None, private: bool) -> list[dict[str, Any]]:
 
 
 #: What the names say of a storage's files, for the listing they were read from.
-_ARRANGED: dict[str, tuple[Any, list[media_names.Said]]] = {}
+_ARRANGED: dict[str, tuple[Any, dict[str, Any], list[media_names.Said]]] = {}
 
 
-def _arranged(storage_id: str, files: list[Any]) -> list[media_names.Said]:
+def _arranged(
+    storage_id: str, files: list[Any], fixes: dict[str, Any]
+) -> list[media_names.Said]:
     kept = _ARRANGED.get(storage_id)
-    if kept is None or kept[0] is not files:
-        said = media_names.arrange(f for f in files if f.kind != "audio")
+    if kept is None or kept[0] is not files or kept[1] != fixes:
+        said = media_names.arrange(
+            (f for f in files if f.kind != "audio"), fixes, _key(storage_id, "")
+        )
         # Audio comes from ``local`` only: a music folder elsewhere is a music
         # library, listed by the music page, not here.
         if storage_id == storages.LOCAL:
             said += [media_names.Said(f, "") for f in files if f.kind == "audio"]
-        kept = _ARRANGED[storage_id] = (files, said)
-    return kept[1]
+        kept = _ARRANGED[storage_id] = (files, fixes, said)
+    return kept[2]
 
 
 def _scanned(
@@ -120,6 +126,7 @@ def _scanned(
     private: bool,
     files_of: Callable[[dict[str, Any]], Any],
     raw: bool,
+    fixes: dict[str, Any],
 ) -> list[tuple[str, media_names.Said]]:
     """Every file of those storages, with the storage it is on. *raw*: as they lie,
     which is what another sestudio is told, as it reads the names itself."""
@@ -129,7 +136,7 @@ def _scanned(
         said = (
             [media_names.Said(f, "") for f in files if f.kind != "audio"]
             if raw
-            else _arranged(s["id"], files)
+            else _arranged(s["id"], files, fixes)
         )
         out += [(s["id"], one) for one in said]
     return out
@@ -161,7 +168,9 @@ def _listing(
     seconds = lengths.known()
 
     groups: dict[tuple[str, int, str], dict[str, Any]] = {}
-    for storage_id, said in _scanned(only, private, files_of, raw):
+    for storage_id, said in _scanned(
+        only, private, files_of, raw, library.title_fixes(manifest)
+    ):
         file = said.file
         path = _key(storage_id, file.path)
         meta = manifest.get(path, {})
@@ -290,6 +299,10 @@ def _name(titles: list[dict[str, Any]], raw: bool) -> list[identify.Asked]:
             continue
         # The public files name it when there are any.
         told = [s for hidden, s in said if not hidden] or [s for _, s in said]
+        fix = next((s.fix for s in told if s.fix), None)
+        if fix and fix["as"] != "separate":
+            _fix(title, fix, taped=any(s.recorded for s in told))
+            continue
         name = Counter(s.name for s in told).most_common(1)[0][0]
         title["name"] = name
         title["year"] = max(s.year for s in told)
@@ -298,7 +311,11 @@ def _name(titles: list[dict[str, Any]], raw: bool) -> list[identify.Asked]:
         if not title["is_film"]:
             title["kind"] = "show"
         year = title["year"] if title["kind"] == "film" else ""
-        cards[title["kind"], f"{media_names.fold(name)}|{year}"].append(title)
+        card = f"{media_names.fold(name)}|{year}"
+        if fix:  # said to be a title of its own, whatever it is called
+            card += f"|{title['key']}"
+            title["fixed"] = True
+        cards[title["kind"], card].append(title)
 
     known = identify.known()
     for (kind, card), parts in cards.items():
@@ -311,10 +328,30 @@ def _name(titles: list[dict[str, Any]], raw: bool) -> list[identify.Asked]:
             asks.append(asked)
         for t in parts:
             t["meta"] = None if t.get("private") else meta
-            t["show"] = f"{ask}:{meta['id']}" if t["meta"] else f"{kind}|{card}"
+            alone = t.get("fixed") or not t["meta"]
+            t["show"] = f"{kind}|{card}" if alone else f"{ask}:{meta['id']}"
             if kind != "show":
                 t["kind"] = "film" if t["meta"] else _unknown_kind(t)
     return asks
+
+
+def _fix(title: dict[str, Any], fix: dict[str, Any], taped: bool) -> None:
+    """Make *title* what the user said it is: no name is read, and nobody is asked."""
+    name = fix["name"]
+    # A private one shows nothing of TMDB's, not even what it was before.
+    meta = None if title.get("private") else fix.get("meta")
+    title.update(name=name, fixed=True, year=meta["year"] if meta else 0, meta=meta)
+    title["kind"] = "show" if fix["as"] == "show" else "film"
+    if meta:
+        title["show"] = f"{meta['kind']}:{meta['id']}"
+        if name != meta["title"]:  # kept under its own name: a card of its own
+            title["show"] += f"|{name}"
+            title["meta"] = {**meta, "title": name}
+        return
+    title["poster_url"] = ""
+    if fix["as"] != "show":
+        title["kind"] = "other" if taped else _unknown_kind(title)
+    title["show"] = f"{title['kind']}|own|{name}"
 
 
 def _unknown_kind(title: dict[str, Any]) -> str:
@@ -1232,6 +1269,94 @@ class StoredFile(BaseModel):
 
 class DeleteFiles(BaseModel):
     items: list[StoredFile] = Field(max_length=500)
+
+
+class SaidTitle(BaseModel):
+    """What the user says some files are (SPEC-media §4, M4)."""
+
+    items: list[StoredFile] = Field(max_length=20000)
+    #: One of TMDB's titles, a title of their own, each its own title, or what
+    #: their names say.
+    said: Literal["tmdb", "own", "separate", "auto"]
+    kind: Literal["movie", "tv"] = "tv"
+    id: int = 0
+    #: What to call it; empty for TMDB's title.
+    name: str = Field("", max_length=200)
+
+
+@router.post("/downloaded/title")
+async def say_title(
+    body: SaidTitle, private: bool = Depends(session_gate)
+) -> dict[str, Any]:
+    """Keep what the user says these files are: it wins over what their names say, for
+    their folder too, so for what is added there later. No file is touched."""
+    name = body.name.strip()
+    if body.said == "own" and not name:
+        raise HTTPException(status_code=422, detail="It needs a name")
+    asked: dict[str, set[str]] = defaultdict(set)
+    for item in body.items:
+        where, path = _split(item.path, item.storage, private)
+        asked[where].add(path)
+    hidden = storages.private_ids()
+    meta = None
+    # TMDB is asked by its own number, and only for a public file.
+    if body.said == "tmdb":
+        if not set(asked) - hidden:
+            raise HTTPException(
+                status_code=422, detail="A private title is not looked up"
+            )
+        meta = await asyncio.to_thread(_titled, body.kind, body.id)
+
+    def keep() -> int:
+        rows = library.downloaded_files(private)
+        changes: dict[str, dict[str, Any]] = {}
+        kept = 0
+        for s in _listed(set(asked), private):
+            prefix = _key(s["id"], "")
+            there = {f.path for f in storages.files_of(s) if f.kind != "audio"}
+            paths = asked[s["id"]] & there
+            if not paths:
+                continue
+            kept += len(paths)
+            whole = body.kind == "tv" or body.said in ("separate", "auto")
+            places = media_names.places(paths, there) if whole else paths
+            folders = tuple(p for p in places if p.endswith("/"))
+            for key, row in rows.items():
+                inside = key.removeprefix(prefix)
+                if row.get("fix") and key.startswith(prefix):
+                    if inside in paths or inside.startswith(folders):
+                        changes[key] = {k: v for k, v in row.items() if k != "fix"}
+            left = library.title_fixes(rows | changes)
+            for place in places:
+                fix: dict[str, Any] = {"as": body.said}
+                if body.said in ("tmdb", "own"):
+                    fix["as"] = "show" if body.kind == "tv" else "film"
+                    fix["name"] = name or (meta["title"] if meta else "")
+                    if meta and s["id"] not in hidden:
+                        fix["meta"] = meta
+                key = prefix + place
+                if body.said == "auto" and not media_names.fix_of(left, key):
+                    continue  # nothing around it says otherwise
+                changes[key] = {**(changes.get(key) or rows.get(key) or {}), "fix": fix}
+        library.put_downloaded_files(changes)
+        return kept
+
+    kept = await asyncio.to_thread(keep)
+    if not kept:
+        raise HTTPException(status_code=404, detail="These files are not listed here")
+    return {"files": kept}
+
+
+def _titled(kind: str, tmdb_id: int) -> dict[str, Any]:
+    try:
+        meta = identify.by_id(kind, tmdb_id)
+    except tmdb.TmdbDisabled as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (httpx.HTTPError, tmdb.TmdbUnavailable) as exc:
+        raise HTTPException(status_code=502, detail="TMDB didn't answer") from exc
+    if meta is None:
+        raise HTTPException(status_code=404, detail="TMDB has no such title")
+    return meta
 
 
 @router.post("/downloaded/delete")

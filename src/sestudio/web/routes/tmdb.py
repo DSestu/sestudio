@@ -7,7 +7,7 @@ from typing import Any
 import httpx
 from fastapi import APIRouter, HTTPException
 
-from sestudio import private, tmdb
+from sestudio import identify, private, tmdb
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +52,19 @@ async def people(q: str) -> list[dict[str, Any]]:
     except tmdb.TmdbDisabled as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="TMDB didn't answer") from exc
+
+
+@router.get("/tmdb/titles")
+async def titles(q: str) -> list[dict[str, Any]]:
+    """Films and shows of that name, to say which one some files are."""
+    if not q.strip() or private.is_passphrase_search(q):
+        return []
+    try:
+        return await asyncio.to_thread(identify.search, q.strip())
+    except tmdb.TmdbDisabled as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (httpx.HTTPError, tmdb.TmdbUnavailable) as exc:
         raise HTTPException(status_code=502, detail="TMDB didn't answer") from exc
 
 

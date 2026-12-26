@@ -69,8 +69,8 @@ export default function StorageSwitcher() {
     <details ref={menu} className="dropdown w-full md:w-auto">
       <summary
         className={`flex items-center gap-2 h-9 px-3 rounded-field bg-base-100/70 border border-primary/25 hover:border-primary/50 cursor-pointer list-none text-sm min-w-0 w-full md:w-auto md:max-w-md`}
-        aria-label={`Storage: ${current?.label ?? 'All storages'}`}
       >
+        <span className="sr-only">Storage: </span>
         <StorageGlyph storage={current} />
         <span className="font-medium whitespace-nowrap">{current?.label ?? 'All storages'}</span>
         {current?.state === 'offline' && <span className="text-error text-xs whitespace-nowrap">offline</span>}

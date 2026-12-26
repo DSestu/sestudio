@@ -201,6 +201,20 @@ def search_page(
     return resp.json().get("results") or []
 
 
+def title(
+    client: httpx.Client, kind: str, tmdb_id: int, language: str
+) -> dict[str, Any] | None:
+    """One title as a search answers it, or None. Raises on other HTTP errors."""
+    resp = client.get(
+        f"{_API}/{kind}/{tmdb_id}", params={"api_key": tmdb_key(), "language": language}
+    )
+    if resp.status_code == 404:
+        return None
+    resp.raise_for_status()
+    found = resp.json()
+    return {**found, "genre_ids": [g["id"] for g in found.get("genres") or []]}
+
+
 def _title_page(client: httpx.Client, path: str, params: dict[str, Any]) -> Any:
     """One page of titles, named in French, or in English where TMDB only has
     the original name in another script. Raises on HTTP errors."""

@@ -25,6 +25,8 @@ export interface RowActions {
   /** Whether anything in a row can go to another storage. */
   canSend: (row: FileRow) => boolean
   playOf: (row: FileRow) => FolderPlay | undefined
+  /** Undefined where titles are not read from the names. */
+  fixOf: (row: FileRow) => (() => void) | undefined
   /** Undefined where nothing of the row can be deleted. */
   deleteOf: (row: FileRow) => (() => void) | undefined
 }
@@ -148,6 +150,7 @@ function Row({ row, place, of, top, height, cols, onlyFolders, share, tick, wide
   const file = isFolder ? undefined : row.copies[0]?.file
   const sending = actions.canSend(row)
   const play = isFolder ? actions.playOf(row) : undefined
+  const fix = actions.fixOf(row)
   const remove = actions.deleteOf(row)
   const thing = (
     <>
@@ -210,13 +213,14 @@ function Row({ row, place, of, top, height, cols, onlyFolders, share, tick, wide
           </span>
         )}
       </span>
-      {!selecting && ((play || sending || file || remove)
+      {!selecting && ((play || sending || file || fix || remove)
         ? (
           <TransferMenu
             name={row.name}
             play={play}
             onPick={sending ? mode => actions.onSend(mode, row) : undefined}
             saveUrl={file && downloadedFileUrl(file.path)}
+            onFix={fix}
             onDelete={remove}
             className="justify-self-end [&>summary]:max-lg:size-11"
           />

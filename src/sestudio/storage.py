@@ -420,7 +420,11 @@ def make_private(storage_id: str) -> dict[str, Any]:
         raise Invalid("Only a video-only storage can be private")
     files = _kept(storage_id)
     _drop_stills(storage_id, files)  # made in the clear: made again, sealed
-    identify.forget({said.name for said in media_names.arrange(files)})
+    prefix = f"{storage_id}:"
+    fixes = library.title_fixes()
+    # Their names as read, and as the user had them read.
+    said = media_names.arrange(files) + media_names.arrange(files, fixes, prefix)
+    identify.forget({one.name for one in said})
     listing = [dataclasses.asdict(f) for f in files]
     secret = vault.get(storage_id)
     rows = library.take_downloaded_files(storage_id)

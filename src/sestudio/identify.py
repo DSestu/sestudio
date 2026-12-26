@@ -152,6 +152,31 @@ def look_up(client: httpx.Client, title: Asked) -> dict[str, Any] | None:
     return None
 
 
+def search(query: str) -> list[dict[str, Any]]:
+    """The films and shows TMDB has under *query*, for the user to say which one it
+    is: those of that very name first, then the best known."""
+    if not tmdb_key():
+        raise tmdb.TmdbDisabled("No TMDB API key configured")
+    wanted = fold(query)
+    with tmdb.client() as client:
+        found = [
+            (wanted not in _names(r), -_votes(r), _meta(client, kind, r))
+            for kind in ("tv", "movie")
+            for r in tmdb.search_page(client, kind, query, "fr-FR")
+        ]
+    found.sort(key=lambda one: one[:2])
+    return [meta for *_, meta in found[:10]]
+
+
+def by_id(kind: str, tmdb_id: int) -> dict[str, Any] | None:
+    """One title by TMDB's number, or None when it has none. Raises on HTTP errors."""
+    if not tmdb_key():
+        raise tmdb.TmdbDisabled("No TMDB API key configured")
+    with tmdb.client() as client:
+        found = tmdb.title(client, kind, tmdb_id, "fr-FR")
+        return found and _meta(client, kind, found)
+
+
 def _spellings(name: str) -> list[str]:
     """*name*, then without the number someone gave it ("Harry Potter 5 et l'Ordre
     du Phénix", "Rocky 1"), then without the series it is part of ("Jason Bourne 2 -

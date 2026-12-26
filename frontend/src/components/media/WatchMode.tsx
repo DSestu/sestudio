@@ -22,6 +22,7 @@ import SortSelect from '../SortSelect'
 import TransferPicker from '../storage/TransferPicker'
 import AwayBanner from './AwayBanner'
 import DeleteFiles from './DeleteFiles'
+import FixTitle from './FixTitle'
 import ContinueCard from './ContinueCard'
 import FolderCards, { FRAMES, FolderMark } from './FolderCards'
 import ItemCard from './ItemCard'
@@ -81,6 +82,7 @@ export default function WatchMode({ onPlay, onPlayFile, onPlayFolder, canDelete,
 
   const [sending, setSending] = useState<TransferRequest | null>(null)
   const [deleting, setDeleting] = useState<DownloadedFile[] | null>(null)
+  const [fixing, setFixing] = useState<DownloadedFile[] | null>(null)
   const isPrivate = Boolean(here?.private)
   const folder = useFolder(here?.browse_only || isPrivate ? here : undefined, { top: Boolean(here?.browse_only) })
 
@@ -273,6 +275,7 @@ export default function WatchMode({ onPlay, onPlayFile, onPlayFolder, canDelete,
           onTransfer={setSending}
           canDelete={c => canDelete && deletable(storages.find(s => s.id === (c.file.storage ?? 'local')))}
           onDelete={setDeleting}
+          onFix={() => setFixing(sheet.files)}
           onShowInFiles={() => {
             // On several storages, the first one that answers.
             const id = sheet.storages.find(s => !away.has(s)) ?? sheet.storages[0]
@@ -283,6 +286,7 @@ export default function WatchMode({ onPlay, onPlayFile, onPlayFolder, canDelete,
         />
       )}
       {sending && <TransferPicker request={sending} onClose={() => setSending(null)} />}
+      {fixing && <FixTitle files={fixing} onClose={() => setFixing(null)} />}
       {deleting && <DeleteFiles files={deleting} onClose={() => setDeleting(null)} onDeleted={() => {}} />}
     </div>
   )

@@ -286,6 +286,32 @@ export async function suggestTitle(q: string): Promise<TrendingCard | null> {
   }
 }
 
+/** Films and series of that name, to say which one some files are. */
+export async function searchTitles(q: string): Promise<TitleMeta[]> {
+  const res = await fetch(`${BASE}/tmdb/titles?q=${encodeURIComponent(q)}`)
+  if (res.ok) return res.json()
+  throw new Error(res.status === 503 ? 'TMDB is not set up in Settings.' : 'TMDB did not answer. Try again in a moment.')
+}
+
+/** What the user says some files are: one of TMDB's titles, a title of their own,
+ *  each its own title, or what their names say. */
+export type TitleAnswer =
+  | { said: 'tmdb'; kind: 'movie' | 'tv'; id: number; name: string }
+  | { said: 'own'; kind: 'movie' | 'tv'; name: string }
+  | { said: 'separate' | 'auto'; kind: 'movie' | 'tv' }
+
+export async function sayTitle(items: { storage: string; path: string }[], answer: TitleAnswer): Promise<void> {
+  const res = await fetch(`${BASE}/downloaded/title`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ items, ...answer }),
+  })
+  if (!res.ok) {
+    const detail = (await res.json().catch(() => null))?.detail
+    throw new Error(typeof detail === 'string' ? detail : `It could not be kept (${res.status})`)
+  }
+}
+
 export async function getPerson(id: number): Promise<TmdbPerson | null> {
   const res = await fetch(`${BASE}/tmdb/person/${id}`)
   if (!res.ok) return null
@@ -1486,6 +1512,8 @@ export interface DownloadedTitle {
   year?: number
   /** What TMDB says it is; null when not identified, and always for a private one. */
   meta?: TitleMeta | null
+  /** The user said what it is (see `sayTitle`). */
+  fixed?: boolean
   /** Directory that named this title, relative to the download root, with the
    *  season and language folders stripped. '' for a file loose in the root. */
   folder: string
@@ -1785,13 +1813,6 @@ export async function deleteDownloadedFiles(items: { storage: string; path: stri
   })
   if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail ?? `Delete failed (${res.status})`)
   return res.json()
-}
-
-export async function deleteDownloadedFile(path: string): Promise<void> {
-  const res = await fetch(`${BASE}/downloaded/file?path=${encodeURIComponent(path)}`, {
-    method: 'DELETE',
-  })
-  if (!res.ok) throw new Error('Delete failed')
 }
 
 export async function postDownloads(items: DownloadItem[]): Promise<DownloadJob[]> {

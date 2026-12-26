@@ -148,3 +148,24 @@ def test_the_answer_is_kept_readable(asked):
     with library.read() as conn:
         (row,) = conn.execute("SELECT meta FROM media_titles").fetchall()
     assert json.loads(row["meta"]) == {"title": "É"}
+
+
+def test_a_search_gives_that_very_name_first_then_the_best_known(monkeypatch):
+    found = {
+        "tv": [{"id": 1, "name": "Alpha Beta", "vote_count": 900}],
+        "movie": [
+            {"id": 2, "title": "Alpha", "vote_count": 5, "release_date": "2001-02-03"},
+            {"id": 3, "title": "Alpha Gamma", "vote_count": 50},
+        ],
+    }
+    monkeypatch.setattr(identify, "tmdb_key", lambda: "k")
+    monkeypatch.setattr(identify.tmdb, "genres", lambda kind: [])
+    monkeypatch.setattr(
+        identify.tmdb, "search_page", lambda client, kind, q, lang: found[kind]
+    )
+    got = identify.search("alpha")
+    assert [(m["id"], m["kind"], m["year"]) for m in got] == [
+        (2, "movie", 2001),
+        (1, "tv", 0),
+        (3, "movie", 0),
+    ]
