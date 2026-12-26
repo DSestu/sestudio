@@ -793,7 +793,13 @@ export interface VoicesState {
   /** The AI subtitles, when they changed since those *have* names. */
   lines_at?: string
   lines?: { a: number; b: number; text: string }[]
+  /** When people speak, from just before the position to half a minute after:
+   *  whether the sound and the subtitle asked for are made, and whether the
+   *  player was sent it without. Missing from an older server. */
+  speech?: Phrase[]
 }
+
+export interface Phrase { a: number; b: number; dub: boolean; sub: boolean; late: boolean }
 
 /** Say where a video plays and which AI voices it is to have; null when the
  *  server does not answer. */

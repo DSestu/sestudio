@@ -76,6 +76,9 @@ export interface Situation {
   shown: number | null
   /** Frames it dropped over the last 10 s, and over the last minute. */
   dropped: { lately: number; minute: number }
+  /** The AI voices asked for: too much beside AI frames, what there is to say
+   *  of them (`voicesSay`), and the dub playing. */
+  voices?: { clash: boolean; say: { tone: 'warn' | 'ai'; title: string; line: string; behind?: boolean } | null; dub: string | null }
 }
 
 /** What to press to get out of it: a lighter choice, or another source. */
@@ -83,7 +86,7 @@ export type Fix = { to: 'source' } | { to: 'height'; height: number } | { to: 'r
 
 export interface Verdict {
   /** Changes with what limits playback, not with every new figure: what fades and is read aloud follows it. */
-  kind: 'failed' | 'paused' | 'idle' | 'server' | 'link' | 'gpu' | 'fill' | 'drops' | 'frozen' | 'ai-wait' | 'smooth'
+  kind: 'failed' | 'paused' | 'idle' | 'server' | 'link' | 'gpu' | 'fill' | 'drops' | 'frozen' | 'ai-wait' | 'clash' | 'voices-warn' | 'voices-ai' | 'smooth'
   tone: 'ok' | 'warn' | 'ai' | 'rest'
   title: string
   line: string
@@ -101,6 +104,8 @@ export function verdictOf(s: Situation): Verdict {
   if (s.failed) return { kind: 'failed', tone: 'warn', title: 'Nothing is playing', line: 'No source answered.', fix: { to: 'source' } }
   if (s.paused) return { kind: 'paused', tone: 'rest', title: 'Paused', line: setting }
   if (isIdle(s)) return { kind: 'idle', tone: 'rest', title: 'Waiting for the player', line: 'Press play.' }
+  // Asked with two buttons in place of a line.
+  if (s.voices?.clash && cur?.drawn) return { kind: 'clash', tone: 'warn', title: 'This graphics card can’t do both', line: '' }
   if (s.serverAhead !== null && s.serverAhead < LOW && s.working !== false) {
     const why = `${Math.round(s.serverAhead)} s ready${s.busy ? `, ${s.busy.label} at ${Math.round(s.busy.value)}%` : ''}`
     return { kind: 'server', tone: 'warn', title: 'The server can’t keep up', line: why, fix: lighter(s) }
@@ -132,9 +137,16 @@ export function verdictOf(s: Situation): Verdict {
       line: `Playing ${src} fps until then.`,
     }
   }
+  const said = s.voices?.say
+  if (said) {
+    // Frames AI no longer draws leave it the graphics card.
+    const fix: Fix | undefined = said.behind && cur?.drawn ? { to: 'rate', rate: s.sourceFps } : undefined
+    return { kind: `voices-${said.tone}`, tone: said.tone, title: said.title, line: said.line, fix }
+  }
+  const made = [cur?.drawn && 'AI frames', s.voices?.dub].filter(Boolean).join(' and ')
   return {
     kind: 'smooth', tone: 'ok', title: 'Playing smoothly',
-    line: `${setting}${cur?.drawn ? ', with AI frames' : s.best && cur ? ', same as the source' : ''}`,
+    line: `${setting}${made ? `, with ${made}` : s.best && cur ? ', same as the source' : ''}`,
   }
 }
 

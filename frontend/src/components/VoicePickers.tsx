@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { VoicesState } from '../api'
-import { readAsk, voicesLine, type VoicesAsk } from '../aiVoices'
+import { balanceText, readAsk, voicesLine, type VoicesAsk } from '../aiVoices'
 
 interface Row {
   label: string
@@ -10,8 +10,8 @@ interface Row {
 
 /** The sound, the subtitles and the voices' balance a video plays with: its own
  *  first, then those made by AI, and one line on how far these are. The same in
- *  the Playback panel, Send to TV and the casting bar (docs/SPEC-ai-voices.md,
- *  D4). A row shows only when there is a choice to make, and an AI one only
+ *  Send to TV and the casting bar (docs/SPEC-ai-voices.md, D4); the Playback
+ *  panel has its own. A row shows only when there is a choice to make, and an AI one only
  *  once it is switched on in Settings. */
 export default function VoicePickers({ ask: written, state, position, audio, captions, disabled, row, onAsk, onAudio, onCaption, onDropFrames }: {
   /** As `writeAsk` writes it. */
@@ -109,7 +109,7 @@ export default function VoicePickers({ ask: written, state, position, audio, cap
               type="range" min={-100} max={100} step={10}
               className="range range-xs range-primary w-24 sm:w-28 max-lg:my-4"
               aria-label="Balance between the background and the voices"
-              aria-valuetext={describe(balance ?? ask.balance)}
+              aria-valuetext={balanceText(balance ?? ask.balance)}
               title="Double-click for the original mix"
               disabled={disabled}
               value={balance ?? ask.balance}
@@ -136,11 +136,4 @@ export default function VoicePickers({ ask: written, state, position, audio, cap
       )}
     </>
   )
-}
-
-function describe(balance: number): string {
-  return balance === 0 ? 'Original mix'
-    : balance === 100 ? 'Voices alone'
-      : balance === -100 ? 'Background alone'
-        : balance > 0 ? `Background ${balance}% quieter` : `Voices ${-balance}% quieter`
 }

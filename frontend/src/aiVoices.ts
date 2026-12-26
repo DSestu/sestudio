@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { getPreference, putPreference, voicesState, type StreamSource, type VoicesState } from './api'
 import { fmtTime } from './components/music/format'
+import type { Choice as Segment } from './components/Segments'
 import type { PlayableEpisode } from './providers'
 import { episodeKey } from './watchState'
 
@@ -125,7 +126,8 @@ export function pickVoices(ep: PlayableEpisode, next: Partial<VoicesAsk>): void 
 // How far the server is with what this browser plays, told by the player.
 let state: VoicesState | null = null
 export function setVoicesState(next: VoicesState | null): void {
-  state = next
+  // The lines are only sent when they change.
+  state = next && !next.lines && next.lines_at !== undefined && next.lines_at === state?.lines_at ? { ...next, lines: state.lines } : next
   tell()
 }
 export function useVoicesState(): VoicesState | null {
@@ -163,29 +165,109 @@ export function useVoicesOf(url: string, now: Omit<Parameters<typeof voicesState
   return [found?.url === url ? found.state : null, sending]
 }
 
+/** What is asked, as a sentence starts with it. */
+const whatOf = (ask: VoicesAsk) => ask.dub ? `${LANGUAGE[ask.dub]} voices` : ask.balance ? 'Balance' : 'AI subtitles'
+/** All that is asked and switched off in Settings; [] while any of it is not. */
+function refusedOf(ask: VoicesAsk, state: VoicesState): string[] {
+  const refused = [ask.dub && !state.dub && 'dubbing', ask.subs && !state.subtitles && 'subtitles', ask.balance && !state.balance && 'balance'].filter(r => typeof r === 'string' && r !== '')
+  return refused.length === [ask.dub, ask.subs, ask.balance].filter(Boolean).length ? refused as string[] : []
+}
+
+/** Where what is asked stands: `coming` before there is a time to tell, `wait`
+ *  while there is, `plain` once the player gave up on it. */
+export type VoicesPhase = 'none' | 'refused' | 'setup' | 'broken' | 'error' | 'plain' | 'done' | 'coming' | 'wait' | 'behind' | 'on'
+export function voicesPhase(ask: VoicesAsk, state: VoicesState | null, at: number): VoicesPhase {
+  if (!state || !writeAsk(ask)) return 'none'
+  if (refusedOf(ask, state).length) return 'refused'
+  if (state.setup) return state.setup.error ? 'broken' : 'setup'
+  if (state.error) return 'error'
+  if (state.plain) return 'plain'
+  if (state.done) return 'done'
+  if (state.until == null || (state.live ? (state.starts ?? 2) > 1 : state.starts == null)) return 'coming'
+  if (state.starts! > 1) return 'wait'
+  return state.until - at < (state.live ? 1 : 6) ? 'behind' : 'on'
+}
+
 /** The one line under the rows: what is on its way, or in the way. */
 export function voicesLine(ask: VoicesAsk, state: VoicesState | null, at: number): string {
-  if (!state || !writeAsk(ask)) return ''
-  const what = ask.dub ? `${LANGUAGE[ask.dub]} voices` : ask.balance ? 'Balance' : 'AI subtitles'
+  const phase = voicesPhase(ask, state, at)
+  if (!state || phase === 'none') return ''
+  const what = whatOf(ask)
+  const their = ask.dub || !ask.balance ? 'their' : 'its'
   const plays = ask.dub ? ' Original voices until then.' : ''
-  const refused = [ask.dub && !state.dub && 'dubbing', ask.subs && !state.subtitles && 'subtitles', ask.balance && !state.balance && 'balance'].filter(Boolean)
-  if (refused.length === [ask.dub, ask.subs, ask.balance].filter(Boolean).length) return `AI ${refused.join(' and ')} is off in Settings.`
-  if (state.setup) {
-    return state.setup.error
-      ? `AI voices could not be installed: ${state.setup.error}`
-      : `AI voices are being installed${state.setup.progress != null ? `, ${Math.round(state.setup.progress * 100)}%` : ''}.${plays}`
-  }
-  if (state.error) return `${what} stopped: ${state.error} The original plays.`
-  if (state.plain) return `${what} loaded too slowly, so the original plays. Trying again by itself.`
-  if (state.done) return `${what} ready to the end.`
-  if (state.live && ((state.starts ?? 2) > 1 || state.until == null)) {
-    return `${what} on ${ask.dub || !ask.balance ? 'their' : 'its'} way. Live plays 30 s late from now on, the time they take.`
-  }
   const busy = state.crowded ? ' Other programs hold memory on the graphics card, which slows this.' : ''
-  if (state.until == null || state.starts == null) return `${what} on ${ask.dub || !ask.balance ? 'their' : 'its'} way.${plays}${busy}`
-  if (state.starts > 1) return `${what} in about ${Math.ceil(state.starts)} s.${plays}`
   const speed = state.speed != null ? `, made ${state.speed.toFixed(1)}× ${state.speed < 1 ? 'the speed of' : 'faster than'} playback` : ''
-  if (state.until - at < (state.live ? 1 : 6)) return `${what} fell behind${speed}.${ask.dub ? ' Original voices until they catch up.' : ''}${busy}`
-  if (state.live) return `${what} on, 30 s behind the live${speed}.`
-  return `${what} ready up to ${fmtTime(state.until)}${speed}.`
+  switch (phase) {
+    case 'refused': return `AI ${refusedOf(ask, state).join(' and ')} is off in Settings.`
+    case 'broken': return `AI voices could not be installed: ${state.setup!.error}`
+    case 'setup': return `AI voices are being installed${state.setup!.progress != null ? `, ${Math.round(state.setup!.progress * 100)}%` : ''}.${plays}`
+    case 'error': return `${what} stopped: ${state.error} The original plays.`
+    case 'plain': return `${what} loaded too slowly, so the original plays. Trying again by itself.`
+    case 'done': return `${what} ready to the end.`
+    case 'coming': return state.live
+      ? `${what} on ${their} way. Live plays 30 s late from now on, the time they take.`
+      : `${what} on ${their} way.${plays}${busy}`
+    case 'wait': return `${what} in about ${Math.ceil(state.starts!)} s.${plays}`
+    case 'behind': return `${what} fell behind${speed}.${ask.dub ? ' Original voices until they catch up.' : ''}${busy}`
+    case 'on': return state.live ? `${what} on, 30 s behind the live${speed}.` : `${what} ready up to ${fmtTime(state.until!)}${speed}.`
+  }
+}
+
+/** What the Playback panel's headline has to say of them, null while they play
+ *  or nothing is asked. */
+export function voicesSay(ask: VoicesAsk, state: VoicesState | null, at: number): { tone: 'warn' | 'ai'; title: string; line: string; behind?: boolean } | null {
+  const what = whatOf(ask)
+  const s = ask.dub || !ask.balance ? '' : 's'
+  const until = ask.dub ? 'Original voices until then.' : 'The original plays until then.'
+  switch (voicesPhase(ask, state, at)) {
+    case 'broken': return { tone: 'warn', title: 'AI voices could not be installed', line: state!.setup!.error! }
+    case 'setup': return { tone: 'ai', title: 'AI voices are being installed', line: `${state!.setup!.progress != null ? `${Math.round(state!.setup!.progress * 100)}%. ` : ''}${until}` }
+    case 'error': return { tone: 'warn', title: `${what} stopped`, line: state!.error! }
+    case 'plain': return { tone: 'warn', title: `${what} loaded too slowly`, line: 'The original plays. Trying again by itself.' }
+    case 'coming': return { tone: 'ai', title: `${what} start${s} soon`, line: state!.live ? 'Live plays 30 s late from now on, the time they take.' : until }
+    case 'wait': return { tone: 'ai', title: `${what} start${s} in ${Math.ceil(state!.starts!)} s`, line: until }
+    case 'behind': return {
+      tone: 'warn', behind: true, title: `${what} fell behind`,
+      line: state!.crowded ? 'Other programs hold memory on the graphics card.' : ask.dub ? 'Original voices until they catch up.' : 'The original plays until then.',
+    }
+    default: return null
+  }
+}
+
+export function balanceText(balance: number): string {
+  return balance === 0 ? 'Original mix'
+    : balance === 100 ? 'Voices alone'
+      : balance === -100 ? 'Background alone'
+        : balance > 0 ? `Background ${balance}% quieter` : `Voices ${-balance}% quieter`
+}
+
+interface Row {
+  label: string
+  /** The one playing. */
+  on: boolean
+}
+
+/** What the Playback panel chooses the sound and the subtitles with. */
+export interface PanelVoices {
+  /** As `writeAsk` writes it. */
+  ask: string
+  state: VoicesState | null
+  /** The file's own tracks; empty where they are not known. */
+  audio: Row[]
+  /** The video's own subtitles. */
+  captions: Row[]
+  onAsk: (next: Partial<VoicesAsk>) => void
+  onAudio: (index: number) => void
+  onCaption: (index: number | null) => void
+}
+
+/** The tracks of the video itself, in words: "Track 1" alone says nothing.
+ *  None is on while *dubbed*. */
+export function tracksOf({ audio, state, onAsk, onAudio }: PanelVoices, dubbed: boolean): Segment[] {
+  const back = () => { if (dubbed) onAsk({ dub: '' }) }
+  if (audio.length > 1) {
+    return audio.map((a, i) => ({ id: String(i), text: a.label, on: !dubbed && a.on, pick: () => { back(); if (!a.on) onAudio(i) } }))
+  }
+  const named = audio[0] && !/^track \d+$/i.test(audio[0].label) ? audio[0].label : null
+  return [{ id: '0', text: named ?? state?.language ?? 'Original', on: !dubbed, pick: back }]
 }

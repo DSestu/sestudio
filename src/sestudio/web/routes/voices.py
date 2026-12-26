@@ -151,6 +151,9 @@ async def voices_state(body: StateRequest, request: Request) -> dict[str, Any]:
         state = sound.state(sound.take(followed.media()), ask, at)
         if state["until"] is not None:
             state["until"] = round(state["until"] - at + body.position, 1)
+        for said in state["speech"]:
+            said["a"] = round(said["a"] - at + body.position, 1)
+            said["b"] = round(said["b"] - at + body.position, 1)
         return {**state, "live": True, "crowded": engine.ENGINE.crowded}
 
     def look() -> dict[str, Any]:
