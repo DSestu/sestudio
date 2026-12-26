@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import time
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -72,6 +73,10 @@ _THUMBS_PENDING: dict[str, Future[bytes | None]] = {}
 # The ten frames of a card, two files at a time: they are only for what is looked at.
 _FRAMES_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="frames")
 _FRAMES_PENDING: set[str] = set()
+# When each was last asked for: a card scrolled away stops asking, and its turn is
+# passed over, so the screen being looked at does not wait for the ones before it.
+_FRAMES_ASKED: dict[str, float] = {}
+_FRAMES_FORGOTTEN = 6  # seconds; a card asks at least every two
 
 
 def video_storages(private: bool = False) -> list[dict[str, Any]]:
@@ -1237,12 +1242,19 @@ def get_downloaded_frames(
         return _picture(strip, key)
     if tv_encode.no_frames(target, key):
         return Response(status_code=204)
+    _FRAMES_ASKED[key] = time.monotonic()
     if key not in _FRAMES_PENDING:
         _FRAMES_PENDING.add(key)
-        _FRAMES_POOL.submit(tv_encode.make_frames, target, key).add_done_callback(
+        _FRAMES_POOL.submit(_make_frames, target, key).add_done_callback(
             lambda _f: _FRAMES_PENDING.discard(key)
         )
     return Response(status_code=202, headers={"Cache-Control": "no-store"})
+
+
+def _make_frames(target: Path, key: str) -> None:
+    """Make the ten frames of the file *key*, if a card still wants them."""
+    if time.monotonic() - _FRAMES_ASKED[key] < _FRAMES_FORGOTTEN:
+        tv_encode.make_frames(target, key)
 
 
 def _picture(jpeg: bytes, key: str) -> Response:

@@ -131,6 +131,8 @@ def _run_quickjs(body: str, payload_b64: str, hostname: str) -> object:
 
 
 def _new_mini_racer() -> MiniRacer:
+    """To use in a ``with``: one that ran out of time and is left open keeps its
+    thread, and the process waits for it forever when it exits."""
     with _mini_racer_lock:
         return MiniRacer()
 
@@ -143,12 +145,12 @@ def _run_mini_racer(body: str, payload_b64: str, hostname: str) -> object:
     backslashes, and its default ensure_ascii also escapes U+2028/U+2029, which
     are legal in JSON strings but terminate a line in JavaScript.
     """
-    ctx = _new_mini_racer()
-    return ctx.eval(
-        f"{_preamble(hostname)}(function(s){{{body}}})({json.dumps(payload_b64)})",
-        timeout_sec=_TIME_LIMIT_SECONDS,
-        max_memory=_MEMORY_LIMIT_BYTES,
-    )
+    with _new_mini_racer() as ctx:
+        return ctx.eval(
+            f"{_preamble(hostname)}(function(s){{{body}}})({json.dumps(payload_b64)})",
+            timeout_sec=_TIME_LIMIT_SECONDS,
+            max_memory=_MEMORY_LIMIT_BYTES,
+        )
 
 
 def call_script_function(
@@ -174,14 +176,14 @@ def call_script_function(
             ctx.eval(script)
             result = ctx.eval(call)
         elif MiniRacer is not None:
-            ctx = _new_mini_racer()
             limits = {
                 "timeout_sec": _TIME_LIMIT_SECONDS,
                 "max_memory": _MEMORY_LIMIT_BYTES,
             }
-            ctx.eval(_preamble(hostname), **limits)
-            ctx.eval(script, **limits)
-            result = ctx.eval(call, **limits)
+            with _new_mini_racer() as ctx:
+                ctx.eval(_preamble(hostname), **limits)
+                ctx.eval(script, **limits)
+                result = ctx.eval(call, **limits)
         else:
             return None
     except Exception as exc:  # noqa: BLE001 - any engine failure reads as "no result"

@@ -1613,6 +1613,23 @@ def test_ten_frames_of_a_file_whose_name_has_a_quote(client, out, monkeypatch, l
     assert [max(range(3), key=c.__getitem__) for c in (first, fifth, last)] == [0, 1, 2]
 
 
+def test_a_card_scrolled_away_before_its_turn_is_passed_over(monkeypatch):
+    from pathlib import Path
+
+    from sestudio import tv_encode
+    from sestudio.web.routes import downloaded as route
+
+    made = []
+    monkeypatch.setattr(tv_encode, "make_frames", lambda _f, key: made.append(key))
+    now = time.monotonic()
+    monkeypatch.setattr(
+        route, "_FRAMES_ASKED", {"seen": now, "left": now - route._FRAMES_FORGOTTEN - 1}
+    )
+    for key in ("left", "seen"):
+        route._make_frames(Path(key), key)
+    assert made == ["seen"]
+
+
 def test_a_file_without_frames_says_so_and_is_not_tried_again(client, out, monkeypatch):
     from sestudio import lengths, tv_encode
 
