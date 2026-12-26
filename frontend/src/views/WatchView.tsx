@@ -125,6 +125,8 @@ interface Props {
   file?: string
   /** The version on disk to open at (see `versionParam`), when a file was picked. */
   openVersion?: string
+  /** Numbers the openings of this title: a higher one asks for `file` or `episode` anew. */
+  ask: number
   settings: AppSettings
   /** Persist a settings change made from here (the download preference). */
   onUpdateSettings: (patch: Partial<AppSettings>) => Promise<unknown> | void
@@ -154,7 +156,7 @@ interface Props {
  * old stack of season → player → cast modals.
  */
 export default function WatchView({
-  pageUrl, source: sourceProp, altPageUrls, altSources, seriesName, posterUrl, lang, episode, file, openVersion,
+  pageUrl, source: sourceProp, altPageUrls, altSources, seriesName, posterUrl, lang, episode, file, openVersion, ask,
   settings, onUpdateSettings, navigate, jobs, onCancelJob, onJobsCreated, visible, playerNode,
   onRequestPlayback, onSwitchSeason,
 }: Props) {
@@ -179,6 +181,8 @@ export default function WatchView({
   const videoLink = useLink(isVideo ? sourceUrl : null).info
   const [initializedFor, setInitializedFor] = useState<SeasonDetail | null>(null)
   const [currentNumber, setCurrentNumber] = useState<number | null>(null)
+  /** The last opening taken up, and the page it was for (see `ask`). */
+  const [answered, setAnswered] = useState({ ask, pageUrl })
   /** Episode the user asked for in another language, honoured once its season
    *  lands. Null outside a language switch. */
   const [pendingNumber, setPendingNumber] = useState<number | null>(null)
@@ -286,15 +290,16 @@ export default function WatchView({
     isFolder || Object.keys(embeds).length > 0 || langsFor(downloadedTitle, number, lang).includes(lang)
   const playableHere = (e: EpisodeDetail) => playableIn(e.number, e.embed_urls, activeLang)
 
+  // A folder opened at a file: that file's number, found now the folder is listed.
+  const asked = (file ? detail?.episodes.find(e => e.path === file)?.number : undefined) ?? episode
+
   // On a (re)fetched season: back to downloading all of it, and pick the
   // episode to play — the deep-linked one, else the first playable.
   if (detail && detail !== initializedFor) {
     setInitializedFor(detail)
     const playableEps = detail.episodes.filter(playableHere)
     setDownloadPick('season')
-    // A folder opened at a file: that file's number, found now the folder is listed.
-    const atFile = file ? detail.episodes.find(e => e.path === file)?.number : undefined
-    const wanted = pendingNumber ?? atFile ?? episode
+    const wanted = pendingNumber ?? asked
     // A folder shuffled from its row has no episode to start at: any unwatched one.
     const fresh = isFolder && shuffle && wanted === undefined
       ? playableEps.filter(e => !watch[ownKeyOf(e)]?.watched)
@@ -308,6 +313,18 @@ export default function WatchView({
       : undefined) ?? (fresh.length ? fresh[Math.floor(Math.random() * fresh.length)] : playableEps[0])
     setCurrentNumber(target?.number ?? null)
     if (pendingNumber !== null) setPendingNumber(null)
+  }
+
+  // Opened again while still mounted: the listing is there already, so the block above
+  // has nothing to do. Another page's listing is on its way, and picks it when it lands.
+  if (ask > answered.ask || pageUrl !== answered.pageUrl) {
+    setAnswered({ ask: Math.max(ask, answered.ask), pageUrl })
+    const target = pageUrl === answered.pageUrl && asked !== undefined
+      ? detail?.episodes.find(e => e.number >= asked) : undefined
+    if (target && !isFolder && lang !== activeLang && langs.includes(lang)) {
+      setPendingNumber(target.number)
+      setActiveLang(lang)
+    } else if (target && target.number !== currentNumber) setCurrent(target)
   }
 
   // A channel name is no film title: TMDB would only find a namesake. A title on
@@ -1008,8 +1025,8 @@ export default function WatchView({
   // Choosing an episode: while browsing it is the request to start playing it.
   const selectEpisode = (ep: EpisodeDetail) => {
     if (!fine) setPeek(false)
-    if (playing) setCurrent(ep)
-    else onRequestPlayback(ep.number)
+    setCurrent(ep)
+    if (!playing) onRequestPlayback(ep.number)
   }
 
   /** The playlist; the desktop copy carries the pin. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { gateRoute, navTabs, type Route } from './nav'
 
-const route = (view: Route['view']): Route => ({ view, params: new URLSearchParams(), visit: 1 })
+const route = (view: Route['view']): Route => ({ view, params: new URLSearchParams(), visit: 1, asked: false })
 
 describe('gateRoute', () => {
   it('lets the lab route through when the flag is on', () => {

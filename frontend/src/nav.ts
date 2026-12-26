@@ -33,9 +33,11 @@ export interface Route {
    *  view keyed by it starts afresh from the URL each time it is navigated to,
    *  even when the URL it lands on is one it already showed. */
   visit: number
+  /** Opened by navigate(), not come back to with the browser's buttons. */
+  asked: boolean
 }
 
-function parseHash(): Omit<Route, 'visit'> {
+function parseHash(): Omit<Route, 'visit' | 'asked'> {
   const raw = window.location.hash.replace(/^#\/?/, '')
   const [hashPath, query] = raw.split('?')
   let path = hashPath
@@ -55,7 +57,8 @@ function hashFor(view: View, params?: Record<string, string | number | undefined
   return `#/${view}${query ? `?${query}` : ''}`
 }
 
-export type Navigate = (view: View, params?: Record<string, string | number | undefined>) => void
+/** *asked* false: only going back to what is there, so nothing new is opened. */
+export type Navigate = (view: View, params?: Record<string, string | number | undefined>, asked?: boolean) => void
 
 /**
  * Route state synced to the URL hash, so reloads, deep links and the browser
@@ -67,27 +70,27 @@ let visits = 0
 // navigate() re-affirms its visit instead of counting a second one.
 let routedHash = ''
 
-function visit(): Route {
+function visit(asked: boolean): Route {
   routedHash = window.location.hash
-  return { ...parseHash(), visit: ++visits }
+  return { ...parseHash(), visit: ++visits, asked }
 }
 
 export function useRoute(): [Route, Navigate] {
-  const [route, setRoute] = useState<Route>(visit)
+  const [route, setRoute] = useState<Route>(() => visit(false))
 
   useEffect(() => {
-    const onHash = () => { if (window.location.hash !== routedHash) setRoute(visit()) }
+    const onHash = () => { if (window.location.hash !== routedHash) setRoute(visit(false)) }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
-  const navigate: Navigate = (view, params) => {
+  const navigate: Navigate = (view, params, asked = true) => {
     const next = hashFor(view, params)
     if (window.location.hash !== next) window.location.hash = next
     // Update synchronously so a caller can wrap navigate() in a View Transition
     // and have the new DOM captured; the hashchange listener re-affirms state
     // for the browser back/forward buttons.
-    setRoute(visit())
+    setRoute(visit(asked))
   }
 
   return [route, navigate]
