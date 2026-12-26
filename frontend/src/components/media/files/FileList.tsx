@@ -209,16 +209,34 @@ export function RowMenu({ row, actions, className }: { row: FileRow; actions: Ro
   )
 }
 
-/** The poster, else a frame of the file, else a folder. */
+/** The back of a folder and its tab, filling its parent: what tells a folder from a
+ *  video, in the list and in the cards. */
+export function FolderBack({ small }: { small?: boolean }) {
+  return (
+    <>
+      <span aria-hidden="true" className={`absolute left-0 top-0 w-[42%] bg-folder ${small ? 'h-3 rounded-t-[3px] [clip-path:polygon(0_0,calc(100%-4px)_0,100%_4px,100%_100%,0_100%)]' : 'h-6 rounded-t-lg [clip-path:polygon(0_0,calc(100%-12px)_0,100%_11px,100%_100%,0_100%)]'}`} />
+      <span aria-hidden="true" className={`absolute inset-x-0 bottom-0 bg-folder ${small ? 'top-1 rounded' : 'top-[11px] rounded-box'} rounded-tl-none`} />
+    </>
+  )
+}
+
+/** A folder with its poster standing in it; for a file its poster, else a frame of it. */
 function Picture({ row }: { row: FileRow }) {
-  const file = row.folder === undefined ? row.copies[0]?.file : undefined
+  if (row.folder !== undefined) {
+    return (
+      <span className="relative -mx-0.5 h-10 w-9 shrink-0">
+        <span className="absolute inset-x-0 bottom-0 top-1.5 brightness-125"><FolderBack small /></span>
+        {row.item?.poster && <span className="absolute right-1 top-0 h-8 w-5 overflow-hidden rounded-xs ring-1 ring-black/50"><Poster url={row.item.poster} className="h-full w-full" /></span>}
+        <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-5 rounded border-t border-primary/60 bg-folder brightness-125" />
+      </span>
+    )
+  }
+  const file = row.copies[0]?.file
   const sound = file?.kind === 'audio'
   const url = row.item?.poster || (file && !sound && downloadedThumbUrl(file.path))
   return (
     <span className="relative flex h-11 w-8 shrink-0 items-center justify-center overflow-hidden rounded bg-base-300">
-      {url ? <Poster url={url} className="h-full w-full" /> : sound ? <TransferIcon d={AI_ICON} className="size-4.5 text-base-content/60" /> : (
-        <svg className="w-4 h-4 text-base-content/60" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" aria-hidden="true"><path d="M4 7v10a2 2 0 002 2h12a2 2 0 002-2V9a2 2 0 00-2-2h-6L10 5H6a2 2 0 00-2 2z" /></svg>
-      )}
+      {url ? <Poster url={url} className="h-full w-full" /> : sound && <TransferIcon d={AI_ICON} className="size-4.5 text-base-content/60" />}
       {file && (
         <span aria-hidden="true" className="absolute inset-0 hidden items-center justify-center bg-base-100/70 text-primary [@media(hover:hover)]:group-hover:flex">
           <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>

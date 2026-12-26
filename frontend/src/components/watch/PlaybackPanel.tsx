@@ -13,11 +13,11 @@ import { isSettingUp, useAiSetup } from '../../useAiSetup'
 import { useMediaOptions } from '../../useMediaOptions'
 import AiBadge from '../AiBadge'
 import Segments, { type Choice } from '../Segments'
+import { fmtTime } from '../music/format'
 import AiHeldFrames from '../AiHeldFrames'
 import AiHill from './AiHill'
 import AiPhrases from './AiPhrases'
-import { EmptyLane, Label, Lane } from './panelParts'
-import { Own, SubtitleChoices, VoiceChoices } from './VoiceChoices'
+import SoundChoices, { Label, Own } from './SoundChoices'
 
 const EVERY_MS = 1000
 /** Seconds after the last segment that its speed still describes the connection. */
@@ -27,6 +27,7 @@ const BUSY = 90
 /** Where real time falls on the AI speed's bar. */
 const REAL_TIME = 1 / 2.2
 const NO_PIECES: AiPiece[] = []
+const METRICS = 'mt-3.5 grid gap-x-4.5 gap-y-3 border-t border-base-content/12 pt-3'
 /** The AI setup's steps, short enough for the place of its choices. */
 const STEP: Record<string, string> = { runtime: 'Installing', model: 'Downloading', measure: 'Measuring the GPU' }
 
@@ -75,8 +76,8 @@ function useGone(key: string, left: number | null): number {
  * How the browser plays, and why it plays that way (docs/SPEC-playback-panel.md):
  * one sentence with at most one button, the frame buffer, every quality and
  * frame rate, and the metrics. In a popover on desktop, a sheet on phone.
- * With AI voices the buffer is in lanes, the tabs of the picture's choices, the
- * voices' and the subtitles' (docs/SPEC-playback-score.md).
+ * With AI voices the buffer shows them too, and what is under it has two faces,
+ * Picture and Sound (docs/SPEC-playback-faces.md).
  */
 export default function PlaybackPanel({ source, failed, hold, onHold, onChooseSource, onClose, voices }: {
   source: StreamSource | null
@@ -121,17 +122,15 @@ export default function PlaybackPanel({ source, failed, hold, onHold, onChooseSo
     return () => { live = false; window.clearInterval(timer) }
   }, [url, direct, measured])
 
-  // Which lanes there are: known as soon as the server said it, and kept while
-  // it is asked again, so no lane goes and comes back.
+  // What AI may be asked for: known as soon as the server said it, and kept while
+  // it is asked again, so the faces don't go and come back.
   const { state } = voices
   const [can, setCan] = useState({ dub: false, subtitles: false, balance: false })
   if (state && (state.dub !== can.dub || state.subtitles !== can.subtitles || state.balance !== can.balance)) {
     setCan({ dub: state.dub, subtitles: state.subtitles, balance: state.balance })
   }
-  const lanes = ['picture', ...(can.dub || can.balance ? ['voices'] : []), ...(can.subtitles ? ['subtitles'] : [])]
-  const [picked, setPicked] = useState('picture')
-  const open = lanes.includes(picked) ? picked : 'picture'
-  const scored = lanes.length > 1
+  const faced = can.dub || can.subtitles || can.balance
+  const [face, setFace] = useState<'picture' | 'sound'>('picture')
 
   const [peek, setPeek] = useState<{ height?: number; rate?: number } | null>(null)
 
@@ -234,35 +233,69 @@ export default function PlaybackPanel({ source, failed, hold, onHold, onChooseSo
   const withAi = drawn.length > 0 || preparing
   const settingUp = preparing && isSettingUp(setup)
 
-  const hill = (className?: string) => controls && (
-    <AiHill pieces={pieces ?? NO_PIECES} speed={cur?.speed ?? 0} controls={controls} bad={verdict.kind === 'link'} className={className} />
-  )
-  const plainFrames = measured && !c.drawn && (
-    <p className="absolute inset-x-0 top-3.5 text-center text-xs text-base-content/75">
-      {options?.saved_fps ? `${options.saved_fps} fps, AI frames saved in this file` : 'Original frames only'}
-    </p>
-  )
-  const video = <Key swatch="h-1 rounded-full bg-base-content/72" name="Video" secs={now?.client} />
-  const framesKey = pieces && (
-    <>
-      <Key swatch="h-2.5 rounded-t-[5px] bg-linear-to-br from-[#7c3aed] to-[#db2777]" name="AI loaded" secs={m?.client_ai} />
-      <Key swatch="h-2.5 rounded-t-[5px] border-[1.5px] border-[#d946ef] bg-[#d946ef]/13" name="AI drawn" secs={m?.ai_ahead} />
-    </>
-  )
-  const aiSpeed = withAi && (
-    <Metric
-      name={scored ? 'AI frames' : 'AI speed'} value={ai !== null ? `${speedText(ai)}×` : 'Off'} unit={ai !== null ? 'real time' : ''}
-      bad={ai !== null && ai < 1} share={(ai ?? 0) * REAL_TIME} mark={ai !== null ? REAL_TIME : undefined}
-      sub={ai === null ? (scored ? 'original frames' : 'original frames only') : ai < 1 ? (scored ? 'too slow' : 'too slow to keep up')
-        : seen ? 'would keep up' : [!scored && m?.gpu && `GPU ${Math.round(m.gpu.load)}%`, `${Math.round(m?.ai_ahead ?? 0)} s ahead`].filter(Boolean).join(', ')}
-    />
-  )
-  const ahead = voicesAhead(state, at, now?.client ?? 0)
   const asked = phase !== 'none' && phase !== 'refused'
   // Before the first word is known, or without it, there is nothing to draw.
   const told = asked && (!!state?.speech?.length || state?.until != null)
   const heard = asked && (ask.dub !== '' || ask.balance !== 0)
   const speed = asked ? state?.speed ?? null : null
+
+  const ahead = voicesAhead(state, at, now?.client ?? 0)
+  const length = options?.length ?? 0
+  const until = state?.done ? length : Math.min(state?.until ?? 0, length || Infinity)
+
+  const metrics = {
+    source: (
+      <Metric
+        name="Source" dim={!!seen}
+        value={direct ? 'Original' : verdict.kind === 'server' ? 'Falling behind' : verdict.kind === 'idle' ? 'Idle' : m ? 'Keeping up' : '–'}
+        bad={verdict.kind === 'server'} share={(m?.cpu ?? 0) / 100}
+        sub={m?.cpu != null ? `Server CPU ${Math.round(m.cpu)}%` : direct ? 'nothing encoded' : ''}
+      />
+    ),
+    frames: withAi && (
+      <Metric
+        name="AI speed" value={ai !== null ? `${speedText(ai)}×` : 'Off'} unit={ai !== null ? 'real time' : ''}
+        bad={ai !== null && ai < 1} share={(ai ?? 0) * REAL_TIME} mark={ai !== null ? REAL_TIME : undefined}
+        sub={ai === null ? 'original frames only' : ai < 1 ? 'too slow to keep up'
+          : seen ? 'would keep up' : [m?.gpu && `GPU ${Math.round(m.gpu.load)}%`, `${Math.round(m?.ai_ahead ?? 0)} s ahead`].filter(Boolean).join(', ')}
+      />
+    ),
+    connection: (
+      <Metric
+        name="Connection" value={link !== null ? mb(link) : '–'} unit={link !== null ? 'Mb/s' : ''}
+        bad={!!shownCell && link !== null && link < shownCell.bps} share={shownCell && link ? shownCell.bps / link : 0}
+        sub={shownCell ? `${seen ? 'would need' : `${height}p needs`} ${mb(shownCell.bps)}` : ''}
+      />
+    ),
+    dropped: (
+      <Metric
+        name="Dropped frames" dim={!!seen} value={String(frames.minute)} bad={verdict.kind === 'drops'}
+        share={frames.minute / (60 * (rate || 60))} sub="last minute"
+      />
+    ),
+    voices: (
+      <Metric
+        name="AI voices" value={speed !== null ? `${speedText(speed)}×` : asked ? '–' : 'Off'} unit={speed !== null ? 'real time' : ''}
+        bad={phase === 'behind'} share={(speed ?? 0) * REAL_TIME} mark={speed !== null ? REAL_TIME : undefined}
+        sub={phase === 'refused' ? 'off in Settings' : !asked ? 'original voices' : clash ? 'yours to choose' : phase === 'behind' ? 'too slow'
+          : phase === 'done' ? 'to the end' : phase === 'on' ? (state?.live ? '30 s behind the live' : `${Math.round(ahead.made)} s ahead`)
+            : phase === 'wait' || phase === 'coming' ? 'on their way' : phase === 'setup' ? 'installing' : 'not playing'}
+      />
+    ),
+    made: (
+      <Metric
+        name={ask.dub || !asked ? 'Dubbed so far' : 'Made so far'} value={asked && until && !state?.live ? fmtTime(until) : '–'}
+        share={asked && length ? until / length : 0} sub={state?.live ? 'live' : length ? `of ${fmtTime(length)}` : ''}
+      />
+    ),
+    gpu: m?.gpu && (
+      <Metric
+        name="Graphics card" value={`${Math.round(m.gpu.load)}%`} share={m.gpu.load / 100}
+        bad={!!state?.crowded || (m.gpu.load >= BUSY && (phase === 'behind' || behind))}
+        sub={`${(m.gpu.used / 1024 ** 3).toFixed(1)} of ${Math.round(m.gpu.total / 1024 ** 3)} GB`}
+      />
+    ),
+  }
 
   const picture = (
     <>
@@ -307,20 +340,45 @@ export default function PlaybackPanel({ source, failed, hold, onHold, onChooseSo
       ) : c.noAi && (
         <p className="mt-2.5 flex min-h-8 max-lg:min-h-11 items-center text-xs text-base-content/75">{c.noAi}</p>
       )}
+      {!faced && voices.audio.length > 1 && (
+        <>
+          <Label>Audio</Label>
+          <Own label="Audio" choices={tracksOf(voices, false)} />
+        </>
+      )}
+      {(measured || !options) && (
+        <div className={`${METRICS} ${withAi ? 'grid-cols-2' : 'grid-cols-3'}`}>
+          {metrics.source}{metrics.frames}{metrics.connection}{metrics.dropped}
+        </div>
+      )}
     </>
   )
-  const own = voices.captions.find(x => x.on)?.label
-  const values: Record<string, string> = {
-    picture: [c.quality === 'auto' ? 'Auto' : height ? `${height}p` : '', rate ? `${Math.round(rate)} fps` : ''].filter(Boolean).join(', '),
-    voices: can.dub && ask.dub ? LANGUAGE[ask.dub] : tracksOf(voices, false).find(t => t.on)?.text ?? '',
-    subtitles: ask.subs === 'src' ? 'As spoken' : ask.subs ? LANGUAGE[ask.subs] : own ?? 'Off',
-  }
-  const onLaneKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const by = { ArrowDown: 1, ArrowUp: -1 }[e.key]
-    if (!by) return
+  const caption = voices.captions.find(x => x.on)?.label
+  const spoken = can.dub && ask.dub ? LANGUAGE[ask.dub] : tracksOf(voices, false).find(t => t.on)?.text ?? ''
+  const written = !can.subtitles || !ask.subs ? caption : ask.subs === 'src' ? state?.language ?? 'spoken' : LANGUAGE[ask.subs]
+  const faces = [
+    {
+      id: 'picture', name: 'Picture', content: picture,
+      picked: [c.quality === 'auto' ? 'Auto' : height ? `${height}p` : '', rate ? `${Math.round(rate)} fps` : ''].filter(Boolean).join(', '),
+    },
+    {
+      id: 'sound', name: 'Sound',
+      picked: !written ? `${spoken}, no subtitles` : written === spoken ? `${spoken} voices and subtitles` : `${spoken}, ${written} subtitles`,
+      content: (
+        <>
+          <SoundChoices voices={voices} can={can} fill={voiced} />
+          <div className={`${METRICS} ${metrics.gpu ? 'grid-cols-2' : 'grid-cols-3'}`}>
+            {metrics.voices}{metrics.made}{metrics.gpu}{metrics.connection}
+          </div>
+        </>
+      ),
+    },
+  ] as const
+  const turn = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
     e.preventDefault()
-    const next = lanes[(lanes.indexOf(open) + by + lanes.length) % lanes.length]
-    setPicked(next)
+    const next = face === 'picture' ? 'sound' : 'picture'
+    setFace(next)
     document.getElementById(`playback-tab-${next}`)?.focus()
   }
 
@@ -358,99 +416,85 @@ export default function PlaybackPanel({ source, failed, hold, onHold, onChooseSo
         </button>
       </div>
 
-      {!dead && !scored && (
-        <>
-          {(measured || !options) && controls && (
-            <div className="relative mt-2">
-              {hill()}
-              {plainFrames}
-              <Axis />
-              <div className="mt-1.5 flex flex-wrap gap-x-3.5 gap-y-0.5 text-xs text-base-content/75">{video}{framesKey}</div>
-            </div>
-          )}
-          {picture}
-          {voices.audio.length > 1 && (
-            <>
-              <Label>Audio</Label>
-              <Own label="Audio" choices={tracksOf(voices, false)} />
-            </>
-          )}
-        </>
-      )}
-
-      {!dead && scored && (
-        <>
-          <div className="mt-1.5 -mx-3.5 max-lg:-mx-4">
-            <div role="tablist" aria-label="Picture, voices and subtitles" aria-orientation="vertical" onKeyDown={onLaneKey}>
-              {lanes.map(id => (
-                <Lane key={id} id={id} name={id[0].toUpperCase() + id.slice(1)} value={values[id]} on={open === id} onOpen={() => setPicked(id)}>
-                  {id === 'picture' ? <>{(measured || !options) && hill('absolute inset-x-0 inset-y-2')}{plainFrames}</>
-                    : !controls || !told || (id === 'subtitles' && !ask.subs) ? <EmptyLane />
-                      : <AiPhrases lane={id === 'voices' ? 'dub' : 'sub'} state={state} asked={id === 'voices' ? heard : ask.subs !== ''} controls={controls} />}
-                </Lane>
-              ))}
-            </div>
-            <div className="mr-3.5 ml-29.5 max-lg:mr-4 max-lg:ml-30"><Axis /></div>
-          </div>
-          <div className="mt-1 flex h-4.5 gap-x-3.5 overflow-hidden text-xs/4.5 text-base-content/75">
-            {video}
-            {open === 'picture' ? framesKey : open === 'voices' ? heard && (
-              <>
-                <Key swatch="h-2.5 rounded-full bg-linear-to-br from-[#7c3aed] to-[#db2777]" name="AI loaded" secs={ahead.held} />
-                <Key swatch="h-2.5 rounded-full border-[1.5px] border-[#d946ef] bg-[#d946ef]/13" name="AI made" secs={ahead.made} />
-              </>
-            ) : asked && ask.subs && <Key swatch="h-1.25 rounded-full bg-linear-to-br from-[#7c3aed] to-[#db2777]" name="AI written" secs={ahead.made} />}
-          </div>
-          {/* All in one place, as tall as the tallest: the metrics stay put from lane to lane. */}
-          <div className="grid">
-            {lanes.map(id => (
-              <div key={id} role="tabpanel" id={`playback-lane-${id}`} aria-labelledby={`playback-tab-${id}`} className={`[grid-area:1/1] min-w-0 ${open === id ? '' : 'invisible'}`}>
-                {id === 'picture' ? picture
-                  : id === 'voices' ? <VoiceChoices voices={voices} can={can} fill={voiced} position={at} length={options?.length ?? 0} />
-                    : <SubtitleChoices voices={voices} can={can} fill={voiced} controls={controls} />}
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-
       {!dead && (
         <>
-          {(measured || !options) && (
-            <div className={`mt-3.5 grid gap-x-4.5 gap-y-3 border-t border-base-content/12 pt-3 ${withAi && !scored ? 'grid-cols-2' : 'grid-cols-3'}`}>
-              <Metric
-                name="Source" dim={!!seen}
-                value={direct ? 'Original' : verdict.kind === 'server' ? 'Falling behind' : verdict.kind === 'idle' ? 'Idle' : m ? 'Keeping up' : '–'}
-                bad={verdict.kind === 'server'} share={(m?.cpu ?? 0) / 100}
-                sub={m?.cpu != null ? `Server CPU ${Math.round(m.cpu)}%` : direct ? 'nothing encoded' : ''}
-              />
-              {!scored && aiSpeed}
-              <Metric
-                name="Connection" value={link !== null ? mb(link) : '–'} unit={link !== null ? 'Mb/s' : ''}
-                bad={!!shownCell && link !== null && link < shownCell.bps} share={shownCell && link ? shownCell.bps / link : 0}
-                sub={shownCell ? `${seen ? 'would need' : `${height}p needs`} ${mb(shownCell.bps)}` : ''}
-              />
-              <Metric
-                name={scored ? 'Dropped' : 'Dropped frames'} dim={!!seen} value={String(frames.minute)} bad={verdict.kind === 'drops'}
-                share={frames.minute / (60 * (rate || 60))} sub="last minute"
-              />
-              {scored && aiSpeed}
-              {scored && (
-                <Metric
-                  name="AI voices" dim={!!seen} value={speed !== null ? `${speedText(speed)}×` : asked ? '–' : 'Off'} unit={speed !== null ? 'real time' : ''}
-                  bad={phase === 'behind'} share={(speed ?? 0) * REAL_TIME} mark={speed !== null ? REAL_TIME : undefined}
-                  sub={!asked ? 'original voices' : clash ? 'yours to choose' : phase === 'behind' ? 'too slow' : phase === 'done' ? 'to the end' : phase === 'on' ? `${Math.round(ahead.made)} s ahead` : phase === 'wait' || phase === 'coming' ? 'on their way' : phase === 'setup' ? 'installing' : 'not playing'}
-                />
+          {(measured || !options || faced) && controls && (
+            <div className="relative mt-2">
+              <AiHill pieces={pieces ?? NO_PIECES} speed={cur?.speed ?? 0} controls={controls} bad={verdict.kind === 'link'} />
+              {(measured || (faced && options)) && !c.drawn && (
+                <p className="absolute inset-x-0 top-3.5 text-center text-xs text-base-content/75">
+                  {options?.saved_fps ? `${options.saved_fps} fps, AI frames saved in this file` : faced ? 'Original frames' : 'Original frames only'}
+                </p>
               )}
-              {scored && m?.gpu && (
-                <Metric
-                  name="Graphics card" dim={!!seen} value={`${Math.round(m.gpu.load)}%`} share={m.gpu.load / 100}
-                  bad={!!state?.crowded || (m.gpu.load >= BUSY && (phase === 'behind' || behind))}
-                  sub={`${(m.gpu.used / 1024 ** 3).toFixed(1)} of ${Math.round(m.gpu.total / 1024 ** 3)} GB`}
-                />
+              {faced && (
+                <div className="relative h-8">
+                  {told ? (
+                    <>
+                      <AiPhrases lane="dub" state={state} asked={heard} controls={controls} className="top-1.5 h-3.5" />
+                      {written && <AiPhrases lane="sub" state={state} asked={ask.subs !== ''} controls={controls} className="top-6.5 h-[3px]" />}
+                    </>
+                  ) : <p className="pt-2 text-center text-xs text-base-content/75">Original voices</p>}
+                  <s aria-hidden="true" className="absolute inset-y-0 left-0 z-1 w-0.5 bg-base-content" />
+                </div>
               )}
+              <div aria-hidden="true" className="relative h-4.5 pt-0.5 text-xs text-base-content/75 tabular-nums">
+                <span className="absolute left-0 text-base-content">Now</span>
+                <span className="absolute left-1/3 -translate-x-1/2">10 s</span>
+                <span className="absolute left-2/3 -translate-x-1/2">20 s</span>
+                <span className="absolute right-0">{WINDOW} s</span>
+              </div>
+              {/* With voices, always the two lines it takes with everything on. */}
+              <div className={`mt-1.5 flex flex-wrap content-start gap-x-3.5 gap-y-0.5 text-xs text-base-content/75 ${faced ? 'min-h-8.5' : ''}`}>
+                <Key swatch="h-1 rounded-full bg-base-content/72" name="Video" secs={now?.client} />
+                {pieces && (faced
+                  ? <Key swatch="h-2.5 rounded-t-[5px] bg-linear-to-br from-[#7c3aed] to-[#db2777]" name="Frames" secs={m?.client_ai} loaded made={{ secs: m?.ai_ahead, how: 'drawn' }} />
+                  : (
+                    <>
+                      <Key swatch="h-2.5 rounded-t-[5px] bg-linear-to-br from-[#7c3aed] to-[#db2777]" name="AI loaded" secs={m?.client_ai} />
+                      <Key swatch="h-2.5 rounded-t-[5px] border-[1.5px] border-[#d946ef] bg-[#d946ef]/13" name="AI drawn" secs={m?.ai_ahead} />
+                    </>
+                  ))}
+                {faced && asked && (
+                  <Key
+                    swatch="h-2.5 rounded-full bg-linear-to-br from-[#7c3aed] to-[#db2777]" name={ask.dub ? 'Voices' : ask.balance ? 'Balance' : 'Subtitles'}
+                    secs={heard && playsThem ? ahead.held : undefined} loaded={heard && playsThem} made={{ secs: ahead.made, how: 'made' }}
+                  />
+                )}
+              </div>
             </div>
           )}
+
+          {faced ? (
+            <>
+              <div
+                role="tablist" aria-label="Picture and sound" onKeyDown={turn}
+                className="relative -mx-3.5 max-lg:-mx-4 mt-2.5 grid grid-cols-2 border-b border-base-content/12 px-3.5 max-lg:px-4"
+              >
+                {faces.map(f => (
+                  <button
+                    key={f.id} type="button" role="tab" id={`playback-tab-${f.id}`} aria-controls={`playback-face-${f.id}`} aria-selected={face === f.id}
+                    tabIndex={face === f.id ? 0 : -1} onClick={() => setFace(f.id)}
+                    className="-mx-2 min-w-0 min-h-11 rounded-t-md px-2 pt-1.5 pb-2 text-left"
+                  >
+                    <b className={`block text-sm/5 font-semibold ${face === f.id ? '' : 'text-base-content/75'}`}>{f.name}</b>
+                    <span className="block truncate text-xs/4 text-base-content/75 tabular-nums">{f.picked}</span>
+                  </button>
+                ))}
+                <i
+                  aria-hidden="true"
+                  className={`absolute -bottom-px left-3.5 max-lg:left-4 h-0.5 w-[calc(50%-0.875rem)] max-lg:w-[calc(50%-1rem)] rounded-full bg-primary transition-transform duration-180 ease-smooth motion-reduce:transition-none ${face === 'sound' ? 'translate-x-full' : ''}`}
+                />
+              </div>
+              {/* Both in one place, as tall as the taller, so the panel keeps its height. */}
+              <div className="grid">
+                {faces.map(f => (
+                  <div key={f.id} role="tabpanel" id={`playback-face-${f.id}`} aria-labelledby={`playback-tab-${f.id}`} className={`[grid-area:1/1] min-w-0 ${face === f.id ? '' : 'invisible'}`}>
+                    {f.content}
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : picture}
         </>
       )}
     </div>
@@ -491,22 +535,24 @@ function Metric({ name, value, unit, sub, share, mark, bad, dim }: {
   )
 }
 
-/** The buffer's seconds. */
-const Axis = () => (
-  <div aria-hidden="true" className="relative h-4.5 pt-0.5 text-xs text-base-content/75 tabular-nums">
-    <span className="absolute left-0 text-base-content">Now</span>
-    <span className="absolute left-1/3 -translate-x-1/2">10 s</span>
-    <span className="absolute left-2/3 -translate-x-1/2">20 s</span>
-    <span className="absolute right-0">{WINDOW} s</span>
-  </div>
-)
-
-const Key = ({ swatch, name, secs }: { swatch: string; name: string; secs?: number | null }) => (
+/** What a colour of the buffer stands for, and how far it goes. */
+const Key = ({ swatch, name, secs, loaded, made }: {
+  swatch: string
+  name: string
+  secs?: number | null
+  loaded?: boolean
+  /** What the server has of it, after what is loaded. */
+  made?: { secs?: number | null; how: string }
+}) => (
   <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
     <i aria-hidden="true" className={`w-3.5 ${swatch}`} />
-    {name} <b className="font-semibold tabular-nums text-base-content">{secs == null ? '–' : `${Math.round(secs)} s`}</b>
+    {name}
+    {(!made || loaded) && <Secs of={secs} />}
+    {loaded && 'loaded,'}
+    {made && <><Secs of={made.secs} />{made.how}</>}
   </span>
 )
+const Secs = ({ of }: { of?: number | null }) => <b className="font-semibold tabular-nums text-base-content">{of == null ? '–' : `${Math.round(of)} s`}</b>
 
 function Mark({ tone, paused, label }: { tone: Verdict['tone']; paused: boolean; label?: string }) {
   if (tone === 'ai') return <span className="mt-0.5 shrink-0"><AiBadge waiting label={label} /></span>

@@ -11,7 +11,7 @@ import { useRowsOnScreen } from '../../../useRowsOnScreen'
 import { Poster } from '../../MediaCard'
 import Check from '../../storage/Check'
 import { WatchedMark } from '../ItemCard'
-import { RowMenu, type RowActions } from './FileList'
+import { FolderBack, RowMenu, type RowActions } from './FileList'
 import Slides from './Slides'
 
 /** Each shape: how many stand across a phone, the least width elsewhere, how tall
@@ -202,10 +202,14 @@ function Card({ row, shape, plays, place, of, style, lines, date, share, tick, w
       aria-posinset={place + 1}
       aria-setsize={of}
       style={style}
-      className={`group absolute has-[details[open]]:z-10 text-sm ${tile ? `rounded-box bg-base-200 ${tick ? ring : 'ring-1 ring-base-content/10'}` : ''}`}
+      className={`group absolute has-[details[open]]:z-10 text-sm ${tile ? `rounded-box ${ring}` : ''}`}
     >
       <button type="button" {...press} aria-label={isFolder ? `Open ${row.name}` : `Play ${row.name}`} title={row.name} className="flex h-full w-full flex-col text-left">
-        <span className={`group/picture relative flex w-full shrink-0 gap-0.5 overflow-hidden bg-base-300 ${tile ? 'aspect-[2/1] rounded-t-box' : `rounded-box ${ring} ${poster ? 'aspect-[2/3]' : 'aspect-video'}`}`}>
+        {tile && <FolderBack />}
+        <span
+          className={`group/picture relative flex shrink-0 ${tile ? 'mx-2 mt-[19px]' : `w-full overflow-hidden bg-base-300 rounded-box ${ring} ${poster ? 'aspect-[2/3]' : 'aspect-video'}`}`}
+          style={tile ? { height: (style.width as number) * SHAPES.tile.tall - 19 } : undefined}
+        >
           {tile ? <Pictures row={row} /> : sound ? <TransferIcon d={AI_ICON} className="m-auto size-10 text-base-content/40" /> : <Poster url={cover || downloadedThumbUrl(row.copies[0].file.path)} className="h-full w-full" />}
           {!isFolder && !sound && !cover && playing && <Slides path={row.copies[0].file.path} once={!hovered} onOver={() => setRested(true)} cropped={poster} />}
           {!isFolder && (
@@ -225,7 +229,7 @@ function Card({ row, shape, plays, place, of, style, lines, date, share, tick, w
             </>
           )}
         </span>
-        <span className={`flex w-full min-h-0 flex-1 flex-col ${tile ? 'px-2.5 pb-2.5 pt-2' : 'pt-2'}`}>
+        <span className={`flex w-full min-h-0 flex-1 flex-col ${tile ? 'relative rounded-box border-t border-primary/40 bg-folder-front px-2.5 pb-2.5 pt-2 shadow-[0_-5px_10px_#0005]' : 'pt-2'}`}>
           <span className={`font-medium leading-[18px] ${lines > 1 ? 'line-clamp-2' : 'line-clamp-1'} ${poster ? '' : 'pr-7'} break-words`}>{row.name}</span>
           <span className={`flex gap-2 text-xs leading-4 text-base-content/60 tabular-nums ${tile ? 'mt-0.5 justify-between' : ''}`}>
             {isFolder && <span className="truncate">{row.detail}</span>}
@@ -253,14 +257,10 @@ function Card({ row, shape, plays, place, of, style, lines, date, share, tick, w
   )
 }
 
-/** What a folder shows: posters a third wide, frames in what is left. */
+/** What stands in a folder: posters a third wide, frames in what is left. */
 function Pictures({ row }: { row: FileRow }) {
-  if (!row.pictures?.length) {
-    return (
-      <svg className="m-auto w-10 h-10 text-base-content/40" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.4} strokeLinejoin="round" aria-hidden="true"><path d="M4 7v10a2 2 0 002 2h12a2 2 0 002-2V9a2 2 0 00-2-2h-6L10 5H6a2 2 0 00-2 2z" /></svg>
-    )
-  }
-  return row.pictures.map(p => ('poster' in p
-    ? <span key={p.poster} className="h-full w-1/3 shrink-0"><Poster url={p.poster} className="h-full w-full" /></span>
-    : <span key={p.path} className="h-full min-w-0 flex-1"><Poster url={downloadedThumbUrl(p.path)} className="h-full w-full" /></span>))
+  const sheet = 'h-full overflow-hidden rounded-t-md bg-base-300 ring-1 ring-black/50 not-first:-ml-1.5'
+  return row.pictures?.map(p => ('poster' in p
+    ? <span key={p.poster} className={`${sheet} w-1/3 shrink-0`}><Poster url={p.poster} className="h-full w-full" /></span>
+    : <span key={p.path} className={`${sheet} min-w-0 flex-1`}><Poster url={downloadedThumbUrl(p.path)} className="h-full w-full" /></span>))
 }

@@ -11,7 +11,7 @@ const MAX = 32
 // Each mark is (left, right, drawn, held), the last two as parts of its length.
 const FS = `#version 300 es
 precision highp float;
-uniform vec2 size; uniform float dpr, thick; uniform vec4 marks[${MAX}]; out vec4 o;
+uniform vec2 size; uniform float dpr; uniform vec4 marks[${MAX}]; out vec4 o;
 void main() {
   vec2 p = gl_FragCoord.xy / dpr;
   vec3 pink = vec3(0.851, 0.275, 0.937);
@@ -20,7 +20,7 @@ void main() {
   for (int i = 0; i < ${MAX}; i++) {
     vec4 m = marks[i];
     if (m.y <= m.x) continue;
-    vec2 half_ = vec2(m.y - m.x, thick) * 0.5;
+    vec2 half_ = vec2(m.y - m.x, size.y) * 0.5;
     float r = min(half_.x, half_.y);
     vec2 q = abs(p - vec2(m.x + half_.x, size.y * 0.5)) - half_ + r;
     float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; // px outside
@@ -34,17 +34,16 @@ void main() {
   }
 }`
 
-function draw2d(ctx: CanvasRenderingContext2D, w: number, h: number, thick: number, data: Float32Array) {
+function draw2d(ctx: CanvasRenderingContext2D, w: number, h: number, data: Float32Array) {
   const fill = ctx.createLinearGradient(0, 0, w, 0)
   fill.addColorStop(0, '#7c3aed')
   fill.addColorStop(1, '#db2777')
-  const y = (h - thick) / 2
   for (let i = 0; i < data.length; i += 4) {
     const [a, b, drawn, held] = data.subarray(i, i + 4), long = b - a
     if (long <= 0) continue
     const pill = (inset: number) => {
       ctx.beginPath()
-      ctx.roundRect(a + inset, y + inset, Math.max(0, long - 2 * inset), thick - 2 * inset, Math.min(thick, long) / 2 - inset)
+      ctx.roundRect(a + inset, inset, Math.max(0, long - 2 * inset), h - 2 * inset, Math.min(h, long) / 2 - inset)
     }
     const upTo = (from: number, to: number, paint: () => void) => {
       if (to <= from) return
@@ -68,14 +67,16 @@ function draw2d(ctx: CanvasRenderingContext2D, w: number, h: number, thick: numb
   }
 }
 
-/** A lane of the Playback panel's buffer: a mark for each phrase said in the
- *  next 30 s, coloured as its voices or its subtitle are made and loaded. */
-export default function AiPhrases({ lane, state, asked, controls }: {
+/** Under the Playback panel's hill: a mark for each phrase said in the next
+ *  30 s, coloured as its voices or its subtitle are made and loaded. */
+export default function AiPhrases({ lane, state, asked, controls, className }: {
   lane: 'dub' | 'sub'
   state: VoicesState | null
   /** Whether this is asked of AI: else its phrases stay grey. */
   asked: boolean
   controls: BrowserPlayerControls
+  /** Its place, and how tall the marks are. */
+  className: string
 }) {
   const box = useRef<HTMLDivElement>(null)
   const said = useRef({ state, asked, controls, at: 0 })
@@ -86,10 +87,9 @@ export default function AiPhrases({ lane, state, asked, controls }: {
   }, [state, asked, controls])
 
   useEffect(() => {
-    const thick = lane === 'dub' ? 14 : 5
     const still = window.matchMedia('(prefers-reduced-motion: reduce)')
     let shown: Poured[] | null = null
-    return strip(box.current!, FS, ['marks', 'thick'], (w, h, dt) => {
+    return strip(box.current!, FS, ['marks'], (w, h, dt) => {
       const { state, asked, controls, at } = said.current
       const position = controls.position()
       const ready = asked && state?.until != null && state.starts != null
@@ -106,11 +106,11 @@ export default function AiPhrases({ lane, state, asked, controls }: {
       })
       return {
         key: String(data.map((v, i) => Math.round(v * (i % 4 < 2 ? 20 : 200)))),
-        gl: (gl, at) => { gl.uniform4fv(at.marks, data); gl.uniform1f(at.thick, thick) },
-        flat: ctx => draw2d(ctx, w, h, thick, data),
+        gl: (gl, at) => gl.uniform4fv(at.marks, data),
+        flat: ctx => draw2d(ctx, w, h, data),
       }
     })
   }, [lane])
 
-  return <div ref={box} aria-hidden="true" className="absolute inset-0" />
+  return <div ref={box} aria-hidden="true" className={`absolute inset-x-0 ${className}`} />
 }
