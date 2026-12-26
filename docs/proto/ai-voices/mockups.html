@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>AI voices: the same rows on every screen</title>
+<style>
+:root{color-scheme:dark;--b1:oklch(16% .015 240);--b2:oklch(20% .02 240);--b3:oklch(26% .025 240);--t:oklch(92% .01 240);--p:oklch(72% .16 230);--w:oklch(83% .16 85);--ok:oklch(76% .17 155);--mut:color-mix(in oklch,var(--t) 70%,transparent);--line:color-mix(in oklch,var(--t) 13%,transparent)}
+*{box-sizing:border-box}body{margin:0;padding:24px;background:oklch(12% .01 240);color:var(--t);font:14px/1.4 system-ui,sans-serif}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:36px 0 12px}p{margin:0}.pair{display:flex;gap:32px;align-items:flex-start;flex-wrap:wrap}
+figure{margin:0}figcaption{color:var(--mut);font-size:12px;margin-bottom:8px}
+.desk{width:440px;background:var(--b2);border:1px solid var(--line);border-radius:12px;padding:16px}
+.phone{width:360px;background:var(--b2);border:1px solid var(--line);border-radius:24px 24px 0 0;padding:20px 16px 28px}
+.wide{width:760px}.grab{width:36px;height:4px;border-radius:4px;background:var(--line);margin:-8px auto 14px}
+.old{color:var(--mut);border:1px dashed var(--line);border-radius:8px;padding:12px;margin-bottom:14px;font-size:12px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:32px;margin-top:10px;font-size:13px;color:var(--mut)}
+.phone .row{min-height:44px}.sel{display:inline-flex;align-items:center;gap:8px;justify-content:space-between;min-width:176px;height:32px;padding:0 10px;border:1px solid color-mix(in oklch,var(--t) 20%,transparent);border-radius:4px;background:var(--b1);color:var(--t);font-size:13px;white-space:nowrap}
+.phone .sel{height:44px}.sel::after{content:"▾";color:var(--mut)}
+.ai{font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;color:#fff;background:linear-gradient(120deg,#7c3aed,#db2777)}
+.rng{flex:1;display:flex;align-items:center;gap:10px;font-size:12px}.trk{position:relative;flex:1;height:4px;border-radius:4px;background:var(--b3)}
+.trk i{position:absolute;top:-6px;width:16px;height:16px;border-radius:50%;background:var(--p);transform:translateX(-50%)}.trk b{position:absolute;left:50%;top:-3px;width:1px;height:10px;background:var(--mut)}
+.note{margin-top:10px;min-height:20px;font-size:12px;color:var(--mut);font-variant-numeric:tabular-nums}.bar{height:3px;border-radius:3px;background:var(--b3);margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,#7c3aed,#db2777)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.grid label{font-size:12px;color:var(--mut);display:grid;gap:4px}.grid .sel{min-width:0;width:100%}.full{grid-column:1/-1}
+.btn{display:block;width:100%;height:48px;border:0;border-radius:4px;background:var(--p);color:oklch(18% .05 230);font:600 14px system-ui;margin-top:14px}.sm{height:32px;width:auto;padding:0 12px;margin:0;font-size:13px}.ghost{background:var(--b3);color:var(--t)}
+.set{border:1px solid var(--line);border-radius:12px;background:var(--b2);overflow:hidden}.set .row{margin:0;padding:10px 14px;border-top:1px solid var(--line);color:var(--t);font-size:14px}.set .row:first-child{border:0}.set small{display:block;color:var(--mut);font-size:12px}
+.tg{flex:none;width:40px;height:24px;border-radius:12px;background:var(--b3);position:relative}.tg::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--mut)}.tg.on{background:var(--p)}.tg.on::after{left:19px;background:var(--b1)}
+.ask{border:1px solid color-mix(in oklch,var(--w) 50%,transparent);border-radius:8px;padding:12px;margin-top:12px;font-size:13px}.ask div{display:flex;gap:8px;margin-top:10px}.inline{display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--mut)}.inline .sel{min-width:0;margin-left:6px}
+.menu{border:1px solid var(--line);border-radius:8px;background:var(--b1);padding:6px;font-size:13px;width:230px}.menu div{padding:7px 10px;border-radius:4px;display:flex;justify-content:space-between}.menu .on{background:var(--b3)}.menu em{font-style:normal;color:var(--mut);font-size:11px;padding:8px 10px 3px;display:block}
+.lyr{font-size:22px;line-height:1.3;font-weight:600}.lyr small{display:block;font-weight:400;font-size:14px;color:var(--mut)}.lyr p{padding:9px 0;opacity:.4}.lyr .on{opacity:1}
+</style>
+<h1>AI voices and subtitles</h1>
+<p style="color:var(--mut)">Colours and sizes of the real app. Dashed boxes are what is there today and does not change. Times are examples.</p>
+
+<h2>1. Playback panel (watch page)</h2>
+<div class="pair">
+<figure><figcaption>Desktop, popover on the Playback button</figcaption><div class="desk"><div class="old">Verdict, buffer hill, quality, frame rate, metrics</div>
+<div class="row" style="border-top:1px solid var(--line);padding-top:10px">Audio<span class="sel"><span>French <span class="ai">AI</span></span></span></div>
+<div class="row">Subtitles<span class="sel"><span>French <span class="ai">AI</span></span></span></div>
+<div class="row">Balance<span class="rng">Background<span class="trk"><b></b><i style="left:65%"></i></span>Voices</span></div>
+<p class="note">French voices ready up to 14:20, made 2.1× faster than playback</p><div class="bar"><i style="width:62%"></i></div></div></figure>
+<figure><figcaption>Phone, sheet</figcaption><div class="phone"><div class="grab"></div><div class="old">Verdict, buffer hill, quality, frame rate, metrics</div>
+<div class="row">Audio<span class="sel"><span>French <span class="ai">AI</span></span></span></div>
+<div class="row">Subtitles<span class="sel">Off</span></div>
+<div class="row">Balance<span class="rng">Background<span class="trk"><b></b><i style="left:50%"></i></span>Voices</span></div>
+<p class="note">French voices in about 20 s. Original voices until then</p><div class="bar"><i style="width:18%"></i></div></div></figure>
+<figure><figcaption>The Audio menu, open</figcaption><div class="menu"><em>In this video</em><div class="on">Japanese ✓</div><em>Made by AI</em><div>French <span class="ai">AI</span></div><div>English <span class="ai">AI</span></div></div>
+<figcaption style="margin-top:16px">The Subtitles menu, open</figcaption><div class="menu"><div class="on">Off ✓</div><em>In this video</em><div>English</div><em>Made by AI</em><div>As spoken <span class="ai">AI</span></div><div>French <span class="ai">AI</span></div><div>English <span class="ai">AI</span></div></div></figure>
+</div>
+
+<h2>2. When the dub and AI frames cannot both run</h2>
+<div class="pair"><figure><figcaption>Under the rows, desktop and phone alike</figcaption><div class="desk"><div class="row" style="margin:0">Audio<span class="sel"><span>French <span class="ai">AI</span></span></span></div>
+<div class="ask" role="alert">This graphics card can't make the French voices and AI frames together.<div><button class="btn sm">Keep the voices</button><button class="btn sm ghost">Keep AI frames</button></div></div></div></figure></div>
+
+<h2>3. Send to TV, and while casting</h2>
+<div class="pair">
+<figure><figcaption>Send to TV sheet, phone (desktop: the same sheet, centred)</figcaption><div class="phone"><div class="grab"></div><div class="old">Where to play: TVs found, Scan</div>
+<div class="grid"><label>TV quality<span class="sel">Source (1080p)</span></label><label>TV frame rate<span class="sel">Original (24)</span></label><label>Audio<span class="sel"><span>French <span class="ai">AI</span></span></span></label><label>Subtitles<span class="sel">Off</span></label>
+<label class="full">Balance<span class="rng" style="height:32px">Background<span class="trk"><b></b><i style="left:50%"></i></span>Voices</span></label></div>
+<button class="btn">Play on Living room</button></div></figure>
+<figure><figcaption>Casting bar, opened, desktop (phone: the same rows, wrapped)</figcaption><div class="desk wide"><div class="old">Seek, volume, quality, frame rate, held drawings</div>
+<div class="inline"><span>Audio<span class="sel"><span>French <span class="ai">AI</span></span></span></span><span>Subtitles<span class="sel"><span>English <span class="ai">AI</span></span></span></span><span class="rng" style="min-width:260px">Background<span class="trk"><b></b><i style="left:50%"></i></span>Voices</span></div>
+<p class="note">French voices ready up to 14:20</p></div></figure></div>
+
+<h2>4. Settings › Playback, under AI frame rates</h2>
+<div class="pair">
+<figure><figcaption>Desktop, dub turned on, engine being set up</figcaption><div class="set" style="width:560px">
+<div class="row"><span>AI dubbing<small>French or English, in the speakers' own voices. Off downloads nothing</small></span><span class="tg on"></span></div>
+<div class="row"><span>AI subtitles<small>What is said, or translated, where a video has none</small></span><span class="tg"></span></div>
+<div class="row"><span>Voices and background<small>Clearer speech, or a song without its singer</small></span><span class="tg"></span></div>
+<div class="row"><span>Prepare new episodes<small>Of followed series you watch with an AI dub, while nobody is watching</small></span><span class="tg"></span></div>
+<div class="row"><span>Engine<small>NVIDIA GeForce RTX 4090 · 25 GB on disk</small></span><span style="color:oklch(74% .14 250);font-size:12px">Downloading, 41%</span></div></div></figure>
+<figure><figcaption>Phone, on a server without the card for it</figcaption><div class="set" style="width:360px;opacity:.95">
+<div class="row"><span style="opacity:.5">AI dubbing<small>French or English, in the speakers' own voices</small></span><span class="tg" style="opacity:.5"></span></div>
+<div class="row"><span>Engine<small>Needs an NVIDIA card with 16 GB of memory; this one has 8</small></span><span style="color:var(--w);font-size:12px">Not available</span></div></div></figure></div>
+
+<h2>5. Prepare ahead</h2>
+<div class="pair">
+<figure><figcaption>In the Download panel, phone (desktop: the same popover)</figcaption><div class="phone"><div class="grab"></div><div class="old">Tracks: the episodes picked, what to save, where</div>
+<b>Prepare with AI</b><div class="row">French voices<span class="tg on"></span></div><div class="row">English voices<span class="tg"></span></div><div class="row">French subtitles<span class="tg"></span></div><div class="row">English subtitles<span class="tg"></span></div><div class="row">Voices apart from the background<span class="tg"></span></div>
+<p class="note">About 12 min an episode, while nobody is watching</p><button class="btn">Prepare 8 episodes</button></div></figure>
+<figure><figcaption>In the queue (desktop)</figcaption><div class="set" style="width:560px"><div class="row"><span>Loki S01E02<small>French voices · 46%, about 7 min left</small></span><button class="btn sm ghost">Cancel</button></div><div class="row"><span>Loki S01E03<small>Waiting: someone is watching</small></span><button class="btn sm ghost">Cancel</button></div></div></figure></div>
+
+<h2>6. Music: lyrics and karaoke</h2>
+<div class="pair"><figure><figcaption>Full-screen player, phone (desktop: lyrics take the place of the cover's column)</figcaption><div class="phone"><div class="lyr"><p>夜空を見上げて<small>En regardant le ciel de nuit</small></p><p class="on">君の声を探してた<small>Je cherchais ta voix</small></p><p>もう一度だけ<small>Encore une fois</small></p></div>
+<div class="row">Translation<span class="sel"><span>French <span class="ai">AI</span></span></span></div><div class="row">Balance<span class="rng">Karaoke<span class="trk"><b></b><i style="left:4%"></i></span>Voice</span></div></div></figure></div>
+</html>
