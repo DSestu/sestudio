@@ -321,7 +321,8 @@ def heard(
     if not spans:
         return []
     clips = [v16[int(a * 16000) : int(b * 16000)] for a, b in spans]
-    if media.language is None:
+    best = None
+    if media.language is None and not sung:
         # Locked for the whole video by its longest clips: guessed for each, a
         # shout is now Korean, now Chinese.
         votes = [
@@ -333,7 +334,8 @@ def heard(
         best = max(set(votes), key=votes.count)
         if sum(map(len, clips)) > 6 * 16000:
             media.language = best
-    language = media.language or best
+    # Told a language, it makes up words in it where a singer only hums.
+    language = None if sung else media.language or best
     found: list[Any] = []
     for i in range(0, len(clips), 8):
         found += asr.transcribe(
@@ -366,7 +368,27 @@ def heard(
                 units.append([start, max(start + 0.35, stop), x.strip()])
             elif units:
                 units[-1][2] += " " + x.strip()
+    if sung:
+        media.language = sung_in(units, [r.language for r in found if r.text])
     return units
+
+
+# Words no song goes without, that the languages near it do not share.
+COMMON = {
+    "English": "the and you to of my i we it that for with your me when what this be",
+    "French": "je et les des une est pas dans pour mon nous vous sur avec moi toi du",
+}
+
+
+def sung_in(units: list[list], guesses: list[str]) -> str | None:
+    """The language of a song's lines. *guesses* are what it sounded like, which
+    is English for most of what is sung: only the words tell."""
+    said = [w for _, _, text in units for w in words(text)]
+    for language, common in COMMON.items():
+        if sum(w in common.split() for w in said) > 0.12 * len(said):
+            return language
+    others = [g for g in guesses if g not in COMMON]
+    return max(others, key=others.count) if others else None
 
 
 def verses(text: str, marks: list, a: float, b: float) -> list[list]:
@@ -392,11 +414,14 @@ def verses(text: str, marks: list, a: float, b: float) -> list[list]:
         )  # fmt: skip
         line = lines[-1] if lines else None
         size = len(line[2]) if line else 0
+        # A word or two held before the rest of a line are not a line.
+        full = size > (4 if re.search(f"[{alone}]", text) else 12)
+        breath = 0.6 if full or re.search(r"[,.!?。！？]\s*$", left) else 3.5
         if (
             line is None
-            or start - line[1] > 0.6
+            or start - line[1] > breath
             or (size > 12 and re.search(r"[,.!?;:、。！？]\s*$", left))
-            or size > (22 if re.search(f"[{alone}]", text) else 48)
+            or size > (22 if re.search(f"[{alone}]", text) else 60)
         ):
             if line and (tail := left.strip()):
                 line[2] += tail

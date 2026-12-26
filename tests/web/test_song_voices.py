@@ -153,3 +153,26 @@ def test_lines_are_cut_where_the_singer_breathes():
     marks[7:] = [(c, a + 2, b + 2) for c, a, b in marks[7:]]
     lines = worker.verses("夜空を見上げて君の声", marks, 0.0, 9.0)
     assert [x[2] for x in lines] == ["夜空を見上げて", "君の声"]
+
+
+def test_a_word_held_before_its_line_is_not_a_line():
+    marks = [("How", 0.0, 0.5), ("do", 3.0, 3.2), ("we", 3.2, 3.5), ("sleep", 3.5, 4.0)]
+    assert [x[2] for x in worker.verses("How do we sleep", marks, 0, 9)] == [
+        "How do we sleep"
+    ]
+
+
+def test_a_songs_language_is_told_by_its_words():
+    """What is sung sounds English to the model, whatever it is."""
+
+    def sung_in(text: str, *guesses: str) -> str | None:
+        return worker.sung_in([[0, 1, text]], list(guesses))
+
+    english = "What do you say when all the words are spoken"
+    assert sung_in(english, "English") == "English"
+    assert sung_in("Je ne regrette rien, ni le bien qu'on m'a fait", "English") is None
+    assert sung_in("Je sais que je suis avec toi dans la nuit", "English") == "French"
+    german = "Dein Atem kalt, das Herz in Flammen"
+    assert sung_in(german, "English", "English") is None
+    assert sung_in(german, "English", "German") == "German"
+    assert sung_in("", "English") is None
