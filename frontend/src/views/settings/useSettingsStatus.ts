@@ -6,7 +6,7 @@ import { useStorages } from '../../storageChoice'
 import { thisMachine, useActiveServer } from '../../servers'
 import { loadPlayerPrefs, qualityValue } from '../../playerPrefs'
 import { loadSubtitleStyle } from '../../subtitleStyle'
-import { useAiSetup } from '../../useAiSetup'
+import { useAiSetup, useVoicesSetup } from '../../useAiSetup'
 
 /** Something to fix, shown above the phone's list and as a dot on the desktop's. */
 export interface Problem {
@@ -33,6 +33,7 @@ export function useSettingsStatus(settings: AppSettings): { summary: Record<stri
   const away = storages.filter(s => s.state === 'offline')
   const active = useActiveServer()
   const [setup] = useAiSetup()
+  const [voices] = useVoicesSetup()
   const [server, setServer] = useState<{ started: number } | null | undefined>()
 
   // Past the newest line, so the answer carries the start time and no lines.
@@ -70,6 +71,10 @@ export function useSettingsStatus(settings: AppSettings): { summary: Record<stri
   }
   if (ai && setup?.step === 'failed') {
     problems.push({ category: 'playback', title: 'AI frame rates failed to set up.', text: 'Reinstall to try again.' })
+  }
+
+  if (voices?.enabled && voices.step === 'failed') {
+    problems.push({ category: 'playback', title: 'AI voices failed to set up.', text: 'Reinstall to try again.' })
   }
 
   for (const s of away) {

@@ -60,6 +60,7 @@ from sestudio.web.routes import (
     tmdb,
     watchers,
 )
+from sestudio.voices import engine as voices_engine
 from sestudio.watchers.poller import run_poller, watchers_enabled
 from sestudio.web import forward
 from sestudio.web.routes.stream import _proxy_url, keep_upstream
@@ -171,6 +172,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
         yield
     finally:
         app.state.job_store.shutdown()  # cancels running downloads, kills yt-dlp
+        await asyncio.to_thread(voices_engine.ENGINE.stop)
         for task in tasks:
             task.cancel()
         for task in tasks:

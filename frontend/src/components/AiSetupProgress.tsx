@@ -1,9 +1,8 @@
-import type { AiSetup } from '../api'
 import { isSettingUp, SETUP_STEPS, useAiSetup } from '../useAiSetup'
 
 /** The running step and a bar: filled to the share done where the step can
  *  tell (the download), else moving. Nothing once the setup is not running. */
-export default function AiSetupProgress({ setup }: { setup: AiSetup | null }) {
+export default function AiSetupProgress({ setup }: { setup: { step: string; progress: number | null } | null }) {
   if (!setup || !isSettingUp(setup)) return null
   const label = SETUP_STEPS[setup.step]
   return (

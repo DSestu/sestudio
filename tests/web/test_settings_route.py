@@ -124,6 +124,24 @@ def test_frame_interpolation_is_opt_in_and_persists(client):
     assert client.get("/api/settings/ai").json()["enabled"] is True
 
 
+@pytest.mark.parametrize("name", ["ai_dubbing", "ai_subtitles", "ai_balance"])
+def test_ai_voices_are_opt_in_and_set_up_by_the_first(client, monkeypatch, name):
+    from sestudio.voices import engine
+
+    started = []
+    monkeypatch.setattr(engine, "setup", lambda again=False: started.append(again))
+    assert client.get("/api/settings").json()[name] is False
+    assert client.get("/api/settings/voices").json()["enabled"] is False
+    client.put("/api/settings", json={"ai_prepare_new": False, name: False})
+    assert started == []
+    client.put("/api/settings", json={name: True})
+    assert client.get("/api/settings").json()[name] is True
+    assert client.get("/api/settings/voices").json()["enabled"] is True
+    assert started == [False]
+    client.post("/api/settings/voices/setup")
+    assert started == [False, True]
+
+
 @pytest.mark.parametrize(("env", "started"), [("1", 1), ("0", 0)])
 def test_ai_frames_are_prepared_at_startup_only_when_asked(
     tmp_path, monkeypatch, env, started
