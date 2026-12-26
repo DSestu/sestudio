@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { PlayableEpisode } from './providers'
 import type { WatchEntry } from './watchState'
 import {
   dismissSeries,
   getProgress,
+  hydrateWatch,
   saveProgress,
+  setRenamed,
   setWatched,
   watchKey,
   watching,
@@ -171,5 +173,30 @@ describe('seasonEpisodes and dismissal round-trip through the store', () => {
     const after = getProgress(ep)!
     expect(after.updatedAt).toBe(before)
     expect(after.dismissedAt).toBeGreaterThanOrEqual(before)
+  })
+})
+
+describe('an episode that had another key', () => {
+  const was = watchKey('One Show - 073 - Name', 0, 0)
+  const now = { series: 'One Show', season: 1, number: 73, page_url: 'downloaded:One Show|1', seasonEpisodes: 133 }
+  const ep = playable({ series_name: 'One Show', season: 1, number: 73 })
+
+  beforeEach(() => {
+    hydrateWatch({ [was]: entry({ series: 'One Show - 073 - Name', season: 0, number: 0, position: 400 }) })
+    setRenamed([{ was, key: watchKey('One Show', 1, 73), now }])
+  })
+  afterEach(() => { setRenamed([]); hydrateWatch({}) })
+
+  it('keeps its progress, and is listed once, under its new name', () => {
+    expect(getProgress(ep)?.position).toBe(400)
+    expect(watching().map(w => [w.series, w.resume.number])).toEqual([['One Show', 73]])
+    // Nothing is rewritten: the entry is still where it was saved.
+    expect(JSON.parse(localStorage.getItem('sestudio.watch.v1')!)).toHaveProperty([was])
+  })
+
+  it('writes to the new key from then on', () => {
+    saveProgress(ep, 700, 1000)
+    expect(getProgress(ep)?.position).toBe(700)
+    expect(watching().map(w => w.resume.position)).toEqual([700])
   })
 })

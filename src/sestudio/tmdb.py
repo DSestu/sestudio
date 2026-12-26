@@ -180,6 +180,27 @@ def _image(path: str | None, size: str) -> str:
     return f"{_IMG}/{size}{path}" if path else ""
 
 
+def client() -> httpx.Client:
+    return _client()
+
+
+def image(path: str | None, size: str) -> str:
+    return _image(path, size)
+
+
+def search_page(
+    client: httpx.Client, kind: str, query: str, language: str
+) -> list[dict[str, Any]]:
+    """The first page of what TMDB has under *query*, as it answers it. Nothing is
+    kept. Raises on HTTP errors."""
+    resp = client.get(
+        f"{_API}/search/{kind}",
+        params={"api_key": tmdb_key(), "query": query, "language": language},
+    )
+    resp.raise_for_status()
+    return resp.json().get("results") or []
+
+
 def _title_page(client: httpx.Client, path: str, params: dict[str, Any]) -> Any:
     """One page of titles, named in French, or in English where TMDB only has
     the original name in another script. Raises on HTTP errors."""

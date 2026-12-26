@@ -140,7 +140,7 @@ def test_audio_listed_with_ids_stable_across_rescans(client, tmp_path):
     assert (track["artist"], track["title"]) == ("Emperor", "Sunder")
     assert (track["library"], track["source"]) == ("local", "file")
     assert track["id"] == downloaded.track_id("Album/Emperor - Sunder [857726134].m4a")
-    assert [g["kind"] for g in first].count("video") == 1
+    assert [g["kind"] for g in first].count("film") == 1
     assert len({f["id"] for g in audio.values() for f in g["files"]}) == 2
 
 
