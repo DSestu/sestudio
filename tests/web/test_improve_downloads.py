@@ -187,6 +187,7 @@ def test_they_run_one_at_a_time_and_a_waiting_one_can_be_cancelled(
     assert not list(tmp_path.glob("sestudio-improve-*"))
 
 
+@pytest.mark.slow
 def test_it_waits_while_someone_is_watching(client, root, fetched, monkeypatch):
     monkeypatch.setattr(interpolate, "_LIVE_GRACE", 0.2)
     with interpolate.live():
@@ -290,6 +291,7 @@ def test_a_season_is_improved_in_order(client, root, short, monkeypatch):
         client.delete(f"/api/downloads/{j['id']}")
 
 
+@pytest.mark.slow
 def test_it_waits_for_the_ai_to_set_itself_up(client, root, short, monkeypatch):
     shutil.copy(short, root / "Film.mp4")
     now: dict = {"preparing": True}

@@ -52,6 +52,7 @@ def made(client, song: str, ask: str, **body) -> dict:  # noqa: F811
         time.sleep(0.1)
 
 
+@pytest.mark.slow
 def test_a_song_is_made_whole_and_kept(client, song, tmp_path):  # noqa: F811
     found = made(client, song, ",0,fr", position=9)
     assert found["lines"][0] == {"a": 1, "b": 3, "text": "line 0 (fr)", "src": "line 0"}
@@ -92,6 +93,7 @@ def test_a_song_plays_as_a_file_read_from_anywhere(client, song):  # noqa: F811
     assert client.get(url(song, ",0,fr")).status_code == 404
 
 
+@pytest.mark.slow
 def test_speech_is_dubbed_a_piece_at_a_time_and_not_kept(client, song, tmp_path):  # noqa: F811
     made(client, song, "fr,0,")
     [take] = sound.TAKES.values()

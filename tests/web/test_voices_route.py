@@ -15,6 +15,7 @@ from sestudio.downloaded import ffmpeg_binary
 from sestudio.voices import engine, sound
 from sestudio.web import voices
 from sestudio.web.app import create_app
+from tests.conftest import encode
 
 
 @pytest.fixture
@@ -32,12 +33,10 @@ def client(tmp_path, monkeypatch):
         kept.clear()
     root = tmp_path / "library"
     root.mkdir()
-    subprocess.run(
-        [ffmpeg_binary(), "-v", "error", "-f", "lavfi", "-i", "color=black:s=320x180:r=24"]
-        + ["-f", "lavfi", "-i", "sine=300:r=44100", "-t", "20", "-c:v", "libx264"]
-        + ["-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac"]
-        + [str(root / "Show.mp4")],
-        check=True,
+    encode(
+        root / "Show.mp4", "-f", "lavfi", "-i", "color=black:s=320x180:r=24",
+        "-f", "lavfi", "-i", "sine=300:r=44100", "-t", "20", "-c:v", "libx264",
+        "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac",
     )  # fmt: skip
     update_config(lambda c: setattr(c, "output_root", str(root)))
     yield TestClient(create_app())
@@ -87,6 +86,7 @@ def test_a_dub_is_planned_as_segments_and_subtitles_alone_are_not(client):
     assert mode(",0,fr,b") == "reencoded"
 
 
+@pytest.mark.slow
 def test_a_stored_file_plays_with_the_dub_once_it_is_made(client):
     on("ai_dubbing", "ai_subtitles")
     client.post("/api/cast/live", json={"id": "p1", "ai": "fr,0,fr"})
@@ -139,6 +139,7 @@ def test_a_cast_s_voices_are_said_and_change_in_place(client):
     assert found["asked"] == "" and "starts" not in found
 
 
+@pytest.mark.slow
 def test_a_tv_is_sent_the_dub_and_the_subtitles_in_its_stream(client, tmp_path):
     on("ai_dubbing", "ai_subtitles")
     body = {"url": URL, "screen": "dlna", "ai": "fr,0,en"}

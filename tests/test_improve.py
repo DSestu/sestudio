@@ -61,6 +61,7 @@ def run(file: Path, out: Path, fps=0, height=0, step=lambda done: True):
     return work, improve.make(file, out, work, step)
 
 
+@pytest.mark.slow
 def test_a_clip_drawn_up_to_60_has_every_frame_and_its_length(tmp_path):
     src = clip(tmp_path / "a.mp4")
     before = src.read_bytes()
@@ -75,6 +76,7 @@ def test_a_clip_drawn_up_to_60_has_every_frame_and_its_length(tmp_path):
     assert sorted(p.name for p in tmp_path.iterdir()) == [out.name, src.name]
 
 
+@pytest.mark.slow
 def test_only_smaller_keeps_every_frame_and_draws_none(tmp_path, monkeypatch):
     monkeypatch.setattr(interpolate, "status", dict)  # no GPU needed
     monkeypatch.setattr(interpolate, "interpolate", lambda *a: pytest.fail("drew"))
@@ -86,6 +88,7 @@ def test_only_smaller_keeps_every_frame_and_draws_none(tmp_path, monkeypatch):
     assert len(frames(tmp_path / "b.mp4")) == len(frames(src))
 
 
+@pytest.mark.slow
 def test_a_variable_rate_clip_keeps_picture_and_sound_together(tmp_path):
     # White from 9 s on, with every third frame of the middle missing.
     src = clip(
@@ -102,6 +105,7 @@ def test_a_variable_rate_clip_keeps_picture_and_sound_together(tmp_path):
     assert abs(downloaded.duration_of(tmp_path / "o.mp4") - 10) < 0.05
 
 
+@pytest.mark.slow
 def test_every_voice_subtitle_and_chapter_is_kept(tmp_path):
     (tmp_path / "s.srt").write_text("1\n00:00:00,500 --> 00:00:01,500\nBonjour\n")
     (tmp_path / "c.txt").write_text(
@@ -174,6 +178,7 @@ def test_a_clip_stored_on_its_side_comes_out_upright(tmp_path):
     assert np.abs(frames(src)[0].astype(int) - frames(tmp_path / "o.mp4")[0]).mean() < 4
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("size", ["1280x720", "321x181"])
 def test_colours_and_odd_sizes(tmp_path, size):
     src = tmp_path / "c.mkv"
@@ -195,6 +200,7 @@ def test_calling_it_off_leaves_nothing(tmp_path):
     assert [p.name for p in tmp_path.iterdir()] == ["a.mp4"]
 
 
+@pytest.mark.slow
 def test_pausing_changes_no_frame(tmp_path):
     src = clip(tmp_path / "a.mp4", seconds=2)
     run(src, tmp_path / "b.mp4", fps=60)
@@ -211,6 +217,7 @@ def test_pausing_changes_no_frame(tmp_path):
     assert asked == sorted(asked) and asked[0] == 0
 
 
+@pytest.mark.slow
 def test_a_pause_never_times_out_and_a_stall_does(tmp_path, monkeypatch):
     src = clip(tmp_path / "a.mp4", seconds=1)
     monkeypatch.setattr(improve, "STALLED_AFTER", 1.0)

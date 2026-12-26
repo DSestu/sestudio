@@ -404,7 +404,7 @@ def test_the_station_decodes_at_the_gain(tmp_path):
 
 def _hanging_ffmpeg(tmp_path: Path, monkeypatch) -> None:
     script = tmp_path / "ffmpeg"
-    script.write_text("#!/bin/sh\nsleep 30\n")
+    script.write_text("#!/bin/sh\nexec sleep 30\n")
     script.chmod(0o755)
     monkeypatch.setattr(analysis, "ffmpeg_binary", lambda: str(script))
 

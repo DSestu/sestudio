@@ -193,12 +193,14 @@ def test_what_is_made_survives_a_restart(take):
     assert again is not take and again.window(0.0, 6.0, Ask("fr")) is not None
 
 
+@pytest.mark.slow
 def test_a_video_whose_sound_ends_before_its_picture_is_prepared_to_its_end(take):
     take.media.duration = SECONDS + 0.7
     assert sound.prepare(take, Ask("fr"), lambda _done: True)
     assert take.reaches(0.0, take.made(Ask("fr"))) >= SECONDS + 0.6
 
 
+@pytest.mark.slow
 def test_a_video_prepared_is_kept_beside_it(take):
     seen = []
     ask = Ask("fr", subs="fr")
@@ -215,6 +217,7 @@ def test_a_video_prepared_is_kept_beside_it(take):
     assert tone(take.window(12.0, 6.0, ask)) == pytest.approx(440, abs=1)
 
 
+@pytest.mark.slow
 def test_a_video_prepared_plays_from_what_is_kept_alone(take, monkeypatch):
     ask = Ask("fr", subs="fr")
     beside = take.media.beside
@@ -241,6 +244,7 @@ def test_a_video_prepared_plays_from_what_is_kept_alone(take, monkeypatch):
     assert tone(again.window(12.0, 6.0, Ask("en"))) == pytest.approx(880, abs=1)
 
 
+@pytest.mark.slow
 def test_what_a_player_had_in_a_hurry_is_made_better(take, monkeypatch):
     finish(take, Ask("fr"))
     asked = []
@@ -352,6 +356,7 @@ def test_subtitles_are_burnt_in_only_where_the_screen_shows_none(take, plain):
 # --- the thread -------------------------------------------------------------------
 
 
+@pytest.mark.slow
 def test_a_player_gets_its_dub_made_and_the_work_ends_with_it(take, monkeypatch):
     monkeypatch.setattr(sound, "GONE", 3.0)
     sound.want(take, Ask("fr"), 0.0, playing=False)
@@ -393,6 +398,7 @@ def unmade(monkeypatch):
     monkeypatch.setattr(ForTv, "_ask_on", lambda self: None)
 
 
+@pytest.mark.slow
 def test_a_tv_waits_for_the_dub_while_it_has_enough_to_play(take, unmade):
     tv = Tv(take, Ask("fr"))
     first = tv.read(9)  # it holds nothing: the video's own sound

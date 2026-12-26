@@ -588,7 +588,7 @@ def test_a_windows_pc_is_found_and_named(monkeypatch):
         nearby, "_WSD_GROUP", udp.getsockname()
     )  # unicast stands in for the group
     monkeypatch.setattr(nearby, "_lan_ipv4s", lambda: ["127.0.0.1"])
-    assert nearby._wsd(2) == {"127.0.0.1": "DESKTOP-MAMAN"}
+    assert nearby._wsd(0.5) == {"127.0.0.1": "DESKTOP-MAMAN"}
     web.shutdown()
     udp.close()
 

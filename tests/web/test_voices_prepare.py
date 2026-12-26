@@ -71,6 +71,7 @@ ALL = [
 ]  # fmt: skip
 
 
+@pytest.mark.slow
 def test_an_episode_is_prepared_once_and_its_files_go_with_it(client, root):  # noqa: F811
     asked = item("fr", "subs_fr")
     assert client.post("/api/downloads/check", json=[asked]).json() == []
@@ -101,6 +102,7 @@ def test_an_episode_is_prepared_once_and_its_files_go_with_it(client, root):  # 
     assert names(root) == []
 
 
+@pytest.mark.slow
 def test_a_move_takes_them_along_and_a_copy_leaves_them(client, root, tmp_path):  # noqa: F811
     [queued] = post(client, item("fr", "subs_fr"))
     until(client, queued["id"], done)
@@ -128,6 +130,7 @@ def test_nothing_is_prepared_that_is_switched_off(client, monkeypatch):  # noqa:
     assert "Settings" in refused["error"]
 
 
+@pytest.mark.slow
 def test_it_waits_for_whoever_watches_and_for_the_card(client, root, monkeypatch):  # noqa: F811
     left = [2.0]
     monkeypatch.setattr(engine, "free", lambda: left[0])
@@ -143,6 +146,7 @@ def test_it_waits_for_whoever_watches_and_for_the_card(client, root, monkeypatch
     until(client, queued["id"], done)
 
 
+@pytest.mark.slow
 def test_a_cancelled_one_leaves_the_video(client, root):  # noqa: F811
     sound.WANTS["other"] = SimpleNamespace(at=time.monotonic() + 60, playing=True)
     first, second = (post(client, item("fr", x))[0] for x in ("subs_fr", "subs_en"))
@@ -155,6 +159,7 @@ def test_a_cancelled_one_leaves_the_video(client, root):  # noqa: F811
     assert names(root) == ["Show.mp4"]
 
 
+@pytest.mark.slow
 def test_one_to_stream_is_fetched_first_and_can_be_watched_meanwhile(
     client, root, monkeypatch  # noqa: F811
 ):  # fmt: skip

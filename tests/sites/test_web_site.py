@@ -212,6 +212,7 @@ def test_the_tallest_file_a_browser_plays_is_picked():
     assert web.pick({"formats": [silent]}) is None
 
 
+@pytest.mark.slow
 def test_a_page_plays_with_its_cookies(client, pages):
     card = client.get("/api/link", params={"url": f"{pages.base}/page"}).json()
     assert (card["source"], card["title"]) == ("web", "A clip")

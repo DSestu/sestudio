@@ -757,6 +757,7 @@ def test_a_cast_s_voice_and_captions_change_in_place(client, monkeypatch):
     client.app.state.live.clear()
 
 
+@pytest.mark.slow
 def test_a_tv_slow_to_answer_play_is_still_cast_and_known(client, monkeypatch):
     """A TV answers Play only once the stream it was sent has started, and an
     encode that draws frames takes longer than 5 s to start: the cast must

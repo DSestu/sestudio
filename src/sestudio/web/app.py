@@ -8,10 +8,11 @@ import secrets
 import socket
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager, suppress
+from functools import cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.datastructures import Headers
 from starlette.middleware.gzip import GZipResponder
@@ -265,6 +266,44 @@ class _GZipText:
             await self.app(scope, receive, send)
 
 
+@cache
+def _api() -> APIRouter:
+    """Every API route, built once: FastAPI takes a tenth of a second over them, which
+    the tests would pay for each app they make."""
+    api = APIRouter()
+    api.include_router(search.router, prefix="/api")
+    api.include_router(seasons.router, prefix="/api")
+    api.include_router(downloads.router, prefix="/api")
+    api.include_router(settings.router, prefix="/api")
+    api.include_router(voices.router, prefix="/api")
+    api.include_router(library.router, prefix="/api")
+    api.include_router(downloaded.router, prefix="/api")
+    api.include_router(downloaded.video_share, prefix="/api")
+    api.include_router(storages.bridge_share, prefix="/api")
+    api.include_router(music_queue.router, prefix="/api")
+    api.include_router(music_station.router, prefix="/api")
+    api.include_router(music_playlists.router, prefix="/api")
+    api.include_router(music_flows.router, prefix="/api")
+    api.include_router(stream.router, prefix="/api")
+    api.include_router(race.router, prefix="/api")
+    api.include_router(cast.router, prefix="/api")
+    api.include_router(plan.router, prefix="/api")
+    api.include_router(tmdb.router, prefix="/api")
+    api.include_router(sites.router, prefix="/api")
+    api.include_router(catalogs.router, prefix="/api")
+    api.include_router(watchers.router, prefix="/api")
+    api.include_router(creators.router, prefix="/api")
+    api.include_router(home.router, prefix="/api")
+    api.include_router(music.router, prefix="/api")
+    api.include_router(music_libraries.router, prefix="/api")
+    api.include_router(music_libraries.share, prefix="/api")
+    api.include_router(health.router, prefix="/api")
+    api.include_router(servers.router, prefix="/api")
+    api.include_router(storages.router, prefix="/api")
+    api.include_router(private_routes.router, prefix="/api")
+    return api
+
+
 def create_app(live_domain: str | None = None) -> FastAPI:
     app = FastAPI(title="sestudio", docs_url="/api/docs", lifespan=_lifespan)
 
@@ -331,36 +370,7 @@ def create_app(live_domain: str | None = None) -> FastAPI:
         local_proxy=local_proxy,
     )
 
-    app.include_router(search.router, prefix="/api")
-    app.include_router(seasons.router, prefix="/api")
-    app.include_router(downloads.router, prefix="/api")
-    app.include_router(settings.router, prefix="/api")
-    app.include_router(voices.router, prefix="/api")
-    app.include_router(library.router, prefix="/api")
-    app.include_router(downloaded.router, prefix="/api")
-    app.include_router(downloaded.video_share, prefix="/api")
-    app.include_router(storages.bridge_share, prefix="/api")
-    app.include_router(music_queue.router, prefix="/api")
-    app.include_router(music_station.router, prefix="/api")
-    app.include_router(music_playlists.router, prefix="/api")
-    app.include_router(music_flows.router, prefix="/api")
-    app.include_router(stream.router, prefix="/api")
-    app.include_router(race.router, prefix="/api")
-    app.include_router(cast.router, prefix="/api")
-    app.include_router(plan.router, prefix="/api")
-    app.include_router(tmdb.router, prefix="/api")
-    app.include_router(sites.router, prefix="/api")
-    app.include_router(catalogs.router, prefix="/api")
-    app.include_router(watchers.router, prefix="/api")
-    app.include_router(creators.router, prefix="/api")
-    app.include_router(home.router, prefix="/api")
-    app.include_router(music.router, prefix="/api")
-    app.include_router(music_libraries.router, prefix="/api")
-    app.include_router(music_libraries.share, prefix="/api")
-    app.include_router(health.router, prefix="/api")
-    app.include_router(servers.router, prefix="/api")
-    app.include_router(storages.router, prefix="/api")
-    app.include_router(private_routes.router, prefix="/api")
+    app.router.routes.extend(_api().routes)
     servers.restore(app)
     # Switched to another server: /api goes there (web/forward.py).
     app.middleware("http")(forward.middleware)
