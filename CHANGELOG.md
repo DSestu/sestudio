@@ -1,5 +1,77 @@
 # Changelog
 
+## [1.39.0](https://github.com/DSestu/sestudio/compare/v1.38.0...v1.39.0) (2026-12-26)
+
+
+### New features
+
+* **media:** a file's card goes through ten of its frames ([#849](https://github.com/DSestu/sestudio/issues/849)) ([9ae8823](https://github.com/DSestu/sestudio/commit/9ae88236792e561313b75ac9500cabb7bf23db5d))
+* **media:** a folder of audio opens on its last sentence, and has a shelf in Watch ([#866](https://github.com/DSestu/sestudio/issues/866)) ([82b6552](https://github.com/DSestu/sestudio/commit/82b65526246ac1601c72f6bf231804f11a822000))
+* **media:** an audio file opens as words between two languages, with its ribbon ([#860](https://github.com/DSestu/sestudio/issues/860)) ([f25b9c4](https://github.com/DSestu/sestudio/commit/f25b9c4a814e0a4b477411e21c75fdd60405a605))
+* **media:** an audio file plays on a TV or a speaker, and its words follow here ([#872](https://github.com/DSestu/sestudio/issues/872)) ([13d53c5](https://github.com/DSestu/sestudio/commit/13d53c579f0233ba84e1770ad55acb9c731959b5))
+* **media:** audio files are listed on every storage ([#850](https://github.com/DSestu/sestudio/issues/850)) ([dbf5fc3](https://github.com/DSestu/sestudio/commit/dbf5fc3c4369f019ce54672810654e5efa764bf5))
+* **media:** delete several files behind one summary, and see what is kept in extra versions ([#841](https://github.com/DSestu/sestudio/issues/841)) ([bc831ac](https://github.com/DSestu/sestudio/commit/bc831ac902b792da65eb16e40cd2c447024fb621))
+* **media:** every card on screen plays its ten frames ([#865](https://github.com/DSestu/sestudio/issues/865)) ([170dac7](https://github.com/DSestu/sestudio/commit/170dac71717d60aa05057c078e25c488dc02349b))
+* **media:** files are read for what they are, and TMDB is asked once, for sure matches ([#835](https://github.com/DSestu/sestudio/issues/835)) ([827f6b2](https://github.com/DSestu/sestudio/commit/827f6b220886f6c0b9cf0d5409b470d598cafcec))
+* **media:** Files can be shown as cards ([#848](https://github.com/DSestu/sestudio/issues/848)) ([f388e80](https://github.com/DSestu/sestudio/commit/f388e808e7779147185f665598c1be4881ccb638))
+* **media:** Files mode, one list of folders and files to sort, find and select, with the downloads ([#840](https://github.com/DSestu/sestudio/issues/840)) ([9adbfef](https://github.com/DSestu/sestudio/commit/9adbfeff3528e2d3c3431ee584b76717fe1ddc4e))
+* **media:** fix a title once, and the old Downloaded layouts are gone ([#842](https://github.com/DSestu/sestudio/issues/842)) ([86e8575](https://github.com/DSestu/sestudio/commit/86e85758285d26405ae9ec1fd88ced96113081a3))
+* **media:** folders look like folders in Files ([#859](https://github.com/DSestu/sestudio/issues/859)) ([e2a6a2d](https://github.com/DSestu/sestudio/commit/e2a6a2d5ff4dd35e9f2275f6bddd9b41184f2cc8))
+* **media:** how long each video runs is read in the background and kept ([#834](https://github.com/DSestu/sestudio/issues/834)) ([85c54c1](https://github.com/DSestu/sestudio/commit/85c54c1777434ceee5115db0e92e6168dfdfcda2))
+* **media:** private titles are asked of nobody, and their stills are sealed ([#833](https://github.com/DSestu/sestudio/issues/833)) ([f354fd4](https://github.com/DSestu/sestudio/commit/f354fd4f98cef2126018b8e75db88f6019c5dd58))
+* **media:** the cards on screen keep playing their ten frames ([#871](https://github.com/DSestu/sestudio/issues/871)) ([e3105bb](https://github.com/DSestu/sestudio/commit/e3105bbd2691610de8bd0c3ec4a6836b630f46ad))
+* **media:** the library shows at once, even when the disk sleeps ([#831](https://github.com/DSestu/sestudio/issues/831)) ([b340089](https://github.com/DSestu/sestudio/commit/b340089bd62c74f90f618543bdd0a9614a609223))
+* **media:** the ten frames start by themselves, on the desktop too ([#857](https://github.com/DSestu/sestudio/issues/857)) ([7874cea](https://github.com/DSestu/sestudio/commit/7874cea25fe1eab2c69ab9502d9327fe0a384619))
+* **media:** Watch mode, shelves of what there is and one tap to go on ([#837](https://github.com/DSestu/sestudio/issues/837)) ([8be0023](https://github.com/DSestu/sestudio/commit/8be002377aa576d8133618a48301c6fccf34b610))
+* **media:** who says what in an audio file, in both languages ([#853](https://github.com/DSestu/sestudio/issues/853)) ([321bad4](https://github.com/DSestu/sestudio/commit/321bad436cfc39d0d529dd826b6271c5d0736e68))
+* **playback:** the voices and the subtitles are lanes of the Playback panel ([#852](https://github.com/DSestu/sestudio/issues/852)) ([1d6930f](https://github.com/DSestu/sestudio/commit/1d6930fdeaa2c27bf7581f162310fba0c6193dd6))
+* **private:** a private video is locked for casting until the passphrase is given ([#855](https://github.com/DSestu/sestudio/issues/855)) ([a2b4c0d](https://github.com/DSestu/sestudio/commit/a2b4c0de8a704da5c47b8aa8a8f0dd0b88f1ab92))
+* **voices:** AI audio, AI subtitles and balance in the player ([#830](https://github.com/DSestu/sestudio/issues/830)) ([fd957ee](https://github.com/DSestu/sestudio/commit/fd957ee2eed41d3a86f3838c490c5afc246c419a))
+* **voices:** dubs and voice balance in what plays, segment by segment ([#829](https://github.com/DSestu/sestudio/issues/829)) ([3762065](https://github.com/DSestu/sestudio/commit/376206531130ab3d5ead255df6e1e5124b619e43))
+* **voices:** dubs, AI subtitles and balance on a TV and a Chromecast ([#832](https://github.com/DSestu/sestudio/issues/832)) ([2149371](https://github.com/DSestu/sestudio/commit/21493711c815ebf5452faf09805771e0c2777890))
+* **voices:** dubs, AI subtitles and voice balance on live streams ([#843](https://github.com/DSestu/sestudio/issues/843)) ([1d9153a](https://github.com/DSestu/sestudio/commit/1d9153a614d2c480e735c0811ff05bfb5c6a79c6))
+* **voices:** lyrics with their translation, karaoke and the dub of speech, on music ([#845](https://github.com/DSestu/sestudio/issues/845)) ([64b3486](https://github.com/DSestu/sestudio/commit/64b3486260ed8237336767e2fb1cb960a4a2b4a3))
+* **voices:** prepare dubs, subtitles and voices ahead of watching ([#839](https://github.com/DSestu/sestudio/issues/839)) ([20ff0be](https://github.com/DSestu/sestudio/commit/20ff0be9ea787706c9be94478c27ddfd3027cee6))
+* **voices:** the AI voices engine, installed from Settings ([#827](https://github.com/DSestu/sestudio/issues/827)) ([e8745cc](https://github.com/DSestu/sestudio/commit/e8745cc7fb0187b54791ec8b5b36a3eaa2c2ac5f))
+* **voices:** the French of France, and what the models are told in Settings ([#847](https://github.com/DSestu/sestudio/issues/847)) ([d391ed1](https://github.com/DSestu/sestudio/commit/d391ed19f1395e3eb8f7059ef35f026b45d41987))
+* **watch:** the Playback panel has two faces, Picture and Sound ([#862](https://github.com/DSestu/sestudio/issues/862)) ([54bfda4](https://github.com/DSestu/sestudio/commit/54bfda4cda2308e90670090f518e9fc351d973f9))
+
+
+### Bug fixes
+
+* **media:** an open folder stays open when the storage list lands ([#846](https://github.com/DSestu/sestudio/issues/846)) ([b995ae5](https://github.com/DSestu/sestudio/commit/b995ae5b5d815eef10938de8c36466c6cad57531))
+* **media:** cards that move into sight without a scroll play too ([#867](https://github.com/DSestu/sestudio/issues/867)) ([fca226a](https://github.com/DSestu/sestudio/commit/fca226a13263cc32037ed2adddab3bab4b4ec218))
+* **media:** the cards' slideshows change frame at the same moment ([#869](https://github.com/DSestu/sestudio/issues/869)) ([eeec874](https://github.com/DSestu/sestudio/commit/eeec874f1f3f3e7d609be9bdaee0f3a8f78821c1))
+* **media:** the phone's Discover menu stops under the page's header instead of sliding behind it ([#844](https://github.com/DSestu/sestudio/issues/844)) ([1573cc8](https://github.com/DSestu/sestudio/commit/1573cc8758a2d149eb048a2e01effe575d475b4b))
+* **server:** quitting no longer hangs after a site's script ran out of time ([#870](https://github.com/DSestu/sestudio/issues/870)) ([a93ca0b](https://github.com/DSestu/sestudio/commit/a93ca0be1e6e5b1bad0fadd7cab64004cefc461a))
+* **server:** V8 starts with the server, so decoding a link no longer crashes it ([#856](https://github.com/DSestu/sestudio/issues/856)) ([fb701ba](https://github.com/DSestu/sestudio/commit/fb701ba1134854f084ad2df9bd861cb89f43c5ef))
+* **voices:** dub at the sound rate of the video, so a player keeps its pitch ([#838](https://github.com/DSestu/sestudio/issues/838)) ([f75125a](https://github.com/DSestu/sestudio/commit/f75125a721a437dc26b5faa0da79fe10e04611bf))
+* **voices:** go back to the AI dub after the player gave up on a slow start ([#836](https://github.com/DSestu/sestudio/issues/836)) ([583cd85](https://github.com/DSestu/sestudio/commit/583cd854b566aac6ade35c1603e5aef000edc803))
+* **voices:** the dub keeps time with who speaks ([#858](https://github.com/DSestu/sestudio/issues/858)) ([7977a6b](https://github.com/DSestu/sestudio/commit/7977a6b9b0d10194b64302e6dd0e9ca356f13ad6))
+* **voices:** the voices process leaves with the server, even in the middle of a job ([#854](https://github.com/DSestu/sestudio/issues/854)) ([d8adbad](https://github.com/DSestu/sestudio/commit/d8adbada3423a7a7fca39156200607c1400c94f4))
+* **voices:** the voices process no longer freezes on Windows as its models load ([#864](https://github.com/DSestu/sestudio/issues/864)) ([d107b73](https://github.com/DSestu/sestudio/commit/d107b7303840ed507ee0ebfe1a159895b4d57385))
+* **watch:** every source search grouped stays reachable on the watch page ([#851](https://github.com/DSestu/sestudio/issues/851)) ([dec8dd7](https://github.com/DSestu/sestudio/commit/dec8dd71e16ff434275133900fdb4883b6db5823))
+
+
+### Miscellaneous Chores
+
+* heavy commands take turns, and the full test suite runs on GitHub ([#861](https://github.com/DSestu/sestudio/issues/861)) ([2338816](https://github.com/DSestu/sestudio/commit/23388167d986b7cc71b2bedcbb34b26709f20d14))
+
+
+### Documentation
+
+* **voices:** spec and plan for AI dubbing, subtitles and voice balance ([#826](https://github.com/DSestu/sestudio/issues/826)) ([9513d51](https://github.com/DSestu/sestudio/commit/9513d51d6c564138c0a132d2e8b346115e2c7a60))
+
+
+### CI configuration
+
+* checks run only what a change can break, and share the work evenly ([#868](https://github.com/DSestu/sestudio/issues/868)) ([cb8b4c0](https://github.com/DSestu/sestudio/commit/cb8b4c05c283e6aeb3fce4d44e66b607d86fbc12))
+
+
+### Test improvements
+
+* the suite runs in parallel, without waits or network ([#863](https://github.com/DSestu/sestudio/issues/863)) ([bf1eaa1](https://github.com/DSestu/sestudio/commit/bf1eaa157033efd868d0a6e9ce41bfbdcda818d4))
+
 ## [1.38.0](https://github.com/DSestu/sestudio/compare/v1.37.1...v1.38.0) (2026-12-26)
 
 
