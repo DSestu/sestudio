@@ -23,6 +23,7 @@ from fastapi.responses import FileResponse
 from sestudio import downloaded, library
 from sestudio import private as pstore
 from sestudio import hls_encode
+from sestudio import lengths
 from sestudio import tv_encode
 from sestudio import remotefs
 from sestudio import transfers
@@ -113,6 +114,7 @@ def _listing(
     only: set[str] | None = None,
     private: bool = False,
     files_of: Callable[[dict[str, Any]], Any] = storages.files_of,
+    unread: list[tuple[str, str]] | None = None,
 ) -> list[dict[str, Any]]:
     """Downloaded files of every video storage, grouped into titles.
 
@@ -120,17 +122,21 @@ def _listing(
     filesystem can be trusted for, and a season split over two storages is one
     title whose ``storages`` say where its files are. The manifest then supplies
     the display name and artwork for whichever files it knows about.
+
+    *unread* receives the videos whose length is not known yet (see `lengths`).
     """
     manifest = library.downloaded_files(private)
+    hidden = storages.private_ids() if private else set()
+    seconds = lengths.known()
 
     groups: dict[tuple[str, int, str], dict[str, Any]] = {}
     for storage_id, file in _scanned(only, private, files_of):
         path = _key(storage_id, file.path)
         meta = manifest.get(path, {})
-        key = (file.series, file.season, file.kind)
-        group = groups.get(key)
+        title = (file.series, file.season, file.kind)
+        group = groups.get(title)
         if group is None:
-            group = groups[key] = {
+            group = groups[title] = {
                 "key": f"{file.series}|S{file.season}"
                 + ("|audio" if file.kind == "audio" else ""),
                 "kind": file.kind,
@@ -186,11 +192,21 @@ def _listing(
                 library_label=downloaded.LOCAL_LIBRARY_LABEL,
                 source="file",
             )
+        else:
+            key = lengths.key_of(
+                pstore.cache_key(path) if storage_id in hidden else path,
+                file.mtime,
+                file.size,
+            )
+            length = seconds.get(key) if file.duration is None else file.duration
+            if length is not None:
+                entry["duration"] = length
+            elif unread is not None:
+                unread.append((key, path))
         group["files"].append(entry)
         group["size"] += file.size
         group["mtime"] = max(group["mtime"], file.mtime)
 
-    hidden = storages.private_ids() if private else set()
     for group in groups.values():
         # Known from private storages only: the pages ask nobody about its name.
         if hidden.issuperset(group["storages"]):
@@ -215,9 +231,18 @@ async def list_downloaded(request: Request, response: Response) -> list[dict[str
     runner.kick(load_config().output_root)
     private = pstore.session(request)
 
+    jobs = request.app.state.job_store
+
     def listing() -> tuple[bool, list[dict[str, Any]]]:
         checking = storages.refresh(_listed(None, private))
-        return checking, _listing(None, private, storages.last_files)
+        unread: list[tuple[str, str]] = []
+        titles = _listing(None, private, storages.last_files, unread)
+        lengths.fill(
+            unread,
+            _open_media,
+            lambda: any(j.status in ("queued", "downloading") for j in jobs.all_jobs()),
+        )
+        return checking, titles
 
     checking, titles = await asyncio.to_thread(listing)
     response.headers["X-Listing"] = "checking" if checking else "fresh"
@@ -396,6 +421,48 @@ def _resolved(
     return target
 
 
+def _open_media(media_key: str) -> Any:
+    """The file of a key the listing gave out, for work done in the background."""
+    return _resolved(media_key, private=True)
+
+
+@router.get("/downloaded/lengths")
+def folder_lengths(
+    storage: str = Query(...),
+    path: str = "",
+    private: bool = Depends(session_gate),
+) -> dict[str, Any]:
+    """How long the videos under a folder run, by path inside the storage; read now
+    for those not known yet. ``total`` is how many there are: asked again until all
+    are in (docs/SPEC-media.md §7). A browse-only storage answers for the folder's
+    own videos only."""
+    try:
+        s = storages.get(storage, private)
+    except storages.Invalid:
+        raise HTTPException(status_code=404, detail="No such storage") from None
+    if s.get("browse_only"):
+        listed = _transfer(transfers.browse, storage, path, private=private)["files"]
+        files = [(f["path"], f["mtime"], f["size"]) for f in listed]
+    else:
+        under = f"{path.strip('/')}/" if path.strip("/") else ""
+        files = [
+            (f.path, f.mtime, f.size)
+            for f in storages.last_files(s)
+            if f.kind != "audio" and f.path.startswith(under)
+        ]
+    keys = {
+        rel: lengths.key_of(pstore.cache_key(_key(storage, rel)), mtime, size)
+        for rel, mtime, size in files
+    }
+    found = lengths.ask(
+        ((key, _key(storage, rel)) for rel, key in keys.items()), _open_media
+    )
+    return {
+        "total": len(keys),
+        "lengths": {rel: found[key] for rel, key in keys.items() if key in found},
+    }
+
+
 def _resolved_remote(root: dict[str, Any], path: str) -> remotefs.RemoteFile:
     """A file on an FTP, SFTP or SMB storage (spec §9.1), confined to its top folder."""
     parts = [p for p in path.replace("\\", "/").split("/") if p not in ("", ".")]
@@ -465,6 +532,7 @@ async def get_downloaded_file(
     parallel endpoint.
     """
     target = await asyncio.to_thread(_resolved, path, storage_id, private)
+    lengths.playing()
     if audio is not None:
         # Built here if it is not yet — which waits for ffmpeg, minutes for a
         # re-encode. Only a TV asks for one now (a browser gets the track
