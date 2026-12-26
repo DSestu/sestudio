@@ -101,6 +101,14 @@ def _no_site_refresh(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _nobody_watching(monkeypatch):
+    """What an earlier test played counts as watched for 10 s, and holds work back."""
+    if interpolate := sys.modules.get("sestudio.interpolate"):
+        nobody = {"running": 0, "ended": float("-inf")}
+        monkeypatch.setattr(interpolate, "_live", nobody)
+
+
+@pytest.fixture(autouse=True)
 def _no_music_analysis(monkeypatch):
     """Listings kick the background analysis; tests of other things must not run it."""
     monkeypatch.setenv("SESTUDIO_MUSIC_ANALYSIS", "0")
