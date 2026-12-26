@@ -21,6 +21,8 @@ const Icon = ({ d, className = 'w-4.5 h-4.5' }: { d: string; className?: string 
   <svg className={`${className} shrink-0`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 )
 const CHEVRON = 'M19 9l-7 7-7-7'
+const LIST = 'M4 6h16M4 12h16M4 18h16'
+const CARDS = 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'
 const GLASS = 'M11 4.5a6.5 6.5 0 100 13 6.5 6.5 0 000-13zM16 16l4.5 4.5'
 
 /** The views, down the side of a wide screen. */
@@ -65,7 +67,7 @@ export function Space({ video, usage }: { video: number; usage?: { total: number
 }
 
 /** Find, the order, and on a phone the view and Select. */
-export function FilesBar({ views, view, onView, viewsOnly = false, sort, onSort, inFolder, where, find, onFind, selecting, onSelecting, canSelect }: {
+export function FilesBar({ views, view, onView, viewsOnly = false, sort, onSort, cards, onCards, inFolder, where, find, onFind, selecting, onSelecting, canSelect }: {
   views: FilesView[]
   view: string
   onView: (id: string) => void
@@ -73,6 +75,9 @@ export function FilesBar({ views, view, onView, viewsOnly = false, sort, onSort,
   viewsOnly?: boolean
   sort: FileSort
   onSort: (next: FileSort) => void
+  /** Shown as cards rather than as a list; undefined where a list is all there is. */
+  cards?: boolean
+  onCards: (on: boolean) => void
   /** Inside a folder the sheet is about the order alone. */
   inFolder: boolean
   where: string
@@ -120,10 +125,10 @@ export function FilesBar({ views, view, onView, viewsOnly = false, sort, onSort,
     </div>
   )
 
-  const button = (text: string) => (
+  const button = (text: string, order = '') => (
     <button type="button" aria-haspopup="dialog" onClick={() => setSheet(true)} className="xl:hidden btn h-11 min-w-0 flex-1 sm:flex-none justify-start gap-2 font-normal">
       {!inFolder && <Icon d={shown.icon} />}
-      <span className="truncate">{text}</span>
+      <span className="truncate">{text}{order && <span className="max-sm:hidden">, {order}</span>}</span>
       {inFolder && <Arrow down={downwards(sort)} />}
       <Icon d={CHEVRON} className="ml-auto w-3 h-3 opacity-60" />
     </button>
@@ -157,12 +162,23 @@ export function FilesBar({ views, view, onView, viewsOnly = false, sort, onSort,
     <>
       <div className={`flex items-center gap-2 max-sm:w-full ${finding ? 'max-sm:hidden' : ''}`}>
         {/* Below xl: the view and the order are one button. */}
-        {button(inFolder ? now.label : way(now) === `${shown.label} first` ? shown.label : `${shown.label}, ${way(now).split(',')[0].toLowerCase()}`)}
+        {inFolder ? button(now.label) : button(shown.label, way(now) === `${shown.label} first` ? '' : way(now).split(',')[0].toLowerCase())}
         <details className="max-xl:hidden dropdown dropdown-end" onKeyDown={e => { if (e.key === 'Escape') e.currentTarget.open = false }}
           onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) e.currentTarget.open = false }}>
           <summary aria-label={`Sorted by ${now.label}, ${way(now)}`} className="btn h-10 list-none gap-2 font-normal">{now.label}<Arrow down={downwards(sort)} /></summary>
           <div className="dropdown-content z-30 mt-2 w-72 rounded-box border border-base-300 bg-base-200 p-3 shadow-xl">{sorts}</div>
         </details>
+        {cards !== undefined && (
+          <>
+            <div role="group" aria-label="Show as" className="join max-sm:hidden">
+              {([['List', LIST, false], ['Cards', CARDS, true]] as const).map(([name, d, on]) => (
+                <button key={name} type="button" aria-label={name} title={name} aria-pressed={cards === on} onClick={() => onCards(on)}
+                  className={`btn btn-square join-item size-11 xl:size-10 ${cards === on ? 'btn-active text-primary' : ''}`}><Icon d={d} /></button>
+              ))}
+            </div>
+            {!selecting && <button type="button" aria-label={cards ? 'Show as a list' : 'Show as cards'} onClick={() => onCards(!cards)} className="sm:hidden btn btn-square size-11"><Icon d={cards ? LIST : CARDS} /></button>}
+          </>
+        )}
         <button type="button" aria-label={`Find in ${where}`} onClick={() => setFinding(true)} className="sm:hidden btn btn-square size-11"><Icon d={GLASS} /></button>
         {field('max-sm:hidden w-56 lg:w-64')}
         {canSelect && <button type="button" aria-pressed={selecting} onClick={() => onSelecting(!selecting)} className="lg:hidden btn h-11 font-normal">{selecting ? 'Done' : 'Select'}</button>}

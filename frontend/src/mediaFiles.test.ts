@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DownloadedFile, DownloadedTitle } from './api'
 import { buildFolders, folderAt } from './downloadedFolders'
-import { chooseSort, extraRows, fileRow, rowsFound, rowsIn, sortRows, unknownRows, whatGoes, type FileSort, type Reading, type SortBy } from './mediaFiles'
+import { asPosters, chooseSort, extraRows, fileRow, rowsFound, rowsIn, sortRows, unknownRows, whatGoes, type FileSort, type Reading, type SortBy } from './mediaFiles'
 import { itemsOf } from './mediaItems'
 import type { WatchEntry } from './watchState'
 
@@ -135,5 +135,30 @@ describe('what deleting takes away', () => {
   })
   it('names a file of a folder that is never scanned', () => {
     expect(whatGoes([file('x/clip.mp4')], [], {})).toMatchObject([{ name: 'clip', says: 'Not watched yet' }])
+  })
+})
+
+describe('cards', () => {
+  const film = (name: string, poster = '', over: Partial<DownloadedTitle> = {}) => title(name, 0, [file(`${over.folder ?? 'In'}/${name}.mkv`)], { poster_url: poster, ...over })
+  const cardOf = (lib: DownloadedTitle[]) => rowsIn(buildFolders(lib), read(lib))[0].pictures
+  it('shows the posters of three titles in name order, then frames of the others', () => {
+    expect(cardOf(['d', 'a', 'c', 'b'].map(n => film(n, `${n}.jpg`)))).toEqual([{ poster: 'a.jpg' }, { poster: 'b.jpg' }, { poster: 'c.jpg' }])
+    expect(cardOf([film('b', 'b.jpg'), film('a'), film('c')])).toEqual([{ poster: 'b.jpg' }, { path: 'In/a.mkv' }, { path: 'In/c.mkv' }])
+  })
+  it('shows one title by its poster and a single frame, or by three frames', () => {
+    const saga = (poster: string) => [title('Saga', 1, [1, 2, 3, 4].map(n => file(`Saga/${n}.mkv`, { number: n })), { poster_url: poster })]
+    expect(cardOf(saga('s.jpg'))).toEqual([{ poster: 's.jpg' }, { path: 'Saga/1.mkv' }])
+    expect(cardOf(saga(''))).toHaveLength(3)
+  })
+  it('shows a private folder by its frames only', () => {
+    const lib = [film('a', 'a.jpg', { private: true } as Partial<DownloadedTitle>)]
+    expect(cardOf(lib)).toEqual([{ path: 'In/a.mkv' }])
+  })
+  it('stands files as posters when most are films and one has a poster', () => {
+    const rows = (lib: DownloadedTitle[]) => rowsIn(buildFolders(lib).folders.get('In')!, read(lib))
+    const episodes = title('Saga', 1, [1, 2].map(n => file(`In/${n}.mkv`, { number: n })), { poster_url: 's.jpg' })
+    expect(asPosters(rows([film('a', 'a.jpg'), film('b'), film('c')]))).toBe(true)
+    expect(asPosters(rows([film('a', 'a.jpg'), film('b'), episodes]))).toBe(false)
+    expect(asPosters(rows([film('a'), film('b')]))).toBe(false)
   })
 })
