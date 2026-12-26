@@ -537,6 +537,9 @@ runs `./tests.sh`, `./precommit.sh` and, if it touches `frontend/`, the Windows 
   away, reopen, and the lock glyph is gone.
 - *Don't:* clear all cookies, or touch the release package.
 
+> Since 2026-12-26 each private cast asks for the passphrase, and the `pt=` token is a one-cast
+> pass: see [SPEC-private-cast](SPEC-private-cast.md), which wins over what follows.
+
 **Casting is a must-have** (user, 2026-12-21: "I want also the capacity to cast"). A private
 file casts like any other file, to all four targets the app supports:
 - **LG / DLNA:** `/cast/dlna/play` → `/downloaded/tv` with `pt=`.

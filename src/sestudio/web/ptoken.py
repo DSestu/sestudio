@@ -1,6 +1,6 @@
-"""Stream tokens for private files (SPEC-private-mode §14.0): a TV or Chromecast
-fetches with no cookie, so a cast carries ``pt=<expiry>.<hmac>`` for that one media
-key, signed like ``proxy.sign`` with the process's ``proxy_secret``."""
+"""Tokens for the server's own ffmpeg, which reads a private file on a share with no
+cookie: ``pt=<expiry>.<hmac>``, good for that one media key. A TV's ``pt=`` is a pass
+instead (``private.pass_for``)."""
 
 from __future__ import annotations
 

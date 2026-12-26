@@ -35,6 +35,7 @@ from sestudio.web.routes.plan import (
     plan_media,
     private_ok,
     size_at,
+    stored_in,
     variants_for,
 )
 from sestudio.web.routes.stream import source_qualities, transcode_source
@@ -110,26 +111,14 @@ class CastPlan(BaseModel):
     proxy_url: str
     mime_type: str
     duration: float | None = None
-    #: The token a private file's URLs (a Chromecast's HLS too) carry, else "".
+    #: The pass a private file's URLs (a Chromecast's HLS too) carry, else "".
     pt: str = ""
 
 
-def _is_private(url: str) -> bool:
-    parsed = urllib.parse.urlparse(url)
-    if not parsed.path.startswith("/api/downloaded/"):
-        return False
-    q = urllib.parse.parse_qs(parsed.query)
-    return private_key(q.get("path", [""])[0], q.get("storage", [storages.LOCAL])[0])
-
-
-async def plan_cast(
-    body: DlnaPlayRequest, request: Request, private: bool | None = None
-) -> CastPlan:
+async def plan_cast(body: DlnaPlayRequest, request: Request) -> CastPlan:
     """The path, type and length a TV is sent for ``body`` (see ``plan_media``).
     Runs where the files are: on the server in use, through ``/api/cast/plan``,
     when another is in use."""
-    if private is None:  # a cast already running replays its own URL with True
-        private = pstore.session(request)
     planned = await plan_media(
         PlanRequest(
             url=body.proxy_url,
@@ -141,8 +130,6 @@ async def plan_cast(
             ai=body.ai,
         ),
         request,
-        private,
-        mint=True,
     )
     return CastPlan(
         proxy_url=planned.url,
@@ -158,10 +145,31 @@ async def cast_plan(body: DlnaPlayRequest, request: Request) -> CastPlan:
 
 
 @router.post("/cast/dlna/play")
-async def dlna_play(
-    body: DlnaPlayRequest, request: Request, private: bool | None = None
-) -> dict[str, Any]:
+async def dlna_play(body: DlnaPlayRequest, request: Request) -> dict[str, Any]:
     """Push a (proxied) stream URL to a previously discovered renderer."""
+    pt = stored_in(body.proxy_url)[1]
+    if pt and pt == request.app.state.dlna_pt:
+        # A pass is for one cast, and that one has started.
+        raise HTTPException(403, "Casting a private video asks for the passphrase")
+    return await _send(body, request)
+
+
+async def _end_pass(app) -> None:
+    """The cast on the DLNA TV is over: so is the pass it read a private file with."""
+    pt, app.state.dlna_pt = app.state.dlna_pt, ""
+    if not pt:
+        return
+    if upstream := getattr(app.state, "upstream", None):
+        try:
+            await forward.request(upstream, "POST", "/api/private/cast/end", {"pt": pt})
+        except httpx.HTTPError as exc:
+            logger.debug("The pass was not ended: %s", exc)
+    else:
+        pstore.end_pass(pt)
+
+
+async def _send(body: DlnaPlayRequest, request: Request) -> dict[str, Any]:
+    """Send *body* to its TV: a new cast, or the one running at other settings."""
     renderers: dict[str, str] = getattr(request.app.state, "dlna_renderers", {})
     location = renderers.get(body.renderer_udn)
     if location is None:
@@ -188,7 +196,7 @@ async def dlna_play(
             raise HTTPException(r.status_code, detail)
         planned = CastPlan(**r.json())
     else:
-        planned = await plan_cast(body, request, private)
+        planned = await plan_cast(body, request)
     proxy_url, mime_type, duration = (
         planned.proxy_url,
         planned.mime_type,
@@ -225,9 +233,13 @@ async def dlna_play(
     # A new video starts from what it was asked for, not the last one's changes.
     request.app.state.live.pop("dlna", None)
     request.app.state.dlna_live = "&live=dlna" in proxy_url
-    secret = _is_private(body.proxy_url)
+    secret = bool(planned.pt)
     request.app.state.dlna_private = secret
-    # The token in media_url is for the TV, not for a device with no session.
+    if request.app.state.dlna_pt != planned.pt:
+        await _end_pass(request.app)
+        request.app.state.dlna_pt = planned.pt
+    request.app.state.dlna_stopped_at = None
+    # The pass in media_url is for the TV, not for a device with no session.
     shown = not secret or pstore.session(request)
     return {
         "status": "playing",
@@ -519,7 +531,7 @@ async def cast_live(body: CastLiveRequest, request: Request) -> dict[str, Any]:
         and source_qualities(request, token)
         and not await _is_live(request, token)
     ):
-        return {**await dlna_play(wanted, request, True), "restarted": True}
+        return {**await _send(wanted, request), "restarted": True}
     found = await variants_for(request, last.proxy_url, True)
     rung = offered_rung(found[0], body.quality) if found and body.quality else 0
     live = request.app.state.live.setdefault("dlna", {})
@@ -613,7 +625,7 @@ async def cast_set_tracks(body: CastTracksRequest, request: Request) -> dict[str
             "subtitle_lang": changes.get("lang", last.subtitle_lang),
         }
     )
-    return {**await dlna_play(wanted, request, True), "restarted": True}
+    return {**await _send(wanted, request), "restarted": True}
 
 
 def _active_dmr(request: Request):
@@ -680,6 +692,20 @@ async def adopt_lost_cast(app) -> None:
         return
 
 
+#: How long a TV stays stopped before its cast is over: one sent the video again,
+#: at other settings, stops for a moment too.
+_STOPPED_FOR = 60.0
+
+
+async def _end_when_stopped(app, transport: TransportState | None) -> None:
+    if transport not in (TransportState.STOPPED, TransportState.NO_MEDIA_PRESENT):
+        app.state.dlna_stopped_at = None
+    elif app.state.dlna_stopped_at is None:
+        app.state.dlna_stopped_at = time.monotonic()
+    elif time.monotonic() - app.state.dlna_stopped_at > _STOPPED_FOR:
+        await _end_pass(app)
+
+
 @router.get("/cast/dlna/status")
 async def dlna_status(request: Request) -> dict[str, Any]:
     """Current DLNA session state for the control UI. Reports disconnected when
@@ -691,6 +717,7 @@ async def dlna_status(request: Request) -> dict[str, Any]:
     try:
         await dmr.async_update()
         state = dmr.transport_state
+        await _end_when_stopped(request.app, state)
         position, duration = dmr.media_position or 0, dmr.media_duration or 0
         clock = _server_clock(request.app.state, dmr)
         if clock is not None:
@@ -841,6 +868,7 @@ async def dlna_stop(request: Request) -> dict[str, Any]:
             await dmr.async_stop()
         except Exception as exc:  # noqa: BLE001 — best-effort; clear regardless
             logger.debug("DLNA stop failed: %s", exc)
+    await _end_pass(request.app)
     request.app.state.dlna_dmr = None
     request.app.state.dlna_title = ""
     return {"status": "stopped"}

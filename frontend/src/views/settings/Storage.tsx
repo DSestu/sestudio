@@ -6,7 +6,9 @@ import { StorageGlyph } from '../../components/downloaded/StorageSwitcher'
 import { fmtSize, refreshDownloadedLibrary, useDownloadedLibrary } from '../../downloadedLibrary'
 import { librariesApi, reloadLibraries, useLibraries, type LibraryStatus } from '../../musicLibraries'
 import { currentParams, patchParams } from '../../nav'
-import { lock, openPrivateSheet, usePrivateOpen, usePrivateSet } from '../../privateMode'
+import { lock, openPrivateSheet, refreshPrivate, setCastProtection, useCastProtected, usePrivateOpen, usePrivateSet } from '../../privateMode'
+import { askProtectionOff } from '../../castLock'
+import { Glyph } from '../../components/private/glyphs'
 import { splitPrivate } from '../../privateLists'
 import { NETWORK_KINDS, canBrowseOnly, canChangeFolder, canHold, holdsFiles, placeOf, refreshStorages, sinceLabel, titleCounts, useStorages, whereOf, type Place, type Side } from '../../storageChoice'
 
@@ -82,7 +84,7 @@ function Swap({ on, a, b }: { on: boolean; a: ReactNode; b: ReactNode }) {
 
 /** After any change: the switcher, the shelf and the music page all read storages. */
 async function refreshAll() {
-  await Promise.all([refreshStorages(), refreshDownloadedLibrary(), reloadLibraries().catch(() => {})])
+  await Promise.all([refreshStorages(), refreshDownloadedLibrary(), reloadLibraries().catch(() => {}), refreshPrivate()])
 }
 
 const PLACES: { id: Place; title: string; add: { kind: Kind; label: string } }[] = [
@@ -377,11 +379,55 @@ function PrivateMode({ cards, onAdd }: { cards: ReactNode; onAdd: () => void }) 
         <button type="button" onClick={() => { void lock() }} className="btn btn-sm btn-ghost">Lock now</button>
       </div>
       {cards}
+      <CastProtection />
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={onAdd} className="btn btn-sm btn-ghost text-primary">+ Add private storage</button>
         <button type="button" onClick={() => openPrivateSheet('change')} className="btn btn-sm btn-ghost">Change passphrase</button>
       </div>
     </Arrive>
+  )
+}
+
+/** Whether a private video asks for the passphrase before every cast (SPEC-private-cast).
+ *  Turning it off asks for it too. Red: locked; amber: not. */
+function CastProtection() {
+  const on = useCastProtected()
+  const [failed, setFailed] = useState(false)
+  const line = `h-[3px] min-w-2.5 flex-1 rounded-full ${on ? 'bg-error' : 'bg-warning'}`
+  const stop = 'flex items-center gap-1.5 whitespace-nowrap'
+  return (
+    <div className={`rounded-[14px] border-[1.5px] bg-base-300/60 p-4 flex flex-col gap-4 ${on ? 'border-error/80' : 'border-warning/80'}`}>
+      <label className="flex items-center gap-3 cursor-pointer">
+        <span className={`size-10.5 rounded-full grid place-items-center shrink-0 ${on ? 'bg-error text-error-content' : 'bg-warning text-warning-content'}`}>
+          <Glyph d={on ? 'lock' : 'open'} className="size-5" />
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className="block font-semibold">Cast protection</span>
+          <span className="block text-sm text-base-content/75">
+            {on ? 'Private videos ask for your passphrase before every cast.' : 'Private videos go to a TV without asking.'}
+          </span>
+        </span>
+        <input
+          type="checkbox" role="switch" checked={on} aria-label="Cast protection"
+          className={`toggle shrink-0 ${on ? 'toggle-error' : 'toggle-warning'}`}
+          onChange={async () => {
+            if (on) return askProtectionOff()
+            setFailed(!await setCastProtection(true))
+          }}
+        />
+      </label>
+      <div aria-hidden="true" className="flex items-center gap-2 text-[13px] font-medium">
+        {on ? <>
+          <span className={`${stop} text-error`}><Glyph d="lock" className="size-4" />Locked</span><i className={line} />
+          <span className={`${stop} text-success`}><Glyph d="key" className="size-4" />Allowed<span className="max-sm:hidden -ml-0.5">once</span></span><i className="h-[3px] min-w-2.5 flex-1 rounded-full bg-success" />
+          <span className={`${stop} text-primary`}><Glyph d="tv" className="size-4" />On the TV</span>
+        </> : <>
+          <span className={`${stop} text-warning`}><Glyph d="open" className="size-4" />Not locked</span><i className={line} />
+          <span className={`${stop} text-warning`}><Glyph d="tv" className="size-4" />On the TV</span>
+        </>}
+      </div>
+      {failed && <p role="alert" className="text-xs text-error">Could not turn it on. Try again.</p>}
+    </div>
   )
 }
 

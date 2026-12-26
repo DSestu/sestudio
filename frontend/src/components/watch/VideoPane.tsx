@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type VideoHTMLAttributes } from 'react'
 import {
   isHLSProvider, MediaPlayer, MediaProvider, TextTrack, Track, useMediaState, type MediaPlayerInstance, type VideoQuality,
 } from '@vidstack/react'
@@ -22,12 +22,15 @@ import { setBrowserPlayerControls, type BrowserPlayerControls } from '../../brow
 import { loadPlayerPrefs, savePlayerPrefs } from '../../playerPrefs'
 import { applySubtitleStyle } from '../../subtitleStyle'
 import { usePiPWindow } from '../../pipSession'
+import { usePrivateUrl } from '../../privateMode'
 import { useActiveServer } from '../../servers'
 import PictureAura from './PictureAura'
 import BufferingInfo, { bufferedAhead } from './BufferingInfo'
 
 /** Persist progress at most every SAVE_INTERVAL ms of playback. */
 const SAVE_INTERVAL = 5000
+/** No cast nor AirPlay by the browser itself. */
+const NO_REMOTE = { disableRemotePlayback: true, controlsList: 'noremoteplayback', 'x-webkit-airplay': 'deny' } as VideoHTMLAttributes<HTMLMediaElement>
 
 /** Times a source is loaded again after an error before it counts as dead. */
 const RELOADS = 2
@@ -420,6 +423,7 @@ export default function VideoPane({
   // leaves this player running (dual playback — issue #19).
   const castSession = useCastSession()
   const castedSameEp = sameEpisode(castSession?.episode, ep)
+  const isPrivate = usePrivateUrl(source?.url) || !!ep.private
   useEffect(() => {
     if (castedSameEp) playerRef.current?.pause()
   }, [castedSameEp])
@@ -780,7 +784,9 @@ export default function VideoPane({
               tears down hls.js and never creates the MP4 provider — the player
               sits on a spinner for ever. Remounting the outlet, not the whole
               player, keeps fullscreen across the swap. */}
-          <MediaProvider key={mediaKind}>
+          {/* A private video goes to a TV through Send to TV only (SPEC-private-cast):
+              the browser's own cast and AirPlay would not ask. */}
+          <MediaProvider key={mediaKind} mediaProps={isPrivate ? NO_REMOTE : undefined}>
             {/* Sidecar subtitles. Keyed by URL so swapping episodes replaces the
                 tracks rather than reusing the previous episode's cues. */}
             {(displaySource.subtitles ?? []).map((sub) => (
@@ -803,7 +809,10 @@ export default function VideoPane({
           <DefaultVideoLayout
             icons={defaultLayoutIcons}
             // The page's own Pop out keeps the captions; the player's button is for browsers without it.
-            slots={isDocumentPiPSupported() ? { pipButton: null } : undefined}
+            slots={{
+              ...(isDocumentPiPSupported() && { pipButton: null }),
+              ...(isPrivate && { airPlayButton: null, googleCastButton: null }),
+            }}
 
             smallLayoutWhen={pipWindow ? false : undefined}
           />
