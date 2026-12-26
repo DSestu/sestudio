@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { TmdbMeta } from './api'
 import { enrichTitle } from './api'
 import { privateOpenNow } from './privateMode'
+import { isPrivateTitle } from './privateTitles'
 
 // Metadata lookups are shared process-wide: the same title appears in search
 // results, the season header and the library rows, and the server caches them
@@ -91,6 +92,7 @@ function lookup(title: string, year: number, isFilm: boolean): Promise<TmdbMeta 
   if (cache.has(k)) return Promise.resolve(cache.get(k) ?? null)
   const existing = inflight.get(k)
   if (existing) return existing
+  if (isPrivateTitle(title)) return Promise.resolve(null)
   const p = enrichTitle(title, year, isFilm)
     .catch(() => null)
     .then(meta => {

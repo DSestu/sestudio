@@ -4,15 +4,16 @@
 
 from __future__ import annotations
 
-import hashlib
 import sqlite3
 import time
 from pathlib import Path
 
 from pytest_httpx import HTTPXMock
 
-from sestudio import library, private, tmdb, tv_encode
+from sestudio import lengths, library, private, tmdb, tv_encode
 from sestudio.web.routes import home
+
+from tests.conftest import make_clip
 
 from .conftest import FakeSite
 from .test_private_storages import _session, c, folder
@@ -58,12 +59,11 @@ def test_private_watch_shows_only_with_a_session(c, tmp_path):
     _session(c)
     assert _put(c).status_code == 200
     assert KEY in c.get("/api/library").json()["watch"]
-    followed = home._followed(True)
-    assert any("zebra heist" in name.lower() for name in followed)
+    # Unlocked too: every followed name is asked of TMDB (SPEC-media §8).
+    assert not any("zebra" in name.lower() for name in home._followed())
 
     c.cookies.clear()
     assert KEY not in c.get("/api/library").json()["watch"]
-    assert not any("zebra" in name.lower() for name in home._followed(False))
     assert c.get("/api/home/upcoming").json() == {"episodes": []}
     assert c.get("/api/home/foryou").status_code == 200
 
@@ -89,6 +89,22 @@ def _private_storage(c, folder) -> dict:
     r = c.post(
         "/api/private/storages",
         json={"kind": "folder", "roles": ["video"], "path": str(folder)},
+    )
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _private_storage_open(c, folder) -> dict:
+    """A private storage that is listed, not only browsed, in an open session."""
+    _session(c)
+    r = c.post(
+        "/api/private/storages",
+        json={
+            "kind": "folder",
+            "roles": ["video"],
+            "path": str(folder),
+            "browse_only": False,
+        },
     )
     assert r.status_code == 200, r.text
     return r.json()
@@ -159,14 +175,42 @@ def test_cache_key_hides_a_private_path_and_keeps_a_public_one(c, folder, tmp_pa
     assert private.cache_key(secret) == private.cache_key(secret)
     assert "Zebra" not in private.cache_key(secret)
 
-    f = tmp_path / "x.mp4"
-    f.write_bytes(b"v")
-    stat = f.stat()
-    old = hashlib.sha1(
-        f"{public}|{int(stat.st_mtime)}|{stat.st_size}".encode()
-    ).hexdigest()
-    assert tv_encode._thumb_path(f, public).stem == old  # existing caches stay valid
-    assert tv_encode._thumb_path(f, secret).stem != tv_encode._thumb_path(f, "z").stem
+    still = tv_encode._still_path(secret, 1.0, 1)
+    assert still != tv_encode._still_path("z", 1.0, 1)
+    assert still.suffix == ".bin"  # sealed: see the test below
+
+
+def test_a_private_still_is_sealed_and_never_kept_by_the_browser(c, folder, tmp_path):
+    clip = folder / "Zebra Heist" / "clip.mp4"
+    clip.parent.mkdir(parents=True, exist_ok=True)
+    make_clip(clip)
+    s = _private_storage_open(c, folder)
+    ask = {"path": f"{s['id']}:Zebra Heist/clip.mp4"}
+    for _ in range(200):
+        r = c.get("/api/downloaded/thumb", params=ask)
+        if r.status_code == 200:
+            break
+        time.sleep(0.05)
+    assert r.content[:3] == b"\xff\xd8\xff"
+    assert r.headers["cache-control"] == "no-store"
+    kept = list((tmp_path / "thumbs").iterdir())
+    assert len(kept) == 1
+    assert b"JFIF" not in kept[0].read_bytes()
+    assert not kept[0].read_bytes().startswith(b"\xff\xd8\xff")
+    # Its length was read for it, and is kept without its name.
+    assert lengths.known() and b"Zebra" not in _db_bytes(tmp_path)
+    # Locked, the picture is nobody's; and the browser drops what it kept.
+    r = c.post("/api/private/lock")
+    assert r.headers["clear-site-data"] == '"cache"'
+    c.cookies.clear()
+    assert c.get("/api/downloaded/thumb", params=ask).status_code == 404
+
+
+def test_the_listing_marks_what_only_a_private_storage_holds(c, folder, tmp_path):
+    (folder / "Zebra Heist (2001).mp4").write_bytes(b"x")
+    _private_storage_open(c, folder)
+    titles = c.get("/api/downloaded").json()
+    assert [t.get("private") for t in titles if "Zebra" in t["series"]] == [True, True]
 
 
 # --- TMDB --------------------------------------------------------------------

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SeasonCard, SiteInfo } from './api'
 import { getSites, searchSeasons, WEB_SOURCE } from './api'
+import { isPrivateTitle } from './privateTitles'
 import { lookupTmdb } from './useTmdb'
 import { linkHost } from './videoLinks'
 
@@ -107,7 +108,7 @@ export function useAlternateSources({
 
   function ensureLoaded() {
     const wantedIdentity = identity
-    if (!seriesName) return
+    if (!seriesName || isPrivateTitle(seriesName)) return
     if (loadedFor.current === wantedIdentity) return
     if (inflightFor.current === wantedIdentity) return
     inflightFor.current = wantedIdentity

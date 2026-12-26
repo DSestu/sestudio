@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,7 @@ from fastapi.testclient import TestClient
 from sestudio import downloaded, library
 from sestudio import hls_encode
 from sestudio.web.app import create_app
+from tests.conftest import make_clip
 
 
 @pytest.fixture()
@@ -321,29 +323,10 @@ def _ffmpeg_or_skip():
 
 
 def test_thumbnail_is_generated_and_cached(client, out, tmp_path):
-    import subprocess
-
     ff = _ffmpeg_or_skip()
     clip = out / "Old Film.mp4"
     clip.parent.mkdir(parents=True, exist_ok=True)
-    # Eight seconds, so the 120s seek finds nothing and the fallback is used.
-    subprocess.run(
-        [
-            ff,
-            "-loglevel",
-            "error",
-            "-f",
-            "lavfi",
-            "-i",
-            "testsrc=size=320x240:rate=10",
-            "-t",
-            "8",
-            "-pix_fmt",
-            "yuv420p",
-            str(clip),
-        ],
-        check=True,
-    )
+    make_clip(clip)
     downloaded.invalidate()
 
     from sestudio.web.routes import downloaded as route
@@ -363,6 +346,15 @@ def test_thumbnail_is_generated_and_cached(client, out, tmp_path):
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "image/jpeg"
     assert resp.content[:3] == b"\xff\xd8\xff"  # a real JPEG, not an empty file
+    # One third in, where the clip turns green (SPEC-media §5).
+    r, g, b = subprocess.run(
+        [ff, "-loglevel", "error", "-i", "-", "-vf", "scale=1:1"]
+        + ["-pix_fmt", "rgb24", "-f", "rawvideo", "-"],
+        input=resp.content,
+        capture_output=True,
+        check=True,
+    ).stdout
+    assert g > 200 > 60 > max(r, b)
 
     # Served from the cache from then on — same bytes, no second ffmpeg run.
     again = client.get("/api/downloaded/thumb", params={"path": "Old Film.mp4"})
@@ -508,6 +500,18 @@ def test_hls_refuses_traversal(client):
             f"/api/downloaded/{route}", params={"path": "../../etc/passwd", "index": 0}
         )
         assert resp.status_code == 403
+
+
+def test_stills_of_an_older_rule_are_deleted_and_the_rest_kept(client, tmp_path):
+    from sestudio import tv_encode
+
+    kept = tv_encode._still_path("x.mp4", 1.0, 1)
+    kept.parent.mkdir(parents=True)
+    old = kept.with_name("0123abcd.jpg")
+    for f in (kept, old):
+        f.write_bytes(b"x")
+    tv_encode.drop_old_stills()
+    assert list(kept.parent.iterdir()) == [kept]
 
 
 def test_thumbnail_refuses_traversal(client):

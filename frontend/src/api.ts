@@ -1457,6 +1457,8 @@ export interface DownloadedTitle {
   langs: string[]
   /** The storages its files are on, `local` first. */
   storages?: string[]
+  /** Every file of it is on a private storage (see `privateTitles.ts`). */
+  private?: boolean
   files: DownloadedFile[]
   size: number
   mtime: number
@@ -1719,7 +1721,8 @@ export async function downloadedTracks(path: string): Promise<DownloadedTracks> 
 /** A still extracted from the file itself, for a title TMDB has no poster for.
  *  404s when ffmpeg is unavailable, so callers treat it as a best effort. */
 export function downloadedThumbUrl(path: string): string {
-  return `${BASE}/downloaded/thumb?path=${encodeURIComponent(path)}`
+  // v: which frame it is, so a browser does not keep one made by an older rule.
+  return `${BASE}/downloaded/thumb?v=2&path=${encodeURIComponent(path)}`
 }
 
 export async function deleteDownloadedFile(path: string): Promise<void> {

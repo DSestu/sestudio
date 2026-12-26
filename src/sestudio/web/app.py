@@ -127,12 +127,13 @@ def _tidy_after_restart(app: FastAPI) -> None:
 
 
 def _sweep_parts() -> None:
-    from sestudio import transfers
+    from sestudio import transfers, tv_encode
 
     try:
+        tv_encode.drop_old_stills()
         transfers.sweep_stale_parts()  # walks the storages: off the request path
     except Exception:
-        logger.exception("Sweeping half-copied files failed")
+        logger.exception("Sweeping old stills and half-copied files failed")
 
 
 @asynccontextmanager
