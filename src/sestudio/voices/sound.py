@@ -243,7 +243,7 @@ def is_kept(beside: Path, ask: Ask) -> bool:
 
 #: Raised when lines come out better than those in the cache, which are then made
 #: again.
-MADE = 2
+MADE = 3
 
 
 class Take:

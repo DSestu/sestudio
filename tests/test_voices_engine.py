@@ -4,9 +4,11 @@ import subprocess
 import sys
 
 import httpx
+import numpy as np
 import pytest
 
 from sestudio.voices import engine
+from sestudio.voices import worker as worker_of_models
 
 FAKE = """
 import json, sys
@@ -118,3 +120,79 @@ def test_the_worker_leaves_with_the_server_even_in_the_middle_of_a_job():
         assert proc.wait(10) == 0
     finally:
         proc.kill()
+
+
+def test_a_character_heard_as_two_people_is_one_again_with_one_voice(tmp_path):
+    said = worker_of_models.Media()
+    # Two halves of one person, and somebody else.
+    said.speakers = [np.array(p) for p in ([1.0, 0, 0], [0, 0, 1.0], [0.6, 0.8, 0])]
+    said.rejoin()
+    assert [said.first(n) for n in range(3)] == [0, 1, 0]
+    clip = lambda n, seconds: np.full(int(seconds * 16000), n, np.float32)  # noqa: E731
+    said.bank = [
+        (0.0, clip(1, 4), np.array([1.0, 0, 0]), 0),
+        (5.0, clip(2, 9), np.array([0, 0, 1.0]), 1),
+        (9.0, clip(3, 3), np.array([0.6, 0.8, 0]), 2),
+    ]
+    lines = [{"who": b[3], "clip": b[1], "print": b[2]} for b in said.bank]
+    # Said in a noise: taken for them, but nothing to learn their voice from.
+    said.bank.append((12.0, clip(5, 9), np.array([0, 0.1, 0.9]), 0))
+    voice = worker_of_models.sample_of(said, lines[0], tmp_path)
+    assert set(voice) == {0, 1, 3}  # both halves, and nobody else
+    # What is heard later changes nothing, nor does a new process.
+    said.bank.append((20.0, clip(4, 9), np.array([1.0, 0, 0]), 0))
+    again = worker_of_models.Media()
+    again.speakers, again.bank = said.speakers, said.bank[-1:]
+    for media in (said, again):
+        assert np.array_equal(
+            worker_of_models.sample_of(media, lines[2], tmp_path), voice
+        )
+
+
+def test_a_line_is_said_by_whoever_it_sounds_like_even_heard_after_it(monkeypatch):
+    voices = {1: [1.0, 0], 2: [0, 1.0], 3: [0.1, 0.05]}
+    monkeypatch.setattr(
+        worker_of_models, "print_of", lambda clip: np.array(voices[int(clip[800])])
+    )
+    v16 = np.zeros(16000 * 10, np.float32)
+    units = [[0.0, 2.0, "a."], [3.0, 3.8, "b?"], [4.0, 6.0, "c."], [7.0, 7.6, "d!"]]
+    for (a, b, _), who in zip(units, (1, 2, 2, 3)):
+        v16[max(0, int((a - 0.05) * 16000)) : int((b + 0.05) * 16000)] = who
+    lines = worker_of_models.told_apart(worker_of_models.Media(), 0.0, units, v16)
+    # The last sounds like nobody: whoever spoke nearest to it.
+    assert {x["src"]: x["who"] for x in lines} == {"a.": 0, "b? c.": 1, "d!": 1}
+
+
+def test_a_voice_says_its_first_line_once_and_goes_on_from_it(tmp_path, monkeypatch):
+    asked = []
+
+    class Model:
+        tts_model = type("", (), {"sample_rate": 16000})
+
+        def generate(self, **told):
+            asked.append(told)
+            return np.full(16000, 0.5, np.float32)
+
+    files = type("", (), {"write": lambda *a: None})
+    monkeypatch.setitem(sys.modules, "soundfile", files)
+    heard = {"text": worker_of_models.FIRST_LINE["fr"]}
+    monkeypatch.setattr(worker_of_models, "voice", Model)
+    monkeypatch.setattr(worker_of_models, "resample", lambda y, *rates: y)
+    monkeypatch.setattr(worker_of_models, "print_of", lambda y: np.array([1.0, 0]))
+    monkeypatch.setattr(
+        worker_of_models.Speaker, "hear", lambda *a, **k: type("", (), heard)
+    )
+    sample = np.ones(16000 * 4, np.float32)
+    for _process in range(2):
+        media = worker_of_models.Media()
+        media.samples[0] = sample
+        who = worker_of_models.Speaker("fr", tmp_path, "calm")
+        for text in ("La ferme.", "Je vais bien, merci."):
+            first = worker_of_models.first_line(media, 0, who, sample, tmp_path)
+            who.line(text, sample, 5.0, 1, first)
+    assert [x["text"] for x in asked] == [
+        "(calm)" + worker_of_models.FIRST_LINE["fr"],
+        *("La ferme.", "Je vais bien, merci.") * 2,
+    ]
+    assert "prompt_text" not in asked[0]
+    assert asked[1]["prompt_text"] == asked[0]["text"]

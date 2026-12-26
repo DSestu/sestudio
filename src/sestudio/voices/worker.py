@@ -17,7 +17,10 @@ so that subtitles are there when the voices are late.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import difflib
+import hashlib
+import itertools
 import json
 import os
 import queue
@@ -39,8 +42,21 @@ LANGUAGES = {"fr": "French", "en": "English"}
 #: Said before a line of a few words, which alone comes out garbled or in
 #: another voice; then cut off.
 LEAD_IN = {"fr": "Écoute-moi bien.", "en": "Listen to me carefully."}
+#: What each voice says once, never heard: all its lines go on from there, which
+#: holds it far better than the original voice alone does.
+FIRST_LINE = {
+    "fr": "Écoute-moi bien, je vais tout t'expliquer, et après on verra.",
+    "en": "Listen to me carefully, I'll explain it all, and then we'll see.",
+}
 #: Speakers closer than this (cosine) are one.
 SAME_VOICE = 0.32
+#: And two whose lines so far, taken together, are closer than this: a shout and
+#: a whisper were taken for two people.
+ONE_VOICE = 0.45
+#: Below this, a clip sounds like nobody: a gasp, one word in a noise.
+NO_VOICE = 0.2
+#: Seconds of somebody's lines to clone their voice from, and how few will do.
+SAMPLE, ENOUGH = 6.0, 3.0
 
 #: GPU memory everything but the translator takes, and the translator, in GB:
 #: measured on an RTX 4090. What does not fit goes to the processor: past the
@@ -197,10 +213,45 @@ class Media:
         self.said: list[str] = []
         #: Lines heard so far, as voice samples: (start, clip, print, speaker).
         self.bank: list[tuple[float, np.ndarray, np.ndarray, int]] = []
-        #: Per speaker, the sum of its prints.
+        #: Per speaker, the sum of its prints. The same for two that are one.
         self.speakers: list[np.ndarray] = []
+        #: Per speaker, what their voice is cloned from, once there is enough.
+        self.samples: dict[int, np.ndarray] = {}
+        #: The first line of each (see :data:`FIRST_LINE`), per speaker, language
+        #: and how it is said. None: it came out wrong.
+        self.firsts: dict[tuple[int, str, str], np.ndarray | None] = {}
         #: Per language, a dubbed line that runs past its span, and where from.
         self.tails: dict[str, tuple[float, np.ndarray]] = {}
+
+    def close(self, p: np.ndarray) -> list[float]:
+        """How much *p* sounds like each speaker."""
+        return [float(p @ s / np.linalg.norm(s)) for s in self.speakers]
+
+    def first(self, who: int) -> int:
+        """The speaker *who* is, by the first number they were given."""
+        for n, s in enumerate(self.speakers[:who]):
+            if who < len(self.speakers) and np.array_equal(s, self.speakers[who]):
+                return n
+        return who
+
+    def rejoin(self) -> None:
+        """Make one of speakers who turn out to be: the more is heard of them,
+        the better it shows. Both numbers stay, as lines are kept with them."""
+        while True:
+            firsts = [self.first(n) for n in range(len(self.speakers))]
+            alike, a, b = max(
+                (
+                    (self.close(self.speakers[a])[b] / np.linalg.norm(self.speakers[a]), a, b)
+                    for a, b in itertools.combinations(sorted(set(firsts)), 2)
+                ),
+                default=(0.0, 0, 0),
+            )  # fmt: skip
+            if alike < ONE_VOICE:
+                return
+            both = self.speakers[a] + self.speakers[b]
+            self.speakers = [
+                both if n in (a, b) else s for n, s in zip(firsts, self.speakers)
+            ]
 
 
 MEDIA: dict[str, Media] = {}
@@ -479,20 +530,23 @@ def told_apart(
         for a, b, _ in units
     ]
     prints = [print_of(c) if len(c) > 6400 else None for c in clips]
-    who: list[int | None] = []
     for (a, b, _), p in zip(units, prints):
         if p is None:
-            who.append(None)
             continue
-        close = [float(p @ s / np.linalg.norm(s)) for s in media.speakers]
+        close = media.close(p)
         best = int(np.argmax(close)) if close else -1
         # A short clip's print is rough: only a long one is somebody new.
         if best < 0 or (b - a >= 1.2 and close[best] < SAME_VOICE):
             media.speakers.append(p.copy())
-            best = len(media.speakers) - 1
         elif b - a >= 1.2:
-            media.speakers[best] += p
-        who.append(best)
+            media.speakers[best] += p  # in place: of all the numbers they have
+    media.rejoin()
+    # Only now: whoever a line sounds like may have been heard after it.
+    who: list[int | None] = []
+    for p in prints:
+        close = [] if p is None else media.close(p)
+        sure = max(close, default=0.0) > NO_VOICE
+        who.append(media.first(int(np.argmax(close))) if sure else None)
     lines: list[dict[str, Any]] = []
     spaced = media.language not in ("Japanese", "Chinese", "Cantonese")
     for i, (a, b, text) in enumerate(units):
@@ -525,32 +579,69 @@ def told_apart(
     return lines
 
 
-def sample_of(media: Media, at: float, line: dict[str, Any]) -> np.ndarray:
-    """What to clone a line's voice from: the line itself, then the lines that
-    sound most like it, until there are two seconds — four for a short one."""
-    own = line["clip"]
-    long = len(own) / 16000
-    parts = [own] if long > 0.8 else []
-    have = sum(map(len, parts)) / 16000
-    others = sorted(
-        (b for b in media.bank if b[0] != at + line["a"] and len(b[1]) > 1.2 * 16000),
-        key=lambda b: (
-            float(b[2] @ line["print"])
-            + (0.1 if b[3] == line["who"] else 0)
-            - 0.002 * abs(b[0] - at - line["a"])
-        ),
-        reverse=True,
-    )
-    for _a, clip, seen, _who in others:
-        if have >= (2 if long >= 2 else 4) or (
-            parts and float(seen @ line["print"]) < 0.3
-        ):
-            break
-        parts.append(clip)
-        have += len(clip) / 16000
+def sample_of(media: Media, line: dict[str, Any], work: Path) -> np.ndarray:
+    """What to clone a line's voice from: the lines most like whoever says it,
+    until there are :data:`SAMPLE` seconds. Once there is :data:`ENOUGH` it is the
+    same for all they say, even after a restart: cloned from each line, a voice
+    changed with every one."""
+    who = media.first(line["who"])
+    known = who < len(media.speakers)  # not told apart, as in a song
+    kept = work / f"voice-{who}.npy"
+    if known and who not in media.samples:
+        with contextlib.suppress(OSError, ValueError):
+            media.samples[who] = np.load(kept)
+    if known and who in media.samples:
+        return media.samples[who]
+    middle = media.speakers[who] if known else line["print"]
+    middle = middle / np.linalg.norm(middle)
+    mine = [
+        b for b in media.bank
+        if media.first(b[3]) == who and float(b[2] @ middle) >= SAME_VOICE
+    ]  # fmt: skip
+    # A short one is rough: taken last.
+    mine.sort(key=lambda b: float(b[2] @ middle) * min(1.0, len(b[1]) / 32000))
     gap = np.zeros(3200, np.float32)
-    joined = np.concatenate([x for p in reversed(parts or [own]) for x in (p, gap)])
-    return joined[-12 * 16000 :]
+    parts: list[np.ndarray] = []
+    have = 0.0
+    while mine and have < SAMPLE:
+        parts += [mine.pop()[1], gap]
+        have += len(parts[-2]) / 16000
+    sample = np.concatenate(parts or [line["clip"], gap])[: 12 * 16000]
+    if known and have >= ENOUGH:
+        media.samples[who] = sample
+        _save(kept, sample)
+    return sample
+
+
+def first_line(
+    media: Media, who: int, speaker: Speaker, sample: np.ndarray, work: Path
+) -> np.ndarray | None:
+    """:data:`FIRST_LINE` in the voice of *who*: said once, then kept as their
+    sample is."""
+    if who not in media.samples:
+        return None
+    key = (who, speaker.language, speaker.how)
+    if key not in media.firsts:
+        how = hashlib.sha1(speaker.how.encode()).hexdigest()[:8]
+        kept = work / f"voice-{who}-{speaker.language}-{how}.npy"
+        try:
+            media.firsts[key] = np.load(kept)
+        except (OSError, ValueError):
+            y = speaker.line(FIRST_LINE[speaker.language], sample, 6.0, 3)
+            good = y is not None and speaker.match(
+                FIRST_LINE[speaker.language], speaker.hear(y).text
+            )
+            media.firsts[key] = y if good and good > 0.85 else None
+            if y is not None and media.firsts[key] is not None:
+                _save(kept, y)
+    return media.firsts[key]
+
+
+def _save(kept: Path, sound: np.ndarray) -> None:
+    part = kept.with_suffix(".part")
+    with part.open("wb") as f:
+        np.save(f, sound)
+    part.replace(kept)
 
 
 def translate(
@@ -594,11 +685,19 @@ class Speaker:
         self.model = voice()
         self.rate = self.model.tts_model.sample_rate
         self.sample = work / f"sample-{os.getpid()}.wav"
+        self.first = work / f"first-{os.getpid()}.wav"
+        #: Whether lines go on from the one in :attr:`first`.
+        self.goes_on = False
 
     def say(self, text: str) -> np.ndarray:
+        before = {}
+        if self.goes_on:
+            before["prompt_wav_path"] = str(self.first)
+            before["prompt_text"] = self.how + FIRST_LINE[self.language]
         made = self.model.generate(
-            text=self.how + text, reference_wav_path=str(self.sample),
-            cfg_value=2.0, inference_timesteps=10,
+            text=text if self.goes_on else self.how + text,
+            reference_wav_path=str(self.sample),
+            cfg_value=2.0, inference_timesteps=10, **before,
         )  # fmt: skip
         return np.asarray(made, np.float32).reshape(-1)
 
@@ -650,20 +749,26 @@ class Speaker:
         return self.trim(y[at + q // 2 :]), self.match(text, got)
 
     def line(
-        self, text: str, sample: np.ndarray, room: float, tries: int
-    ) -> np.ndarray | None:
+        self, text: str, sample: np.ndarray, room: float, tries: int,
+        first: np.ndarray | None = None,
+    ) -> np.ndarray | None:  # fmt: skip
         """*text* in the voice of *sample* (16 kHz), to fit in *room* seconds:
-        the best of up to *tries*, each listened to again."""
+        the best of up to *tries*, each listened to again. It goes on from the
+        *first* line of that voice, if there is one."""
         import soundfile as sf
 
         sf.write(self.sample, sample, 16000)
+        self.goes_on = first is not None
+        if first is not None:
+            sf.write(self.first, first, self.rate)
         short = len(words(text)) <= 3
         target = print_of(sample) if tries > 1 else None
         best: tuple[float, np.ndarray] | None = None
         for n in range(tries + 1):
             if n == tries and best is not None:
                 break
-            if short and n % 2 == 0:
+            # Alone, a word or two comes out garbled: it needs a line before it.
+            if short and first is None and n % 2 == 0:
                 y, ok = self.led(text)
             else:
                 y = self.trim(self.say(text))
@@ -729,7 +834,9 @@ def dubbed(
             continue
         until = lines[i + 1]["a"] if i + 1 < len(lines) else n / SR + 0.3
         room = max(line["b"] - line["a"], until - line["a"] - 0.05)
-        y = who.line(line[language], sample_of(media, at, line), room, tries)
+        sample = sample_of(media, line, work)
+        first = first_line(media, media.first(line["who"]), who, sample, work)
+        y = who.line(line[language], sample, room, tries, first)
         if y is None:
             continue
         y = who.fitted(y, line["b"] - line["a"], room)
