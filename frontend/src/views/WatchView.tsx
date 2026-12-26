@@ -40,6 +40,7 @@ import VideoPane from '../components/watch/VideoPane'
 import PictureAura from '../components/watch/PictureAura'
 import Versions from '../components/watch/Versions'
 import { listingKey, useAlternateSources } from '../useAlternateSources'
+import { otherPages } from '../titlePages'
 import type { SourceListing } from '../useSourceListings'
 import { useSourceListings } from '../useSourceListings'
 import type { ShowSeason } from '../useShowSeasons'
@@ -254,8 +255,9 @@ export default function WatchView({
   const altKey = (altPageUrls ?? []).join('|')
   const altSrcKey = (altSources ?? []).join('|')
   const mergedSources = useMemo(() => {
-    const urls = altKey ? altKey.split('|') : []
-    const srcs = altSrcKey ? altSrcKey.split('|') : []
+    // The opened page too: another one serving the language takes its place on screen.
+    const urls = [pageUrl, ...(altKey ? altKey.split('|') : [])]
+    const srcs = [sourceProp, ...(altSrcKey ? altSrcKey.split('|') : [])]
     return urls.map((url, i) => ({
       page_url: url,
       source: srcs[i] || 'fstream',
@@ -263,7 +265,7 @@ export default function WatchView({
       poster_url: '',
       year: 0,
     }))
-  }, [altKey, altSrcKey, seriesName])
+  }, [pageUrl, sourceProp, altKey, altSrcKey, seriesName])
 
   const watch = useWatchState()
   const [shuffle, setShuffle] = useShuffle()
@@ -349,6 +351,7 @@ export default function WatchView({
     source: sourceId,
     pageUrl: sourceUrl,
     tmdbId: meta?.tmdb_id,
+    tmdbTitle: meta?.title,
     merged: mergedSources,
   })
 
@@ -362,7 +365,7 @@ export default function WatchView({
   // every season past the first showing its own site alone.
   // A video (YouTube, Twitch, a pasted link) is on no other site: no lookup to spend.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (named) loadSiteSources() }, [seriesName, sourceId, sourceUrl, season, detail, named])
+  useEffect(() => { if (named) loadSiteSources() }, [seriesName, sourceId, sourceUrl, season, detail, named, meta?.tmdb_id])
   // The copy on disk is not a site, and it already has its own row in the
   // sources panel. It reaches this list because a title opened from the
   // downloaded library *is* the open source, and the open source is always
@@ -495,12 +498,15 @@ export default function WatchView({
    *  different season's numbering means nothing here, so it opens at its own
    *  first playable episode. */
   function switchSeason(next: ShowSeason, ep?: EpisodeDetail) {
+    const others = otherPages(next.source, next.page_url)
     onSwitchSeason({
       u: next.page_url,
       t: seriesName,
       p: posterUrl,
       lang: activeLang,
       src: next.source,
+      alt: others.map(p => p.page_url).join('|') || undefined,
+      altsrc: others.map(p => p.source).join('|') || undefined,
       ep: ep?.number,
     })
   }
