@@ -9,6 +9,7 @@ import { whereOf } from '../../storageChoice'
 import { useDownloadChoices, useMadeAlready, type OnScreen } from '../../useDownloadChoices'
 import AiBadge from '../AiBadge'
 import ImproveChoices from '../download/ImproveChoices'
+import PrepareChoices from '../download/PrepareChoices'
 import SaveTo from '../download/SaveTo'
 import SourceOrder, { type SourceOrderProps } from '../download/SourceOrder'
 import EpisodeTracks from './EpisodeTracks'
@@ -112,20 +113,20 @@ export default function DownloadPanel({
     destination, playing: onScreen, live, audio: true,
     itemsFor: copies => picksFor(e => !!jobOf(e) || (!copies && e.onDisk)).map(e => e.item!),
   })
-  const { items, target, dest, setDest, readOnly, saveTo, canAudio, audioOnly, setAudioOnly, canImprove, originalHere, improve, setKind, changes, onlyDisk } = choices
+  const { items, target, dest, setDest, readOnly, saveTo, canAudio, audioOnly, setAudioOnly, canImprove, originalHere, improve, canPrepare, prepare, make, setKind, changes, onlyDisk } = choices
 
   // What the server would skip, by the file about to be made: asked for every
   // episode once, not for each change of what is picked. A private storage is its own.
   const toServer = dest === 'server' && !saveTo
-  const made = useMadeAlready(every.flatMap(e => e.item ?? []), improve, toServer && changes)
-  const there = (e: TrackEpisode) => toServer && !audioOnly && (made ? made.has(e.item?.episode_name ?? '') : !improve && e.onDisk)
-  const skip = (e: TrackEpisode) => !!jobOf(e) || there(e) || (toServer && !improve && e.onDisk)
+  const made = useMadeAlready(every.flatMap(e => e.item ?? []), make, toServer && changes)
+  const there = (e: TrackEpisode) => toServer && !audioOnly && (made ? made.has(e.item?.episode_name ?? '') : !make && e.onDisk)
+  const skip = (e: TrackEpisode) => !!jobOf(e) || there(e) || (toServer && !make && e.onDisk)
 
   const chosen = picksFor(skip)
   const picked = new Set(chosen.map(e => e.key))
   const todo = chosen.filter(e => !there(e))
   const words = single ? { title: single, count: '' } : pickWords(picked, seasons, noun)
-  const sub = [words.count, chosen.length > todo.length && todo.length > 0 && `${chosen.length - todo.length} on disk already`, picked.size > 0 && lang].filter(Boolean).join(' · ')
+  const sub = [words.count, chosen.length > todo.length && todo.length > 0 && `${chosen.length - todo.length} ${prepare ? 'prepared' : 'on disk'} already`, picked.size > 0 && lang].filter(Boolean).join(' · ')
   const loading = pick === 'all' && seasons.some(s => s.status === 'loading')
 
   const quicks = QUICK.filter(q => (q === 'season' ? seasons.length > 1 : q === 'all' || playing.number !== null))
@@ -141,13 +142,13 @@ export default function DownloadPanel({
     // What was refused stays picked: one more press tries it again.
     let refused: string[] = []
     try {
-      if (dest === 'device' && !improve) {
+      if (dest === 'device' && !make) {
         void downloadToDevice(wanted).then(queued => { if (queued) onStarted() })
         setNote('Your browser saves it as it arrives.')
       } else {
         const queued = await postDownloads(withStorage(wanted, saveTo || undefined, privateOpenNow()).map(i => ({
           ...i,
-          ...(improve && { improve, to_device: dest === 'device' }),
+          ...(make && { ...make, to_device: dest === 'device' }),
           // yt-dlp picks the audio container, so the name loses its .mp4.
           ...(audioOnly && { audio_only: true, episode_name: i.episode_name.replace(/\.mp4$/, '') }),
         })))
@@ -176,7 +177,7 @@ export default function DownloadPanel({
   // With nothing picked, the headline is about the run.
   const going = new Set(every.filter(jobOf).map(e => e.key))
   const headline = running && !picked.size
-    ? { title: single ?? (going.size ? pickWords(going, seasons, noun).title : 'Other episodes'), sub: 'Downloading' }
+    ? { title: single ?? (going.size ? pickWords(going, seasons, noun).title : 'Other episodes'), sub: run!.active.every(j => j.prepare?.length) ? 'Preparing with AI' : 'Downloading' }
     : ended ? { title: single ?? 'Downloaded', sub: single ? '' : 'Pick more to go on' }
       : { title: words.title, sub }
   const many = (n: number) => (single ? '' : ` ${n} ${noun}${n === 1 ? '' : 's'}`)
@@ -185,8 +186,8 @@ export default function DownloadPanel({
       : ended ? <><Icon name="check" />{single ? 'On disk' : `${ended.done} on disk`}</>
         : loading ? <><span className="loading loading-spinner loading-sm" />Reading every season…</>
           : !picked.size ? words.count
-            : !todo.length ? <><Icon name="check" />Already on disk</>
-              : <><Icon name="download" />Download{many(todo.length)}</>
+            : !todo.length ? <><Icon name="check" />Already {prepare ? 'prepared' : 'on disk'}</>
+              : <><Icon name="download" />{prepare ? 'Prepare' : 'Download'}{many(todo.length)}</>
 
   const hosts = [...new Set([...(order.hostOptions ?? []), ...items.flatMap(i => Object.keys(i.all_providers))])]
   const canRank = !onlyDisk && (hosts.length > 1 || (order.siteOptions?.length ?? 0) > 1)
@@ -234,7 +235,7 @@ export default function DownloadPanel({
             <EpisodeTracks seasons={seasons} picked={picked} onPick={change} playing={playing} wide={wide} skip={skip} progressOf={progressOf} onRetry={onRetrySeason} />
           </>
         )}
-        <div className={`grid gap-2 lg:gap-2.5 ${canImprove || canAudio ? 'lg:grid-cols-2' : ''}`}>
+        <div className={`grid gap-2 lg:gap-2.5 ${(canImprove || canAudio) && !canPrepare ? 'lg:grid-cols-2' : ''}`}>
           <Switch
             label="Where to"
             choices={[
@@ -246,8 +247,9 @@ export default function DownloadPanel({
             <Switch
               label="Version"
               choices={[
-                { id: 'original', text: 'Original', on: !improve, pick: () => setKind('original'), off: originalHere ? undefined : 'Already on the server' },
+                { id: 'original', text: 'Original', on: !make, pick: () => setKind('original'), off: originalHere ? undefined : 'Already on the server' },
                 { id: 'improved', text: <>Improved<AiBadge /></>, on: !!improve, pick: () => { setKind('improved'); requestAnimationFrame(() => improving.current?.scrollIntoView({ block: 'nearest' })) }, title: 'A new file: smoother, or smaller' },
+                ...(canPrepare ? [{ id: 'prepare', text: <>Prepare<AiBadge /></>, on: !!prepare, pick: () => { setKind('prepare'); requestAnimationFrame(() => improving.current?.scrollIntoView({ block: 'nearest' })) }, title: 'Dubs and subtitles made ahead' }] : []),
               ]}
             />
           )}
@@ -262,6 +264,7 @@ export default function DownloadPanel({
           )}
         </div>
         {improve && <div ref={improving} className="flex shrink-0 flex-col gap-3.5"><ImproveChoices choices={choices} what={many(items.length).trim() || 'it'} /></div>}
+        {prepare && <div ref={improving} className="shrink-0"><PrepareChoices choices={choices} /></div>}
         <SaveTo choices={choices} />
         {dest === 'server' && !saveTo && target?.state === 'offline' && (
           <p className="text-[13px] text-warning">{target.label} is offline: the server can&apos;t save there now.</p>

@@ -13,7 +13,7 @@ import subprocess
 import threading
 import time
 import wave
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -377,25 +377,33 @@ PARTS: dict[str, Ask] = {
 _ROOM = 13.5
 
 
-def preparable(parts: list[str] | tuple[str, ...]) -> list[Ask]:
+def preparable(parts: Iterable[str] = tuple(PARTS)) -> list[Ask]:
     """What *parts* ask for, of what is switched on in the settings."""
     return [
         ask for part, ask in PARTS.items() if part in parts and allowed(ask) is not None
     ]
 
 
+def named(asks: list[Ask]) -> list[str]:
+    """The names *asks* go by in :data:`PARTS`."""
+    return [part for part, ask in PARTS.items() if ask in asks]
+
+
 class Room:
     """Whether the card has the memory the voices need: not while a game, or any
     other program, wants it. Asked of its driver every few seconds at most."""
 
+    #: Seconds between two questions to the driver.
+    EVERY = 15
+
     def __init__(self) -> None:
-        self._asked = 0.0
+        self._asked = float("-inf")
         self._left: float | None = None
         self._ok = True
 
     def __call__(self) -> bool:
         now = time.monotonic()
-        if now - self._asked < 15:
+        if now - self._asked < self.EVERY:
             return self._ok
         self._asked = now
         free = engine.free()

@@ -1,4 +1,4 @@
-import type { DownloadItem, DownloadJob, MediaOptions } from './api'
+import type { DownloadItem, DownloadJob, MediaOptions, PreparePart } from './api'
 import { choicesOf } from './playbackChoices'
 
 /** What an improved file changes, 0 for what it keeps (docs/SPEC-improved-downloads.md). */
@@ -62,10 +62,20 @@ export function totalLength(items: DownloadItem[], lengthOf: (item: DownloadItem
   return lengths.every(Boolean) ? lengths.reduce((a, b) => a + b, 0) : 0
 }
 
+/** What AI can prepare ahead, as the user reads it. */
+export const PARTS: Record<PreparePart, string> = {
+  fr: 'French voices',
+  en: 'English voices',
+  subs_fr: 'French subtitles',
+  subs_en: 'English subtitles',
+  apart: 'Voices apart from the background',
+}
+
 /** What a job past its download is doing, in words; null for any other. */
 export function improveStep(job: DownloadJob): string | null {
-  if (job.phase === 'waiting') return 'Waiting to improve'
-  if (job.phase === 'paused') return 'Paused while someone is watching'
-  if (job.phase !== 'improving') return null
-  return `Improving ${Math.floor(job.progress)}%${job.eta ? `, ${job.eta} left` : ''}`
+  const parts = job.prepare?.map(p => PARTS[p]).join(', ')
+  if (job.phase === 'waiting') return parts ? `${parts}: waiting for its turn` : 'Waiting to improve'
+  if (job.phase === 'paused') return job.detail || 'Paused while someone is watching'
+  if (job.phase !== 'improving' && job.phase !== 'preparing') return null
+  return `${parts || 'Improving'} ${Math.floor(job.progress)}%${job.eta ? `, ${job.eta} left` : ''}`
 }

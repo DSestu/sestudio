@@ -71,15 +71,15 @@ def _dub_of(events: list[dict[str, Any]], watcher: Watcher, cfg: AppConfig) -> s
     return ask.voice if ask else ""
 
 
-def _one_each(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """One of *events* for each episode, where one came in several languages:
-    these are fetched only for their dub. One in the original's voices first."""
+def _undubbed(events: list[dict[str, Any]], dub: str) -> list[dict[str, Any]]:
+    """Of *events*, one for each episode that did not come spoken in *dub* too."""
     first: dict[Any, dict[str, Any]] = {}
-    for event in sorted(
-        events, key=lambda e: str((e.get("data") or {}).get("lang")).lower() == "vf"
-    ):
-        first.setdefault((event.get("data") or {}).get("number"), event)
-    return list(first.values())
+    real = set()
+    for data, event in ((e.get("data") or {}, e) for e in events):
+        first.setdefault(data.get("number"), event)
+        if _speaks(str(data.get("lang") or ""), dub):
+            real.add(data.get("number"))
+    return [event for number, event in first.items() if number not in real]
 
 
 async def auto_download(
@@ -109,11 +109,11 @@ async def auto_download(
         if (event.get("data") or {}).get("kind") == "episode"
         and (event.get("data") or {}).get("page_url")
     ]
+    to_dub = _undubbed(downloadable, dub) if dub else []
+    if not watcher.auto_download:
+        downloadable = to_dub  # fetched only for their dub
     if not downloadable:
         return 0
-
-    if not watcher.auto_download:
-        downloadable = _one_each(downloadable)
     page_url = str((downloadable[0].get("data") or {}).get("page_url") or "")
     source = str(watcher.config.get("source") or "") or None
     try:
@@ -151,7 +151,7 @@ async def auto_download(
         if spec is None:
             _mark(event, None, "error")
             continue
-        if dub and not _speaks(lang, dub):
+        if event in to_dub:
             spec.prepare = (dub,)
         queued += await _queue(watcher, event, spec, store=store, sites=sites, cfg=cfg)
 

@@ -28,6 +28,7 @@ from sestudio.web.download_service import (
     on_disk,
     queue_download,
 )
+from sestudio.web import voices
 from sestudio.web.proxy import TokenError, verify
 from sestudio.web.routes.downloaded import check_fps
 from sestudio.web.routes.stream import upstream_of
@@ -109,7 +110,7 @@ def _job_to_dict(job: DownloadJob) -> dict[str, Any]:
             else None
         ),
         # Its AI voices are made too: the video can be watched before they are.
-        "prepare": bool(job.prepare),
+        "prepare": voices.named(job.prepare.asks) if job.prepare else [],
     }
 
 
