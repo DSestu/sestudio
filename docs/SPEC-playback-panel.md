@@ -5,7 +5,7 @@ Status: implemented (design approved and built 2026-12-25)
 Changes [SPEC-below-player.md](SPEC-below-player.md) (the Playback row and
 sheet) and [SPEC-perf-panel.md](SPEC-perf-panel.md) (cards and matrix). What
 isn't named here stays as those say. With AI voices or AI subtitles on offer,
-[SPEC-playback-score.md](SPEC-playback-score.md) lays the panel out in lanes.
+[SPEC-playback-faces.md](SPEC-playback-faces.md) splits it in Picture and Sound.
 
 The approved mockup holds captures of a real watch page, so it isn't in the repo.
 
