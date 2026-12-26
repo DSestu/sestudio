@@ -484,6 +484,9 @@ export interface DownloadJob {
   series?: string
   season?: number
   poster_url?: string
+  lang?: string
+  /** Its key in the downloaded listing, once it is there; null for one made for a device. */
+  file?: string | null
 }
 
 /** URL serving a finished device-bound job's file as an attachment. */
@@ -1751,6 +1754,14 @@ export async function downloadedTracks(path: string): Promise<DownloadedTracks> 
 
 /** A still extracted from the file itself, for a title TMDB has no poster for.
  *  404s when ffmpeg is unavailable, so callers treat it as a best effort. */
+/** How long the videos under a folder run, by path inside the storage. Those nobody
+ *  read yet are being read: ask again until *total* are in. */
+export async function folderLengths(storage: string, path: string): Promise<{ total: number; lengths: Record<string, number> }> {
+  const res = await fetch(`${BASE}/downloaded/lengths?${new URLSearchParams({ storage, path })}`)
+  if (!res.ok) throw new Error(`Lengths failed (${res.status})`)
+  return res.json()
+}
+
 export function downloadedThumbUrl(path: string): string {
   // v: which frame it is, so a browser does not keep one made by an older rule.
   return `${BASE}/downloaded/thumb?v=2&path=${encodeURIComponent(path)}`
@@ -1776,6 +1787,12 @@ export async function postDownloads(items: DownloadItem[]): Promise<DownloadJob[
 export async function cancelJob(id: string): Promise<void> {
   const res = await fetch(`${BASE}/downloads/${id}`, { method: 'DELETE' })
   if (!res.ok) throw new Error(`Cancel failed: ${res.status}`)
+}
+
+/** Ask again for a job that failed or was cancelled; it takes the old one's place. */
+export async function retryJob(id: string): Promise<void> {
+  const res = await fetch(`${BASE}/downloads/${id}/retry`, { method: 'POST' })
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail ?? `Retry failed: ${res.status}`)
 }
 
 export async function clearHistory(): Promise<void> {

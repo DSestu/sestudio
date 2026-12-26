@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { downloadedThumbUrl, type DownloadedFile, type DownloadedTitle } from '../../api'
+import { joinPath } from '../../browsePath'
 import { useDownloadedLibrary, useDownloadedLoaded } from '../../downloadedLibrary'
 import { matchesAllGenres } from '../../genreFilter'
 import {
@@ -10,9 +11,9 @@ import { SORTS_FOR, defaultSortFor, sortItems, type SortKey } from '../../sortIt
 import {
   ALL_STORAGES, offlineIds, onStorage, setStorageChoice, sinceLabel, useStorageChoice, useStorages, videoStorages,
 } from '../../storageChoice'
-import { canSendFrom, type TransferRequest } from '../../transfers'
+import { canSendFrom, commonDir, relOf, type TransferRequest } from '../../transfers'
 import { useFolder } from '../../useFolder'
-import { isReturning, usePlace } from '../../usePlace'
+import { isReturning, usePlace, type Place } from '../../usePlace'
 import { useWatchState, type WatchEntry } from '../../watchState'
 import { StorageGlyph } from '../downloaded/StorageSwitcher'
 import EmptyState from '../EmptyState'
@@ -49,6 +50,8 @@ interface Props {
   /** Play a file in its folder, as one season. */
   onPlayFile: (file: DownloadedFile) => void
   onPlayFolder: (storage: string, path: string, shuffle: boolean) => void
+  /** Open the Files mode at a place. */
+  onShowInFiles: (place: Place) => void
 }
 
 /**
@@ -56,7 +59,7 @@ interface Props {
  * there is, on shelves. A private library has its own shelves, made of its frames,
  * and one that is never scanned is walked folder by folder.
  */
-export default function WatchMode({ onPlay, onPlayFile, onPlayFolder }: Props) {
+export default function WatchMode({ onPlay, onPlayFile, onPlayFolder, onShowInFiles }: Props) {
   const everything = useDownloadedLibrary()
   const loaded = useDownloadedLoaded()
   const watched = useWatchState()
@@ -264,6 +267,12 @@ export default function WatchMode({ onPlay, onPlayFile, onPlayFolder }: Props) {
           canSend={c => canSendFrom(storages, c.file.storage ?? 'local')}
           onPlay={play}
           onTransfer={setSending}
+          onShowInFiles={() => {
+            // On several storages, the first one that answers.
+            const id = sheet.storages.find(s => !away.has(s)) ?? sheet.storages[0]
+            const dir = commonDir(sheet.files.filter(f => (f.storage ?? 'local') === id).map(relOf))
+            onShowInFiles({ see: 'folders', at: { choice, path: choice === ALL_STORAGES && video.length > 1 ? joinPath(id, dir) : dir } })
+          }}
           onClose={close}
         />
       )}

@@ -11,8 +11,6 @@ import AppShell from './components/AppShell'
 import NowCastingBar from './components/cast/NowCastingBar'
 import MusicPlayer from './components/music/MusicPlayer'
 import MiniPlayer from './components/watch/MiniPlayer'
-import DownloadedLibrary from './components/downloaded/DownloadedLibrary'
-import WatchMode from './components/media/WatchMode'
 import { hydrateLibrary } from './hydrateLibrary'
 import { DocumentPiPPortal } from './documentPiP'
 import { usePiPWindow } from './pipSession'
@@ -403,27 +401,11 @@ export default function App() {
         )}
         {route.view === 'media' && (
           <MediaView
-            jobs={allJobs}
-            activeCount={downloads.activeCount}
-            onCancel={downloads.cancel}
-            onClearHistory={downloads.clear}
+            downloads={{ ...downloads, jobs: allJobs }}
             onNavigate={navigate}
-            watch={
-              <WatchMode
-                onPlay={openDownloadedTitle}
-                onPlayFile={playInFolder}
-                onPlayFolder={(storage, path, shuffle) => openFolderSeason(storage, path, { shuffle })}
-              />
-            }
-            downloadedLibrary={
-              <DownloadedLibrary
-                onOpenTitle={openDownloadedTitle}
-                onPlayFile={playInFolder}
-                onPlayFolder={(storage, path, shuffle) => openFolderSeason(storage, path, { shuffle })}
-                settings={settings}
-                onUpdateSettings={updateSettings}
-              />
-            }
+            onPlay={openDownloadedTitle}
+            onPlayFile={playInFolder}
+            onPlayFolder={(storage, path, shuffle) => openFolderSeason(storage, path, { shuffle })}
           />
         )}
         {/* Kept mounted (hidden off-route) so playback continues in the

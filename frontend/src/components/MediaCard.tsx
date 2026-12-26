@@ -9,14 +9,18 @@ import RatingBadge from './RatingBadge'
 const THUMB_RETRIES = 6
 export function Poster({ url, className = 'w-full aspect-[2/3]' }: { url: string; className?: string }) {
   const [attempt, setAttempt] = useState(0)
+  // A picture that is not there leaves its place empty, not the browser's broken sign.
+  const [broken, setBroken] = useState(false)
   const retryable = url.includes('/downloaded/thumb')
   return (
     <img
       src={attempt ? `${url}&r=${attempt}` : url}
       alt=""
       loading="lazy"
-      className={`${className} object-cover`}
+      className={`${className} object-cover ${broken ? 'invisible' : ''}`}
+      onLoad={() => setBroken(false)}
       onError={() => {
+        setBroken(true)
         if (!retryable || attempt >= THUMB_RETRIES) return
         window.setTimeout(() => setAttempt(attempt + 1), 3000 * (attempt + 1))
       }}

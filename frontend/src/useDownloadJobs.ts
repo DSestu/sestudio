@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { DownloadJob } from './api'
-import { cancelJob, clearHistory, getJobs, jobFileUrl } from './api'
+import { cancelJob, clearHistory, getJobs, jobFileUrl, retryJob } from './api'
 import { parseSize, recordDeviceCopy } from './deviceDownloads'
 import { refreshDownloadedLibrary } from './downloadedLibrary'
 
@@ -10,6 +10,8 @@ export interface DownloadJobsApi {
   activeCount: number
   cancel: (id: string) => void
   clear: () => void
+  /** Ask again for one that failed; rejects with the reason it could not be. */
+  retry: (id: string) => Promise<void>
 }
 
 const TERMINAL = new Set(['done', 'failed', 'skipped', 'cancelled'])
@@ -66,6 +68,11 @@ export function useDownloadJobs(refreshTrigger: number, onClearHistory: () => vo
     }).catch(() => {})
   }
 
+  async function retry(id: string) {
+    await retryJob(id)
+    setJobs(await getJobs())
+  }
+
   function clear() {
     clearHistory().then(() => {
       setJobs(prev => prev.filter(j => !TERMINAL.has(j.status)))
@@ -78,5 +85,6 @@ export function useDownloadJobs(refreshTrigger: number, onClearHistory: () => vo
     activeCount: jobs.filter(j => j.status === 'queued' || j.status === 'downloading').length,
     cancel,
     clear,
+    retry,
   }
 }

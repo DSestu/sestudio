@@ -32,7 +32,7 @@ function nameOf(item: MediaItem, ep: MediaEpisode): string {
  * Everything one title is made of (docs/SPEC-media.md §6): its seasons, one row per
  * episode, one chip per version, and what can be done with the files.
  */
-export default function TitleSheet({ item, watched, away, storageLabel, canSend, onPlay, onTransfer, onClose }: {
+export default function TitleSheet({ item, watched, away, storageLabel, canSend, onPlay, onTransfer, onShowInFiles, onClose }: {
   item: MediaItem
   watched: Record<string, WatchEntry>
   /** The storages that do not answer. */
@@ -42,6 +42,7 @@ export default function TitleSheet({ item, watched, away, storageLabel, canSend,
   canSend: (copy: Copy) => boolean
   onPlay: (copy: Copy) => void
   onTransfer: OnTransfer
+  onShowInFiles: () => void
   onClose: () => void
 }) {
   const next = nextOf(item, watched)
@@ -88,6 +89,7 @@ export default function TitleSheet({ item, watched, away, storageLabel, canSend,
                 {item.genres.slice(0, 3).join(', ')}
               </p>
             )}
+            <button type="button" onClick={onShowInFiles} className="hit relative mt-1.5 text-sm text-primary hover:underline underline-offset-4">Show in Files</button>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="hit relative btn btn-ghost btn-square btn-sm shrink-0 -mr-1.5 -mt-1">
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
