@@ -8,7 +8,7 @@ import { librariesApi, reloadLibraries, useLibraries, type LibraryStatus } from 
 import { currentParams, patchParams } from '../../nav'
 import { lock, openPrivateSheet, usePrivateOpen, usePrivateSet } from '../../privateMode'
 import { splitPrivate } from '../../privateLists'
-import { NETWORK_KINDS, canBrowseOnly, canHold, holdsFiles, placeOf, refreshStorages, sinceLabel, titleCounts, useStorages, whereOf, type Place, type Side } from '../../storageChoice'
+import { NETWORK_KINDS, canBrowseOnly, canChangeFolder, canHold, holdsFiles, placeOf, refreshStorages, sinceLabel, titleCounts, useStorages, whereOf, type Place, type Side } from '../../storageChoice'
 
 const KIND_LINE: Record<string, string> = {
   ytmusic_account: 'YouTube Music · likes',
@@ -135,6 +135,7 @@ function DiskCard({ s, side, titles, tracks, lib, onLookAround, onSide, opened =
   const [name, setName] = useState(s.label)
   const [removing, setRemoving] = useState(false)
   const [making, setMaking] = useState(false)
+  const [moving, setMoving] = useState(false)
   const unlocked = usePrivateOpen()
   const [leaving, setLeaving] = useState(false)
   const [error, setError] = useState('')
@@ -198,6 +199,9 @@ function DiskCard({ s, side, titles, tracks, lib, onLookAround, onSide, opened =
           <summary className="btn btn-ghost btn-sm btn-square list-none" aria-label={`More for ${s.label}`}>⋯</summary>
           <ul className="menu dropdown-content z-20 mt-1 w-52 p-1 bg-base-300 rounded-box shadow-lg">
             <li><button type="button" onClick={() => { close(); setName(s.label); setRenaming(true) }}>Rename</button></li>
+            {canChangeFolder(s) && (
+              <li><button type="button" onClick={() => { close(); setMoving(true) }}>Change folder</button></li>
+            )}
             {s.kind === 'remote_sestudio' && (
               <li><button type="button" onClick={() => { close(); void act(storagesApi.edit(s.id, { bridge: !s.bridge })) }}>
                 {s.bridge ? 'Stop using as a bridge' : 'Use as a bridge'}
@@ -238,6 +242,7 @@ function DiskCard({ s, side, titles, tracks, lib, onLookAround, onSide, opened =
         </div>
       )}
       <div className="font-mono text-xs text-base-content/55 break-all">{KIND_LINE[s.kind] ?? whereOf(s)}</div>
+      {moving && <FolderForm s={s} onClose={() => setMoving(false)} />}
 
       {folder && (
         <>
@@ -380,11 +385,39 @@ function PrivateMode({ cards, onAdd }: { cards: ReactNode; onAdd: () => void }) 
   )
 }
 
+/** Which folder of a network share is listed. The server opens it before keeping it. */
+function FolderForm({ s, onClose }: { s: StorageInfo; onClose: () => void }) {
+  const [path, setPath] = useState((s.path ?? '').replace(/^\/+/, ''))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const save = () => {
+    setBusy(true)
+    setError('')
+    storagesApi.edit(s.id, { path })
+      .then(async () => { await refreshAll(); onClose() }, e => setError((e as Error).message))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <form className="basis-full flex flex-col gap-1.5" onSubmit={e => { e.preventDefault(); save() }}>
+      <label className="flex flex-col gap-1 text-xs text-base-content/70">
+        Folder in {s.share || s.host}, empty for all of it
+        <input value={path} onChange={e => setPath(e.target.value)} placeholder="Videos/Films" autoFocus autoCapitalize="off" autoCorrect="off" spellCheck={false} className="input input-sm w-full font-mono text-base-content" />
+      </label>
+      {error && <p role="alert" className="text-xs text-error break-words">{error}</p>}
+      <div className="flex justify-end gap-2">
+        <button type="button" onClick={onClose} className="btn btn-sm btn-ghost">Cancel</button>
+        <button type="submit" disabled={busy} className="btn btn-sm btn-primary">{busy ? 'Opening…' : 'Save'}</button>
+      </div>
+    </form>
+  )
+}
+
 /** A share opened through a bridge, inside the bridge's card (K1): Disconnect
  *  closes it and keeps its login; Open opens it again; Forget drops the login. */
 function OpenedRow({ o, titles, bridge, onError }: { o: StorageInfo; titles: number; bridge: StorageInfo; onError: (e: string) => void }) {
   const [busy, setBusy] = useState(false)
   const [forgetting, setForgetting] = useState(false)
+  const [moving, setMoving] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [arrive] = useState(() => pageShown)
   const act = (p: Promise<unknown>) => {
@@ -405,7 +438,7 @@ function OpenedRow({ o, titles, bridge, onError }: { o: StorageInfo; titles: num
       <div className="min-w-0 flex-1 basis-40">
         <p className="text-sm font-semibold truncate">{o.label}</p>
         <p className="font-mono text-xs text-base-content/55 break-all">
-          {o.proto === 'upnp' ? `media server · ${o.host} · read only` : `${o.proto}://${o.host}${o.share ? `/${o.share}` : ''}`}
+          {o.proto === 'upnp' ? `media server · ${o.host} · read only` : `${o.proto}://${o.host}${o.share ? `/${o.share}` : ''}${o.path && o.path !== '/' ? o.path : ''}`}
         </p>
         <p className={`text-xs ${away ? 'text-warning' : 'text-base-content/55'}`}>
           {closed
@@ -415,7 +448,10 @@ function OpenedRow({ o, titles, bridge, onError }: { o: StorageInfo; titles: num
               : `${titles} ${titles === 1 ? 'title' : 'titles'}`}
         </p>
       </div>
-      <div className="flex gap-1.5 max-sm:ml-8">
+      <div className="flex flex-wrap gap-1.5 max-sm:ml-8">
+        {canChangeFolder(o) && !moving && (
+          <button type="button" onClick={() => setMoving(true)} className="btn btn-sm btn-ghost">Folder</button>
+        )}
         {closed
           ? <button type="button" disabled={busy} onClick={() => void act(storagesApi.edit(o.id, { connected: true }))} className="btn btn-sm btn-primary">{busy ? 'Opening…' : 'Open'}</button>
           : <button type="button" disabled={busy} onClick={() => void act(storagesApi.edit(o.id, { connected: false }))} className="btn btn-sm btn-outline gap-1.5">
@@ -426,6 +462,7 @@ function OpenedRow({ o, titles, bridge, onError }: { o: StorageInfo; titles: num
           ? <button type="button" disabled={busy} onClick={() => void forget()} className="btn btn-sm btn-error">Forget it</button>
           : <button type="button" onClick={() => setForgetting(true)} className="btn btn-sm btn-ghost" title="Forget this share and its login">Forget</button>}
       </div>
+      {moving && <FolderForm s={o} onClose={() => setMoving(false)} />}
     </div>
   )
 }

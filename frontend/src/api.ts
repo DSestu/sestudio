@@ -1399,6 +1399,8 @@ export interface BridgeNetwork {
   wifi: string | null
   /** The phone has not allowed reading the Wi-Fi name yet. */
   wifi_blocked?: boolean
+  /** Its own network shares, by name: their films are listed under the bridge. Absent from older ones. */
+  shares?: string[]
 }
 
 export async function getStorages(): Promise<StorageInfo[]> {
@@ -1502,7 +1504,7 @@ export const storagesApi = {
   }),
   makePrivate: (id: string) => storageCall<StorageInfo>(`/${encodeURIComponent(id)}/private`, { method: 'POST' }),
   makePublic: (id: string) => storageCall<StorageInfo>(`/${encodeURIComponent(id)}/public`, { method: 'POST' }),
-  edit: (id: string, patch: { label?: string; roles?: StorageInfo['roles']; download?: true; bridge?: boolean; connected?: boolean; auto?: boolean; browse_only?: boolean }) =>
+  edit: (id: string, patch: { label?: string; path?: string; roles?: StorageInfo['roles']; download?: true; bridge?: boolean; connected?: boolean; auto?: boolean; browse_only?: boolean }) =>
     storageCall<StorageInfo>(`/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   remove: (id: string) => storageCall<{ ok: boolean }>(`/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   check: (path: string) => storageCall<FolderCheck>(`/check?path=${encodeURIComponent(path)}`),

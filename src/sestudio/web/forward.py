@@ -119,10 +119,12 @@ def held_here(request: Request) -> bytes | None:
     """The query for a file of a share this machine holds open as a bridge for the
     server in use (SPEC-storage §10, B11): that server calls it ``b…``, this one
     ``tb…``. Served from here, the bytes skip the round trip to that server and back,
-    which matters most for the TV next to this machine. None for any other file."""
+    which matters most for the TV next to this machine. None for any other file, and
+    for anything made from one (HLS, a TV's re-encoding): the server in use makes
+    those, on its GPU, and its playlists name the share as it does."""
     from sestudio import storage
 
-    if not request.url.path.startswith("/api/downloaded/"):
+    if request.url.path != "/api/downloaded/file":
         return None
     head, colon, rest = request.query_params.get("path", "").partition(":")
     if not colon or f"t{head}" not in storage.temporary_ids():
