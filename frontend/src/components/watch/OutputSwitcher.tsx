@@ -6,7 +6,9 @@ import {
 import { fileFor, downloadedSnapshot, type Version } from '../../downloadedLibrary'
 import { castMime, castPath, castSeek, castToChromecast, describeCastError, loadCast, useCastState } from '../../cast'
 import { dlnaSeek, dlnaStarted, useDlnaState } from '../../dlnaControl'
-import { startCastQueue } from '../../castQueue'
+import { askCast } from '../../castLock'
+import { episodeName, startCastQueue } from '../../castQueue'
+import { endCastPass, useCastProtected, usePrivateUrl } from '../../privateMode'
 import { takeCastRequest } from '../../creatorsFeed'
 import { sameEpisode, startCastSession } from '../../playbackSession'
 import { useTvNow } from '../../tvNow'
@@ -18,6 +20,7 @@ import { castAsk, pickVoices, readAsk, useVoicesAsk, useVoicesOf, voicesAsk } fr
 import { setTvFps } from '../../browserFps'
 import PlaybackPickers from '../PlaybackPickers'
 import VoicePickers from '../VoicePickers'
+import { Glyph } from '../private/glyphs'
 import BottomSheet from './BottomSheet'
 
 const CAST_ICON =
@@ -159,6 +162,32 @@ export default function OutputSwitcher({
   const tv = useTvNow()
   const onTv = tv && sameEpisode(tv.episode, ep) ? tv : null
 
+  // A private video is locked: the sheet opens, and TVs are looked for, only once
+  // a pass for this one cast is given (SPEC-private-cast). Closing it locks again.
+  const isPrivate = usePrivateUrl(source?.url) || !!ep?.private
+  const [allowed, setAllowed] = useState<{ url: string; pt: string } | null>(null)
+  const pt = allowed && allowed.url === source?.url ? allowed.pt : ''
+  const locked = isPrivate && !pt
+  const guarded = useCastProtected() && isPrivate
+
+  async function openSheet() {
+    if (isPrivate) {
+      if (!source) return
+      const given = await askCast({ url: source.url, name: episodeName(ep) })
+      if (given === null) return
+      setAllowed({ url: source.url, pt: given })
+    }
+    setPicking(true)
+  }
+
+  function closeSheet() {
+    setPicking(false)
+    // While it is being sent, the pass is the TV's.
+    if (busy) return
+    endCastPass(pt)
+    setAllowed(null)
+  }
+
   /** Look for DLNA TVs again: the server runs a fresh ~4 s SSDP scan per call. */
   function scan() {
     setRenderers(null)
@@ -173,11 +202,12 @@ export default function OutputSwitcher({
   }
 
   useEffect(() => {
+    if (locked) return
     let cancelled = false
     loadCast().then(ok => { if (!cancelled) setCastAvailable(ok) })
     findRenderers()
     return () => { cancelled = true }
-  }, [])
+  }, [locked])
 
   const ticking = stepAt !== null || dlnaWait !== null
   useEffect(() => {
@@ -265,7 +295,7 @@ export default function OutputSwitcher({
     setDlnaWait(null)
     step(`Sending to ${label}…`)
     try {
-      await sendTo(source, ep.title, mode, udn, ai, step)
+      await sendTo({ ...source, url: withPt(source.url, pt) }, ep.title, mode, udn, ai, step)
       startCastSession(ep, mode, label)
       // Handoff: continue on the TV from where the browser player was.
       if (handoffAt > 5) {
@@ -277,15 +307,17 @@ export default function OutputSwitcher({
         episodes,
         index,
         autoplay,
-        cast: async (next) => {
-          // Prefer the downloaded copy here too, or autoplay-next would quietly
-          // drop back to scraping partway through a locally-played season.
-          // A folder season's episode carries the key of its own file.
-          const local = next.disk_path
-            ? { path: next.disk_path }
-            : fileFor(downloadedSnapshot(), next.series_name, next.season, next.number, next.lang, version)
-          if (local) {
-            await sendTo({ url: downloadedFileUrl(local.path), kind: 'mp4' }, next.title, mode, udn, voicesAsk(next, null))
+        // Prefer the downloaded copy here too, or autoplay-next would quietly
+        // drop back to scraping partway through a locally-played season.
+        // A folder season's episode carries the key of its own file.
+        fileUrl: next => {
+          const path = next.disk_path
+            ?? fileFor(downloadedSnapshot(), next.series_name, next.season, next.number, next.lang, version)?.path
+          return path && downloadedFileUrl(path)
+        },
+        cast: async (next, nextPt, file) => {
+          if (file) {
+            await sendTo({ url: withPt(file, nextPt), kind: 'mp4' }, next.title, mode, udn, voicesAsk(next, null))
             return
           }
           const src = await resolveStream(next.embed_urls, undefined, undefined, next.source)
@@ -294,6 +326,7 @@ export default function OutputSwitcher({
       })
       setMsg(null)
       setPicking(false)
+      setAllowed(null)
       savePlayerPrefs({ lastTv: { mode, udn, name: label } })
       if (mode === 'dlna') setDlnaWait({ label, at: Date.now() })
     } catch (err) {
@@ -325,13 +358,20 @@ export default function OutputSwitcher({
     <div className="flex flex-col gap-3 min-w-0 w-full">
       <div className="flex items-center gap-2 flex-wrap">
         {onTv ? (
-          <button onClick={onTv.bringBack} className="btn btn-sm gap-1.5 max-lg:h-11 flex-1 lg:flex-none" title={`Stop ${onTv.device} and play here from where it is`}>
+          <button onClick={onTv.bringBack} className={`btn btn-sm gap-1.5 max-lg:h-11 flex-1 lg:flex-none ${isPrivate ? 'border-primary/60 bg-primary/20 text-primary' : ''}`} title={`Stop ${onTv.device} and play here from where it is`}>
             <Icon d={TV_ICON} className="w-4 h-4" />
             Bring it back here
           </button>
         ) : (
-          <button onClick={() => setPicking(true)} disabled={dead} className="btn btn-sm btn-outline gap-1 max-lg:h-11 flex-1 lg:flex-none" aria-haspopup="dialog" aria-expanded={picking}>
-            <Icon d={CAST_ICON} className="w-4 h-4" />
+          <button
+            onClick={() => void openSheet()}
+            disabled={dead || (isPrivate && !source)}
+            title={guarded ? 'Locked: a private video asks before each cast' : undefined}
+            className={`btn btn-sm btn-outline gap-1 max-lg:h-11 flex-1 lg:flex-none ${guarded ? 'btn-error' : ''}`}
+            aria-haspopup="dialog"
+            aria-expanded={picking && !locked}
+          >
+            {guarded ? <Glyph d="lock" className="w-4 h-4" /> : <Icon d={CAST_ICON} className="w-4 h-4" />}
             {casting ? 'Cast this episode' : 'Send to TV'}
           </button>
         )}
@@ -343,10 +383,10 @@ export default function OutputSwitcher({
         )}
       </div>
 
-      <BottomSheet title="Send to TV" open={picking} onClose={() => setPicking(false)} className={DIALOG}>
+      <BottomSheet title="Send to TV" open={picking && !locked} onClose={closeSheet} className={DIALOG}>
         <div className="flex flex-col gap-4">
           {ep && (
-            <div className="flex items-center gap-3 rounded-box bg-black/25 p-2.5">
+            <div className={`flex items-center gap-3 rounded-box bg-black/25 p-2.5 ${guarded ? 'border-[1.5px] border-success/70' : ''}`}>
               {ep.poster_url && <img src={ep.poster_url} alt="" className="w-11 h-16 rounded object-cover shrink-0" />}
               <div className="min-w-0">
                 <p className="font-semibold truncate">{ep.season ? `${ep.series_name} · ${ep.title}` : ep.title}</p>
@@ -354,6 +394,11 @@ export default function OutputSwitcher({
                   {ep.lang && <span className="badge badge-primary badge-xs font-bold mr-1.5 uppercase">{ep.lang}</span>}
                   {source ? source.provider : 'No working source'}
                 </p>
+                {guarded && (
+                  <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-success">
+                    <Glyph d="open" className="size-3.5" />Allowed for this cast
+                  </p>
+                )}
               </div>
             </div>
           )}
@@ -415,7 +460,7 @@ export default function OutputSwitcher({
             )}
             {!castAvailable && (
               <p className="mt-2 text-xs text-base-content/50">
-                Chromecast needs the app served over HTTPS. AirPlay is available from the player controls in Safari.
+                Chromecast needs the app served over HTTPS.{!isPrivate && ' AirPlay is available from the player controls in Safari.'}
               </p>
             )}
           </div>

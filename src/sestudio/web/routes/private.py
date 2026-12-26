@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel
 
 from sestudio import private
+from sestudio.web.routes.plan import stored_in
 from sestudio.web.routes.storages import NewStorage, add_storage_row
 
 router = APIRouter(prefix="/private")
@@ -55,16 +56,29 @@ def _open(request: Request, response: Response) -> None:
 
 
 @router.get("/state")
-def state(request: Request) -> dict[str, bool]:
-    return {"set": private.has_passphrase(), "open": private.session(request)}
+def state(request: Request) -> dict[str, Any]:
+    if not private.session(request):
+        return {"set": private.has_passphrase(), "open": False}
+    return {
+        "set": True,
+        "open": True,
+        "cast_protection": private.cast_protected(),
+        # What the app shows locked; the server refuses the rest by itself.
+        "storages": sorted(private.ids()),
+    }
+
+
+def _check(request: Request, passphrase: str) -> None:
+    """The right passphrase, or 401."""
+    limited = _limited(request)
+    ok = private.verify(passphrase)  # always runs, for timing parity
+    if limited or not ok:
+        raise _no()
 
 
 @router.post("/unlock")
 def unlock(body: Unlock, request: Request, response: Response) -> dict[str, bool]:
-    limited = _limited(request)
-    ok = private.verify(body.passphrase)  # always runs, for timing parity
-    if limited or not ok:
-        raise _no()
+    _check(request, body.passphrase)
     _open(request, response)
     return {"open": True}
 
@@ -76,6 +90,53 @@ def lock(request: Request, response: Response) -> dict[str, bool]:
     # Pictures and subtitles of private files the browser kept go too.
     response.headers["Clear-Site-Data"] = '"cache"'
     return {"open": False}
+
+
+class CastAsk(BaseModel):
+    #: The private video, by any URL this server hands out for it.
+    url: str
+    passphrase: str = ""
+
+
+@router.post("/cast")
+def allow_cast(body: CastAsk, request: Request) -> dict[str, str]:
+    """A pass for one cast of one private video (SPEC-private-cast): the passphrase
+    each time, unless cast protection is off."""
+    if not private.session(request):
+        raise _no()
+    if private.cast_protected():
+        _check(request, body.passphrase)
+    key, _pt = stored_in(body.url)
+    if not private.holds(key):
+        raise HTTPException(status_code=404, detail="No such file")
+    return {"pt": private.pass_for(key, request.cookies[private.COOKIE])}
+
+
+class CastOver(BaseModel):
+    pt: str
+
+
+@router.post("/cast/end")
+def end_cast(body: CastOver) -> dict[str, bool]:
+    """That cast is over, or never started: its pass opens nothing any more."""
+    private.end_pass(body.pt)
+    return {"ok": True}
+
+
+class CastProtection(BaseModel):
+    on: bool
+    passphrase: str = ""
+
+
+@router.put("/cast-protection")
+def cast_protection(body: CastProtection, request: Request) -> dict[str, bool]:
+    """Turn cast protection on or off; off asks for the passphrase."""
+    if not private.session(request):
+        raise _no()
+    if not body.on:
+        _check(request, body.passphrase)
+    private.set_cast_protected(body.on)
+    return {"on": body.on}
 
 
 @router.post("/storages")

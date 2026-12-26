@@ -8,14 +8,14 @@ import urllib.parse
 from typing import Literal
 
 import httpx
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from sestudio import downloaded, hls_encode, interpolate, tv_encode
 from sestudio import private as pstore
 from sestudio import storage as storages
 from sestudio.voices.sound import Ask
-from sestudio.web import ptoken, voices
+from sestudio.web import voices
 from sestudio.web.proxy import master_variants
 from sestudio.web.routes.downloaded import (
     _on,
@@ -85,24 +85,29 @@ class MediaPlan(Playable):
     fps: int = 0
     #: The rate of the AI frames saved in the file itself, 0 for none.
     saved_fps: int = 0
-    #: The token a private file's URLs carry off this browser, else "".
+    #: The pass a private file's URLs carry off this browser, else "".
     pt: str = ""
     #: The same video untouched, when it is not and this screen can play it:
     #: what to fall back on.
     untouched: Playable | None = None
 
 
-def private_ok(request: Request, url: str) -> bool:
-    """Whether *url*, one of this server's media URLs, may reach a private storage
-    for this caller: a live session, or the ``pt=`` token the URL carries."""
-    if pstore.session(request):
-        return True
+def stored_in(url: str) -> tuple[str, str]:
+    """The key of the stored file *url* plays ("" for anything else), and the pass
+    it carries."""
     parsed = urllib.parse.urlparse(url)
     if not parsed.path.startswith("/api/downloaded/"):
-        return False
+        return "", ""
     q = urllib.parse.parse_qs(parsed.query)
     key = media_key(q.get("storage", [storages.LOCAL])[0], q.get("path", [""])[0])
-    return ptoken.ok(request.app.state.proxy_secret, key, q.get("pt", [""])[0])
+    return key, q.get("pt", [""])[0]
+
+
+def private_ok(request: Request, url: str) -> bool:
+    """Whether *url*, one of this server's media URLs, may reach a private storage
+    for this caller: a live session, or the ``pt=`` pass the URL carries."""
+    key, pt = stored_in(url)
+    return pstore.session(request) or pstore.pass_ok(pt, key)
 
 
 def size_at(variants: list[Rendition], rung: int) -> tuple[int, int]:
@@ -114,16 +119,11 @@ def size_at(variants: list[Rendition], rung: int) -> tuple[int, int]:
 @router.post("/media/plan")
 async def media_plan(body: PlanRequest, request: Request) -> MediaPlan:
     """How to play a video on a screen, as asked: the only place that decides."""
-    return await plan_media(
-        body, request, private_ok(request, body.url), pstore.session(request)
-    )
+    return await plan_media(body, request)
 
 
-async def plan_media(
-    body: PlanRequest, request: Request, private: bool, mint: bool
-) -> MediaPlan:
-    """The plan for *body*. *private*: private storages may be reached; *mint*:
-    with a token of its own, rather than the one the URL came with.
+async def plan_media(body: PlanRequest, request: Request) -> MediaPlan:
+    """The plan for *body*.
 
     1. Nothing asked beyond the source, and the screen can play it: untouched.
     2. Only a height the source holds itself: that one, untouched (re-encoded
@@ -134,7 +134,7 @@ async def plan_media(
     check_fps(body.fps)
     path = urllib.parse.urlparse(body.url).path
     if path.startswith("/api/downloaded/"):
-        return await _plan_stored(body, request, private, mint)
+        return await _plan_stored(body, request)
     if path.startswith("/api/stream/"):
         return await _plan_stream(body, request)
     return MediaPlan(
@@ -153,13 +153,19 @@ def _mode(fps: int, source_fps: float) -> Literal["reencoded", "ai"]:
     return "ai" if fps and fps > source_fps else "reencoded"
 
 
-async def _plan_stored(
-    body: PlanRequest, request: Request, private: bool, mint: bool
-) -> MediaPlan:
+async def _plan_stored(body: PlanRequest, request: Request) -> MediaPlan:
     query = urllib.parse.parse_qs(urllib.parse.urlparse(body.url).query)
     stored = query.get("path", [""])[0]
     on = query.get("storage", [storages.LOCAL])[0]
+    private = private_ok(request, body.url)
     target = await asyncio.to_thread(_resolved, stored, on, private)
+    pt = ""
+    if private_key(stored, on) and body.screen != "browser":
+        # Off this browser only with a pass for this one cast (SPEC-private-cast):
+        # a session alone sends nothing to a TV.
+        key, pt = stored_in(body.url)
+        if not pstore.pass_ok(pt, key):
+            raise HTTPException(403, "Casting a private video asks for the passphrase")
     audio = int(query.get("audio", ["0"])[0]) if body.audio is None else body.audio
     tv = body.screen == "dlna"
 
@@ -183,14 +189,6 @@ async def _plan_stored(
     first = next((t.index for t in tracks.audio if t.default), 0) if tv else 0
     voice = len(tracks.audio) > 1 and audio != first
     base = f"path={urllib.parse.quote(stored)}{_on(on)}"
-    pt = ""
-    if private_key(stored, on) and body.screen != "browser":
-        # No cookie on a receiver: a token for this one file (§14.0).
-        pt = (
-            ptoken.mint(request.app.state.proxy_secret, media_key(on, stored))
-            if mint
-            else query.get("pt", [""])[0]
-        )
     token = f"&pt={pt}" if pt else ""
     # As it is (mkv, avi…), and a TV told "video/mp4" for one answers "file
     # cannot be recognized", so declare what it really is. A browser goes by
