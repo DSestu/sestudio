@@ -190,11 +190,12 @@ the place kept through Back, every control named, reachable by keyboard and at l
 **Slideshow.** A file card that shows a frame can play ten of them, spread evenly from 5 % to 90 %
 of the video (at 95 %, 3 of 7 tried showed the end credits). Posters and folder tiles stay still.
 
-- **Phone:** it plays by itself. Half a second after scrolling stops, the row nearest the middle of
+- **By itself, on phone and desktop:** half a second after the page opens or scrolling stops, the
+  row nearest the middle of
   the screen goes through its ten frames once, 0.8 s each with a 180 ms fade, then rests on its
   cover. Scrolling stops it. Nothing plays while selecting, under an open menu or sheet, or when the
   page is hidden.
-- **Desktop:** it plays while the mouse is on the card, over and over, then goes back to the cover.
+- **With a mouse,** the card under it also plays, over and over, then goes back to the cover.
 - Ten small marks at the bottom of the picture show the place; the length and the play button hide
   meanwhile, and a click still plays the file.
 - With *reduce motion* on, nothing plays.
