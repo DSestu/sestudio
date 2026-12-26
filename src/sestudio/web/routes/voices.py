@@ -14,6 +14,7 @@ from sestudio.config import load_config
 from sestudio.voices import engine, sound
 from sestudio.voices.sound import Ask, Media
 from sestudio.web import hls as hls_builds
+from sestudio.web import tv as tv_pipe
 from sestudio.web import voices
 from sestudio.web.routes.downloaded import _resolved, media_key
 from sestudio.web.routes.plan import private_ok
@@ -33,8 +34,10 @@ class StateRequest(BaseModel):
     url: str
     position: float = Field(default=0, ge=0)
     #: What is asked, as :class:`sestudio.voices.sound.Ask` writes it; "" to only
-    #: learn what can be.
-    ask: str = ""
+    #: learn what can be; None for what a cast is being sent with.
+    ask: str | None = ""
+    #: That cast: "dlna", or the id its URL carries.
+    live: str = Field(default="", max_length=64)
     playing: bool = True
     #: The sound track of a stored file; the URL's own when left out.
     audio: int | None = Field(default=None, ge=0)
@@ -79,6 +82,15 @@ def media_at(
     return None, ""
 
 
+def asked_of_cast(request: Request, live: str, url: str) -> str:
+    """What a cast is sent with now."""
+    was = urllib.parse.parse_qs(urllib.parse.urlparse(url).query).get("ai", [""])[0]
+    if live == "dlna":
+        last = getattr(request.app.state, "dlna_play", None)
+        was = last.ai if last else ""
+    return (request.app.state.live.get(live) or {}).get("ai", was)
+
+
 @router.post("/voices/state")
 async def voices_state(body: StateRequest, request: Request) -> dict[str, Any]:
     """Where *ask* is for a video, and what else may be asked of it. A player
@@ -96,14 +108,20 @@ async def voices_state(body: StateRequest, request: Request) -> dict[str, Any]:
     if not engine.available():
         found["setup"] = engine.info()
         return found
-    ask = voices.allowed(Ask.read(body.ask))
+    written = body.ask
+    if written is None:
+        written = found["asked"] = asked_of_cast(request, body.live, body.url)
+    ask = voices.allowed(Ask.read(written))
     if ask is None:
         return found
     private = private_ok(request, body.url)
+    # A cast's voice is changed in place: its URL still says the one it began with.
+    changed = request.app.state.live.get(body.live) or {}
+    audio = changed.get("audio") if body.audio is None else body.audio
 
     def look() -> dict[str, Any]:
         media, segments = media_at(
-            request, body.url, private, body.audio,
+            request, body.url, private, audio,
             [c.model_dump() for c in body.captions],
         )  # fmt: skip
         if media is None:
@@ -114,11 +132,15 @@ async def voices_state(body: StateRequest, request: Request) -> dict[str, Any]:
         #: Other programs hold the graphics card's memory: slower.
         state["crowded"] = engine.ENGINE.crowded
         # Both at work, and one of them too slow: the user says which goes.
-        drawn = hls_builds.draw_speed(segments)
+        if body.live == "dlna":  # which says nothing of how fast it draws
+            drawn = 1.0 if tv_pipe.tv_draws[0] else None
+        elif segments in hls_builds.DRAWN.built:
+            drawn = hls_builds.draw_speed(segments)
+        else:
+            drawn = None
         state["clash"] = bool(
             ask.sounds
             and not state["done"]
-            and segments in hls_builds.DRAWN.built
             and state["speed"] is not None
             and drawn is not None
             and min(state["speed"], drawn) < 1

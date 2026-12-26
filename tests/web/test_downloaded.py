@@ -747,7 +747,7 @@ def test_tv_stream_follows_a_change_without_the_tv_reconnecting(out):
     from sestudio.web import tv
 
     clip = _clip(out, seconds="20")
-    settings = [(0, 0, 0, None)]
+    settings = [(0, 0, 0, None, "")]
     real = tv.tv_run_from(clip, False, 10.0)
     runs: list[tuple[float, tv.TvSettings]] = []
 
@@ -763,13 +763,16 @@ def test_tv_stream_follows_a_change_without_the_tv_reconnecting(out):
             got += chunk
             if len(got) > 300_000 and not split[0]:
                 # What comes after this chunk is the new encode's.
-                settings[0], split[0] = (360, 0, 0, None), len(got)
+                settings[0], split[0] = (360, 0, 0, None, ""), len(got)
         return got
 
     got = asyncio.run(collect())
     assert split[0] and len(got) > split[0], f"the stream stopped at {len(got)}"
     # One new encode, at the new settings, from part way in.
-    assert [wanted for _start, wanted in runs] == [(0, 0, 0, None), (360, 0, 0, None)]
+    assert [wanted for _start, wanted in runs] == [
+        (0, 0, 0, None, ""),
+        (360, 0, 0, None, ""),
+    ]
     assert runs[1][0] > 0
     early = [pts / 90_000 for _at, pts in tv.frame_starts(got[: split[0]])]
     late = [pts / 90_000 for _at, pts in tv.frame_starts(got[split[0] :])]

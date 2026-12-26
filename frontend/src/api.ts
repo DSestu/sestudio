@@ -725,6 +725,8 @@ export interface VoicesState {
   balance: boolean
   /** Their installation, while it is not done. */
   setup: VoicesSetup | null
+  /** What a cast is being sent with, where that was the question. */
+  asked?: string
   /** Seconds until they start; null while that is not known. */
   starts?: number | null
   /** The second of the video they are ready up to. */
@@ -751,7 +753,10 @@ export interface VoicesState {
 export async function voicesState(ask: {
   url: string
   position: number
-  ask: string
+  /** null for what a cast is being sent with. */
+  ask: string | null
+  /** That cast: 'dlna', or the id its URL carries. */
+  live?: string
   playing: boolean
   captions?: { url: string; lang: string; label: string }[]
   have?: string
@@ -994,6 +999,8 @@ export async function dlnaPlay(
   quality = 0,
   /** A frame rate, 0 for the source's own. */
   fps = 0,
+  /** The AI voices, as `writeAsk` writes them; '' for none. */
+  ai = '',
 ): Promise<void> {
   const res = await fetch(`${BASE}/cast/dlna/play`, {
     method: 'POST',
@@ -1002,6 +1009,7 @@ export async function dlnaPlay(
       renderer_udn: rendererUdn, proxy_url: proxyUrl, title, kind, subtitle_lang: subtitleLang ?? null,
       quality,
       fps,
+      ai,
     }),
   })
   if (!res.ok) {

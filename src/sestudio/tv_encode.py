@@ -103,6 +103,7 @@ def tv_stream_command(
     fps: int = 0,
     raw: bool = False,
     into: float | None = None,
+    sound: list[str] | None = None,
 ) -> list[str]:
     """ffmpeg, re-encoding *file* from *start* for a TV, to stdout.
 
@@ -123,6 +124,9 @@ def tv_stream_command(
     *into* is for a live stream, which cannot be seeked: *file* is a playlist
     that starts near there (see ``Live.reading_from``), and what comes before
     *into* seconds of it is read and dropped.
+
+    *sound* is an input of its own to hear in place of the file's, already from
+    *start* on (see ``web/voices.py`` `ForTv`).
     """
     width, height = tv_frame(rung)
     kbps = dict(hls_encode.HLS_LADDER).get(height, 0) if rung else 0
@@ -163,6 +167,10 @@ def tv_stream_command(
         )
     else:
         graph = f"[0:v:{v}]{video}[v]"
+    heard = f"0:a:{audio}?"
+    if sound and not raw:
+        heard = f"{inputs.count('-i')}:a"
+        inputs += sound
     head = [ffmpeg_binary(), "-nostdin", "-hide_banner", "-loglevel", "error"]
     if raw:
         return [
@@ -185,7 +193,7 @@ def tv_stream_command(
         "-map",
         "[v]",
         "-map",
-        f"0:a:{audio}?",
+        heard,
         *(["-af", _live_cut(into, "a")] if into is not None else []),
         *hls_encode._h264_args(hls_encode.h264_encoder(), 21, kbps),
         # Frames in display order, so a change mid-stream can continue right
@@ -215,10 +223,11 @@ def tv_drawn_encode(
     source_fps: float,
     stream: StreamProbe | None = None,
     into: float | None = None,
+    sound: list[str] | None = None,
 ) -> list[str]:
     """ffmpeg encoding raw RGB frames on stdin at *fps* — the picture of
     :func:`tv_stream_command` with ``raw``, frames drawn between — with the
-    audio read again from *file*, for a TV, to stdout. *into* as there."""
+    audio read again from *file*, for a TV, to stdout. *into* and *sound* as there."""
     width, height = tv_frame(rung)
     kbps = dict(hls_encode.HLS_LADDER).get(height, 0) if rung else 0
     if kbps:
@@ -243,14 +252,11 @@ def tv_drawn_encode(
         str(fps),
         "-i",
         "pipe:0",
-        *seek,
-        *opts,
-        "-i",
-        media_input(file),
+        *(sound or [*seek, *opts, "-i", media_input(file)]),
         "-map",
         "0:v",
         "-map",
-        f"1:a:{audio}?",
+        "1:a" if sound else f"1:a:{audio}?",
         *(["-af", _live_cut(into, "a")] if into is not None else []),
         "-vf",
         "scale=out_color_matrix=bt709:out_range=tv",

@@ -1,19 +1,26 @@
 import { useEffect, useState } from 'react'
-import { castSetTracks, castTracks, mediaPlan, type CastTracks as Tracks } from '../../api'
+import { castSetTracks, castTracks, mediaPlan, type CastTracks as Tracks, type VoicesState } from '../../api'
+import type { VoicesAsk } from '../../aiVoices'
 import { castReplaceMedia, castSetTextTrack, useCastState } from '../../cast'
 import { dlnaSeek } from '../../dlnaControl'
 import { loadPlayerPrefs } from '../../playerPrefs'
+import VoicePickers from '../VoicePickers'
 
-/** The audio track and captions of what is cast, as dropdowns.
+/** The sound and the subtitles of what is cast: its own tracks, and what AI
+ *  makes of them.
  *
  * A Chromecast's captions are its own, switched on the receiver; its audio,
  * and a DLNA TV's both, come from the server and change in place, as the
  * quality does — or, for a cast still playing the file itself, by moving it to
  * the re-encoded stream once, put back where it was. */
-export default function CastTracks({ target, position }: {
+export default function CastTracks({ target, position, voices, disabled, onAsk, onDropFrames }: {
   target: 'dlna' | 'chromecast'
   /** Where the cast plays: a TV restarted for a change resumes there. */
   position: number
+  voices: VoicesState | null
+  disabled: boolean
+  onAsk: (next: Partial<VoicesAsk>) => void
+  onDropFrames: () => void
 }) {
   const cast = useCastState()
   const url = target === 'chromecast' ? cast.mediaUrl : undefined
@@ -53,54 +60,39 @@ export default function CastTracks({ target, position }: {
     }
   }
 
-  const voices = tracks?.audio ?? []
+  const audio = tracks?.audio ?? []
   // One entry a language: a TV's captions are burnt in by language.
   const langs = [...new Map((tracks?.subtitles ?? []).map(s => [s.lang, s])).values()]
-  const chromecastCaptions = target === 'chromecast' && cast.textTracks.length > 0
-  if (voices.length < 2 && !chromecastCaptions && !(target === 'dlna' && langs.length)) return null
+  const captions = target === 'chromecast'
+    ? cast.textTracks.map(t => ({ label: t.label, on: t.id === cast.activeTextTrackId }))
+    : langs.map(s => ({ label: s.label, on: s.lang === tracks?.lang_now }))
 
   return (
-    <div className="flex items-center gap-3 flex-wrap">
-      {voices.length > 1 && (
-        <label className="flex items-center gap-2 text-sm">
-          <span className="text-base-content/60">Audio</span>
-          <select
-            className="select select-sm select-bordered"
-            disabled={busy}
-            value={tracks!.audio_now}
-            onChange={e => void change({ audio: Number(e.target.value) })}
-          >
-            {voices.map(v => <option key={v.index} value={v.index}>{v.label}</option>)}
-          </select>
-        </label>
-      )}
-      {chromecastCaptions && (
-        <label className="flex items-center gap-2 text-sm">
-          <span className="text-base-content/60">Captions</span>
-          <select
-            className="select select-sm select-bordered"
-            value={cast.activeTextTrackId ?? ''}
-            onChange={e => castSetTextTrack(e.target.value === '' ? null : Number(e.target.value))}
-          >
-            <option value="">Off</option>
-            {cast.textTracks.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
-          </select>
-        </label>
-      )}
-      {target === 'dlna' && langs.length > 0 && (
-        <label className="flex items-center gap-2 text-sm">
-          <span className="text-base-content/60">Captions</span>
-          <select
-            className="select select-sm select-bordered"
-            disabled={busy}
-            value={tracks!.lang_now ?? ''}
-            onChange={e => void change({ lang: e.target.value })}
-          >
-            <option value="">Off</option>
-            {langs.map(s => <option key={s.lang} value={s.lang}>{s.label}</option>)}
-          </select>
-        </label>
-      )}
+    // On a phone, label over control and two to a row, as in Send to TV.
+    <div className="flex items-center gap-3 flex-wrap empty:hidden max-md:grid max-md:grid-cols-2 max-md:gap-2 max-md:[&>label]:flex-col max-md:[&>label]:items-start max-md:[&>label]:gap-1 max-md:[&_select]:w-full max-md:[&>div]:col-span-2">
+      <VoicePickers
+        ask={voices?.asked ?? ''}
+        state={voices}
+        position={position}
+        audio={audio.map(a => ({ label: a.label, on: a.index === tracks?.audio_now }))}
+        captions={captions}
+        disabled={busy || disabled}
+        row={{
+          line: 'flex items-center gap-2 text-sm [&>span:first-child]:text-base-content/60',
+          control: 'select select-sm select-bordered',
+        }}
+        onAsk={next => {
+          // Those are in the picture: its own on top would be read twice.
+          if (next.subs && target === 'chromecast') castSetTextTrack(null)
+          onAsk(next)
+        }}
+        onAudio={i => void change({ audio: audio[i].index })}
+        onCaption={i => {
+          if (target === 'chromecast') castSetTextTrack(i === null ? null : cast.textTracks[i].id)
+          else void change({ lang: i === null ? '' : langs[i].lang })
+        }}
+        onDropFrames={onDropFrames}
+      />
     </div>
   )
 }

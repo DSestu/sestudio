@@ -4,9 +4,15 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
+import logging
 import re
+import socket
+import subprocess
+import threading
 import time
+import wave
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -18,6 +24,8 @@ from sestudio.config import config_dir, load_config
 from sestudio.remotefs import RemoteFile, media_input
 from sestudio.voices import engine, sound
 from sestudio.voices.sound import Ask, Media
+
+logger = logging.getLogger(__name__)
 
 #: Tracks that hold only part of what is said, or none of it.
 _PARTIAL = re.compile(
@@ -37,9 +45,9 @@ def allowed(ask: Ask | None) -> Ask | None:
         ask.voice if cfg.ai_dubbing else "",
         ask.balance if cfg.ai_balance else 0,
         ask.subs if cfg.ai_subtitles else "",
-        ask.burn and cfg.ai_subtitles,
+        ask.burn,
     )
-    return left if left != Ask() else None
+    return left if left.sounds or left.subs else None
 
 
 def _short(lang: str) -> str:
@@ -176,6 +184,186 @@ async def segment(
         if heard is None or heard.ask != ask or time.monotonic() - heard.at > 8:
             # A Chromecast does not say where it plays: near what it fetches.
             sound.want(take, ask, start)
+        if ask.burn:
+            _wait(take, ask, start, start + durations[index])
         return sound.segment(take, ask, plain, index, start, durations[index])
 
     return await asyncio.to_thread(made)
+
+
+#: The longest a Chromecast, which holds several segments, is kept waiting.
+_PATIENCE = 6.0
+
+
+def _wait(take: sound.Take, ask: Ask, start: float, end: float) -> None:
+    """Wait for what is asked from *start* to *end*, when it is almost ready."""
+    if ask.sounds and all(take.whole(w) for w in sound._sounds(ask)):
+        return
+    until = time.monotonic() + _PATIENCE
+    end = min(end, take.media.duration) - 0.05
+    while (made := take.reaches(start, take.made(ask))) < end:
+        left = until - time.monotonic()
+        speed = sound.SPEED.get(take.media.key)
+        if not speed or (end - made) / speed > left:
+            return
+        time.sleep(0.2)
+
+
+# --- a TV's stream ----------------------------------------------------------------
+
+#: Seconds sent ahead of a DLNA TV under which it is no longer kept waiting for
+#: a dub almost ready: it would run dry.
+_HOLD = 10.0
+
+
+class ForTv:
+    """AI voices in one run of the stream a TV is sent (see ``web/tv.py``), from
+    *start* on. The stream is made ahead of the TV, one that cannot be sent again:
+    a dub not ready yet is waited for as long as the TV has enough to play, then
+    the video's own sound is sent, a second at a time.
+
+    :attr:`input` is that sound for ffmpeg, read from a socket of this machine;
+    :attr:`titles` the subtitles made by AI that are ready, None when none is
+    to be shown."""
+
+    def __init__(
+        self, take: sound.Take, ask: Ask, start: float, played: Callable[[], float]
+    ) -> None:
+        self._take, self._ask, self._played = take, ask, played
+        #: Seconds the run waited for a dub, which are not the encoder's fault.
+        self.waited = 0.0
+        #: Whether the sound sent last is the video's own, for want of the dub.
+        self.late = False
+        self._over = threading.Event()
+        self.input: list[str] | None = None
+        self.titles: Path | None = None
+        #: The second :attr:`titles` go up to.
+        self.until = start
+        self._show(start)
+        if ask.sounds:
+            server = socket.create_server(("127.0.0.1", 0))
+            self.input = ["-f", "s16le", "-ar", str(sound.RATE), "-ac", "2", "-i"]
+            self.input.append(f"tcp://127.0.0.1:{server.getsockname()[1]}")
+            threading.Thread(
+                target=self._feed, args=(server, start), daemon=True
+            ).start()
+        threading.Thread(target=self._ask_on, daemon=True).start()
+
+    def stop(self) -> None:
+        self._over.set()
+
+    def _ask_on(self) -> None:
+        while not self._over.is_set():
+            sound.want(self._take, self._ask, max(0.0, self._played()))
+            self._over.wait(3)
+
+    # --- its lines
+
+    def _written(self, at: float) -> float:
+        return self._take.reaches(at, lambda s: s.has(self._ask))
+
+    def _show(self, start: float) -> None:
+        """The lines from *start* on: all that are ready, or while a dub is late,
+        those of the next seconds."""
+        ask = self._ask
+        language, end = ask.subs, self._written(start)
+        if not language:
+            ready = self._take.ready(start, ask) if ask.voice else (start, start)
+            if ready is not None and ready[0] <= start + 1:
+                return
+            language, end = ask.voice, min(end, start + 20)
+        lines = [x for x in self._take.lines() if x["b"] > start and x["a"] < end]
+        self.until = end
+        if lines:
+            self.titles = self._take.folder / "tv.vtt"
+            self.titles.write_text(sound.as_vtt(lines, language), encoding="utf-8")
+
+    def stale(self, at: float) -> bool:
+        """Whether, sent up to *at*, there are lines it does not have."""
+        end = self._take.media.duration
+        return (
+            (bool(self._ask.subs) or self.late)
+            and self.until - 0.1 <= at < end - 1
+            and self._written(at) >= min(at + 3, end - 0.1)
+        )
+
+    def waits(self, at: float, held: float) -> bool:
+        """Whether it is better to send nothing past *at* yet, the TV holding
+        *held* seconds: its subtitles are on their way."""
+        return (
+            bool(self._ask.subs)
+            and held > _HOLD
+            and self.until - 0.1 <= at < self._take.media.duration - 1
+            and not self.stale(at)
+        )
+
+    # --- its sound
+
+    def _feed(self, server: socket.socket, t: float) -> None:
+        take, ask = self._take, self._ask
+        end = take.media.duration
+        own = _Own(take)
+        try:
+            with server:
+                server.settimeout(60)
+                to, _ = server.accept()
+            with to:
+                while t < end - 0.01 and not self._over.is_set():
+                    whole = all(take.whole(w) for w in sound._sounds(ask))
+                    seconds = min(6.0 if whole else 1.0, end - t)
+                    piece = take.window(t, seconds, ask)
+                    asked = time.monotonic()
+                    while piece is None and t - self._played() > _HOLD:
+                        if self._over.wait(0.25):
+                            return
+                        piece = take.window(t, seconds, ask)
+                    self.waited += time.monotonic() - asked
+                    self.late = piece is None
+                    to.sendall(piece or own.read(t, seconds))
+                    t += seconds
+        except (OSError, subprocess.SubprocessError) as exc:  # its ffmpeg is gone
+            logger.debug("A TV's sound ended: %s", exc)
+        finally:
+            own.close()
+
+
+class _Own:
+    """A video's own sound, read in long pieces as it is asked for in short ones."""
+
+    PIECE = 30.0
+
+    def __init__(self, take: sound.Take) -> None:
+        self._take = take
+        self._from, self._pcm = 0.0, b""
+
+    def read(self, at: float, seconds: float) -> bytes:
+        size = round(seconds * sound.RATE) * 4
+        skip = round((at - self._from) * sound.RATE) * 4
+        if skip < 0 or skip + size > len(self._pcm):
+            warm = min(at, sound.WARM)
+            self._take.folder.mkdir(parents=True, exist_ok=True)
+            file = self._take.folder / "own.wav"
+            self._take.media.extract(at - warm, warm + max(self.PIECE, seconds), file)
+            with wave.open(str(file), "rb") as f:
+                f.setpos(min(f.getnframes(), round(warm * sound.RATE)))
+                self._pcm = f.readframes(f.getnframes())
+            self._from, skip = at, 0
+        # Its sound may end before its picture.
+        return self._pcm[skip : skip + size].ljust(size, b"\0")
+
+    def close(self) -> None:
+        with contextlib.suppress(OSError):
+            (self._take.folder / "own.wav").unlink(missing_ok=True)
+
+
+def for_tv(
+    ai: str,
+    media: Callable[[], Media | None],
+    start: float,
+    played: Callable[[], float],
+) -> ForTv | None:
+    """The AI voices *ai* asks for in a TV's stream from *start* on; None when it
+    asks for none, or they cannot be had."""
+    ask = allowed(Ask.read(ai))
+    found = media() if ask else None
+    return ForTv(sound.take(found), ask, start, played) if ask and found else None

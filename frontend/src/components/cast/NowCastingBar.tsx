@@ -17,6 +17,8 @@ import CastAura from './CastAura'
 import CastPerformance from './CastPerformance'
 import PlaybackPickers from '../PlaybackPickers'
 import CastTracks from './CastTracks'
+import { castAsk, pickVoices, readAsk, useVoicesOf, writeAsk, type VoicesAsk } from '../../aiVoices'
+import { setTvFps } from '../../browserFps'
 import type { Navigate } from '../../nav'
 import { sameEpisode, useBrowserSession, useCastSession } from '../../playbackSession'
 import { pullBackEpisode } from '../../pullback'
@@ -119,6 +121,17 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
     const timer = window.setInterval(() => { void ask() }, 2000)
     return () => { live = false; window.clearInterval(timer); setBehind(false) }
   }, [aiOnTv, target, cast.mediaUrl])
+  // The AI voices it is sent with, and how far they are: asked for as long as
+  // it plays, which is what keeps them being made.
+  const [voices, sendingVoices] = useVoicesOf(
+    !target || !ours || music ? '' : target === 'dlna' ? dlna.mediaUrl : cast.mediaUrl,
+    {
+      ask: null,
+      live: target === 'dlna' ? 'dlna' : cast.liveId,
+      position: target === 'dlna' ? dlna.position : cast.currentTime,
+      playing: !(target === 'dlna' ? dlna.isPaused : cast.isPaused),
+    },
+  )
   if (!target) return null
 
   const base = target === 'dlna'
@@ -194,10 +207,11 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
     }
   }
 
-  /** Send the saved quality and frame rate to what is casting: in place while
-   *  it stays re-encoded. Moving onto the re-encoded stream, or back to the
-   *  video as it is, loads it again from where it was. */
-  async function changeLive() {
+  /** Send the saved quality and frame rate to what is casting, and *ask* when
+   *  the AI voices change: in place while it stays re-encoded. Moving onto the
+   *  re-encoded stream, or back to the video as it is, loads it again from
+   *  where it was. */
+  async function changeLive(ask?: string) {
     const prefs = loadPlayerPrefs()
     const at = live.position
     setSwitching(true)
@@ -207,14 +221,19 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
       if (target === 'chromecast') {
         // The voice may have been changed since it was loaded.
         const audio = (await castTracks(cast.mediaUrl))?.audio_now
-        const plan = await mediaPlan({ url: cast.mediaUrl, screen: 'chromecast', quality, fps, audio })
+        const plan = await mediaPlan({ url: cast.mediaUrl, screen: 'chromecast', quality, fps, audio, ai: ask ?? voices?.asked })
+        if (ask !== undefined && cast.liveId) {
+          await castLive(cast.liveId, quality, plan.fps, ask)
+          setChanged(true)
+          return
+        }
         if (new URL(plan.url, cast.mediaUrl).href === cast.mediaUrl) return
         if (plan.mode === 'untouched' || !cast.liveId) {
           await castReplaceMedia(plan, quality)
           return
         }
         await castLive(cast.liveId, quality, plan.fps)
-      } else if (await castLive('dlna', quality, fps)) {
+      } else if (await castLive('dlna', quality, fps, ask)) {
         await new Promise(r => setTimeout(r, 1500)) // let the renderer load
         await dlnaSeek(at)
       }
@@ -224,6 +243,14 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
     } finally {
       setSwitching(false)
     }
+  }
+
+  function changeVoices(next: Partial<VoicesAsk>) {
+    const ask = castAsk(writeAsk({ ...readAsk(voices?.asked), ...next }), target!)
+    // For the next episode too.
+    if (ep) pickVoices(ep, next)
+    sendingVoices(ask)
+    void changeLive(ask)
   }
 
   /** Pull playback back to this browser, resuming where the TV left off. */
@@ -267,7 +294,8 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
               reveal grows, so it rises out of the bar instead of wiping down. */}
           <div ref={panelRef} className="overflow-hidden flex flex-col justify-end">
             <div
-              className={`relative shrink-0 rounded-t-2xl glass p-3 flex flex-col gap-3 transition-opacity duration-200 motion-reduce:transition-none ${
+              // On a phone it scrolls rather than slide under the page's header.
+              className={`relative shrink-0 rounded-t-2xl glass p-3 flex flex-col gap-3 max-md:max-h-[calc(100dvh-var(--dock-top)-14rem)] max-md:overflow-y-auto max-md:overscroll-contain transition-opacity duration-200 motion-reduce:transition-none ${
                 open ? 'opacity-100' : 'opacity-0'
               }`}
             >
@@ -395,7 +423,7 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
                       now={target === 'dlna' ? dlna.mode ?? undefined : cast.liveId ? 'reencoded' : 'untouched'}
                       position={live.position}
                       disabled={switching}
-                      onChange={changeLive}
+                      onChange={() => void changeLive()}
                       onAiShown={setAiOnTv}
                     />
                   </div>
@@ -416,7 +444,16 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
 
               {/* Voice and captions. A Chromecast switches its own captions
                   without reloading; the rest change in place, as quality does. */}
-              {!music && <CastTracks target={target} position={live.position} />}
+              {!music && (
+                <CastTracks
+                  target={target}
+                  position={live.position}
+                  voices={voices}
+                  disabled={switching}
+                  onAsk={changeVoices}
+                  onDropFrames={() => { setTvFps(0); void changeLive() }}
+                />
+              )}
             </div>
           </div>
         </div>

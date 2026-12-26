@@ -572,7 +572,7 @@ def test_a_tv_on_the_re_encoded_stream_changes_in_place(client, monkeypatch):
 
     assert resp.json() == {"restarted": False}
     assert calls["media_url"] == sent
-    assert client.app.state.live["dlna"] == {"rung": 720, "fps": 60}
+    assert client.app.state.live["dlna"] == {"rung": 720, "ai": "", "fps": 60}
     # And a page opened later offers from what the TV is now sent.
     assert client.app.state.dlna_play.quality == 720
 
@@ -751,9 +751,9 @@ def test_a_cast_s_voice_and_captions_change_in_place(client, monkeypatch):
     client.post("/api/cast/tracks", json={"id": "dlna", "audio": 1, "lang": "fr"})
     request = type("R", (), {"app": client.app})()
     now = tv.live_settings(request, "dlna", 0, 0)
-    assert now() == (0, 0, 1, "fr")
+    assert now() == (0, 0, 1, "fr", "")
     client.post("/api/cast/tracks", json={"id": "dlna", "lang": ""})
-    assert now() == (0, 0, 1, None)
+    assert now() == (0, 0, 1, None, "")
     client.app.state.live.clear()
 
 

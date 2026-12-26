@@ -53,8 +53,9 @@ _CACHE_BYTES = 6 * 1024**3
 @dataclass(frozen=True)
 class Ask:
     """What is asked of a video's sound: written ``voice,balance,subtitles`` in
-    addresses, as ``fr,30,en``; ``fr,30,en,b`` for a screen that shows no
-    subtitles itself, which then come in the picture."""
+    addresses, as ``fr,30,en``; ``fr,30,en,b`` for a screen that only plays what
+    it is sent, and once: its subtitles come in the picture, and a part almost
+    ready is waited for."""
 
     #: A language to dub in; "" for the video's own voices.
     voice: str = ""
@@ -75,9 +76,9 @@ class Ask:
             found[1],
             max(-100, min(100, int(found[2]))),
             found[3],
-            bool(found[3] and found[4]),
+            bool(found[4]),
         )
-        return ask if ask != cls() else None
+        return ask if ask.sounds or ask.subs else None
 
     def __str__(self) -> str:
         return f"{self.voice},{self.balance},{self.subs}{',b' if self.burn else ''}"
@@ -91,7 +92,7 @@ class Ask:
     def remade(self) -> bool:
         """Whether what is sent differs from the video as it is: subtitles a
         player shows itself come apart."""
-        return self.sounds or self.burn
+        return self.sounds or bool(self.burn and self.subs)
 
     @property
     def to(self) -> list[str]:
@@ -330,13 +331,19 @@ def _add(mixed: np.ndarray, path: Path, at: float, gain: float) -> None:
         mixed[max(0, start) : max(0, start) + len(piece)] += gain * piece
 
 
+#: Read before a place, then dropped: the first sound a decoder gives is not right.
+WARM = 0.25
+
+
 def _read_whole(path: Path, at: float, seconds: float) -> np.ndarray:
+    warm = min(at, WARM)
     raw = subprocess.run(
-        [ffmpeg_binary(), "-nostdin", "-v", "error", "-ss", f"{at:.3f}", "-i", str(path)]
-        + ["-t", f"{seconds:.3f}", "-ac", "2", "-ar", str(RATE), "-f", "s16le", "pipe:1"],
+        [ffmpeg_binary(), "-nostdin", "-v", "error", "-ss", f"{at - warm:.3f}", "-i", str(path)]
+        + ["-t", f"{warm + seconds:.3f}", "-ac", "2", "-ar", str(RATE), "-f", "s16le", "pipe:1"],
         capture_output=True, timeout=60, check=True,
     ).stdout  # fmt: skip
-    return np.frombuffer(raw, "<i2").reshape(-1, 2).astype(np.float32) / 32768
+    piece = np.frombuffer(raw, "<i2").reshape(-1, 2).astype(np.float32) / 32768
+    return piece[round(warm * RATE) :]
 
 
 TAKES: dict[str, Take] = {}
@@ -647,7 +654,7 @@ def segment(
     sound = found.window(start, seconds, ask) if ask.sounds else None
     late = ask.sounds and sound is None
     burn = ask.subs if ask.burn else ask.voice if late and not ask.subs else ""
-    if ask.burn and found.reaches(start, lambda s: s.has(ask)) < min(
+    if ask.burn and ask.subs and found.reaches(start, lambda s: s.has(ask)) < min(
         start + seconds, found.media.duration
     ) - 0.05:  # fmt: skip
         late = True

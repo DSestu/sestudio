@@ -4,8 +4,8 @@ import type { VoicesState } from './api'
 const { getPreference, putPreference } = vi.hoisted(() => ({
   getPreference: vi.fn(async () => null as unknown), putPreference: vi.fn(async () => {}),
 }))
-vi.mock('./api', () => ({ getPreference, putPreference }))
-const { askOf, NO_VOICES, pickVoices, readAsk, realLanguages, voicesAsk, voicesLine, voicesPreference, writeAsk } = await import('./aiVoices')
+vi.mock('./api', () => ({ getPreference, putPreference, voicesState: vi.fn() }))
+const { askOf, castAsk, NO_VOICES, pickVoices, readAsk, realLanguages, voicesAsk, voicesLine, voicesPreference, writeAsk } = await import('./aiVoices')
 
 const ep = (number: number, more = {}) => ({
   number, title: '', embed_urls: {}, series_name: 'Loki', season: 1, poster_url: '', page_url: '', lang: 'vo', ...more,
@@ -71,4 +71,11 @@ describe('the line of state', () => {
     expect(voicesLine(NO_VOICES, state({}), 0)).toBe('')
     expect(voicesLine(ask, null, 0)).toBe('')
   })
+})
+
+it('asks a Chromecast for subtitles in the picture, a TV as the browser is', () => {
+  expect(castAsk('fr,0,en', 'chromecast')).toBe('fr,0,en,b')
+  expect(castAsk('fr,0,en', 'dlna')).toBe('fr,0,en')
+  expect(castAsk('', 'chromecast')).toBe('')
+  expect(readAsk('fr,0,en,b')).toEqual({ dub: 'fr', balance: 0, subs: 'en' })
 })

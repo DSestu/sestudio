@@ -259,6 +259,8 @@ export async function castToChromecast(
   subtitle = '',
   /** The video untouched, loaded instead if *url* cannot be. */
   plain: { url: string; mime: string } | null = null,
+  /** Whether its subtitles show from the start. */
+  captions = true,
 ): Promise<void> {
   onStep('Loading the Chromecast library…')
   const ok = await loadCast()
@@ -289,7 +291,7 @@ export async function castToChromecast(
     // Enable whichever the host marked default, else the first — the point of
     // sending them is that they show without hunting through the TV's menus.
     const wanted = subtitles.findIndex(s => s.default)
-    request.activeTrackIds = [(wanted === -1 ? 0 : wanted) + 1]
+    request.activeTrackIds = captions ? [(wanted === -1 ? 0 : wanted) + 1] : []
   }
   await loadOrPlain(session, request, plain)
 
