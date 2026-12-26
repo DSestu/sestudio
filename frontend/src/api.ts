@@ -1642,11 +1642,17 @@ export async function browseFolder(
   return res.json()
 }
 
-/** Everything on disk, grouped by title. Newest first. */
-export async function getDownloadedLibrary(): Promise<DownloadedTitle[]> {
+let lastListing: { text: string; titles: DownloadedTitle[] } = { text: '', titles: [] }
+
+/** Everything on disk, grouped by title, newest first: as last listed, while
+ *  `checking` says the disk is being read again. The same list as last time is
+ *  the same array, so asking again re-renders nothing. */
+export async function getDownloadedLibrary(): Promise<{ titles: DownloadedTitle[]; checking: boolean }> {
   const res = await fetch(`${BASE}/downloaded`)
-  if (!res.ok) return []
-  return res.json()
+  if (!res.ok) throw new Error(`Could not list the files (${res.status})`)
+  const text = await res.text()
+  if (text !== lastListing.text) lastListing = { text, titles: JSON.parse(text) }
+  return { titles: lastListing.titles, checking: res.headers.get('X-Listing') === 'checking' }
 }
 
 /** Playable URL for a downloaded file. Serves inline, with range support.

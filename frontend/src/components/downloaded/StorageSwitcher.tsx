@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import type { StorageInfo } from '../../api'
-import { useDownloadedLibrary } from '../../downloadedLibrary'
+import { useDownloadedChecking, useDownloadedLibrary } from '../../downloadedLibrary'
 import { splitPrivate } from '../../privateLists'
 import { UnlockedLabel } from '../private/LockButton'
 import {
@@ -35,7 +35,10 @@ export default function StorageSwitcher() {
   const choice = useStorageChoice()
   const titles = useDownloadedLibrary()
   const menu = useRef<HTMLDetailsElement>(null)
-  if (list.length < 2) return null
+  // Always there, so its text changing is read out.
+  const checking = useDownloadedChecking()
+  const note = <span role="status" className="text-xs text-base-content/50 whitespace-nowrap">{checking && 'Checking for new files'}</span>
+  if (list.length < 2) return checking ? note : null
 
   const counts = titleCounts(titles)
   const current = list.find(s => s.id === choice)
@@ -62,6 +65,7 @@ export default function StorageSwitcher() {
   )
 
   return (
+    <div className="flex max-md:flex-col md:items-center gap-x-3 gap-y-1">
     <details ref={menu} className="dropdown w-full md:w-auto">
       <summary
         className={`flex items-center gap-2 h-9 px-3 rounded-field bg-base-100/70 border border-primary/25 hover:border-primary/50 cursor-pointer list-none text-sm min-w-0 w-full md:w-auto md:max-w-md`}
@@ -98,5 +102,7 @@ export default function StorageSwitcher() {
         </li>
       </ul>
     </details>
+    {note}
+    </div>
   )
 }

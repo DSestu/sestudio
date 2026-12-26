@@ -299,7 +299,7 @@ class JobStore:
 
     def _improve(self, job: DownloadJob) -> None:
         """Make the improved file of a job whose original is here."""
-        from sestudio import downloaded, improve
+        from sestudio import improve, storage
 
         cancel = self._cancel_events.get(job.id)
         assert job.improve is not None and cancel is not None
@@ -309,7 +309,7 @@ class JobStore:
             notes = self._make(job, cancel)
             if notes is None or cancel.is_set():
                 return
-            downloaded.invalidate()
+            storage.wrote(job.output_path)
             with self._lock:
                 job.phase, job.eta, job.detail = "", "", ". ".join(notes)
             self._set_status(job.id, "done", progress=100.0)
@@ -416,6 +416,8 @@ class JobStore:
     def _fetch(self, job_id: str) -> bool:
         """Download a job's file. True once it is there: the job is then done,
         unless it is still to be improved."""
+        from sestudio import storage
+
         with self._lock:
             job = self._jobs.get(job_id)
             cancel_event = self._cancel_events.get(job_id)
@@ -491,6 +493,7 @@ class JobStore:
                     if j:
                         j.phase = ""
                         j.detail = ""
+                storage.wrote(job.output_path)
                 self._set_status(job_id, "done", progress=100.0)
                 if job.move_to:
                     self._move(job)
