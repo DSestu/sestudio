@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from sestudio import hls_encode
 from sestudio.downloaded import ffmpeg_binary
 from sestudio.voices import engine, sound
 from sestudio.voices.sound import Ask
@@ -195,7 +196,7 @@ def plain(tmp_path):
         [ffmpeg_binary(), "-v", "error", "-f", "lavfi", "-i", "color=black:s=320x180:r=24"]
         + ["-f", "lavfi", "-i", "sine=1000:r=44100", "-t", "6", "-c:v", "libx264"]
         + ["-pix_fmt", "yuv420p", "-bf", "0", "-c:a", "aac", "-output_ts_offset", "6"]
-        + ["-muxdelay", "0", "-muxpreload", "0", "-f", "mpegts", str(out)],
+        + ["-muxdelay", "0", "-muxpreload", "0", *hls_encode._TS_OUTPUT, str(out)],
         check=True,
     )  # fmt: skip
     return out

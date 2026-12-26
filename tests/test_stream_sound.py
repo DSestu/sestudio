@@ -28,6 +28,8 @@ def stream(request, tmp_path, monkeypatch):
         + ["-t", "30", "-c:v", "libx264", "-preset", "ultrafast", "-g", "96"]
         + ["-pix_fmt", "yuv420p", "-c:a", "aac", "-hls_time", "4"]
         + ["-hls_playlist_type", "vod", "-hls_segment_type", request.param]
+        # Named so the static ffmpeg can read it back (see hls_encode._TS_OUTPUT).
+        + hls_encode._TS_OUTPUT[:4]
         + [str(folder / "in.m3u8")],
         check=True,
     )  # fmt: skip
