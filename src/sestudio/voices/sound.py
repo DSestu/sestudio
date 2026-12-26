@@ -168,8 +168,9 @@ def write_sound(
     subprocess.run(
         [ffmpeg_binary(), "-nostdin", "-v", "error", *options, "-i", source, *cut]
         + ["-t", f"{seconds:.3f}", "-vn", "-sn"]
-        # Silence where the source has none, or all after it would be early.
-        + ["-af", "aresample=async=1:first_pts=0", "-ac", "2", "-ar", str(RATE)]
+        # Silence where the source has none, or all after it would be early, and
+        # past its end: a video's sound often ends before its picture.
+        + ["-af", "aresample=async=1:first_pts=0,apad", "-ac", "2", "-ar", str(RATE)]
         + ["-c:a", "pcm_s16le", "-y", str(to)],
         check=True, timeout=180, stdin=subprocess.DEVNULL, capture_output=True,
     )  # fmt: skip
