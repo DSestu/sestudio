@@ -6,9 +6,9 @@ import statistics
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter
 
-from sestudio import library, private, tmdb
+from sestudio import library, tmdb
 from sestudio.watchers import store as watcher_store
 from sestudio.catalogs import TtlCache, parallel
 
@@ -24,12 +24,14 @@ _AIRING = ("Returning Series", "In Production")
 _MIN_VF_SAMPLES = 2
 
 
-def _followed(with_private: bool = False) -> dict[str, dict[str, Any]]:
+def _followed() -> dict[str, dict[str, Any]]:
     """Series the user follows, by folded name: watched (not dismissed),
     watched for by a page watcher, or on the watchlist. Films (season 0) never
     have a next episode. Earlier sources win for page_url/source/lang, as what
-    the user actually played says most about the version they follow."""
-    snapshot = library.get_snapshot(with_private)
+    the user actually played says most about the version they follow. What was
+    watched from a private storage is left out, unlocked or not: every name here
+    is asked of TMDB (SPEC-media §8)."""
+    snapshot = library.get_snapshot()
     found: dict[str, dict[str, Any]] = {}
 
     def add(name: str, page_url: Any, source: Any, lang: Any, watcher_id=None):
@@ -117,8 +119,8 @@ def _vf_delay(findings: list[tuple[int, int, date]], air_dates: dict) -> int | N
     return round(statistics.median(delays)) if len(delays) >= _MIN_VF_SAMPLES else None
 
 
-def _upcoming(with_private: bool = False) -> list[dict[str, Any]]:
-    followed = list(_followed(with_private).values())
+def _upcoming() -> list[dict[str, Any]]:
+    followed = list(_followed().values())
     if not followed:
         return []
     # shortcut: only the latest 500 events are read, enough while they are pruned.
@@ -163,13 +165,13 @@ def _upcoming(with_private: bool = False) -> list[dict[str, Any]]:
 
 
 @router.get("/home/upcoming")
-async def upcoming(request: Request) -> dict[str, Any]:
+async def upcoming() -> dict[str, Any]:
     """Followed series' episodes airing in the next 7 days, for Home's agenda.
 
     TMDB is optional polish here, so a missing key or a TMDB outage yields an
     empty agenda rather than an error.
     """
-    return {"episodes": await asyncio.to_thread(_upcoming, private.session(request))}
+    return {"episodes": await asyncio.to_thread(_upcoming)}
 
 
 # --- For you ----------------------------------------------------------------- #
@@ -192,9 +194,9 @@ def _findable(rec: dict[str, Any], today: date) -> bool:
     )
 
 
-async def _compute(with_private: bool = False) -> dict[str, Any] | None:
+async def _compute() -> dict[str, Any] | None:
     """The groups, or None when there is nothing to seed them yet."""
-    snapshot = await asyncio.to_thread(library.get_snapshot, with_private)
+    snapshot = await asyncio.to_thread(library.get_snapshot)
     entries = sorted(
         snapshot["watch"].values(),
         key=lambda e: e.get("updatedAt") or 0,
@@ -268,14 +270,14 @@ async def _compute(with_private: bool = False) -> dict[str, Any] | None:
 
 
 @router.get("/home/foryou")
-async def for_you(request: Request) -> dict[str, Any]:
+async def for_you() -> dict[str, Any]:
     """Recommendations like the last titles watched, one group per title.
 
     Only TMDB is asked (and enrich caches it), so nothing is kept here: a
     title opens as a search, which is when the sites are first asked.
     """
     try:
-        result = await _compute(private.session(request))
+        result = await _compute()
     except tmdb.TmdbDisabled:
         return {"groups": []}
     except Exception as exc:  # noqa: BLE001 — an optional widget never 500s

@@ -418,7 +418,9 @@ def make_private(storage_id: str) -> dict[str, Any]:
         )
     if s["kind"] in (BRIDGED, YTMUSIC) or s.get("bridge") or s["roles"] != ["video"]:
         raise Invalid("Only a video-only storage can be private")
-    listing = [dataclasses.asdict(f) for f in _kept(storage_id)]
+    files = _kept(storage_id)
+    _drop_stills(storage_id, files)  # made in the clear: made again, sealed
+    listing = [dataclasses.asdict(f) for f in files]
     secret = vault.get(storage_id)
     rows = library.take_downloaded_files(storage_id)
     s["private"] = True
@@ -458,6 +460,7 @@ def make_public(storage_id: str) -> dict[str, Any]:
     s = get(storage_id, True)
     if not s.get("private"):
         raise Invalid(f"unknown storage: {storage_id}")
+    _drop_stills(storage_id, _kept(storage_id))
     store = pstore.load()
     listing = store["listings"].get(storage_id, [])
     secret = dict(store["secrets"].get(storage_id, {}))
@@ -555,11 +558,16 @@ def _bridge_close(s: dict[str, Any]) -> None:
 
 def _drop_listing(s: dict[str, Any]) -> None:
     """Nothing of theirs is kept after a disconnect (B16): the listing and the stills."""
+    _drop_stills(s["id"], _entry(s)["files"] or _kept(s["id"]))
+    _forget(s["id"])
+
+
+def _drop_stills(storage_id: str, files: list[Any]) -> None:
     from sestudio import tv_encode
 
-    files = _entry(s)["files"] or _kept(s["id"])
-    tv_encode.drop_thumbnails([(f"{s['id']}:{f.path}", f.mtime, f.size) for f in files])
-    _forget(s["id"])
+    tv_encode.drop_thumbnails(
+        [(f"{storage_id}:{f.path}", f.mtime, f.size) for f in files]
+    )
 
 
 def set_connected(storage_id: str, on: bool) -> dict[str, Any]:

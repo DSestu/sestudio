@@ -61,7 +61,7 @@ router = APIRouter()
 _THUMB_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="thumb")
 # What is being made right now, so a card that asks again while it waits does
 # not queue a second ffmpeg run for the same still.
-_THUMBS_PENDING: dict[str, Future[Path | None]] = {}
+_THUMBS_PENDING: dict[str, Future[bytes | None]] = {}
 
 
 def video_storages(private: bool = False) -> list[dict[str, Any]]:
@@ -191,7 +191,11 @@ def _listing(
         group["size"] += file.size
         group["mtime"] = max(group["mtime"], file.mtime)
 
+    hidden = storages.private_ids() if private else set()
     for group in groups.values():
+        # Known from private storages only: the pages ask nobody about its name.
+        if hidden.issuperset(group["storages"]):
+            group["private"] = True
         group["langs"].sort()
         # Whoever takes the first file that fits gets the version to play.
         group["files"].sort(
@@ -979,7 +983,7 @@ def get_downloaded_thumb(
     path: str = Query(...),
     storage_id: str = Query(storages.LOCAL, alias="storage"),
     private: bool = Depends(media_gate),
-) -> FileResponse:
+) -> Response:
     """A still from a stored file, for a title TMDB has no poster for.
 
     Generated in the background on first request and cached on disk from then
@@ -999,12 +1003,17 @@ def get_downloaded_thumb(
             detail="Still not made yet",
             headers={"Retry-After": "3", "Cache-Control": "no-store"},
         )
-    return FileResponse(
+    return Response(
         thumb,
         media_type="image/jpeg",
-        # Keyed on the file's mtime and size, so a hit is good until the file
-        # itself changes — at which point the key, and the URL, change too.
-        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+        # The browser keeps no picture of a private file: it would outlive the lock.
+        # Any other is good for a day: a new rule or a replaced file makes a new one
+        # under the same URL.
+        headers={
+            "Cache-Control": "no-store"
+            if pstore.holds(key)
+            else "public, max-age=86400"
+        },
     )
 
 
