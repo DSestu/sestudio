@@ -666,7 +666,7 @@ def segment(
     if sound is None and not lines:
         return plain
     tag = hashlib.sha1(
-        f"{ask.voice}|{ask.balance}|{[(x['a'], x[burn]) for x in lines]}"
+        f"2|{ask.voice}|{ask.balance}|{[(x['a'], x[burn]) for x in lines]}"
         f"|{[s.said for s in found.spans if s.b > start and s.a < start + seconds]}".encode()
     ).hexdigest()[:12]
     out = plain.with_name(f"{plain.stem}-v{tag}.ts")
@@ -698,7 +698,10 @@ def segment(
             command += ["-bf", "0"]
         else:
             command += ["-c:v", "copy"]
-        command += ["-c:a", *(["copy"] if sound is None else ["aac", "-b:a", "160k"])]
+        if sound is None:
+            command += ["-c:a", "copy"]
+        else:
+            command += ["-c:a", "aac", "-b:a", "160k", *_like(plain)]
         command += tail
         subprocess.run(
             command, input=sound, capture_output=True, check=True, timeout=60
@@ -712,6 +715,17 @@ def segment(
         for left in (tmp, titles):
             with contextlib.suppress(OSError):
                 left.unlink(missing_ok=True)
+
+
+def _like(plain: Path) -> list[str]:
+    """The sample rate and channels of *plain*'s sound, for one that takes its
+    place: hls.js plays all of a stream at the rate it began with."""
+    report = subprocess.run(
+        [ffmpeg_binary(), "-nostdin", "-hide_banner", "-i", str(plain)],
+        capture_output=True, text=True, errors="replace", timeout=15,
+    ).stderr  # fmt: skip
+    found = re.search(r"Audio: .*?(\d+) Hz, (mono|stereo)", report)
+    return ["-ar", found[1], "-ac", "1" if found[2] == "mono" else "2"] if found else []
 
 
 def _escaped(path: Path) -> str:
