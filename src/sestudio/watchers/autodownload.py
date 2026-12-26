@@ -4,12 +4,15 @@ import asyncio
 import logging
 from typing import Any
 
+from sestudio import library
 from sestudio.watchers import store as watcher_store
 from sestudio.config import AppConfig, load_config
 from sestudio.models import Episode
 from sestudio.sites import site_for
 from sestudio.sites.base import ContentSite
 from sestudio.watchers.models import Watcher
+from sestudio.voices.sound import Ask
+from sestudio.web import voices
 from sestudio.web.download_service import DownloadSpec, queue_download
 from sestudio.web.worker import JobStore
 
@@ -51,6 +54,34 @@ def _spec_for(
     )
 
 
+def _speaks(lang: str, dub: str) -> bool:
+    """Whether an episode listed as *lang* is spoken in *dub* already."""
+    return (
+        lang.lower() in {"fr": ("vf", "vff", "vfq", "truefrench"), "en": ("en",)}[dub]
+    )
+
+
+def _dub_of(events: list[dict[str, Any]], watcher: Watcher, cfg: AppConfig) -> str:
+    """The AI dub the series is watched with, when its new episodes are to be
+    prepared by themselves; "" otherwise."""
+    if not cfg.ai_prepare_new or watcher.kind == "channel" or not events:
+        return ""
+    name = str((events[0].get("data") or {}).get("series_name") or watcher.label)
+    ask = voices.allowed(Ask.read(str(library.get_pref(voices.preference(name)) or "")))
+    return ask.voice if ask else ""
+
+
+def _one_each(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One of *events* for each episode, where one came in several languages:
+    these are fetched only for their dub. One in the original's voices first."""
+    first: dict[Any, dict[str, Any]] = {}
+    for event in sorted(
+        events, key=lambda e: str((e.get("data") or {}).get("lang")).lower() == "vf"
+    ):
+        first.setdefault((event.get("data") or {}).get("number"), event)
+    return list(first.values())
+
+
 async def auto_download(
     watcher: Watcher,
     events: list[dict[str, Any]],
@@ -66,7 +97,9 @@ async def auto_download(
     rather than un-seen: re-notifying every hour is worse than a download the row
     invites you to retry.
     """
-    if not watcher.auto_download:
+    cfg = cfg or load_config()
+    dub = _dub_of(events, watcher, cfg)
+    if not watcher.auto_download and not dub:
         return 0
     if watcher.kind == "channel":
         return await _queue_videos(watcher, events, store=store, sites=sites, cfg=cfg)
@@ -79,7 +112,8 @@ async def auto_download(
     if not downloadable:
         return 0
 
-    cfg = cfg or load_config()
+    if not watcher.auto_download:
+        downloadable = _one_each(downloadable)
     page_url = str((downloadable[0].get("data") or {}).get("page_url") or "")
     source = str(watcher.config.get("source") or "") or None
     try:
@@ -117,6 +151,8 @@ async def auto_download(
         if spec is None:
             _mark(event, None, "error")
             continue
+        if dub and not _speaks(lang, dub):
+            spec.prepare = (dub,)
         queued += await _queue(watcher, event, spec, store=store, sites=sites, cfg=cfg)
 
     if queued:

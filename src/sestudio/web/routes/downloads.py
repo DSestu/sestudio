@@ -4,7 +4,7 @@ import asyncio
 import logging
 import urllib.parse
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
@@ -24,6 +24,7 @@ from sestudio.web.download_service import (
     episode_path,
     improved_name,
     improved_path,
+    is_prepared,
     on_disk,
     queue_download,
 )
@@ -69,12 +70,15 @@ class DownloadRequest(BaseModel):
     improve: ImproveRequest | None = None
     # The video already on disk, as `/downloaded` names it: improved from there.
     original: str = ""
+    # The AI voices and subtitles to make of it once it is here (`voices.PARTS`).
+    prepare: list[Literal["fr", "en", "subs_fr", "subs_en", "apart"]] = []
 
     def to_spec(self) -> DownloadSpec:
         asked = self.improve
         return DownloadSpec(
-            **self.model_dump(exclude={"improve"}),
+            **self.model_dump(exclude={"improve", "prepare"}),
             improve=(asked.fps, asked.height) if asked else None,
+            prepare=tuple(self.prepare),
         )
 
 
@@ -104,6 +108,8 @@ def _job_to_dict(job: DownloadJob) -> dict[str, Any]:
             if job.improve
             else None
         ),
+        # Its AI voices are made too: the video can be watched before they are.
+        "prepare": bool(job.prepare),
     }
 
 
@@ -230,6 +236,14 @@ async def check_downloads(items: list[DownloadRequest], request: Request) -> lis
         existing: list[str] = []
         for item in items:
             spec = item.to_spec()
+            if spec.prepare:
+                try:
+                    here = on_disk(spec, sites, cfg, live)
+                except NoOriginal:
+                    continue
+                if here and is_prepared(spec, here):
+                    existing.append(item.episode_name)
+                continue
             if spec.original and not spec.improve and not spec.embed_url:
                 existing.append(item.episode_name)  # only on disk: nothing to fetch
                 continue
@@ -294,7 +308,7 @@ async def post_downloads(
     # shares — one path for resolution, paths, metadata and the skip check.
     # Improving files that are here resolves nothing: one by one, so that they are
     # made in the order asked.
-    here = all(i.improve and i.original for i in items)
+    here = all((i.improve or i.prepare) and i.original for i in items)
     gate = asyncio.Semaphore(1 if here else 4)
 
     async def queue(item: DownloadRequest) -> Any:

@@ -17,7 +17,9 @@ from sestudio.downloader import audio_file
 from sestudio.models import StreamSource, sanitize_path_component
 from sestudio.providers.base import ProviderError
 from sestudio.sites import ContentSite, SiteError, StreamCandidate, site_for
-from sestudio.web.worker import DownloadJob, Improve, JobStore
+from sestudio.voices import kept, sound
+from sestudio.web import voices
+from sestudio.web.worker import DownloadJob, Improve, JobStore, Prepare
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +56,8 @@ class DownloadSpec:
     improve: tuple[int, int] | None = None
     # The video on disk already, by its key in the listing: improved from there.
     original: str = ""
+    # Which AI voices and subtitles to make of it (`voices.PARTS`), once it is here.
+    prepare: tuple[str, ...] = ()
 
 
 @dataclass
@@ -294,6 +298,55 @@ def _queue_from_disk(
     return QueueResult(spec.episode_name, "queued", job=job)
 
 
+def _prepared_by(
+    spec: DownloadSpec, target: dict, rel: str, here: bool
+) -> Prepare | None:
+    """The AI voices to make of the file *rel* of *target*."""
+    if not spec.prepare:
+        return None
+
+    def media() -> Any:
+        from sestudio.web.routes.downloaded import _resolved, media_key
+
+        file = _resolved(rel, target["id"], True)
+        return voices.stored(file, media_key(target["id"], rel), 0)
+
+    return Prepare(voices.preparable(spec.prepare), media, here)
+
+
+def is_prepared(spec: DownloadSpec, found: tuple[dict, str, Any]) -> bool:
+    """Whether all that is to be prepared of a video on disk is there."""
+    from sestudio.web.routes.downloaded import media_key
+
+    target, rel, file = found
+    at = kept.beside(file, media_key(target["id"], rel))
+    return all(sound.is_kept(at, ask) for ask in voices.preparable(spec.prepare))
+
+
+def _prepare_from_disk(
+    spec: DownloadSpec, found: tuple[dict, str, Any], store: JobStore
+) -> QueueResult:
+    """Queue making the AI voices of a video that is on disk already."""
+    target, rel, file = found
+    prepare = _prepared_by(spec, target, rel, True)
+    # Named by its storage's own path, a server's too: one at a time for each.
+    out = file if isinstance(file, Path) else Path(target["id"], *Path(rel).parts)
+    if is_prepared(spec, found) or _writing(store, out):
+        return QueueResult(spec.episode_name, "skipped")
+    job = store.submit(
+        StreamSource(url="", referer="", provider=""),
+        out,
+        file.name,
+        site_id=spec.source,
+        series=spec.series_name,
+        season=spec.season,
+        poster_url=spec.poster_url,
+        storage_id=target["id"],
+        prepare=prepare,
+    )
+    return QueueResult(spec.episode_name, "queued", job=job)
+
+
 def _writing(store: JobStore, path: Path) -> bool:
     """Whether a job under way is to write *path*. Two watchers can cover the same
     title, and the user can queue one a watcher is fetching."""
@@ -319,13 +372,17 @@ async def queue_download(
     interactive download. *live*: private storages may be read from.
     """
     cfg = cfg or load_config()
-    if spec.improve:
+    if spec.prepare and not voices.preparable(spec.prepare):
+        why = "AI voices are off in Settings, or not set up yet"
+        return QueueResult(spec.episode_name, "error", error=why)
+    if spec.improve or spec.prepare:
         try:
             found = await asyncio.to_thread(on_disk, spec, sites, cfg, live)
         except NoOriginal as exc:
             return QueueResult(spec.episode_name, "error", error=str(exc))
         if found:
-            return await asyncio.to_thread(_queue_from_disk, spec, found, store)
+            queue = _queue_from_disk if spec.improve else _prepare_from_disk
+            return await asyncio.to_thread(queue, spec, found, store)
     site = site_for(sites, spec.source)
     # What logs say: a private download names no title, path or storage id.
     name = private.short(spec.storage) if spec.storage else spec.episode_name
@@ -444,5 +501,10 @@ async def queue_download(
         move_to=move_to,
         storage_id=spec.storage,
         improve=improve,
+        prepare=None
+        if improve or spec.to_device
+        else _prepared_by(
+            spec, target, out_path.relative_to(target["path"]).as_posix(), False
+        ),
     )
     return QueueResult(spec.episode_name, "queued", job=job)

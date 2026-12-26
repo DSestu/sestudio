@@ -11,6 +11,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from fastapi import FastAPI
 
+from sestudio.config import load_config
 from sestudio.watchers import store as watcher_store
 from sestudio.sites import site_for
 from sestudio.sites.base import ContentSite, SiteError
@@ -237,7 +238,8 @@ async def maybe_auto_download(
     """
     if not outcome.events:
         return
-    if watcher.auto_download:
+    # Without auto-download, for series whose new episodes are dubbed ahead.
+    if watcher.auto_download or load_config().ai_prepare_new:
         try:
             await auto_download(
                 watcher,

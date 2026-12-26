@@ -27,6 +27,7 @@ from sestudio import tv_encode
 from sestudio import remotefs
 from sestudio import transfers
 from sestudio import storage as storages
+from sestudio.voices import kept
 from sestudio.voices.sound import Ask
 from sestudio.web import ptoken, voices
 from sestudio.web.ranged import ranged
@@ -1005,8 +1006,16 @@ async def delete_downloaded_file(
         raise HTTPException(
             status_code=403, detail="Files on another sestudio are read only here"
         )
-    await asyncio.to_thread(target.unlink)
-    await asyncio.to_thread(library.delete_downloaded_file, media_key(storage_id, path))
+    key = media_key(storage_id, path)
+
+    def delete() -> None:
+        made = kept.places(target, key)
+        names = [kept.name_of(target, key, i) for i in range(len(made))]
+        target.unlink()
+        kept.forget(made, names)
+        library.delete_downloaded_file(key)
+
+    await asyncio.to_thread(delete)
     downloaded.invalidate()
     return {"status": "ok"}
 

@@ -24,6 +24,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from sestudio import downloaded, errors, library, private, remotefs, storage
+from sestudio.voices import kept
 
 logger = logging.getLogger(__name__)
 
@@ -531,6 +532,7 @@ def _run_job(job: Transfer) -> None:
             src = storage.get(sid, True)
             source = _opener(src, rel)
             target = _opener(dest, item.dest)
+            voiced = kept.places(source, item.source)
             if _exists(target):
                 if job.on_conflict == "skip":
                     item.status, item.error = "skipped", "already there"
@@ -555,6 +557,7 @@ def _run_job(job: Transfer) -> None:
             if cancelled:
                 break  # the source stays whole
             new_key = _key(job.to, _relative(dest, target))
+            kept.follow(voiced, target, new_key, job.mode == "move")
             meta = library.downloaded_files(True).get(item.source)
             if meta:
                 library.set_downloaded_file(new_key, meta)
