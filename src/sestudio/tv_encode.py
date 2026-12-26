@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-import os
 import subprocess
-import threading
 from pathlib import Path
 
 from sestudio import downloaded, hls_encode, interpolate, private
@@ -13,6 +11,7 @@ from sestudio.config import config_dir
 from sestudio.downloaded import StreamProbe, Track
 from sestudio.media import ffmpeg_binary
 from sestudio.remotefs import media_input
+from sestudio.util import write_bytes_atomic
 
 
 #: What the TV stream is sent as. MPEG-TS is the one container every DLNA TV
@@ -295,43 +294,52 @@ def tv_fps(fps: int, source_fps: float, rung: int = 0) -> tuple[int, bool]:
     return fps, bool(fps and fps > source_fps)
 
 
+#: Which frame a still is: part of its name, so a new rule makes new ones.
+_STILL_RULE = "v2"
+
+
 def _thumb_dir() -> Path:
     return config_dir() / "thumbs"
 
 
-def _thumb_path(file: Path, relative: str) -> Path | None:
-    """Where the still for *file* lives, made or not; None if the file is gone.
+def _still_path(relative: str, mtime: float, size: int) -> Path:
+    """Where the still of a file lives, made or not.
 
     Keyed on the file's path, size and mtime, so replacing a file makes a new
-    still and nothing has to be invalidated by hand.
+    still and nothing has to be invalidated by hand. One of a private file is a
+    picture of it: it is kept sealed (SPEC-media §8).
     """
-    try:
-        stat = file.stat()
-    except OSError:
-        return None
-    key = hashlib.sha1(
-        f"{private.cache_key(relative)}|{int(stat.st_mtime)}|{stat.st_size}".encode()
-    ).hexdigest()
-    return _thumb_dir() / f"{key}.jpg"
+    key = f"{private.cache_key(relative)}|{int(mtime)}|{size}"
+    ending = "bin" if private.holds(relative) else "jpg"
+    name = hashlib.sha1(key.encode()).hexdigest()
+    return _thumb_dir() / f"{name}.{_STILL_RULE}.{ending}"
 
 
 def drop_thumbnails(files: list[tuple[str, float, int]]) -> None:
     """Delete the stills of *files* (``(key, mtime, size)``), made or not: what a
     disconnected share leaves behind (SPEC-storage §10, B16)."""
     for relative, mtime, size in files:
-        key = hashlib.sha1(f"{relative}|{int(mtime)}|{size}".encode()).hexdigest()
-        (_thumb_dir() / f"{key}.jpg").unlink(missing_ok=True)
+        _still_path(relative, mtime, size).unlink(missing_ok=True)
 
 
-def cached_thumbnail(file: Path, relative: str) -> Path | None:
+def drop_old_stills() -> None:
+    """Delete the stills another rule made: nothing asks for them any more."""
+    for still in _thumb_dir().glob("*"):
+        if f".{_STILL_RULE}." not in still.name:
+            still.unlink(missing_ok=True)
+
+
+def cached_thumbnail(file: Path, relative: str) -> bytes | None:
     """The still for *file* if it has already been made, else None. No ffmpeg."""
-    out = _thumb_path(file, relative)
-    if out is not None and out.is_file() and out.stat().st_size > 0:
-        return out
-    return None
+    try:
+        stat = file.stat()
+        blob = _still_path(relative, stat.st_mtime, stat.st_size).read_bytes()
+        return private.open_bytes(blob) if private.holds(relative) else blob
+    except (OSError, private.Unreadable):
+        return None
 
 
-def thumbnail(file: Path, relative: str) -> Path | None:
+def thumbnail(file: Path, relative: str) -> bytes | None:
     """A cached still from *file*, or None when one cannot be made.
 
     Most of a personal collection is not on TMDB — a rip with an odd name, a
@@ -339,60 +347,35 @@ def thumbnail(file: Path, relative: str) -> Path | None:
     poor shelf. A frame from the file itself is always available and always
     right, so it stands in wherever a real poster is missing.
     """
-    out = _thumb_path(file, relative)
-    if out is None:
-        return None
-    if out.is_file() and out.stat().st_size > 0:
-        return out
-    key = out.stem
-
+    if made := cached_thumbnail(file, relative):
+        return made
     try:
+        stat = file.stat()
         binary = ffmpeg_binary()
-    except RuntimeError:
-        return None  # no ffmpeg — the shelf falls back to a blank poster
-    out.parent.mkdir(parents=True, exist_ok=True)
+    except (OSError, RuntimeError):
+        return None  # gone, or no ffmpeg — the shelf falls back to a blank poster
 
-    # Two minutes in avoids studio logos and black cold-opens; a short file has
-    # nothing there, so a five-second seek is tried before giving up.
-    for offset in ("120", "5"):
-        # Written aside and moved into place: several cards asking for the same
-        # still at once should waste work at worst, never serve a torn file.
-        # Keeps the .jpg on the end: ffmpeg picks its encoder from the output
-        # extension, and a bare .tmp leaves it with nothing to choose.
-        tmp = out.with_name(f"{key}.{os.getpid()}.{threading.get_ident()}.tmp.jpg")
-        command = [
-            binary,
-            "-nostdin",
-            "-loglevel",
-            "error",
-            # Before -i, so the seek is by keyframe and costs the same on a 40GB
-            # file as on a small one.
-            "-ss",
-            offset,
-            "-i",
-            media_input(file),
-            "-frames:v",
-            "1",
-            "-vf",
-            "scale=400:-2",
-            "-q:v",
-            "5",
-            "-y",
-            str(tmp),
-        ]
+    # One third in: past the logos and the cold open, before the end is told.
+    # A length nobody can read falls back to two minutes, then five seconds.
+    length = downloaded.duration_of(file)
+    for offset in [length / 3] if length else [120, 5]:
         try:
-            subprocess.run(
-                command,
-                timeout=30,
-                check=False,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-            if tmp.is_file() and tmp.stat().st_size > 0:
-                os.replace(tmp, out)
-                return out
+            # Read from a pipe: a private frame never touches the disk in the clear.
+            # -ss before -i, so the seek is by keyframe and costs the same on a 40GB
+            # file as on a small one.
+            image = subprocess.run(
+                [binary, "-nostdin", "-loglevel", "error", "-ss", f"{offset:.2f}",
+                 "-i", media_input(file), "-frames:v", "1", "-vf", "scale=400:-2",
+                 "-q:v", "5", "-c:v", "mjpeg", "-f", "image2pipe", "-"],
+                timeout=30, check=False, stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            ).stdout  # fmt: skip
         except (OSError, subprocess.SubprocessError):
             return None
-        finally:
-            tmp.unlink(missing_ok=True)
+        if image:
+            out = _still_path(relative, stat.st_mtime, stat.st_size)
+            write_bytes_atomic(
+                out, private.seal_bytes(image) if private.holds(relative) else image
+            )
+            return image
     return None

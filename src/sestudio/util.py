@@ -10,7 +10,12 @@ from typing import Any
 def write_json_atomic(
     path: Path, obj: Any, *, mode: int | None = None, indent: int | None = None
 ) -> None:
-    """Write *obj* as JSON so a reader or a crash sees the old file or the new one.
+    """`write_bytes_atomic`, for *obj* as JSON."""
+    write_bytes_atomic(path, json.dumps(obj, indent=indent).encode(), mode=mode)
+
+
+def write_bytes_atomic(path: Path, data: bytes, *, mode: int | None = None) -> None:
+    """Write *data* so a reader or a crash sees the old file or the new one.
 
     The temp name is unique per process and thread, so two writers never share
     one; the data is fsynced before ``os.replace`` swaps it in. *mode* is applied
@@ -21,8 +26,8 @@ def write_json_atomic(
     tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     try:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode or 0o666)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(obj, f, indent=indent)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, path)
