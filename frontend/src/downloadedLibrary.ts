@@ -199,6 +199,10 @@ export function versionOf(param: string | undefined): Version | null {
   return fps ? { ai_fps: Number(fps), height: Number(height) } : null
 }
 
+/** Whether the watch page, given *file*'s number, language and version, plays that very file. */
+export const playsAs = (title: DownloadedTitle, file: DownloadedFile): boolean =>
+  fileFor([title], title.series, title.season, file.number, file.lang, versionOf(versionParam(title, file)))?.path === file.path
+
 /** The original of a video on disk: what an improved one is made from. Its own
  *  language first, and a version only when the original is gone. */
 export function originalFor(

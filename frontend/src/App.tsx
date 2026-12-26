@@ -12,6 +12,7 @@ import NowCastingBar from './components/cast/NowCastingBar'
 import MusicPlayer from './components/music/MusicPlayer'
 import MiniPlayer from './components/watch/MiniPlayer'
 import DownloadedLibrary from './components/downloaded/DownloadedLibrary'
+import WatchMode from './components/media/WatchMode'
 import { hydrateLibrary } from './hydrateLibrary'
 import { DocumentPiPPortal } from './documentPiP'
 import { usePiPWindow } from './pipSession'
@@ -42,7 +43,9 @@ import WatchView from './views/WatchView'
 import LanWarningModal from './components/LanWarningModal'
 import { isLoopback, useServerLan } from './serverLan'
 import { useActiveServerWatch } from './servers'
-import { versionParam } from './downloadedLibrary'
+import { playsAs, versionParam } from './downloadedLibrary'
+import { fileProgressIn, pickUp } from './mediaItems'
+import { watchSnapshot } from './watchState'
 
 type WatchFields = Record<string, string | number | undefined>
 
@@ -246,7 +249,13 @@ export default function App() {
 
   /** Open a downloaded title on its own page, so the full episode list and the
    *  language switcher come with it; the local copy is preferred there. */
-  function openDownloadedTitle(title: DownloadedTitle, file?: DownloadedFile) {
+  function openDownloadedTitle(title: DownloadedTitle, picked?: DownloadedFile) {
+    // With no file picked, where it was left: the first episode only when it is new.
+    const file = picked ?? pickUp(
+      [...title.files].sort((a, b) => a.number - b.number), f => fileProgressIn({ title, file: f }, watchSnapshot()))
+    // The watch page knows a file by its number, language and version. One that shares
+    // all three with another (extras with no number, a second copy) plays in its folder.
+    if (picked && !title.page_url && !playsAs(title, picked)) { playInFolder(picked); return }
     // A title downloaded before its page was recorded has no site page to go
     // back to, so it opens on a stand-in URL the season is built from the files
     // for. Either way this is the ordinary watch route: same episode list, same
@@ -265,6 +274,9 @@ export default function App() {
     })
   }
 
+  /** Play one file with its folder as the season. */
+  const playInFolder = (file: DownloadedFile) =>
+    openFolderSeason(file.storage ?? 'local', folderOf(file.rel ?? file.path), { file: file.rel ?? file.path })
   /** Play a folder as one season (docs/SPEC-browse-only.md). With `file`, it opens
    *  at that file (its path in the storage): the season is only listed once the
    *  watch page loads, so the file travels as `f` and becomes an episode number there. */
@@ -396,10 +408,17 @@ export default function App() {
             onCancel={downloads.cancel}
             onClearHistory={downloads.clear}
             onNavigate={navigate}
+            watch={
+              <WatchMode
+                onPlay={openDownloadedTitle}
+                onPlayFile={playInFolder}
+                onPlayFolder={(storage, path, shuffle) => openFolderSeason(storage, path, { shuffle })}
+              />
+            }
             downloadedLibrary={
               <DownloadedLibrary
                 onOpenTitle={openDownloadedTitle}
-                onPlayFile={file => openFolderSeason(file.storage ?? 'local', folderOf(file.rel ?? file.path), { file: file.rel ?? file.path })}
+                onPlayFile={playInFolder}
                 onPlayFolder={(storage, path, shuffle) => openFolderSeason(storage, path, { shuffle })}
                 settings={settings}
                 onUpdateSettings={updateSettings}

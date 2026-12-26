@@ -7,7 +7,7 @@ import RatingBadge from './RatingBadge'
  *  cache-buster, so the shelf fills in as each one lands. Other posters (TMDB)
  *  fail for good and are left alone. */
 const THUMB_RETRIES = 6
-function Poster({ url }: { url: string }) {
+export function Poster({ url, className = 'w-full aspect-[2/3]' }: { url: string; className?: string }) {
   const [attempt, setAttempt] = useState(0)
   const retryable = url.includes('/downloaded/thumb')
   return (
@@ -15,7 +15,7 @@ function Poster({ url }: { url: string }) {
       src={attempt ? `${url}&r=${attempt}` : url}
       alt=""
       loading="lazy"
-      className="w-full aspect-[2/3] object-cover"
+      className={`${className} object-cover`}
       onError={() => {
         if (!retryable || attempt >= THUMB_RETRIES) return
         window.setTimeout(() => setAttempt(attempt + 1), 3000 * (attempt + 1))
@@ -33,6 +33,8 @@ export interface MediaCardItem {
   /** TMDB genres — the first two render as muted text under the caption. */
   genres?: string[]
   poster_url: string
+  /** The artwork is a 16:9 frame of the video, not a 2:3 poster. */
+  wide?: boolean
   /** Marks what kind of thing the card is, over the artwork's top-left corner.
    *  The downloaded shelf uses it to tell a folder from a file. */
   badge?: ReactNode
@@ -141,9 +143,9 @@ export default function MediaCard({ item, removeContext, selection }: Props) {
           }`}
         >
           {item.poster_url ? (
-            <div className={item.away ? 'grayscale brightness-50' : undefined}><Poster url={item.poster_url} /></div>
+            <div className={item.away ? 'grayscale brightness-50' : undefined}><Poster url={item.poster_url} className={item.wide ? 'w-full aspect-video' : undefined} /></div>
           ) : (
-            <div className="w-full aspect-[2/3] bg-base-300 flex items-center justify-center text-base-content/30 text-3xl">
+            <div className={`w-full ${item.wide ? 'aspect-video' : 'aspect-[2/3]'} bg-base-300 flex items-center justify-center text-base-content/30 text-3xl`}>
               ?
             </div>
           )}
