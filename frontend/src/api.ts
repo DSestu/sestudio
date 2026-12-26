@@ -793,6 +793,8 @@ export interface VoicesState {
   /** The AI subtitles, when they changed since those *have* names. */
   lines_at?: string
   lines?: { a: number; b: number; text: string }[]
+  /** To a page made of its lines: from when to when it was listened to. */
+  read?: Span[]
   /** When people speak, from just before the position to half a minute after:
    *  whether the sound and the subtitle asked for are made, and whether the
    *  player was sent it without. Missing from an older server. */
@@ -801,8 +803,47 @@ export interface VoicesState {
 
 export interface Phrase { a: number; b: number; dub: boolean; sub: boolean; late: boolean }
 
+/** From when to when, in seconds. */
+export type Span = [number, number]
+
+/** What is said in an audio file: who speaks, and in what languages it is written. */
+export interface Said { a: number; b: number; who: number; src?: string; fr?: string; en?: string }
+
+/** What was heard so far in an audio file (docs/SPEC-media-listen.md §8). */
+export interface Heard { duration: number; language: string | null; read: Span[]; lines: Said[] }
+
+/** The same, reduced to its ribbon: a string of digits per voice, the first heard first. */
+export interface RibbonFile { path: string; duration: number; language: string | null; read: Span[]; voices: string[] }
+
+async function listenGet<T>(what: string, storage: string, path: string): Promise<T> {
+  const res = await fetch(`${BASE}/voices/${what}?${new URLSearchParams({ storage, path })}`)
+  if (!res.ok) throw new Error(`Could not read what is said (${res.status})`)
+  return res.json()
+}
+export const heardIn = (storage: string, path: string) => listenGet<Heard>('lines', storage, path)
+/** The audio files of a folder, with their ribbons. */
+export const ribbonsOf = async (storage: string, path: string) =>
+  (await listenGet<{ files: RibbonFile[] }>('ribbons', storage, path)).files
+/** How loud a file is all along, 0 to 9; '' when it cannot be read. */
+export const shapeOf = async (storage: string, path: string) =>
+  (await listenGet<{ shape: string }>('shape', storage, path)).shape
+
+/** The sound alone of the file known as *path*, with the voices *ask* wants: its own
+ *  where they are not made yet, and all along with none asked. */
+export const voicedUrl = (path: string, ask: string): string =>
+  `${BASE}/downloaded/voiced.wav?${new URLSearchParams({ path, ask })}`
+
 /** Say where a video plays and which AI voices it is to have; null when the
  *  server does not answer. */
+export async function voicesState(ask: {
+  url: string
+  position: number
+  ask: string
+  playing: boolean
+  have?: string
+  /** The page is made of its lines: each with its voice and all its languages. */
+  reading: true
+}): Promise<(Omit<VoicesState, 'lines'> & { lines?: Said[] }) | null>
 export async function voicesState(ask: {
   url: string
   position: number
@@ -813,7 +854,8 @@ export async function voicesState(ask: {
   playing: boolean
   captions?: { url: string; lang: string; label: string }[]
   have?: string
-}): Promise<VoicesState | null> {
+}): Promise<VoicesState | null>
+export async function voicesState(ask: object): Promise<unknown> {
   try {
     const res = await fetch(`${BASE}/voices/state`, {
       method: 'POST',
@@ -1425,7 +1467,7 @@ export async function batchLibrary(batch: LibraryBatch): Promise<void> {
 }
 
 export type PreferenceKey = 'player' | 'playlist_collapsed' | 'library_layout' | 'check_sources'
-  | `ai_voices:${string}`
+  | `ai_voices:${string}` | `listen:${string}`
 
 /** One preference, null when it was never set. */
 export async function getPreference(key: PreferenceKey): Promise<unknown> {

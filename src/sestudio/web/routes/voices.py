@@ -194,6 +194,7 @@ async def voices_state(body: StateRequest, request: Request) -> dict[str, Any]:
         )
         if body.reading:
             lines = take.lines()
+            state["read"] = listen.heard(take)
             at = "-".join(str(sum(g in x for x in lines)) for g in ("src", *sound.DUBS))
             state["lines_at"] = at
             if at != body.have:

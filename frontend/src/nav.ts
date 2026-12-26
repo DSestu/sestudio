@@ -12,13 +12,14 @@ export function navTabs(): Tab[] {
 /**
  * All routable views. `watch` is reachable only by opening a title, `settings`
  * only from the settings control, `person` only from a cast/director credit,
- * `channel` only from a YouTube or Twitch video, `creators` from Discover —
+ * `channel` only from a YouTube or Twitch video, `creators` from Discover,
+ * `listen` from an audio file of Media —
  * none takes a slot in the nav. `lab/music` needs the server's lab flag, see
  * gateRoute.
  */
-export type View = Tab | 'watch' | 'settings' | 'person' | 'channel' | 'creators' | 'lab/music'
+export type View = Tab | 'watch' | 'settings' | 'person' | 'channel' | 'creators' | 'listen' | 'lab/music'
 
-const VIEWS: readonly string[] = [...TABS, 'watch', 'settings', 'person', 'channel', 'creators', 'lab/music']
+const VIEWS: readonly string[] = [...TABS, 'watch', 'settings', 'person', 'channel', 'creators', 'listen', 'lab/music']
 
 /** A lab route without the lab flag is an unknown route: it lands on home. */
 export function gateRoute(route: Route, lab: boolean): Route {

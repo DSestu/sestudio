@@ -1,6 +1,7 @@
 import { type FocusEvent, type HTMLAttributes, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CatalogInfo } from '../api'
 import { useBrowserSession } from '../playbackSession'
+import { useListening } from '../listenPlayer'
 import { useCastState } from '../cast'
 import { useDlnaState } from '../dlnaControl'
 import { navTabs, type Tab, type View } from '../nav'
@@ -88,7 +89,8 @@ export default function AppShell({ view, onNavigate, downloadBadge = 0, unreadBa
   // Same signal the mini-player shows on, so the dock squares off exactly when
   // the strip sits on it.
   const browserSession = useBrowserSession()
-  const miniActive = view !== 'watch' && browserSession !== null
+  const heard = useListening()
+  const miniActive = (view !== 'watch' && browserSession !== null) || (view !== 'listen' && !!heard && !heard.away)
   const bottomBar = castConnected || dlnaConnected || miniActive
   const phoneStrip = usePhoneStripShown()
   // While the library is selecting, its action bar takes the tab bar's slot
@@ -408,7 +410,7 @@ function RailNav({ tabs, view, onNavigate, badgeFor, discoverProps }: {
   discoverProps: HTMLAttributes<HTMLDivElement>
 }) {
   // Creators and channels are reached through Discover, so it stays lit there.
-  const active = view === 'creators' || view === 'channel' ? 'search' : tabs.find(id => id === view)
+  const active = view === 'creators' || view === 'channel' ? 'search' : view === 'listen' ? 'media' : tabs.find(id => id === view)
   const icons = useRef<Partial<Record<Tab, HTMLSpanElement | null>>>({})
   const pill = useRef<HTMLSpanElement>(null)
   const placed = useRef(false)
