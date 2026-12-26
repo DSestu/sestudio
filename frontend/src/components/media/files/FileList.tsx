@@ -1,21 +1,16 @@
-import { useRef, useSyncExternalStore } from 'react'
+import { useCallback } from 'react'
 import { downloadedFileUrl, downloadedThumbUrl } from '../../../api'
 import { fmtSize } from '../../../downloadedLibrary'
-import { FILE_SORTS, chooseSort, clockOf, downwards, type FileRow, type FileSort, type SortBy } from '../../../mediaFiles'
+import { FILE_SORTS, chooseSort, clockOf, dayOf as day, downwards, type FileRow, type FileSort, type SortBy } from '../../../mediaFiles'
 import { timeLeft } from '../../../mediaItems'
 import { tickState } from '../../../transfers'
+import { useRowPress } from '../../../useRowPress'
 import { useRowsOnScreen } from '../../../useRowsOnScreen'
+import { useMedia } from '../../../useMedia'
 import { Poster } from '../../MediaCard'
 import Check from '../../storage/Check'
 import TransferMenu, { type FolderPlay } from '../../storage/TransferMenu'
 
-const WIDE = '(min-width: 64rem)'
-const useWide = () => useSyncExternalStore(
-  cb => { const m = matchMedia(WIDE); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb) },
-  () => matchMedia(WIDE).matches,
-)
-
-const day = (mtime: number) => new Date(mtime * 1000).toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' })
 /** The columns past the name: for files, and for a list of folders only. */
 const COLS = { files: 'lg:grid-cols-[1.25rem_minmax(0,1fr)_6.5rem_3.5rem_6rem_5rem_2.25rem]', folders: 'lg:grid-cols-[1.25rem_minmax(0,1fr)_7rem_6rem_8rem_5rem_2.25rem]' }
 
@@ -48,9 +43,9 @@ export default function FileList({ label, rows, sort, onSort, picked, onPick, se
   onSelecting: () => void
   actions: RowActions
 }) {
-  const wide = useWide()
+  const wide = useMedia('(min-width: 64rem)')
   const height = wide ? 57 : 61
-  const { list, from, to } = useRowsOnScreen(rows.length, height)
+  const { list, from, to } = useRowsOnScreen(rows.length, useCallback(y => y / height, [height]))
   const onlyFolders = rows.every(r => r.folder !== undefined)
   const cols = onlyFolders ? COLS.folders : COLS.files
   const most = Math.max(1, ...rows.map(r => r.size))
@@ -127,19 +122,7 @@ function Row({ row, place, of, top, height, cols, onlyFolders, share, tick, wide
   const isFolder = row.folder !== undefined
   // A folder nobody has read inside of cannot be taken as a whole.
   const canPick = row.copies.length > 0
-  // A finger held on a row starts selecting with it, and its click is then swallowed.
-  const timer = useRef(0)
-  const held = useRef(false)
-  const press = () => {
-    held.current = false
-    if (selecting || !canPick) return
-    timer.current = window.setTimeout(() => {
-      held.current = true
-      onSelecting()
-      onPick(row, true)
-    }, 450)
-  }
-  const release = () => clearTimeout(timer.current)
+  const press = useRowPress({ canPick, selecting, tick, wide, onSelecting, onPick: on => onPick(row, on), onOpen: () => actions.onOpen(row) })
   const seen = isFolder
     ? row.done > 0 || row.item?.kind === 'show' ? `${row.done} of ${row.copies.length}` : ''
     : row.done ? 'Watched' : row.entry ? timeLeft(row.entry) : ''
@@ -147,11 +130,6 @@ function Row({ row, place, of, top, height, cols, onlyFolders, share, tick, wide
     ? row.detail
     : [day(row.mtime), row.length && clockOf(row.length), row.done > 0 && 'Watched'].filter(Boolean).join(' · ')
   const size = isFolder && !canPick ? '' : fmtSize(row.size)
-  const file = isFolder ? undefined : row.copies[0]?.file
-  const sending = actions.canSend(row)
-  const play = isFolder ? actions.playOf(row) : undefined
-  const fix = actions.fixOf(row)
-  const remove = actions.deleteOf(row)
   const thing = (
     <>
       <Picture row={row} />
@@ -174,16 +152,7 @@ function Row({ row, place, of, top, height, cols, onlyFolders, share, tick, wide
         : <span />)}
       <button
         type="button"
-        onClick={() => {
-          if (held.current) { held.current = false; return }
-          if (selecting && canPick) onPick(row, tick !== true)
-          else actions.onOpen(row)
-        }}
-        onPointerDown={e => { if (e.pointerType === 'touch') press() }}
-        onPointerUp={release}
-        onPointerCancel={release}
-        onPointerLeave={release}
-        onContextMenu={e => { if (!wide) e.preventDefault() }}
+        {...press}
         aria-label={isFolder ? `Open ${row.name}` : `Play ${row.name}`}
         title={row.name}
         className="flex h-full min-w-0 items-center gap-3 text-left"
@@ -213,20 +182,30 @@ function Row({ row, place, of, top, height, cols, onlyFolders, share, tick, wide
           </span>
         )}
       </span>
-      {!selecting && ((play || sending || file || fix || remove)
-        ? (
-          <TransferMenu
-            name={row.name}
-            play={play}
-            onPick={sending ? mode => actions.onSend(mode, row) : undefined}
-            saveUrl={file && downloadedFileUrl(file.path)}
-            onFix={fix}
-            onDelete={remove}
-            className="justify-self-end [&>summary]:max-lg:size-11"
-          />
-        )
-        : <span />)}
+      {!selecting && <RowMenu row={row} actions={actions} className="justify-self-end [&>summary]:max-lg:size-11" />}
     </li>
+  )
+}
+
+/** The ⋯ of a row, or an empty place when there is nothing to do with it. */
+export function RowMenu({ row, actions, className }: { row: FileRow; actions: RowActions; className: string }) {
+  const isFolder = row.folder !== undefined
+  const file = isFolder ? undefined : row.copies[0]?.file
+  const sending = actions.canSend(row)
+  const play = isFolder ? actions.playOf(row) : undefined
+  const fix = actions.fixOf(row)
+  const remove = actions.deleteOf(row)
+  if (!(play || sending || file || fix || remove)) return <span />
+  return (
+    <TransferMenu
+      name={row.name}
+      play={play}
+      onPick={sending ? mode => actions.onSend(mode, row) : undefined}
+      saveUrl={file && downloadedFileUrl(file.path)}
+      onFix={fix}
+      onDelete={remove}
+      className={className}
+    />
   )
 }
 

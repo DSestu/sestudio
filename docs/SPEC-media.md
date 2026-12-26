@@ -159,6 +159,75 @@ on a 4K file.
   list is sorted again once, when they are all in.
 - "Date added" is the file's own date. A copied file can carry an older one.
 
+### Cards (added 2026-12-26, direction C "Fits the folder")
+
+The same rows as the list, shown as pictures. Sorting, Find, selecting and the ⋯ menu are unchanged.
+
+- **Switch:** *List* and *Cards*, beside the sort button; on phone, one 44 px button that shows the
+  other of the two. One choice for all folders, remembered on the device. List until one is made.
+- **Where:** Folders, Largest, Watched and Not identified. Extra versions and Downloads stay lists:
+  one is for comparing, the other shows progress.
+- **Folders** come first, as tiles of three pictures: the posters of up to three different titles
+  inside, in name order, then frames of its files to fill. A folder of one title shows its poster and
+  one wide frame. A folder nobody has read inside of (browse-only) shows a folder icon.
+- **Files** all take one shape in a folder: 2:3 posters when more than half are films and at least
+  one has a poster, else 16:9 frames. A film without a poster shows its own frame, cropped.
+- **Text:** the name on two lines at most, then the size; a folder also says what it holds, and has
+  the size bar when the list is of folders only. Sorted by Date added or Last watched, a card says
+  that date too. The length sits on the picture, with a tick when watched and a bar when under way.
+- **Across:** tiles 2 on phone and from 235 px on desktop; posters 3 and from 150 px; frames 2 and
+  from 210 px.
+- **Acting:** a tap opens or plays, as in the list. Desktop shows the checkbox and the play button
+  on hover and on keyboard focus. On phone, a long press or *Select* shows the checkboxes.
+- **Private libraries** show frames only, folders included: no poster, nothing asked of TMDB.
+- Only the cards on screen are in the page, and only they ask for a frame. A frame not made yet
+  leaves the plain card, and content never waits for it.
+
+Tests: which shape a folder takes, and which pictures a tile shows (one title, several, none,
+private). In the browser, on both sizes: under 3,000 DOM nodes with 644 files, a sort under 100 ms,
+the place kept through Back, every control named, reachable by keyboard and at least 44 px on phone.
+
+**Slideshow.** A file card that shows a frame can play ten of them, spread evenly from 5 % to 90 %
+of the video (at 95 %, 3 of 7 tried showed the end credits). Posters and folder tiles stay still.
+
+- **Phone:** it plays by itself. Half a second after scrolling stops, the row nearest the middle of
+  the screen goes through its ten frames once, 0.8 s each with a 180 ms fade, then rests on its
+  cover. Scrolling stops it. Nothing plays while selecting, under an open menu or sheet, or when the
+  page is hidden.
+- **Desktop:** it plays while the mouse is on the card, over and over, then goes back to the cover.
+- Ten small marks at the bottom of the picture show the place; the length hides meanwhile.
+- With *reduce motion* on, nothing plays.
+- **Making the frames:** `GET /api/downloaded/frames?path=…` gives one JPEG strip of ten 320×180
+  pictures. It is made the first time a card plays, two at a time at most, never for the whole
+  library ahead of time, and cached beside the stills under the same name rules. Until it is there
+  the cover stays. A private file's strip is sealed and never kept by the browser, as its still is.
+- **One ffmpeg, ten keyframe jumps, one decoder:** a `concat` list naming the file ten times, each
+  with an `inpoint` and an `outpoint` 0.05 s later, read with `-skip_frame nokey -threads 1` into
+  `tile=10x1`. Nothing between the ten points is decoded, so a picture can be some seconds away from
+  its exact point.
+- **Limits:** 5 s, then the cover stays and that file isn't tried again until the server restarts or
+  the file changes: a broken download has no usable index and takes 7 to 16 s. Only for files in a
+  folder on this machine: over a network storage each frame costs 1 to 2.5 s.
+
+Measured on the Windows server, ten frames, seconds:
+
+| File | One ffmpeg per frame, exact (today's still) | cv2, seek by frame number | PyAV, keyframes | Ten inputs, keyframes | **Concat, keyframes** |
+|---|---|---|---|---|---|
+| 0.7 GB AVI | 0.63 | 0.10 | 0.43 | 0.42 | **0.39** |
+| 1.9 GB HEVC 1080p | 2.30 | 2.43 | 1.65 | 0.64 | **0.37** |
+| 28 GB HEVC 4K | 6.43 | 7.84 | 0.86 | 0.96 | **0.77** |
+| 26 GB HEVC 4K | 5.34 | 4.83 | 1.71 | 1.44 | **0.92** |
+
+Decoding all of a 42-minute, 130 MB episode takes 3.76 s, against 0.15 s this way. The concat run
+peaks at 150 MB of memory on 4K; ten inputs at once take 1.3 GB. It needs no new dependency.
+
+Slideshow tests: the ten times; the list escapes a quote in a path; a broken or slow file keeps its
+cover and isn't retried; a private strip is sealed and `no-store`; a locked one is refused. In the
+browser: the middle row plays once, scrolling stops it, reduced motion plays nothing.
+
+Not included: a size slider for the cards, choosing a folder's cover, and a slideshow for files on
+network storages.
+
 ## 8. Private libraries (P1–P3)
 
 Everything in SPEC-private-mode still holds. What changes:

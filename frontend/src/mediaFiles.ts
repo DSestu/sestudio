@@ -52,7 +52,12 @@ export interface FileRow {
   done: number
   /** A file under way. */
   entry?: WatchEntry
+  /** What a folder's card shows, three pictures at most. */
+  pictures?: Picture[]
 }
+
+/** A title's poster, or a frame of a file. */
+export type Picture = { poster: string } | { path: string }
 
 /** What the rows are read with. */
 export interface Reading {
@@ -100,6 +105,20 @@ export function fileRow(copy: Copy, reading: Reading, several: boolean): FileRow
   }
 }
 
+/** The posters of three titles, in name order, then frames of its other files. One
+ *  title is its poster and a single, wide frame (§7, Cards). */
+function picturesOf(copies: Copy[], items: Set<MediaItem | undefined>, itemOf: Reading['itemOf']): Picture[] {
+  const posterOf = (i: MediaItem | undefined) => (i && !i.private && i.poster) || ''
+  const posters = [...new Set([...items].filter(i => posterOf(i)).sort((a, b) => natural.compare(a!.name, b!.name)).map(posterOf))].slice(0, 3)
+  const others = copies.filter(c => !posters.includes(posterOf(itemOf.get(c.file.path))))
+  const room = items.size === 1 && posters.length ? 1 : 3 - posters.length
+  return [...posters.map(poster => ({ poster })), ...(others.length ? others : copies).slice(0, room).map(c => ({ path: c.file.path }))]
+}
+
+/** Whether files stand as 2:3 posters: when most are films, and one of them has a poster. */
+export const asPosters = (files: FileRow[]): boolean =>
+  files.filter(r => r.item?.kind === 'film').length * 2 > files.length && files.some(r => r.item?.poster)
+
 /** Every file under a folder. */
 export const copiesIn = (node: FolderNode): Copy[] => [...node.files, ...[...node.folders.values()].flatMap(copiesIn)]
 
@@ -132,6 +151,7 @@ export function folderRow(node: FolderNode, reading: Reading): FileRow {
   return {
     key: `folder|${node.path}`, name: node.name, detail: holds(copies, items), folder: node.path, copies,
     item: one ? first : undefined, size: node.size, mtime, length, watchedAt, done,
+    pictures: picturesOf(copies, items, reading.itemOf),
   }
 }
 
@@ -299,6 +319,9 @@ export function sortRows(rows: FileRow[], sort: FileSort): FileRow[] {
     return natural.compare(a.name, b.name) * way || natural.compare(a.detail, b.detail)
   })
 }
+
+/** "26 Dec 2026", of a file's date in seconds. */
+export const dayOf = (mtime: number) => new Date(mtime * 1000).toLocaleDateString([], { day: '2-digit', month: 'short', year: 'numeric' })
 
 /** "1:34", "0:23". */
 export function clockOf(seconds: number): string {
