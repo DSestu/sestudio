@@ -334,6 +334,19 @@ def from_cues(cues: list, talk: list[tuple[float, float]], end: float) -> list[l
     return units
 
 
+def spoken_in(texts: list[tuple[str, str, float]]) -> tuple[str | None, float]:
+    """The language most is said in, and for how many seconds, of what was heard
+    without being told one: (language, text, seconds). A hum over an intro comes
+    out as a word or two of any language: too few for its length, it says
+    nothing."""
+    said: dict[str, float] = {}
+    for language, text, seconds in texts:
+        if language and len(bare(text)) >= 2 * seconds:
+            said[language] = said.get(language, 0.0) + seconds
+    best = max(said, key=lambda g: said[g], default=None)
+    return best, said.get(best or "", 0.0)
+
+
 def heard(
     media: Media, v16: np.ndarray, names: list[str], sung: bool = False
 ) -> list[list]:
@@ -348,14 +361,12 @@ def heard(
     if media.language is None and not sung:
         # Locked for the whole video by its longest clips: guessed for each, a
         # shout is now Korean, now Chinese.
-        votes = [
-            r.language
-            for r in asr.transcribe(
-                audio=[(c, 16000) for c in sorted(clips, key=len)[-4:]], language=None
-            )
-        ]
-        best = max(set(votes), key=votes.count)
-        if sum(map(len, clips)) > 6 * 16000:
+        longest = sorted(clips, key=len)[-4:]
+        guesses = asr.transcribe(audio=[(c, 16000) for c in longest], language=None)
+        best, seconds = spoken_in(
+            [(r.language, r.text, len(c) / 16000) for r, c in zip(guesses, longest)]
+        )
+        if seconds > 6:
             media.language = best
     # Told a language, it makes up words in it where a singer only hums.
     language = None if sung else media.language or best
@@ -672,11 +683,12 @@ class Speaker:
                 break
         return None if best is None else best[1]
 
-    def fitted(self, y: np.ndarray, room: float) -> np.ndarray:
-        """*y* at 44.1 kHz, said faster when it is longer than *room*."""
+    def fitted(self, y: np.ndarray, own: float, room: float) -> np.ndarray:
+        """*y* at 44.1 kHz, said faster when it is longer than the *own* seconds
+        the line took, or than the *room* there is."""
         import imageio_ffmpeg
 
-        faster = min(max(len(y) / self.rate / room, 1.0), 1.35)
+        faster = pace(len(y) / self.rate, own, room)
         if faster < 1.02:
             return resample(y, self.rate, SR)
         out = subprocess.run(
@@ -688,6 +700,13 @@ class Speaker:
             check=True,
         ).stdout
         return np.frombuffer(out, "<f4").copy()
+
+
+def pace(takes: float, own: float, room: float) -> float:
+    """How much faster to say a line that *takes* so many seconds: a little, to
+    end with the lips, which took *own*; more, not to run into the next line,
+    *room* seconds after its start."""
+    return min(max(takes / room, min(takes / (own + 0.3), 1.2), 1.0), 1.35)
 
 
 def dubbed(
@@ -713,7 +732,7 @@ def dubbed(
         y = who.line(line[language], sample_of(media, at, line), room, tries)
         if y is None:
             continue
-        y = who.fitted(y, room)
+        y = who.fitted(y, line["b"] - line["a"], room)
         under = background[:, a : a + len(y)].mean(0)
         aim = max(loudness(own), min(loudness(under) + 4, loudness(own) + 8))
         y = y * min(10 ** ((aim - loudness(y)) / 20), 6)

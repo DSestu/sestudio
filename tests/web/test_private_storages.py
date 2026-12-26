@@ -363,14 +363,21 @@ def test_make_public_restores_everything(c, folder, tmp_path):
 # --- the cast token ---------------------------------------------------------------
 
 
-def _plan(c: TestClient, s: dict) -> dict:
+def _pass(c: TestClient, s: dict) -> str:
+    """The private file's URL, with a pass for one cast."""
     url = f"/api/downloaded/file?path={_key(s)}"
-    r = c.post("/api/cast/plan", json={"renderer_udn": "u", "proxy_url": url})
+    r = c.post("/api/private/cast", json={"url": url, "passphrase": PASS})
+    assert r.status_code == 200, r.text
+    return f"{url}&pt={r.json()['pt']}"
+
+
+def _plan(c: TestClient, s: dict) -> dict:
+    r = c.post("/api/cast/plan", json={"renderer_udn": "u", "proxy_url": _pass(c, s)})
     assert r.status_code == 200, r.text
     return r.json()
 
 
-def test_cast_plan_mints_a_token_that_works_without_a_cookie(c, folder, monkeypatch):
+def test_a_pass_opens_one_private_file_without_a_cookie(c, folder, monkeypatch):
     monkeypatch.setattr(downloaded, "browser_can_play", lambda f: True)
     s = _make_private(c, folder)
     key = _key(s)
@@ -417,7 +424,7 @@ def test_deleting_several_files_needs_a_session_for_a_private_one(c, folder):
     assert not (folder / "Zebra Heist" / FILE).exists()
 
 
-def test_token_expiry_and_binding():
+def test_relay_token_expiry_and_binding():
     secret = b"s" * 32
     tok = ptoken.mint(secret, "a:b.mp4", now=1000)
     assert ptoken.ok(secret, "a:b.mp4", tok, now=1000 + 60)
@@ -441,7 +448,8 @@ def test_hls_playlist_carries_the_token_on_every_url(c, folder, monkeypatch):
         "tracks_of",
         lambda t: downloaded.MediaTracks(audio=[], subtitles=[], video_fps=24.0),
     )
-    token = ptoken.mint(c.app.state.proxy_secret, key)
+    _session(c)
+    token = _pass(c, s).split("pt=")[1]
     tv = TestClient(c.app)
     r = tv.get("/api/downloaded/hls", params={"path": key, "pt": token})
     assert r.status_code == 200, r.text

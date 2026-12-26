@@ -176,3 +176,20 @@ def test_a_songs_language_is_told_by_its_words():
     assert sung_in(german, "English", "English") is None
     assert sung_in(german, "English", "German") == "German"
     assert sung_in("", "English") is None
+
+
+def test_the_language_spoken_is_not_guessed_from_a_hum():
+    hum, french = ("Chinese", "嗯。", 9.0), ("French", "Il faut que je te parle.", 4.0)
+    assert worker.spoken_in([hum, hum]) == (None, 0.0)
+    assert worker.spoken_in([hum, hum, french]) == ("French", 4.0)
+    assert (
+        worker.spoken_in([("Japanese", "昨日は学校に行きました", 3.0)])[0] == "Japanese"
+    )
+
+
+def test_a_dubbed_line_ends_with_the_lips_when_it_can():
+    assert worker.pace(2.0, own=2.0, room=5.0) == 1.0
+    assert worker.pace(2.6, own=2.0, room=5.0) == pytest.approx(2.6 / 2.3)
+    assert worker.pace(4.0, own=2.0, room=5.0) == 1.2  # not rushed for silence
+    assert worker.pace(2.6, own=2.0, room=2.0) == pytest.approx(1.3)
+    assert worker.pace(9.0, own=2.0, room=2.0) == 1.35

@@ -289,6 +289,8 @@ def create_app(live_domain: str | None = None) -> FastAPI:
     app.state.dlna_renderers = {}  # udn -> control location, populated by discovery
     app.state.dlna_dmr = None  # active DmrDevice for the current cast session
     app.state.dlna_title = ""
+    app.state.dlna_pt = ""  # the pass its TV reads a private file with
+    app.state.dlna_stopped_at = None
     # When a lost cast was last looked for, and the TVs last discovered for
     # it (routes/cast.py `adopt_lost_cast`).
     app.state.dlna_adopt_at = app.state.dlna_discovered_at = float("-inf")
