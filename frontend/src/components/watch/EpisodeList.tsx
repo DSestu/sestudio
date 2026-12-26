@@ -13,7 +13,6 @@ interface Props {
   episodes: EpisodeDetail[]
   /** Episode number currently loaded in the player. */
   currentNumber: number | null
-  checked: Set<number>
   watchedNumbers: Set<number>
   /** 0..1 progress per episode number, for part-watched bars. */
   progress: Record<number, number>
@@ -45,8 +44,6 @@ interface Props {
   /** The rate of the AI frames saved in an episode's file on disk, 0 for none. */
   aiOf?: (season: number, episode: number) => number
   onSelect: (ep: EpisodeDetail) => void
-  onToggle: (num: number) => void
-  onToggleAll: () => void
   onLang: (lang: string) => void
   /** Flip an episode's watched flag. Owned by the parent, which holds the playlist. */
   onToggleWatched: (ep: EpisodeDetail) => void
@@ -88,9 +85,9 @@ function scrollSeasonIntoView(box: HTMLElement, el: HTMLElement) {
 
 /** The left-hand playlist: every episode in the season, always visible. */
 export default function EpisodeList({
-  episodes, currentNumber, checked, watchedNumbers, progress, langs, activeLang,
+  episodes, currentNumber, watchedNumbers, progress, langs, activeLang,
   epLangs, epTitles, downloadedLangs, isFilm, filmLabel = 'Film', season, seasons,
-  onSelect, onToggle, onToggleAll, onLang, onToggleWatched, onSelectEpisodeLang,
+  onSelect, onLang, onToggleWatched, onSelectEpisodeLang,
   seasonLists, onLoadSeason, onPlayOther, watchOf, aiOf = () => 0, headerAction, onHeaderClick,
   nextLabel, onNext, shuffle, nextNumber, onShuffle, autoplay, onAutoplay,
 }: Props) {
@@ -106,14 +103,6 @@ export default function EpisodeList({
 
   /** Already on disk in the language being shown. */
   const isDownloaded = (num: number) => (downloadedLangs[num] ?? []).includes(activeLang)
-
-  // Only episodes there is something of in this language: one on disk can still
-  // be improved, or saved to this device.
-  const downloadable = episodes.filter(
-    e => Object.keys(e.embed_urls).length > 0 || isDownloaded(e.number),
-  )
-  const allChecked = downloadable.length > 0 && downloadable.every(e => checked.has(e.number))
-  const someChecked = downloadable.some(e => checked.has(e.number))
 
   // A language often runs behind: the newest episodes may exist in vostfr only.
   // Those are listed here too — greyed out, playable in one click via their
@@ -152,19 +141,6 @@ export default function EpisodeList({
             current ? 'bg-primary/22' : 'hover:bg-base-300/60'
           } ${queued ? 'ring-2 ring-inset ring-primary/70' : ''}`}
         >
-          {/* Nothing to download for an episode this language lacks, but
-              the box keeps its slot so the rows stay aligned. Yellow once the
-              file is on disk: ticking it then improves it, or saves it here. */}
-          <input
-            type="checkbox"
-            checked={!missingHere && checked.has(ep.number)}
-            disabled={missingHere}
-            onChange={() => onToggle(ep.number)}
-            aria-label={`Select ${ep.title} for download${isDownloaded(ep.number) ? ', already on disk' : ''}`}
-            title={missingHere ? `Not available in ${activeLang.toUpperCase()}`
-              : isDownloaded(ep.number) ? `Already downloaded${activeLang ? ` in ${activeLang.toUpperCase()}` : ''}: tick it to improve it` : undefined}
-            className={`checkbox checkbox-sm hit shrink-0 ${isDownloaded(ep.number) ? 'checkbox-warning' : 'checkbox-primary'} ${missingHere ? 'opacity-30' : ''}`}
-          />
           <div className="flex-1 min-w-0">
             <button
               type="button"
@@ -198,6 +174,13 @@ export default function EpisodeList({
                   <span className="text-xs tabular-nums text-base-content/65 shrink-0">
                     {ep.duration ? clock(ep.duration) : fmtSize(ep.size ?? 0)}
                   </span>
+                )}
+                {/* The version chips tell it per language, when there are any. */}
+                {isDownloaded(ep.number) && !(langs.length > 1 && available.length > 0) && (
+                  <svg className="w-3.5 h-3.5 shrink-0 text-warning" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" role="img" aria-label="On disk">
+                    <title>On disk</title>
+                    <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
+                  </svg>
                 )}
                 {watchedNumbers.has(ep.number) && (
                   <span className="text-success text-xs shrink-0" title="Watched" aria-label="Watched">✓</span>
@@ -448,7 +431,7 @@ export default function EpisodeList({
 
   return (
     <div className="flex flex-col min-h-0 h-full">
-      {/* List header: what this is, language, then the season pills and select-all */}
+      {/* List header: what this is, language, then the season pills */}
       <div className="px-3 py-3 flex flex-col gap-2.5">
         <div
           onClick={onHeaderClick && (e => {
@@ -555,18 +538,6 @@ export default function EpisodeList({
             )}
           </div>
         )}
-        <label
-          className="flex items-center gap-2 max-lg:min-h-11 text-xs text-base-content/60 cursor-pointer"
-        >
-          <input
-            type="checkbox"
-            checked={allChecked}
-            ref={el => { if (el) el.indeterminate = !allChecked && someChecked }}
-            onChange={onToggleAll}
-            className="checkbox checkbox-primary checkbox-sm"
-          />
-          Select all for download
-        </label>
       </div>
       {/* Episodes. With several seasons each is a fold: opening one loads it in
           place, and a pill above scrolls it into view. */}

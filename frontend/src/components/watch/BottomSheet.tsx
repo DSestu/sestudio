@@ -14,7 +14,7 @@ const Held = memo(({ children }: { open: boolean; children: ReactNode }) => <>{c
 
 /** A glass sheet from the bottom of the screen, over a scrim (phone). Closes on
  *  the scrim, the ✕, Esc, or a drag down from the top of its content. */
-export default function BottomSheet({ title, open, onClose, children, className = '', below }: {
+export default function BottomSheet({ title, open, onClose, children, className = '', below, heading = !below }: {
   title: string
   open: boolean
   onClose: () => void
@@ -24,6 +24,8 @@ export default function BottomSheet({ title, open, onClose, children, className 
   /** Stays under this, which can still be seen and pressed (the watch view's
    *  player), and leaves the heading and the ✕ to its content. */
   below?: RefObject<HTMLElement | null>
+  /** Shows the title and the ✕; off where its content has its own. */
+  heading?: boolean
 }) {
   const root = useRef<HTMLDivElement>(null)
   const scrim = useRef<HTMLDivElement>(null)
@@ -82,6 +84,8 @@ export default function BottomSheet({ title, open, onClose, children, className 
       if (e.touches.length > 1) return back()
       // No grip: a centred dialog on desktop, which stays put.
       if (el.scrollTop > 0 || !grip.current?.offsetHeight) return
+      // A list scrolled inside it has its own way back up.
+      for (let n = e.target as Element | null; n && n !== el; n = n.parentElement) if (n.scrollTop > 0) return
       from = { x: e.touches[0].clientX, y: e.touches[0].clientY }
       // The start counts: a quick flick may bring only one move.
       samples = [[e.timeStamp, from.y]]
@@ -128,7 +132,7 @@ export default function BottomSheet({ title, open, onClose, children, className 
       >
         <Held open={open}>
           <span ref={grip} aria-hidden="true" className={`block mx-auto mb-2.5 w-9 h-1 rounded-full bg-base-content/25 ${below ? '' : 'md:hidden'}`} />
-          {!below && (
+          {heading && (
             <div className="flex items-center mb-3">
               <h2 className="flex-1 font-semibold tracking-tight">{title}</h2>
               <button type="button" onClick={onClose} aria-label="Close" className="btn btn-sm btn-ghost btn-square relative hit">

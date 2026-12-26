@@ -2,20 +2,18 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useMedia } from '../useMedia'
 import { togglePlaylistCollapsed, usePlaylistCollapsed } from '../playlistCollapsed'
 import type {
-  AppSettings, DownloadDestination, DownloadItem, DownloadedFile, EpisodeDetail, SeasonDetail,
+  AppSettings, DownloadItem, DownloadJob, DownloadedFile, EpisodeDetail, SeasonDetail,
 } from '../api'
 import type { DownloadedTrack, StreamSubtitle } from '../api'
 import {
-  checkDownloads, DOWNLOADED_SOURCE, FOLDER_SOURCE, downloadedFileUrl,
-  downloadedTracks, postDownloads, WEB_SOURCE,
+  DOWNLOADED_SOURCE, FOLDER_SOURCE, downloadedFileUrl,
+  downloadedTracks, WEB_SOURCE,
 } from '../api'
-import ConfirmDownloadModal from '../components/ConfirmDownloadModal'
 import { pickHost } from '../downloadPrefs'
+import { keyOf, type Pick, type TrackSeason } from '../downloadPicks'
 import { VIDEO_SOURCES } from '../sourceLook'
 import { channelHref, linkHost, useLink } from '../videoLinks'
 import { videoSeasonCard, type VideoInfo } from '../api'
-import { privateOpenNow } from '../privateMode'
-import { withStorage } from '../privateLists'
 import EmptyState from '../components/EmptyState'
 import SaveToggles from '../components/SaveToggles'
 import WatchToggle from '../components/WatchToggle'
@@ -25,6 +23,7 @@ import TitleHeader from '../components/season/TitleHeader'
 import BottomSheet from '../components/watch/BottomSheet'
 import MissingVersions from '../components/watch/MissingVersions'
 import { useTvNow } from '../tvNow'
+import DownloadPanel from '../components/watch/DownloadPanel'
 import EpisodeList from '../components/watch/EpisodeList'
 import PlaylistRail from '../components/watch/PlaylistRail'
 import { useFinePointer } from '../useFinePointer'
@@ -51,13 +50,11 @@ import { isDocumentPiPSupported, openDocumentPiP } from '../documentPiP'
 import { closePiP, usePiPWindow } from '../pipSession'
 import type { PortalNode } from '../portalNode'
 import { useSeasonDetail } from '../components/season/useSeasonDetail'
-import { downloadToDevice } from '../deviceDownloads'
 import type { Navigate } from '../nav'
 import { DOWNLOADED_PROVIDER, orderProviders, playbackOrder, type PlayableEpisode } from '../providers'
 import { useProviderSources } from '../useProviderSources'
 import { rivalsOf, type Entrant } from '../sourceRace'
 import { useBrowserFps, useBrowserQuality, useTvFps, useTvQuality } from '../browserFps'
-import type { Improve } from '../improve'
 import { getBrowserSession, useCastSession } from '../playbackSession'
 import {
   fileFor, fmtSize, langsFor, originalFor, sanitizeName, titleFor, UNKNOWN_LANG, useDownloadedLibrary, versionOf, versionsOf,
@@ -66,6 +63,7 @@ import {
 import { useStorages } from '../storageChoice'
 import { browseFile, mediaKey } from '../browsePath'
 import { useBrowserPlayerControls } from '../browserPlayerControls'
+import { useTitleRun } from '../useTitleRun'
 import { useTmdb } from '../useTmdb'
 import { shuffleOrder, nextInOrder } from '../shuffleOrder'
 import { useShuffle } from '../useShuffle'
@@ -127,6 +125,9 @@ interface Props {
   /** Persist a settings change made from here (the download preference). */
   onUpdateSettings: (patch: Partial<AppSettings>) => Promise<unknown> | void
   navigate: Navigate
+  /** The download queue, for what of this title is in it. */
+  jobs: DownloadJob[]
+  onCancelJob: (id: string) => void
   onJobsCreated: () => void
   /** False while the mini-player owns the video (this view is kept mounted but
    *  hidden). The video is only shown in the pane when visible. */
@@ -150,7 +151,7 @@ interface Props {
  */
 export default function WatchView({
   pageUrl, source: sourceProp, altPageUrls, altSources, seriesName, posterUrl, lang, episode, file, openVersion,
-  settings, onUpdateSettings, navigate, onJobsCreated, visible, playerNode,
+  settings, onUpdateSettings, navigate, jobs, onCancelJob, onJobsCreated, visible, playerNode,
   onRequestPlayback, onSwitchSeason,
 }: Props) {
   // Browsing vs playing: without the shared player node this view shows the
@@ -162,7 +163,7 @@ export default function WatchView({
   // stops source probing and the output controls from tearing down.
   const pipWindow = usePiPWindow()
   const {
-    detail, loading, error, setError, activeLang, setActiveLang, langs,
+    detail, loading, error, activeLang, setActiveLang, langs,
     sourceUrl, sourceId, epLangs, epTitles,
   } = useSeasonDetail(pageUrl, lang, altPageUrls, sourceProp ?? 'fstream', altSources)
   const isVideo = VIDEO_SOURCES.has(sourceId)
@@ -172,7 +173,6 @@ export default function WatchView({
   const isPage = sourceId === WEB_SOURCE && !!detail && !detail.is_film
   // The video's channel, for a way to the rest of it (the server has it cached).
   const videoLink = useLink(isVideo ? sourceUrl : null).info
-  const [checked, setChecked] = useState<Set<number>>(new Set())
   const [initializedFor, setInitializedFor] = useState<SeasonDetail | null>(null)
   const [currentNumber, setCurrentNumber] = useState<number | null>(null)
   /** Episode the user asked for in another language, honoured once its season
@@ -239,9 +239,12 @@ export default function WatchView({
   const [position, setPosition] = useState(0)
   // The source that has played, so the "Trying" banner ends as the picture starts.
   const [played, setPlayed] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
-  const [pendingItems, setPendingItems] = useState<DownloadItem[] | null>(null)
-  const [existingFiles, setExistingFiles] = useState<Set<string>>(new Set())
+  /** The download panel: a popover on desktop, a sheet on a phone
+   *  (docs/SPEC-download-tracks.md). The season is picked until something else is. */
+  const [downloadOpen, setDownloadOpen] = useState(false)
+  const downloadAnchor = useRef<HTMLButtonElement>(null)
+  const [downloadPick, setDownloadPick] = useState<Pick>('season')
+  const run = useTitleRun(jobs, seriesName)
   // The route carries alternates as parallel lists, so pair them back up here.
   // Keyed on strings: the arrays are rebuilt on every render by the router.
   const altKey = (altPageUrls ?? []).join('|')
@@ -278,15 +281,12 @@ export default function WatchView({
     isFolder || Object.keys(embeds).length > 0 || langsFor(downloadedTitle, number, lang).includes(lang)
   const playableHere = (e: EpisodeDetail) => playableIn(e.number, e.embed_urls, activeLang)
 
-  // On a (re)fetched season: select everything for download and pick the
+  // On a (re)fetched season: back to downloading all of it, and pick the
   // episode to play — the deep-linked one, else the first playable.
   if (detail && detail !== initializedFor) {
     setInitializedFor(detail)
     const playableEps = detail.episodes.filter(playableHere)
-    // Only what can actually be fetched, or for a title that is only on disk
-    // what can be improved.
-    const online = detail.episodes.filter(e => Object.keys(e.embed_urls).length > 0)
-    setChecked(new Set((online.length ? online : playableEps).map(e => e.number)))
+    setDownloadPick('season')
     // A folder opened at a file: that file's number, found now the folder is listed.
     const atFile = file ? detail.episodes.find(e => e.path === file)?.number : undefined
     const wanted = pendingNumber ?? atFile ?? episode
@@ -772,116 +772,62 @@ export default function WatchView({
     setWatched(toPlayable(ep, detail), !watchedNumbers.has(ep.number))
   }
 
-  function toggleEpisode(num: number) {
-    setChecked(prev => {
-      const next = new Set(prev)
-      if (next.has(num)) next.delete(num)
-      else next.add(num)
-      return next
+  /** The file an improved one would be made from, when there is one on disk. */
+  const originalOf = (e: EpisodeDetail, n = season) => (isFolder
+    ? e.path && mediaKey(e.storage ?? 'local', e.path)
+    : originalFor(downloadedTitles, seriesName, n, e.number, activeLang)?.path) || undefined
+
+  /** What to ask the server for, for an episode of the season at *page*; null
+   *  when there is nothing of it in this language. */
+  const downloadOf = (ep: EpisodeDetail, n: number, page: { page_url: string; source: string }): DownloadItem | null => {
+    // Where an episode of the season on screen is taken from: the highest-ranked
+    // site that carries it in this language, else the listing on screen. Ranking a
+    // site therefore downloads from it without having to open it first.
+    const ranked = n === season
+      ? (settings.preferred_sites ?? []).map(id => listings.find(l => l.source === id && l.embeds[ep.number])).find(Boolean)
+      : undefined
+    const embeds = ranked?.embeds[ep.number] ?? ep.embed_urls
+    const original = originalOf(ep, n)
+    if (!Object.keys(embeds).length && !original) return null
+    return {
+      ...pickHost(embeds, settings.preferred_hosts),
+      all_providers: embeds,
+      episode_name: (!Object.keys(embeds).length && original?.split('/').pop())
+        || (detail?.is_film ? sanitizeName(seriesName) + '.mp4' : ep.filename),
+      original,
+      series_name: seriesName,
+      season: n,
+      lang: activeLang,
+      source: ranked?.source ?? page.source,
+      // Kept next to the file so the local library can show a poster and
+      // reopen the title; the path itself records neither.
+      poster_url: posterUrl,
+      page_url: ranked?.page_url ?? page.page_url,
+    }
+  }
+
+  /** The title's seasons, to pick downloads from. Called by the panel, so only while it is open. */
+  const downloadSeasons = (): TrackSeason[] => {
+    if (!detail) return []
+    const here: ShowSeason = { season_number: season, page_url: sourceUrl, source: sourceId, current: true }
+    return (showSeasons.length ? showSeasons : [here]).map(s => {
+      const n = s.season_number
+      const list = n === season ? { status: 'ok' as const, episodes: detail.episodes } : seasonLists[n] ?? { status: 'loading' as const }
+      const disk = titleFor(downloadedTitles, seriesName, n)
+      return {
+        season: n,
+        name: isFolder || isPage ? 'Videos' : `Season ${n}`,
+        short: isFolder || isPage ? 'All' : `S${n}`,
+        status: list.status,
+        episodes: list.status !== 'ok' ? [] : list.episodes.map(e => ({
+          key: keyOf(n, e.number), number: e.number, title: e.title, item: downloadOf(e, n, s),
+          onDisk: isFolder || langsFor(disk, e.number, activeLang).includes(activeLang),
+        })),
+      }
     })
   }
 
-  function toggleAll() {
-    if (!detail) return
-    const all = detail.episodes.every(e => checked.has(e.number))
-    setChecked(all ? new Set() : new Set(detail.episodes.map(e => e.number)))
-  }
-
-  /** The file an improved one would be made from, when there is one on disk. */
-  const originalOf = (e: EpisodeDetail) => (isFolder
-    ? e.path && mediaKey(e.storage ?? 'local', e.path)
-    : originalFor(downloadedTitles, seriesName, season, e.number, activeLang)?.path) || undefined
-
-  async function handleDownload() {
-    if (!detail) return
-    const filmFilename = detail.is_film ? sanitizeName(seriesName) + '.mp4' : null
-
-    // Where each episode is taken from: the highest-ranked site that carries it
-    // in this language, else the listing on screen. Ranking a site therefore
-    // downloads from it without having to open it first.
-    const fromRankedSite = (number: number) => {
-      for (const id of settings.preferred_sites ?? []) {
-        const listing = listings.find(l => l.source === id && l.embeds[number])
-        if (listing) {
-          return {
-            embeds: listing.embeds[number],
-            source: listing.source,
-            page_url: listing.page_url,
-          }
-        }
-      }
-      return null
-    }
-
-    const items: DownloadItem[] = detail.episodes
-      .filter(ep => checked.has(ep.number))
-      .map(ep => {
-        const from = fromRankedSite(ep.number)
-        const embeds = from?.embeds ?? ep.embed_urls
-        const original = originalOf(ep)
-        return {
-          ...pickHost(embeds, settings.preferred_hosts),
-          all_providers: embeds,
-          episode_name: (!Object.keys(embeds).length && original?.split('/').pop()) || (filmFilename ?? ep.filename),
-          original,
-          series_name: seriesName,
-          season: detail.is_film ? 0 : detail.season,
-          lang: activeLang,
-          source: from?.source ?? sourceId,
-          // Kept next to the file so the local library can show a poster and
-          // reopen the title; the path itself records neither.
-          poster_url: posterUrl,
-          page_url: from?.page_url ?? sourceUrl,
-        }
-      })
-      .filter(i => i.embed_url || i.original)
-
-    if (!items.length) {
-      setError('No stream sources found for the selected items.')
-      return
-    }
-    setSubmitting(true)
-    try {
-      const existing = await checkDownloads(items)
-      setExistingFiles(new Set(existing))
-      setPendingItems(items)
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  async function confirmDownload(destination: DownloadDestination, audioOnly = false, storage?: string, improve?: Improve) {
-    if (!pendingItems) return
-    setSubmitting(true)
-    try {
-      if (improve) {
-        const jobs = await postDownloads(withStorage(pendingItems, storage, privateOpenNow())
-          .map(i => ({ ...i, improve, to_device: destination === 'device' })))
-        const refused = jobs.find(j => j.error)
-        if (refused) setError(`${refused.episode_name}: ${refused.error}`)
-        onJobsCreated()
-        setPendingItems(null)
-        return
-      }
-      if (destination === 'device') {
-        const items = pendingItems
-        setPendingItems(null)
-        void downloadToDevice(items).then(queued => { if (queued) onJobsCreated() })
-        return
-      }
-      // yt-dlp picks the audio container, so the name loses its .mp4.
-      const items = withStorage(pendingItems, storage, privateOpenNow())
-      await postDownloads(audioOnly
-        ? items.map(i => ({ ...i, audio_only: true, episode_name: i.episode_name.replace(/\.mp4$/, '') }))
-        : items)
-      onJobsCreated()
-      setPendingItems(null)
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  // What the dialog offers to improve is judged on the video on screen: its original,
+  // What the panel offers to improve is judged on the video on screen: its original,
   // and what the player it is on is set to.
   const setTo = {
     browser: { fps: useBrowserFps(), quality: useBrowserQuality() },
@@ -1057,7 +1003,6 @@ export default function WatchView({
       filmLabel={isVideo ? 'Video' : undefined}
       episodes={detail.episodes}
       currentNumber={currentNumber}
-      checked={checked}
       watchedNumbers={watchedNumbers}
       progress={progress}
       langs={isPage ? [] : allLangs}
@@ -1073,8 +1018,6 @@ export default function WatchView({
       onPlayOther={switchSeason}
       watchOf={watchOf}
       onSelect={selectEpisode}
-      onToggle={toggleEpisode}
-      onToggleAll={toggleAll}
       onLang={selectLang}
       onToggleWatched={toggleWatched}
       onSelectEpisodeLang={selectEpisodeLang}
@@ -1090,33 +1033,70 @@ export default function WatchView({
     />
   )
 
-  const downloadBar = (
-    <div className="flex items-center justify-between gap-3 px-3 py-3 border-t border-base-300">
-      <span className="text-base-content/60 text-sm shrink-0">{checked.size} selected</span>
-      <button
-        onClick={handleDownload}
-        disabled={checked.size === 0 || submitting || loading}
-        className="btn btn-primary btn-sm max-lg:h-11 flex-1 sm:flex-none"
-      >
-        {submitting ? 'Checking…' : 'Download'}
-      </button>
-    </div>
-  )
-
-  // A film or a video has no playlist to carry the download bar, so its Download
-  // sits with the controls: beside the version switch on desktop, on its own row on phones.
-  const downloadButton = (className: string) => (
+  const closeDownload = useCallback(() => setDownloadOpen(false), [])
+  const downloadShown = downloadOpen && visible && !!detail?.episodes.length
+  // While this title downloads the button says how far, wherever the panel is.
+  const downloading = run?.active.length ? run : null
+  const downloadButton = (className = '') => (
     <button
       type="button"
-      onClick={handleDownload}
-      disabled={checked.size === 0 || submitting || loading}
-      className={`btn btn-sm ${className}`}
+      ref={downloadAnchor}
+      onClick={() => setDownloadOpen(!downloadOpen)}
+      disabled={loading || !detail?.episodes.some(e => playableHere(e) || originalOf(e))}
+      aria-haspopup="dialog"
+      aria-expanded={downloadShown}
+      aria-label={downloading ? `Download, ${downloading.done} of ${downloading.total} done` : 'Download'}
+      title="Download"
+      className={`relative btn btn-sm gap-1.5 max-lg:h-11 max-lg:min-w-11 max-lg:px-2.5 ${downloadShown ? 'ring-2 ring-primary/70' : ''} ${className}`}
     >
       <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden="true">
         <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
       </svg>
-      {submitting ? 'Checking…' : 'Download'}
+      {downloading
+        ? (
+          <span className="tabular-nums">
+            {downloading.total === 1 ? `${Math.floor(downloading.progress * 100)}%`
+              : <>{downloading.done}<span className="max-lg:hidden"> of </span><span className="lg:hidden">/</span>{downloading.total}</>}
+          </span>
+        )
+        : <span className="max-lg:hidden">Download</span>}
+      {downloading && (
+        <span aria-hidden="true" className="absolute inset-x-2 bottom-1 h-0.5 overflow-hidden rounded-full bg-white/15">
+          <span className="block h-full origin-left bg-primary transition-transform duration-1000 ease-linear motion-reduce:transition-none" style={{ transform: `scaleX(${downloading.progress})` }} />
+        </span>
+      )}
     </button>
+  )
+
+  const downloadPanel = (
+    <DownloadPanel
+      wide={wide}
+      onClose={closeDownload}
+      seasonsNow={downloadSeasons}
+      playing={{ season, number: currentNumber }}
+      single={isSingle ? seriesName : undefined}
+      noun={isFolder || isPage ? 'video' : 'episode'}
+      lang={isFolder || sourceId === WEB_SOURCE ? '' : activeLang.toUpperCase()}
+      pick={downloadPick}
+      onPick={setDownloadPick}
+      onRetrySeason={n => void loadSeason(n, true)}
+      destination={settings.download_destination}
+      onScreen={improvable}
+      live={videoLink?.is_live}
+      order={{
+        siteOptions: listings.map(l => ({ id: l.source, label: l.label })),
+        preferredSites: settings.preferred_sites,
+        preferredHosts: settings.preferred_hosts,
+        hostOptions: settings.known_hosts,
+        defaultHosts: settings.default_hosts,
+        defaultSites: settings.default_sites,
+        onPreferences: patch => void onUpdateSettings(patch),
+      }}
+      jobs={jobs}
+      run={run}
+      onStarted={onJobsCreated}
+      onStop={ids => ids.forEach(onCancelJob)}
+    />
   )
 
   // A title opened from disk with nothing beside it: say which file is playing.
@@ -1613,26 +1593,12 @@ export default function WatchView({
                     </svg>
                     Playback
                   </button>
-                  {isSingle && downloadButton('max-lg:hidden')}
-                  {isSingle && (
-                    <button
-                      type="button"
-                      onClick={handleDownload}
-                      disabled={checked.size === 0 || submitting || loading}
-                      aria-label="Download"
-                      title="Download"
-                      className="lg:hidden btn btn-sm btn-square size-11"
-                    >
-                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden="true">
-                        <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
-                      </svg>
-                    </button>
-                  )}
+                  {downloadButton()}
                 </OutputSwitcher>
               ) : (
                 <div className="flex items-center gap-2 flex-wrap">
                   {lineLead}
-                  {isSingle && downloadButton('ml-auto')}
+                  {downloadButton('ml-auto')}
                 </div>
               )}
 
@@ -1697,10 +1663,9 @@ export default function WatchView({
                 page={id => id === 'episodes' ? (
                   // Bounded to the space between the docked player and the
                   // dock, so the list scrolls inside itself, opens on the episode
-                  // playing, and keeps the download bar in reach.
+                  // playing.
                   <div className="h-[calc(100dvh-4.5rem-var(--dock-clear)-(100vw-2rem)*3/16)] min-h-72 flex flex-col rounded-box bg-base-200 overflow-hidden">
                     <div className="flex-1 min-h-0">{renderList(false)}</div>
-                    {downloadBar}
                   </div>
                 ) : (
                   <div className="flex flex-col gap-4">
@@ -1769,7 +1734,6 @@ export default function WatchView({
                 }`}
               >
                 <div className="flex-1 min-h-0">{renderList(true)}</div>
-                {downloadBar}
               </div>
             </div>
             </div>
@@ -1789,26 +1753,6 @@ export default function WatchView({
         </div>
       )}
 
-      {pendingItems && (
-        <ConfirmDownloadModal
-          items={pendingItems}
-          outputRoot={settings.output_root}
-          existingFiles={existingFiles}
-          destination={settings.download_destination}
-          audioOption
-          live={videoLink?.is_live}
-          playing={improvable}
-          siteOptions={listings.map(l => ({ id: l.source, label: l.label }))}
-          preferredSites={settings.preferred_sites}
-          preferredHosts={settings.preferred_hosts}
-          hostOptions={settings.known_hosts}
-          defaultHosts={settings.default_hosts}
-          defaultSites={settings.default_sites}
-          onPreferences={patch => void onUpdateSettings(patch)}
-          onConfirm={confirmDownload}
-          onCancel={() => setPendingItems(null)}
-        />
-      )}
       {/* Beside the player, never over the phone's: tuning playback means watching it. */}
       {wide ? (
         <Popover id="playback-panel" label="Playback" open={playbackShown} onClose={closePlayback} anchor={playbackButton} keep={playerBox}>
@@ -1821,6 +1765,21 @@ export default function WatchView({
             {playbackPanel}
           </BottomSheet>
         </>
+      )}
+      {wide ? (
+        <Popover
+          id="download-panel" label="Download" open={downloadShown} onClose={closeDownload} anchor={downloadAnchor}
+          className="flex w-125 flex-col overflow-hidden! rounded-[20px]! border-white/9! bg-[hsl(205_60%_10%/.86)]! p-4.5 backdrop-blur-[28px] backdrop-saturate-140"
+        >
+          {downloadPanel}
+        </Popover>
+      ) : (
+        <BottomSheet
+          title="Download" heading={false} open={downloadShown} onClose={closeDownload}
+          className="flex max-h-[92dvh]! flex-col overflow-hidden! bg-[hsl(205_50%_9%/.95)]!"
+        >
+          {downloadPanel}
+        </BottomSheet>
       )}
     </div>
   )

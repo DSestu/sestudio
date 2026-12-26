@@ -444,6 +444,8 @@ export default function App() {
               settings={settings}
               onUpdateSettings={updateSettings}
               navigate={navigate}
+              jobs={downloads.jobs}
+              onCancelJob={downloads.cancel}
               onJobsCreated={() => setDownloadTick(t => t + 1)}
             />
           </div>
