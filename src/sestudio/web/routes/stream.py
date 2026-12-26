@@ -43,9 +43,10 @@ from sestudio.web.proxy import (
     stand_ins,
     verify,
 )
-from sestudio.web import live_hls
+from sestudio.web import live_hls, voices
 from sestudio.web.hls import segment_at, serve_segment, warm
 from sestudio.web.routes.downloaded import (
+    live_ask,
     LIVE_CACHE,
     _playlist,
     check_fps,
@@ -849,6 +850,7 @@ async def stream_hls(
     rung: int | None = None,
     fps: int = 0,
     live: str | None = None,
+    ai: str = "",
     at: float = 0,
 ) -> Response:
     """A provider's stream re-encoded as it plays, as ``/downloaded/hls`` is a
@@ -862,6 +864,7 @@ async def stream_hls(
     query = urllib.parse.urlencode({"token": token})
     rate = f"&fps={fps}" if fps else ""
     rate += "&" + urllib.parse.urlencode({"live": live}) if live else ""
+    rate += "&" + urllib.parse.urlencode({"ai": ai}) if ai else ""
     variants = hls_encode.ladder(probe.width, probe.height)
     if rung is None:
         start = f"&at={at:g}" if at > 0 else ""
@@ -918,6 +921,7 @@ async def stream_segment(
     rung: int = 0,
     fps: int = 0,
     live: str | None = None,
+    ai: str = "",
 ) -> Response:
     """One segment of the playlist above, transcoded now if it is not cached."""
     check_fps(fps)
@@ -946,7 +950,20 @@ async def stream_segment(
         )
     if segment is None:
         raise HTTPException(status_code=404, detail="No such segment")
+    ask = live_ask(request, live, ai)
+    if ask and durations:
+        segment = await voices.segment(
+            segment,
+            ask,
+            lambda: voices.media_once(
+                ("stream", url, False),
+                lambda: voices.streamed(url, hls, "", []),
+            ),
+            index,
+            durations,
+        )
     # Never cached under a live id: the same URL comes at another rate once changed.
+    live = live or str(ask or "")
     headers = {**_CORS_HEADERS, **({"Cache-Control": LIVE_CACHE} if live else {})}
     return FileResponse(segment, media_type="video/mp2t", headers=headers)
 

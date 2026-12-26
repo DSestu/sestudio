@@ -814,6 +814,32 @@ def stream_segment(
         )
 
 
+def stream_sound(url: str, at: float, seconds: float, *, hls: bool) -> tuple[
+    list[str], str, list[str], tempfile.TemporaryDirectory[str]
+]:  # fmt: skip
+    """What ffmpeg is told to read *seconds* of the stream at *url* from *at* on:
+    its options, its input, then how to cut it there and which sound to take.
+    The input may be in the folder, to be kept until it is read. Read as
+    :func:`stream_segment` reads it, so the two line up."""
+    probe = downloaded.probe_stream(url, hls=hls)
+    if probe is None:
+        raise ValueError("that stream could not be read")
+    opts = downloaded.stream_input_opts(probe, hls=hls)
+    track = ["-map", f"0:a:{probe.audio}"]
+    folder = tempfile.TemporaryDirectory(
+        prefix="sestudio-cut-", ignore_cleanup_errors=True
+    )
+    if hls and at:
+        near = _near(url, at, seconds, Path(folder.name))
+        if near is not None:
+            cut = ["-ss", f"{near[1]:.3f}", *track]
+            return [*opts, *_WRITTEN_PLAYLIST], str(near[0]), cut, folder
+        before = max(0.0, at - HLS_SEEK_LEAD)
+        seek = ["-ss", f"{before:.3f}"] if before else []
+        return [*seek, *opts], url, ["-ss", f"{at - before:.3f}", *track], folder
+    return [*(["-ss", f"{at:.3f}"] if at else []), *opts], url, track, folder
+
+
 #: Seconds read on each side of a segment by ``_near``: the lengths a playlist
 #: states are rounded, and a piece may start a little later than they add up to.
 _NEAR_MARGIN = 1.0

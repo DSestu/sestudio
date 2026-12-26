@@ -1,0 +1,743 @@
+"""The sound AI makes for a video: what was asked, what is made of it, and the
+one thread that makes the rest, nearest to what plays first.
+
+Everything a video needs is two sounds, mixed: its *background*, and voices, its
+own or a dub's. Both are kept, so the balance between them can change without the
+GPU. They are made a span at a time (see ``worker.py``) and played a segment at a
+time, whole or not at all: a segment that is not ready plays as it is.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import json
+import logging
+import os
+import re
+import shutil
+import subprocess
+import threading
+import time
+import wave
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from sestudio import hls_encode
+from sestudio.config import config_dir
+from sestudio.downloaded import ffmpeg_binary
+from sestudio.voices import engine
+
+logger = logging.getLogger(__name__)
+
+RATE = 44100
+#: The languages a dub is made in, and subtitles translated to.
+DUBS = ("fr", "en")
+#: Seconds of sound taken apart at once, and the first time, to have it sooner.
+SPAN, FIRST_SPAN = 24.0, 12.0
+#: Seconds of lines written ahead of what plays before voices are made too.
+TEXT_FIRST = 20.0
+#: Seconds made ahead of what plays, and no more: a film left after ten minutes
+#: is not dubbed to its end, and the GPU rests.
+LEAD = 240.0
+#: Seconds after which a player not heard from is gone.
+GONE = 20.0
+#: What is kept of videos not played lately, in bytes.
+_CACHE_BYTES = 6 * 1024**3
+
+
+@dataclass(frozen=True)
+class Ask:
+    """What is asked of a video's sound: written ``voice,balance,subtitles`` in
+    addresses, as ``fr,30,en``; ``fr,30,en,b`` for a screen that shows no
+    subtitles itself, which then come in the picture."""
+
+    #: A language to dub in; "" for the video's own voices.
+    voice: str = ""
+    #: -100, the background alone; 0, as it is; 100, the voices alone.
+    balance: int = 0
+    #: Subtitles made by AI: a language of :data:`DUBS`, "src" for the one
+    #: spoken, "" for none.
+    subs: str = ""
+    burn: bool = False
+
+    @classmethod
+    def read(cls, text: str) -> Ask | None:
+        """None when nothing is asked, or not in this form."""
+        found = re.fullmatch(r"(|fr|en),(-?\d{1,3}),(|src|fr|en)(,b)?", text or "")
+        if not found:
+            return None
+        ask = cls(
+            found[1],
+            max(-100, min(100, int(found[2]))),
+            found[3],
+            bool(found[3] and found[4]),
+        )
+        return ask if ask != cls() else None
+
+    def __str__(self) -> str:
+        return f"{self.voice},{self.balance},{self.subs}{',b' if self.burn else ''}"
+
+    @property
+    def sounds(self) -> bool:
+        """Whether it changes what is heard."""
+        return bool(self.voice or self.balance)
+
+    @property
+    def remade(self) -> bool:
+        """Whether what is sent differs from the video as it is: subtitles a
+        player shows itself come apart."""
+        return self.sounds or self.burn
+
+    @property
+    def to(self) -> list[str]:
+        """The languages lines are translated into."""
+        return [g for g in DUBS if g in (self.voice, self.subs)]
+
+    @property
+    def text(self) -> bool:
+        return bool(self.voice or self.subs)
+
+    @property
+    def gains(self) -> tuple[float, float]:
+        """Of the voices, and of the background."""
+        return min(1.0, 1 + self.balance / 100), min(1.0, 1 - self.balance / 100)
+
+
+@dataclass
+class Span:
+    a: float
+    b: float
+    #: Whether its lines are written down, and in which languages besides.
+    text: bool = False
+    #: Its lines are subtitles the video had, not heard: not what is spoken.
+    cued: bool = False
+    to: list[str] = field(default_factory=list)
+    lines: list[dict[str, Any]] = field(default_factory=list)
+    #: Per dub made of it, the tries each line had.
+    said: dict[str, int] = field(default_factory=dict)
+
+    def has(self, ask: Ask) -> bool:
+        """Whether all but the dub is there."""
+        return not ask.text or (
+            self.text
+            and set(ask.to) <= set(self.to)
+            and not (self.cued and ask.subs == "src")
+        )
+
+
+@dataclass
+class Media:
+    """A video as this module needs it, whatever it comes from."""
+
+    #: Names it in caches; nothing private in it.
+    key: str
+    duration: float
+    #: Writes its sound from a second on, for so many seconds, as a WAV file.
+    extract: Callable[[float, float, Path], None]
+    #: Its own subtitles, if any: the cues and their language.
+    cues: Callable[[], tuple[list[list[Any]], str] | None] = lambda: None
+    #: Where what is made of the whole of it is kept: beside it, or here.
+    beside: Path | None = None
+    #: Whether a player said which subtitles it has, for a stream.
+    captioned: bool = False
+
+
+def write_sound(
+    options: list[str], source: str, cut: list[str], seconds: float, to: Path
+) -> None:
+    """*seconds* of the sound of *source*, as a WAV file."""
+    subprocess.run(
+        [ffmpeg_binary(), "-nostdin", "-v", "error", *options, "-i", source, *cut]
+        + ["-t", f"{seconds:.3f}", "-vn", "-sn"]
+        # Silence where the source has none, or all after it would be early.
+        + ["-af", "aresample=async=1:first_pts=0", "-ac", "2", "-ar", str(RATE)]
+        + ["-c:a", "pcm_s16le", "-y", str(to)],
+        check=True, timeout=180, stdin=subprocess.DEVNULL, capture_output=True,
+    )  # fmt: skip
+
+
+def vtt_cues(text: str) -> list[list[Any]]:
+    """The cues of a WebVTT file: [start, end, text]."""
+
+    def seconds(clock: str) -> float:
+        return sum(float(x) * 60**i for i, x in enumerate(reversed(clock.split(":"))))
+
+    return [
+        [seconds(a), seconds(b), said.strip()]
+        for a, b, said in re.findall(
+            r"([\d:.]+) --> ([\d:.]+)[^\n]*\n(.*?)(?:\n\s*\n|\Z)",
+            text.replace("\r", ""),
+            re.S,
+        )
+    ]
+
+
+def _clock(t: float) -> str:
+    ms = max(0, round(t * 1000))
+    return (
+        f"{ms // 3600000:02}:{ms // 60000 % 60:02}:{ms // 1000 % 60:02}.{ms % 1000:03}"
+    )
+
+
+def as_vtt(lines: list[dict[str, Any]], subs: str) -> str:
+    """Subtitles of *lines* in *subs* (see :class:`Ask`)."""
+    out = ["WEBVTT", ""]
+    for line in lines:
+        said = str(line.get("src" if subs == "src" else subs, "")).strip()
+        if said:
+            # "-->" would end the cue, "<" open a tag.
+            said = said.replace("-->", "→").replace("&", "&amp;").replace("<", "&lt;")
+            out += [f"{_clock(line['a'])} --> {_clock(line['b'])}", said, ""]
+    return "\n".join(out)
+
+
+#: The sounds kept of a whole video: beside it, `<its name>.ai-<which>.mka`.
+#: Not a suffix the library takes for music.
+def beside_name(stem: str, which: str) -> str:
+    return f"{stem}.ai-{which}.mka"
+
+
+class Take:
+    """What is made of one video so far."""
+
+    def __init__(self, media: Media) -> None:
+        self.media = media
+        self.folder = config_dir() / "voices" / "cache" / media.key
+        self.spans: list[Span] = []
+        self.language: str | None = None
+        self.lock = threading.RLock()
+        #: What went wrong last, in words; None while it goes well.
+        self.failed: str | None = None
+        self._cues: tuple[list[list[Any]], str] | None = None
+        self._cues_read = False
+        self._cues_lock = threading.Lock()
+        with contextlib.suppress(OSError, ValueError, TypeError, KeyError):
+            kept = json.loads((self.folder / "spans.json").read_text(encoding="utf-8"))
+            self.language = kept["language"]
+            self.spans = [Span(**s) for s in kept["spans"]]
+
+    def save(self) -> None:
+        self.folder.mkdir(parents=True, exist_ok=True)
+        part = self.folder / "spans.part"
+        kept = {"language": self.language, "spans": [asdict(s) for s in self.spans]}
+        part.write_text(json.dumps(kept, ensure_ascii=False), encoding="utf-8")
+        part.replace(self.folder / "spans.json")
+
+    def cues(self) -> tuple[list[list[Any]], str] | None:
+        with self._cues_lock:
+            if not self._cues_read:
+                try:
+                    self._cues = self.media.cues()
+                except Exception as exc:  # noqa: BLE001 — then it listens instead
+                    logger.info("Subtitles could not be read for the dub: %s", exc)
+                self._cues_read = True
+            return self._cues
+
+    def whole(self, which: str) -> Path | None:
+        """The file holding sound *which* of all of it, if it is made."""
+        if self.media.beside is None:
+            return None
+        path = self.media.beside.with_name(beside_name(self.media.beside.stem, which))
+        return path if path.is_file() else None
+
+    def file(self, span: Span, which: str) -> Path:
+        return self.folder / f"{round(span.a * 1000):09d}-{which}.wav"
+
+    def reaches(self, t: float, done: Callable[[Span], bool]) -> float:
+        """How far *done* spans follow one another from *t*."""
+        with self.lock:
+            for span in self.spans:
+                if span.a <= t + 0.01 and t < span.b - 0.01 and done(span):
+                    t = span.b
+        return t
+
+    def made(self, ask: Ask) -> Callable[[Span], bool]:
+        """Whether a span has all *ask* wants."""
+        return lambda s: s.has(ask) and (not ask.voice or ask.voice in s.said)
+
+    def ready(self, t: float, ask: Ask) -> tuple[float, float] | None:
+        """From when to when, *t* on, it can next be played as asked."""
+        kept = [self.whole(w) for w in _sounds(ask)] if ask.sounds else []
+        if kept and all(kept):
+            return t, self.media.duration
+        done = self.made(ask)
+        with self.lock:
+            first = next((s for s in self.spans if s.b > t + 0.01 and done(s)), None)
+        if first is None:
+            return None
+        at = max(t, first.a)
+        return at, self.reaches(at, done)
+
+    def lines(self) -> list[dict[str, Any]]:
+        with self.lock:
+            return [line for s in self.spans for line in s.lines]
+
+    def window(self, a: float, seconds: float, ask: Ask) -> bytes | None:
+        """The sound from *a*, mixed as asked, as 16-bit stereo; None while it is
+        not all there."""
+        frames = round(seconds * RATE)
+        mixed = np.zeros((frames, 2), np.float32)
+        end = min(a + seconds, self.media.duration)
+        for which, gain in zip(_sounds(ask), ask.gains):
+            if whole := self.whole(which):
+                piece = _read_whole(whole, a, seconds)
+                mixed[: len(piece)] += gain * piece[:frames]
+                continue
+            with self.lock:
+                spans = [s for s in self.spans if s.a < end - 0.01 and s.b > a + 0.01]
+                done = self.made(ask)
+                if (
+                    not spans
+                    or not all(map(done, spans))
+                    or spans[0].a > a + 0.01
+                    or spans[-1].b < end - 0.02
+                    or any(q.a - p.b > 0.01 for p, q in zip(spans, spans[1:]))
+                ):
+                    return None
+            for span in spans:
+                _add(mixed, self.file(span, which), span.a - a, gain)
+        return (np.clip(mixed, -1, 1) * 32767).astype("<i2").tobytes()
+
+    def put(self, span: Span) -> None:
+        """Keep *span*, in place of what it covers."""
+        with self.lock:
+            self.spans = sorted(
+                [s for s in self.spans if s.b <= span.a + 0.01 or s.a >= span.b - 0.01]
+                + [span],
+                key=lambda s: s.a,
+            )
+            self.save()
+
+
+def _sounds(ask: Ask) -> tuple[str, str]:
+    return ask.voice or "voices", "background"
+
+
+def _add(mixed: np.ndarray, path: Path, at: float, gain: float) -> None:
+    """Add the sound in *path*, which starts *at* seconds into *mixed*."""
+    start = round(at * RATE)
+    with contextlib.suppress(OSError, wave.Error), wave.open(str(path), "rb") as f:
+        skip = max(0, -start)
+        f.setpos(min(skip, f.getnframes()))
+        room = len(mixed) - max(0, start)
+        raw = f.readframes(max(0, room))
+        piece = np.frombuffer(raw, "<i2").reshape(-1, 2).astype(np.float32) / 32768
+        mixed[max(0, start) : max(0, start) + len(piece)] += gain * piece
+
+
+def _read_whole(path: Path, at: float, seconds: float) -> np.ndarray:
+    raw = subprocess.run(
+        [ffmpeg_binary(), "-nostdin", "-v", "error", "-ss", f"{at:.3f}", "-i", str(path)]
+        + ["-t", f"{seconds:.3f}", "-ac", "2", "-ar", str(RATE), "-f", "s16le", "pipe:1"],
+        capture_output=True, timeout=60, check=True,
+    ).stdout  # fmt: skip
+    return np.frombuffer(raw, "<i2").reshape(-1, 2).astype(np.float32) / 32768
+
+
+TAKES: dict[str, Take] = {}
+_takes_lock = threading.Lock()
+
+
+def take(media: Media) -> Take:
+    """What is made of *media*, read back from disk the first time."""
+    with _takes_lock:
+        found = TAKES.get(media.key)
+        if found is None:
+            _prune()
+            found = TAKES[media.key] = Take(media)
+        if media.captioned and not found.media.captioned:
+            # First known from a segment, which says nothing of its subtitles.
+            found.media, found._cues_read = media, False
+        return found
+
+
+def _prune() -> None:
+    """Drop the oldest videos' sounds over :data:`_CACHE_BYTES`."""
+    folder = config_dir() / "voices" / "cache"
+    kept = []
+    for d in folder.glob("*"):
+        with contextlib.suppress(OSError):
+            sizes = [f.stat().st_size for f in d.iterdir()]
+            kept.append((d.stat().st_mtime, sum(sizes), d))
+    left = sum(size for _, size, _ in kept)
+    for _, size, d in sorted(kept):
+        if left <= _CACHE_BYTES:
+            return
+        if d.name not in TAKES:
+            shutil.rmtree(d, ignore_errors=True)
+            left -= size
+
+
+# --- making it ------------------------------------------------------------------
+
+
+@dataclass
+class Want:
+    """A player on a video: where it is, and what it asked."""
+
+    take: Take
+    ask: Ask
+    position: float
+    at: float
+    playing: bool = True
+
+    def now(self) -> float:
+        gone = time.monotonic() - self.at if self.playing else 0.0
+        return min(self.position + gone, self.take.media.duration)
+
+
+#: The players asking, by the media they play.
+WANTS: dict[str, Want] = {}
+_wake = threading.Condition()
+_thread: list[threading.Thread] = []
+#: Seconds of work a second of speech takes to say, as last measured.
+_rate = [0.6]
+#: How many times faster than playback spans were last made, by media.
+SPEED: dict[str, float] = {}
+
+
+def want(found: Take, ask: Ask | None, position: float, playing: bool = True) -> None:
+    """Note that a player is at *position* and asks *ask*: heard from every few
+    seconds, or it is taken for gone."""
+    if ask and ask.text and found.media.key not in WANTS:
+        # Out of a large file they take a while: read as the models load.
+        threading.Thread(target=found.cues, daemon=True).start()
+    with _wake:
+        if ask is None:
+            WANTS.pop(found.media.key, None)
+            return
+        WANTS[found.media.key] = Want(found, ask, position, time.monotonic(), playing)
+        if not _thread or not _thread[0].is_alive():
+            _thread[:] = [threading.Thread(target=_run, name="voices", daemon=True)]
+            _thread[0].start()
+        _wake.notify()
+
+
+def watched() -> bool:
+    """Whether a player is asking for any of it: a video being prepared waits."""
+    now = time.monotonic()
+    return any(now - w.at < GONE for w in list(WANTS.values()))
+
+
+def _run() -> None:
+    while True:
+        with _wake:
+            now = time.monotonic()
+            for key in [k for k, w in WANTS.items() if now - w.at > GONE]:
+                del WANTS[key]
+            if not WANTS:
+                _thread.clear()
+                return
+            current = max(WANTS.values(), key=lambda w: w.at)
+        try:
+            worked = step(current.take, current.ask, current.now())
+            current.take.failed = None
+        except Exception as exc:  # noqa: BLE001 — said to the player; tried again
+            logger.warning("AI voices: %s", exc)
+            current.take.failed = str(exc)[-300:]
+            time.sleep(5)  # then again, for as long as somebody plays it
+            worked = True
+        if not worked:
+            with _wake:
+                _wake.wait(2)
+
+
+def step(
+    found: Take, ask: Ask, position: float, tries: int = 0, lead: float = LEAD
+) -> bool:
+    """Make the next piece *ask* lacks from *position* on. Lines first, then the
+    voices they are said in; False when there is nothing to do.
+
+    *tries* is how often a line is said again until it is right; 0 for as many
+    as the time before it plays allows, less being heard on the first try."""
+    media = found.media
+    written = found.reaches(position, lambda s: s.has(ask))
+    if ask.voice:
+        with found.lock:
+            todo = [
+                s for s in found.spans if s.has(ask) and ask.voice not in s.said
+                and s.b > position and s.a < position + lead
+            ]  # fmt: skip
+        for span in todo:
+            spoken = sum(x["b"] - x["a"] for x in span.lines)
+            # Its last segment, at least, is to be ready when it plays.
+            if (
+                not tries
+                and span.b - hls_encode.HLS_SEGMENT_SECONDS
+                < position + 1 + spoken * _rate[0]
+            ):
+                continue
+            if (
+                tries
+                or written - position >= TEXT_FIRST
+                or written >= media.duration - 0.1
+            ):
+                _say(found, span, ask.voice, tries or _tries(span.a - position))
+                return True
+            break
+    if written < min(media.duration - 0.05, position + lead):
+        _take_apart(found, ask, written)
+        return True
+    return False
+
+
+def _tries(ahead: float) -> int:
+    return 1 if ahead < 45 else 2 if ahead < 100 else 5
+
+
+def _take_apart(found: Take, ask: Ask, at: float) -> None:
+    """The span starting at or around *at*: its voices, background and lines."""
+    began = time.monotonic()
+    media = found.media
+    with found.lock:
+        here = next(
+            (s for s in found.spans if s.a <= at + 0.01 and s.b > at + 0.05), None
+        )
+        after = next((s.a for s in found.spans if s.a > at + 0.05), media.duration)
+        fresh = not any(abs(s.b - at) < 0.05 for s in found.spans)
+    if here is not None and here.text and ask.text and not (
+        here.cued and ask.subs == "src"
+    ):  # fmt: skip
+        # Its lines are there, but not in a language now asked.
+        for g in set(ask.to) - set(here.to):
+            said = engine.ENGINE.ask(
+                "translate", lines=here.lines, to=g, language=found.language
+            )["said"]
+            for line, text in zip(here.lines, said):
+                line[g] = text
+            here.to.append(g)
+        found.save()
+        return
+    if here is not None:
+        at, after = here.a, here.b
+    elif fresh:
+        # Whole segments: one is played as asked only if all of it is there.
+        start = at - at % hls_encode.HLS_SEGMENT_SECONDS
+        at = max([start, *(s.b for s in found.spans if start < s.b <= at)])
+    length = min(after - at, FIRST_SPAN if fresh and not here else SPAN)
+    # No crumb left before what follows.
+    if after - at - length < 4:
+        length = after - at
+    pre = min(1.0, at)
+    found.folder.mkdir(parents=True, exist_ok=True)
+    source = found.folder / "source.wav"
+    media.extract(at - pre, length + pre, source)
+    cues = found.cues() if ask.text and ask.subs != "src" else None
+    answer = engine.ENGINE.ask(
+        "span",
+        media=media.key,
+        work=str(found.folder),
+        src=str(source),
+        at=at,
+        pre=pre,
+        last=at + length >= after - 0.01,
+        cues=[c for c in cues[0] if c[1] > at - 1 and c[0] < at + length + 1]
+        if cues
+        else None,
+        cues_in=cues[1] if cues else None,
+        to=ask.to,
+        text=ask.text,
+    )
+    source.unlink(missing_ok=True)
+    found.language = answer["language"] or found.language
+    found.put(Span(at, answer["to"], ask.text, bool(cues), ask.to, answer["lines"]))
+    if not ask.voice:
+        _paced(found, answer["to"] - at, began)
+
+
+def _say(found: Take, span: Span, language: str, tries: int) -> None:
+    began = time.monotonic()
+    engine.ENGINE.ask(
+        "say", media=found.media.key, work=str(found.folder), at=span.a,
+        lines=span.lines, to=language, tries=tries,
+    )  # fmt: skip
+    took = time.monotonic() - began
+    spoken = sum(x["b"] - x["a"] for x in span.lines)
+    if tries == 1 and spoken > 3:
+        _rate[0] += 0.4 * (took / spoken - _rate[0])
+    with found.lock:
+        span.said[language] = tries
+        found.save()
+    _paced(found, span.b - span.a, began)
+
+
+def _paced(found: Take, seconds: float, began: float) -> None:
+    took = max(0.01, time.monotonic() - began)
+    before = SPEED.get(found.media.key)
+    now = seconds / took
+    SPEED[found.media.key] = now if before is None else 0.6 * before + 0.4 * now
+
+
+def prepare(
+    found: Take, ask: Ask, tell: Callable[[float], bool], tries: int = 5
+) -> bool:
+    """Make all of *found* as asked, and keep it beside the video. *tell* is told
+    how far it is, 0..1, between two pieces: it may wait, and False stops it."""
+    whole = found.media.duration
+    while True:
+        # From the start each time: a player may have made some meanwhile.
+        done = found.reaches(0.0, found.made(ask))
+        if not tell(min(1.0, done / whole) if whole else 0.0):
+            return False
+        if not step(found, ask, done, tries, whole):
+            break
+    keep(found, ask)
+    return tell(1.0)
+
+
+def keep(found: Take, ask: Ask) -> None:
+    """Write what is made of all of a video beside it."""
+    beside = found.media.beside
+    if beside is None:
+        return
+    beside.parent.mkdir(parents=True, exist_ok=True)
+    for subs in ["src", *ask.to] if ask.text else []:
+        name = (found.language or "src")[:2].lower() if subs == "src" else subs
+        _replace(
+            beside.with_name(f"{beside.stem}.ai-{name}.vtt"),
+            as_vtt(found.lines(), subs).encode(),
+        )
+    if not ask.sounds:
+        return
+    for which in dict.fromkeys(("voices", *_sounds(ask))):
+        out = beside.with_name(beside_name(beside.stem, which))
+        part = out.with_name(f".{out.name}.{os.getpid()}.part")
+        listed = found.folder / "list.txt"
+        listed.write_text(
+            "".join(f"file '{found.file(s, which).name}'\n" for s in found.spans),
+            encoding="utf-8",
+        )
+        try:
+            subprocess.run(
+                [ffmpeg_binary(), "-nostdin", "-v", "error", "-f", "concat"]
+                + ["-i", str(listed), "-c:a", "libopus", "-b:a", "128k"]
+                + ["-f", "matroska", "-y", str(part)],
+                check=True, capture_output=True, timeout=900,
+            )  # fmt: skip
+            part.replace(out)
+        finally:
+            part.unlink(missing_ok=True)
+
+
+def _replace(path: Path, body: bytes) -> None:
+    part = path.with_name(f".{path.name}.part")
+    part.write_bytes(body)
+    part.replace(path)
+
+
+# --- playing it -----------------------------------------------------------------
+
+#: Per media, the segments last sent without what was asked, not ready in time.
+MISSED: dict[str, set[int]] = {}
+
+
+def segment(
+    found: Take, ask: Ask, plain: Path, index: int, start: float, seconds: float
+) -> Path:
+    """Segment *index*, *plain* as it is, with the sound asked for; *plain* itself
+    while that is not ready: a player never waits on the GPU.
+
+    With a dub late, its lines are shown in the picture, if those are ready."""
+    missed = MISSED.setdefault(found.media.key, set())
+    sound = found.window(start, seconds, ask) if ask.sounds else None
+    late = ask.sounds and sound is None
+    burn = ask.subs if ask.burn else ask.voice if late and not ask.subs else ""
+    if ask.burn and found.reaches(start, lambda s: s.has(ask)) < min(
+        start + seconds, found.media.duration
+    ) - 0.05:  # fmt: skip
+        late = True
+    (missed.add if late else missed.discard)(index)
+    lines = [
+        x for x in found.lines()
+        if x["b"] > start and x["a"] < start + seconds and x.get(burn)
+    ] if burn else []  # fmt: skip
+    if sound is None and not lines:
+        return plain
+    tag = hashlib.sha1(
+        f"{ask.voice}|{ask.balance}|{[(x['a'], x[burn]) for x in lines]}"
+        f"|{[s.said for s in found.spans if s.b > start and s.a < start + seconds]}".encode()
+    ).hexdigest()[:12]
+    out = plain.with_name(f"{plain.stem}-v{tag}.ts")
+    if out.is_file():
+        out.touch()
+        return out
+    tmp = out.with_name(f"{out.stem}.{os.getpid()}.{threading.get_ident()}.tmp.ts")
+    head = [ffmpeg_binary(), "-nostdin", "-v", "error", "-copyts", "-i", str(plain)]
+    tail = [
+        "-muxdelay",
+        "0",
+        "-muxpreload",
+        "0",
+        *hls_encode._TS_OUTPUT,
+        "-y",
+        str(tmp),
+    ]
+    titles = tmp.with_suffix(".vtt")
+    try:
+        command = head
+        if sound is not None:
+            command += ["-itsoffset", f"{start:.3f}", "-f", "s16le"]
+            command += ["-ar", str(RATE), "-ac", "2", "-i", "pipe:0"]
+        command += ["-map", "0:v:0", "-map", "0:a?" if sound is None else "1:a"]
+        if lines:
+            titles.write_text(as_vtt(lines, burn), encoding="utf-8")
+            command += ["-vf", f"subtitles=filename={_escaped(titles)}"]
+            command += hls_encode._h264_args(hls_encode.h264_encoder(), 23)
+            command += ["-bf", "0"]
+        else:
+            command += ["-c:v", "copy"]
+        command += ["-c:a", *(["copy"] if sound is None else ["aac", "-b:a", "160k"])]
+        command += tail
+        subprocess.run(
+            command, input=sound, capture_output=True, check=True, timeout=60
+        )
+        os.replace(tmp, out)
+        return out
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.warning("A segment keeps its own sound: %s", exc)
+        return plain
+    finally:
+        for left in (tmp, titles):
+            with contextlib.suppress(OSError):
+                left.unlink(missing_ok=True)
+
+
+def _escaped(path: Path) -> str:
+    from sestudio.tv_encode import _filter_value
+
+    return _filter_value(str(path).replace("\\", "/"))
+
+
+def state(found: Take, ask: Ask, position: float) -> dict[str, Any]:
+    """How far it is, for the player to show and act on."""
+    whole, step_ = found.media.duration, hls_encode.HLS_SEGMENT_SECONDS
+    ready = found.ready(position, ask)
+    # As for AI frames (hls.playhead): two segments past the one playing, as a
+    # player keeps that one, and may keep the next.
+    after = (position // step_ + 1) * step_
+    ahead = found.ready(after, ask)
+    swap = (
+        ahead is not None
+        and ahead[0] <= after + 0.05
+        and ahead[1] >= min(after + 2 * step_, whole) - 0.05
+        and bool(
+            {int(after // step_), int(after // step_) + 1}
+            & MISSED.get(found.media.key, set())
+        )
+    )
+    return {
+        #: Seconds until it starts; None while that is not known.
+        "starts": None if ready is None else round(ready[0] - position, 1),
+        #: The second of the video it is ready up to.
+        "until": None if ready is None else round(ready[1], 1),
+        "done": ready is not None and ready[0] <= position and ready[1] >= whole - 0.1,
+        "swap": swap,
+        "speed": SPEED.get(found.media.key),
+        "language": found.language,
+        "error": found.failed,
+    }
