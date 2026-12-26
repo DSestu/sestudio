@@ -743,6 +743,8 @@ export interface VoicesState {
   crowded?: boolean
   /** The graphics card cannot make them and AI frames at once. */
   clash?: boolean
+  /** The player gave up on the stream that carries them (said by the player). */
+  plain?: boolean
   /** The AI subtitles, when they changed since those *have* names. */
   lines_at?: string
   lines?: { a: number; b: number; text: string }[]
