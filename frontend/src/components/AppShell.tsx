@@ -12,6 +12,7 @@ import CreatorLinks from './CreatorLinks'
 import { ActivityBell, SettingsButton, TopCard, ViaChip } from './PageHeader'
 import ServerDown from './ServerDown'
 import LockButton from './private/LockButton'
+import CastLock from './private/CastLock'
 import PrivateSheet from './private/PrivateSheet'
 import { deskSlotRef, setBell, usePageHeaderMounted } from '../pageHeader'
 import { usePhoneStripShown } from '../phoneStrip'
@@ -245,6 +246,7 @@ export default function AppShell({ view, onNavigate, downloadBadge = 0, unreadBa
         {/* Every view uses the full width; the gutter grows with the window. */}
         <ServerDown />
         <PrivateSheet />
+        <CastLock />
         <div className="w-full">{children}</div>
       </main>
 

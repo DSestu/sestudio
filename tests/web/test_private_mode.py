@@ -33,6 +33,9 @@ def c(tmp_path, monkeypatch):
     private_route._tries.clear()
 
 
+OPEN = {"set": True, "open": True, "cast_protection": True, "storages": []}
+
+
 def _set(c: TestClient):
     return c.post("/api/private/passphrase", json={"passphrase": PASS, "confirm": PASS})
 
@@ -48,7 +51,7 @@ def test_first_set_opens_a_session(c):
     assert "httponly" in r.headers["set-cookie"].lower()
     assert "samesite=strict" in r.headers["set-cookie"].lower()
     assert "max-age" not in r.headers["set-cookie"].lower()
-    assert c.get("/api/private/state").json() == {"set": True, "open": True}
+    assert c.get("/api/private/state").json() == OPEN
 
 
 def test_unlock_right_and_wrong(c):
@@ -59,7 +62,7 @@ def test_unlock_right_and_wrong(c):
     assert c.get("/api/private/state").json()["open"] is False
     r = _unlock(c)
     assert r.status_code == 200 and r.json() == {"open": True}
-    assert c.get("/api/private/state").json() == {"set": True, "open": True}
+    assert c.get("/api/private/state").json() == OPEN
 
 
 def test_unset_and_wrong_answer_identically(c):

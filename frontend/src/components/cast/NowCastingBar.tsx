@@ -20,6 +20,8 @@ import CastTracks from './CastTracks'
 import { castAsk, pickVoices, readAsk, useVoicesOf, writeAsk, type VoicesAsk } from '../../aiVoices'
 import { setTvFps } from '../../browserFps'
 import type { Navigate } from '../../nav'
+import { playNext, useLockedNext } from '../../castQueue'
+import { Glyph } from '../private/glyphs'
 import { sameEpisode, useBrowserSession, useCastSession } from '../../playbackSession'
 import { pullBackEpisode } from '../../pullback'
 import { usePhoneStrip } from '../../phoneStrip'
@@ -64,6 +66,7 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
   const cast = useCastState()
   const dlna = useDlnaState()
   const session = useCastSession()
+  const lockedNext = useLockedNext()
   const browserSession = useBrowserSession()
   const controls = useBrowserPlayerControls()
   // The station on the TV: the bar then speaks for the queue, not for a video.
@@ -160,6 +163,25 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
         stop: () => void pullBackFromTv(music),
       }
     : base
+
+  // The next episode is private: the TV has stopped, and it asks before it plays.
+  if (lockedNext) {
+    return (
+      <div className={`fixed inset-x-0 max-md:inset-x-3 md:left-27 md:px-6 z-40 max-md:z-[39] md:bottom-4 ${away ? 'max-md:bottom-3' : 'bottom-(--dock-top)'}`}>
+        <div className="glass rounded-2xl border-[1.5px] border-error/80 md:mx-auto md:max-w-3xl flex items-center gap-3 px-3 md:px-6 py-2">
+          <span className="size-8 rounded-full bg-error text-error-content grid place-items-center shrink-0"><Glyph d="lock" className="size-4" /></span>
+          <div className="min-w-0 flex-1" role="status">
+            <span className="block font-medium truncate">{lockedNext.season ? `S${pad(lockedNext.season)}E${pad(lockedNext.number)}` : lockedNext.title} is locked</span>
+            <span className="block text-xs text-error truncate">The TV stopped</span>
+          </div>
+          <button onClick={() => void playNext()} className="btn btn-error btn-sm max-md:h-11 shrink-0">Play next</button>
+          <button onClick={() => base.stop()} aria-label="Stop casting" title="Stop casting" className="btn btn-ghost btn-sm btn-square max-md:size-11 text-error shrink-0">
+            <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5" /></svg>
+          </button>
+        </div>
+      </div>
+    )
+  }
 
   const jump = () => setJumps(n => n + 1)
   const seekBy = (seconds: number) => { jump(); live.onSeekBy(seconds) }

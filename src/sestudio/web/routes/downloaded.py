@@ -36,7 +36,7 @@ from sestudio import transfers
 from sestudio import storage as storages
 from sestudio.voices import kept
 from sestudio.voices.sound import Ask
-from sestudio.web import ptoken, voices
+from sestudio.web import voices
 from sestudio.web.ranged import ranged
 from sestudio.web.routes.storages import _transfer
 from sestudio.web.routes.music_libraries import require_token
@@ -525,10 +525,10 @@ def media_gate(
     pt: str = Query(""),
 ) -> bool:
     """Whether this request may reach private storages for this file: a live
-    session, or the ``pt=`` token a cast carries for that one key (SPEC §14.0)."""
-    if pstore.session(request):
-        return True
-    return ptoken.ok(request.app.state.proxy_secret, media_key(storage_id, path), pt)
+    session, or the ``pt=`` pass a cast carries for that one key (SPEC-private-cast)."""
+    return pstore.session(request) or pstore.pass_ok(
+        pt, media_key(storage_id, path), tv=True
+    )
 
 
 def session_gate(request: Request) -> bool:

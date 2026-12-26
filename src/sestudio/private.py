@@ -18,6 +18,7 @@ import sys
 import threading
 import time
 import unicodedata
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -353,3 +354,68 @@ def close_session(sid: str | None) -> None:
 
 def session(request: Any) -> bool:
     return session_ok(request.cookies.get(COOKIE))
+
+
+# --- casts (SPEC-private-cast): in memory, this process only -------------------
+
+#: How long a pass waits for its cast to start, and lives past the TV's last request.
+PASS_UNUSED = 10 * 60
+PASS_IDLE = 6 * 3600
+
+
+@dataclass
+class _Pass:
+    key: str
+    sid: str
+    epoch: int
+    until: float
+    used: bool = False
+
+
+_passes: dict[str, _Pass] = {}
+
+
+def cast_protected() -> bool:
+    """Whether each private cast asks for the passphrase: on until turned off."""
+    return load().get("cast_protection") is not False
+
+
+def set_cast_protected(on: bool) -> None:
+    update(lambda store: store.update(cast_protection=on))
+
+
+def pass_for(key: str, sid: str) -> str:
+    """A pass for one cast of the private file *key*, asked by the session *sid*.
+    A TV has no cookie: it is the only thing that opens the file to one."""
+    token = secrets.token_urlsafe(32)
+    now = time.monotonic()
+    with _lock:
+        for old in [t for t, p in _passes.items() if p.until < now]:
+            del _passes[old]
+        _passes[token] = _Pass(key, sid, sessions_epoch(), now + PASS_UNUSED)
+    return token
+
+
+def pass_ok(token: str, key: str, *, tv: bool = False) -> bool:
+    """Whether *token* opens exactly *key* now. *tv*: a TV is reading with it, which
+    keeps it alive, past the lock of the session that asked for it too."""
+    with _lock:
+        p = _passes.get(token)
+        now = time.monotonic()
+        if p is None or p.key != key:
+            return False
+        if (
+            p.until < now
+            or p.epoch < sessions_epoch()
+            or not (p.used or p.sid in _sessions)
+        ):
+            del _passes[token]
+            return False
+        if tv:
+            p.used, p.until = True, now + PASS_IDLE
+        return True
+
+
+def end_pass(token: str) -> None:
+    with _lock:
+        _passes.pop(token, None)

@@ -241,6 +241,11 @@ def is_kept(beside: Path, ask: Ask) -> bool:
     )
 
 
+#: Raised when lines come out better than those in the cache, which are then made
+#: again.
+MADE = 2
+
+
 class Take:
     """What is made of one video so far."""
 
@@ -257,6 +262,8 @@ class Take:
         self._cues_lock = threading.Lock()
         with contextlib.suppress(OSError, ValueError, TypeError, KeyError):
             kept = json.loads((self.folder / "spans.json").read_text(encoding="utf-8"))
+            if kept.get("made") != MADE:
+                raise ValueError("made otherwise")
             self.language = kept["language"]
             self.spans = [Span(**s) for s in kept["spans"]]
         #: Whether its lines are those kept beside the video, their sounds whole.
@@ -299,7 +306,8 @@ class Take:
     def save(self) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
         part = self.folder / "spans.part"
-        kept = {"language": self.language, "spans": [asdict(s) for s in self.spans]}
+        kept = {"made": MADE, "language": self.language}
+        kept["spans"] = [asdict(s) for s in self.spans]
         part.write_text(json.dumps(kept, ensure_ascii=False), encoding="utf-8")
         part.replace(self.folder / "spans.json")
 

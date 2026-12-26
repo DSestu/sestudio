@@ -5,7 +5,14 @@ import { useSyncExternalStore } from 'react'
 // While open, the per-device caches stay in memory (privateOpenNow()); locking
 // runs the forget hooks and reloads, so nothing private outlives the session.
 
-interface PrivateState { set: boolean; open: boolean }
+interface PrivateState {
+  set: boolean
+  open: boolean
+  /** Whether each cast of a private video asks for the passphrase; while open. */
+  cast_protection?: boolean
+  /** The private storages' ids; while open. */
+  storages?: string[]
+}
 export type SheetMode = 'enter' | 'set' | 'change'
 
 const IDLE_MS = 30 * 60 * 1000
@@ -58,6 +65,47 @@ export async function refreshPrivate(): Promise<void> {
   } catch { /* offline: keep what we know */ }
 }
 
+async function send(method: string, path: string, body: unknown): Promise<Response | null> {
+  try {
+    return await fetch(`/api/private/${path}`, {
+      method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    })
+  } catch {
+    return null
+  }
+}
+
+/** Whether *url*, one of the server's media URLs, plays a file of a private storage. */
+export function isPrivateUrl(url: string | null | undefined): boolean {
+  if (!url || !state.storages?.length) return false
+  const q = new URL(url, 'http://here').searchParams
+  const on = q.get('storage')
+  return state.storages.includes(on && on !== 'local' ? on : (q.get('path') ?? '').split(':')[0])
+}
+export const usePrivateUrl = (url: string | null | undefined) =>
+  useSyncExternalStore(subscribe, () => isPrivateUrl(url), () => false)
+
+/** Whether a private cast asks for the passphrase; on unless the server says off. */
+export const castProtected = () => state.cast_protection !== false
+export const useCastProtected = () => useSyncExternalStore(subscribe, castProtected, () => true)
+
+/** A pass for one cast of the private video at *url*; null when refused. */
+export async function allowCast(url: string, passphrase = ''): Promise<string | null> {
+  const r = await send('POST', 'cast', { url, passphrase })
+  if (r?.ok) return (await r.json() as { pt: string }).pt
+  void refreshPrivate() // the session may be over, or the protection changed elsewhere
+  return null
+}
+
+/** That cast is over, or never started. */
+export function endCastPass(pt: string): void { if (pt) void send('POST', 'cast/end', { pt }) }
+
+export async function setCastProtection(on: boolean, passphrase = ''): Promise<boolean> {
+  const r = await send('PUT', 'cast-protection', { on, passphrase })
+  void refreshPrivate()
+  return !!r?.ok
+}
+
 /** Try the term as a passphrase. Never throws; false for anything but a 200. */
 export async function tryUnlock(term: string): Promise<boolean> {
   try {
@@ -68,6 +116,7 @@ export async function tryUnlock(term: string): Promise<boolean> {
     })
     if (!r.ok) return false
     set({ set: true, open: true })
+    void refreshPrivate()
     return true
   } catch {
     return false
@@ -87,7 +136,7 @@ export async function savePassphrase(passphrase: string, confirm: string): Promi
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ passphrase, confirm }),
     })
-    if (r.ok) { set({ set: true, open: true }); return null }
+    if (r.ok) { set({ ...state, set: true, open: true }); void refreshPrivate(); return null }
     const body = await r.json().catch(() => ({})) as { detail?: unknown }
     return typeof body.detail === 'string' ? body.detail : 'Could not save.'
   } catch {
