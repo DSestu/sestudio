@@ -25,6 +25,8 @@ export interface RowActions {
   /** Whether anything in a row can go to another storage. */
   canSend: (row: FileRow) => boolean
   playOf: (row: FileRow) => FolderPlay | undefined
+  /** Undefined where nothing of the row can be deleted. */
+  deleteOf: (row: FileRow) => (() => void) | undefined
 }
 
 /**
@@ -139,13 +141,14 @@ function Row({ row, place, of, top, height, cols, onlyFolders, share, tick, wide
   const seen = isFolder
     ? row.done > 0 || row.item?.kind === 'show' ? `${row.done} of ${row.copies.length}` : ''
     : row.done ? 'Watched' : row.entry ? timeLeft(row.entry) : ''
-  const facts = isFolder
+  const facts = isFolder || row.version
     ? row.detail
     : [day(row.mtime), row.length && clockOf(row.length), row.done > 0 && 'Watched'].filter(Boolean).join(' · ')
   const size = isFolder && !canPick ? '' : fmtSize(row.size)
   const file = isFolder ? undefined : row.copies[0]?.file
   const sending = actions.canSend(row)
   const play = isFolder ? actions.playOf(row) : undefined
+  const remove = actions.deleteOf(row)
   const thing = (
     <>
       <Picture row={row} />
@@ -207,13 +210,14 @@ function Row({ row, place, of, top, height, cols, onlyFolders, share, tick, wide
           </span>
         )}
       </span>
-      {!selecting && ((play || sending || file)
+      {!selecting && ((play || sending || file || remove)
         ? (
           <TransferMenu
             name={row.name}
             play={play}
             onPick={sending ? mode => actions.onSend(mode, row) : undefined}
             saveUrl={file && downloadedFileUrl(file.path)}
+            onDelete={remove}
             className="justify-self-end [&>summary]:max-lg:size-11"
           />
         )

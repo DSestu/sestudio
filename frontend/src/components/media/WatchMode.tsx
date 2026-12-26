@@ -11,7 +11,7 @@ import { SORTS_FOR, defaultSortFor, sortItems, type SortKey } from '../../sortIt
 import {
   ALL_STORAGES, offlineIds, onStorage, setStorageChoice, sinceLabel, useStorageChoice, useStorages, videoStorages,
 } from '../../storageChoice'
-import { canSendFrom, commonDir, relOf, type TransferRequest } from '../../transfers'
+import { canSendFrom, commonDir, deletable, relOf, type TransferRequest } from '../../transfers'
 import { useFolder } from '../../useFolder'
 import { isReturning, usePlace, type Place } from '../../usePlace'
 import { useWatchState, type WatchEntry } from '../../watchState'
@@ -21,6 +21,7 @@ import MediaCard from '../MediaCard'
 import SortSelect from '../SortSelect'
 import TransferPicker from '../storage/TransferPicker'
 import AwayBanner from './AwayBanner'
+import DeleteFiles from './DeleteFiles'
 import ContinueCard from './ContinueCard'
 import FolderCards, { FRAMES, FolderMark } from './FolderCards'
 import ItemCard from './ItemCard'
@@ -50,6 +51,8 @@ interface Props {
   /** Play a file in its folder, as one season. */
   onPlayFile: (file: DownloadedFile) => void
   onPlayFolder: (storage: string, path: string, shuffle: boolean) => void
+  /** The setting that allows deleting files is on. */
+  canDelete: boolean
   /** Open the Files mode at a place. */
   onShowInFiles: (place: Place) => void
 }
@@ -59,7 +62,7 @@ interface Props {
  * there is, on shelves. A private library has its own shelves, made of its frames,
  * and one that is never scanned is walked folder by folder.
  */
-export default function WatchMode({ onPlay, onPlayFile, onPlayFolder, onShowInFiles }: Props) {
+export default function WatchMode({ onPlay, onPlayFile, onPlayFolder, canDelete, onShowInFiles }: Props) {
   const everything = useDownloadedLibrary()
   const loaded = useDownloadedLoaded()
   const watched = useWatchState()
@@ -77,6 +80,7 @@ export default function WatchMode({ onPlay, onPlayFile, onPlayFolder, onShowInFi
   const picked = new Set(genres)
 
   const [sending, setSending] = useState<TransferRequest | null>(null)
+  const [deleting, setDeleting] = useState<DownloadedFile[] | null>(null)
   const isPrivate = Boolean(here?.private)
   const folder = useFolder(here?.browse_only || isPrivate ? here : undefined, { top: Boolean(here?.browse_only) })
 
@@ -267,6 +271,8 @@ export default function WatchMode({ onPlay, onPlayFile, onPlayFolder, onShowInFi
           canSend={c => canSendFrom(storages, c.file.storage ?? 'local')}
           onPlay={play}
           onTransfer={setSending}
+          canDelete={c => canDelete && deletable(storages.find(s => s.id === (c.file.storage ?? 'local')))}
+          onDelete={setDeleting}
           onShowInFiles={() => {
             // On several storages, the first one that answers.
             const id = sheet.storages.find(s => !away.has(s)) ?? sheet.storages[0]
@@ -277,6 +283,7 @@ export default function WatchMode({ onPlay, onPlayFile, onPlayFolder, onShowInFi
         />
       )}
       {sending && <TransferPicker request={sending} onClose={() => setSending(null)} />}
+      {deleting && <DeleteFiles files={deleting} onClose={() => setDeleting(null)} onDeleted={() => {}} />}
     </div>
   )
 }

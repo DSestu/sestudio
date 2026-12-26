@@ -29,6 +29,7 @@ const downloadsAsked = () => currentParams().get('tab') === 'queue'
 interface Props {
   downloads: DownloadJobsApi
   onNavigate: (v: View) => void
+  canDelete: boolean
   onPlay: (title: DownloadedTitle, file: DownloadedFile) => void
   /** Play a file in its folder, as one season. */
   onPlayFile: (file: DownloadedFile) => void
@@ -36,7 +37,7 @@ interface Props {
 }
 
 /** What there is to watch, and the files it is made of (docs/SPEC-media.md). */
-export default function MediaView({ downloads, onNavigate, ...play }: Props) {
+export default function MediaView({ downloads, onNavigate, canDelete, ...play }: Props) {
   // Kept in the URL, so browser-back from a title reopens the tab it left.
   const [at, setAt] = useState(() => ({ tab: tabAsked(), forDownloads: downloadsAsked() }))
   useEffect(() => {
@@ -76,8 +77,8 @@ export default function MediaView({ downloads, onNavigate, ...play }: Props) {
       />
       <div role="tabpanel" id={`media-panel-${at.tab}`} aria-label={TABS.find(t => t.id === at.tab)?.label}>
         {at.tab === 'watch'
-          ? <WatchMode {...play} onShowInFiles={showInFiles} />
-          : <FilesMode {...play} downloads={downloads} forDownloads={at.forDownloads} onSearch={() => onNavigate('search')} />}
+          ? <WatchMode {...play} canDelete={canDelete} onShowInFiles={showInFiles} />
+          : <FilesMode {...play} canDelete={canDelete} downloads={downloads} forDownloads={at.forDownloads} onSearch={() => onNavigate('search')} />}
       </div>
     </div>
   )

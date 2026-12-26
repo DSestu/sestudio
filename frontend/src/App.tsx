@@ -403,6 +403,7 @@ export default function App() {
           <MediaView
             downloads={{ ...downloads, jobs: allJobs }}
             onNavigate={navigate}
+            canDelete={settings.allow_file_deletion === true}
             onPlay={openDownloadedTitle}
             onPlayFile={playInFolder}
             onPlayFolder={(storage, path, shuffle) => openFolderSeason(storage, path, { shuffle })}

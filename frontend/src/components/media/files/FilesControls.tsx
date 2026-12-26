@@ -1,10 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { FILE_SORTS, chooseSort, downwards, type FileSort } from '../../../mediaFiles'
 import { fmtSize } from '../../../downloadedLibrary'
 import { setSelectionActive } from '../../../selectionMode'
 import { useModalBack } from '../../../useModalBack'
 import ResponsiveModal from '../../ResponsiveModal'
-import { COPY_ICON, MOVE_ICON, TransferIcon } from '../../storage/TransferMenu'
+import { COPY_ICON, DELETE_ICON, MOVE_ICON, TransferIcon } from '../../storage/TransferMenu'
 import { Arrow } from './FileList'
 
 /** One of the lists Files can show. */
@@ -37,7 +37,7 @@ export function ViewList({ views, view, onView }: { views: FilesView[]; view: st
         >
           <span className={v.id === view ? 'text-primary' : ''}><Icon d={v.icon} /></span>
           {v.label}
-          {v.note && <span className="ml-auto text-xs tabular-nums">{v.note}</span>}
+          {v.note && <span className="ml-auto whitespace-nowrap text-xs tabular-nums">{v.note}</span>}
         </button>
       ))}
     </nav>
@@ -179,13 +179,14 @@ export function FilesBar({ views, view, onView, viewsOnly = false, sort, onSort,
 }
 
 /** What is ticked and what to do with it. Takes the tab bar's place on a phone. */
-export function PickedBar({ files, size, canSend, onSend, onClear, children }: {
+export function PickedBar({ files, size, canSend, onSend, onDelete, onClear }: {
   files: number
   size: number
   canSend: boolean
   onSend: (mode: 'copy' | 'move') => void
+  /** Undefined where nothing picked can be deleted. */
+  onDelete?: () => void
   onClear: () => void
-  children?: ReactNode
 }) {
   useEffect(() => {
     setSelectionActive(true)
@@ -205,7 +206,7 @@ export function PickedBar({ files, size, canSend, onSend, onClear, children }: {
         <button type="button" onClick={onClear} aria-label="Clear the selection" className="lg:order-last btn btn-ghost btn-square btn-sm max-lg:size-11"><Icon d="M6 6l12 12M18 6L6 18" /></button>
         {canSend && <button type="button" disabled={!files} onClick={() => onSend('copy')} className={button}><TransferIcon d={COPY_ICON} /> Copy to…</button>}
         {canSend && <button type="button" disabled={!files} onClick={() => onSend('move')} className={button}><TransferIcon d={MOVE_ICON} /> Move to…</button>}
-        {children}
+        {onDelete && <button type="button" disabled={!files} onClick={onDelete} className={`${button} text-error`}><TransferIcon d={DELETE_ICON} /> Delete…</button>}
       </div>
     </div>
   )

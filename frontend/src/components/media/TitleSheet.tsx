@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { downloadedThumbUrl } from '../../api'
+import { downloadedThumbUrl, type DownloadedFile } from '../../api'
 import { fmtSize } from '../../downloadedLibrary'
 import {
   copyToPlay, count, isWatched, lastLang, lengthOf, nextOf, progressOf, seasonsOf, timeLeft, versionLabels,
@@ -10,7 +10,7 @@ import type { WatchEntry } from '../../watchState'
 import { Poster } from '../MediaCard'
 import RatingBadge from '../RatingBadge'
 import ResponsiveModal from '../ResponsiveModal'
-import TransferMenu, { COPY_ICON, MOVE_ICON, TransferIcon } from '../storage/TransferMenu'
+import TransferMenu, { COPY_ICON, DELETE_ICON, MOVE_ICON, TransferIcon } from '../storage/TransferMenu'
 
 /** The files with no episode number: extras, specials, or a film cut out of the numbering. */
 const OTHER = -1
@@ -32,7 +32,7 @@ function nameOf(item: MediaItem, ep: MediaEpisode): string {
  * Everything one title is made of (docs/SPEC-media.md §6): its seasons, one row per
  * episode, one chip per version, and what can be done with the files.
  */
-export default function TitleSheet({ item, watched, away, storageLabel, canSend, onPlay, onTransfer, onShowInFiles, onClose }: {
+export default function TitleSheet({ item, watched, away, storageLabel, canSend, onPlay, onTransfer, canDelete, onDelete, onShowInFiles, onClose }: {
   item: MediaItem
   watched: Record<string, WatchEntry>
   /** The storages that do not answer. */
@@ -42,6 +42,9 @@ export default function TitleSheet({ item, watched, away, storageLabel, canSend,
   canSend: (copy: Copy) => boolean
   onPlay: (copy: Copy) => void
   onTransfer: OnTransfer
+  canDelete: (copy: Copy) => boolean
+  /** Asks before anything is deleted. */
+  onDelete: (files: DownloadedFile[]) => void
   onShowInFiles: () => void
   onClose: () => void
 }) {
@@ -55,6 +58,7 @@ export default function TitleSheet({ item, watched, away, storageLabel, canSend,
     : item.episodes.filter(e => (season === OTHER ? !e.number : e.number && e.season === season))
   const files = rows.flatMap(e => e.copies.map(c => c.file))
   const movable = rows.flatMap(e => e.copies.filter(canSend).map(c => c.file))
+  const erasable = rows.flatMap(e => e.copies.filter(canDelete).map(c => c.file))
   const label = storageLabel ?? (id => id)
 
   const code = (e: MediaEpisode) => (seasons.length > 1 ? `S${e.season} E${e.number}` : `E${e.number}`)
@@ -169,11 +173,12 @@ export default function TitleSheet({ item, watched, away, storageLabel, canSend,
                   <span className="hidden sm:block w-28 shrink-0 text-right text-sm text-base-content/60 tabular-nums">
                     {[main.file.duration && lengthOf(main.file.duration), fmtSize(main.file.size)].filter(Boolean).join(' · ')}
                   </span>
-                  {ep.copies.some(canSend) && (
+                  {ep.copies.some(c => canSend(c) || canDelete(c)) && (
                     <TransferMenu
                       name={name}
                       className="max-sm:hidden"
-                      onPick={mode => onTransfer({
+                      onDelete={ep.copies.some(canDelete) ? () => onDelete(ep.copies.filter(canDelete).map(c => c.file)) : undefined}
+                      onPick={!ep.copies.some(canSend) ? undefined : mode => onTransfer({
                         mode, name,
                         entries: ep.copies.filter(canSend).map(({ file }) => ({ file, base: parentOf(relOf(file)) })),
                       })}
@@ -187,13 +192,20 @@ export default function TitleSheet({ item, watched, away, storageLabel, canSend,
         <div className="h-4" />
       </div>
 
-      {movable.length > 0 && (
+      {(movable.length > 0 || erasable.length > 0) && (
         <div className="flex flex-wrap items-center gap-2 border-t border-base-content/10 px-4 sm:px-7 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           <span className="text-sm text-base-content/70 max-sm:basis-full">
             {seasons.length > 1 ? `${season === OTHER ? 'Other' : `Season ${season}`} · ` : ''}{count(files.length, 'file')}
           </span>
-          <button type="button" onClick={() => sendAll('copy')} className="btn btn-sm max-sm:h-11 max-sm:flex-1 sm:ml-auto gap-1.5"><TransferIcon d={COPY_ICON} /> Copy</button>
-          <button type="button" onClick={() => sendAll('move')} className="btn btn-sm max-sm:h-11 max-sm:flex-1 gap-1.5"><TransferIcon d={MOVE_ICON} /> Move</button>
+          <div className="flex gap-2 max-sm:basis-full sm:ml-auto">
+            {movable.length > 0 && (
+              <>
+                <button type="button" onClick={() => sendAll('copy')} className="btn btn-sm max-sm:h-11 max-sm:flex-1 gap-1.5"><TransferIcon d={COPY_ICON} /> Copy</button>
+                <button type="button" onClick={() => sendAll('move')} className="btn btn-sm max-sm:h-11 max-sm:flex-1 gap-1.5"><TransferIcon d={MOVE_ICON} /> Move</button>
+              </>
+            )}
+            {erasable.length > 0 && <button type="button" onClick={() => onDelete(erasable)} className="btn btn-sm max-sm:h-11 max-sm:flex-1 gap-1.5 text-error"><TransferIcon d={DELETE_ICON} /> Delete…</button>}
+          </div>
         </div>
       )}
     </ResponsiveModal>
