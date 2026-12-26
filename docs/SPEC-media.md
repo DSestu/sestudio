@@ -169,7 +169,11 @@ The same rows as the list, shown as pictures. Sorting, Find, selecting and the â
   one is for comparing, the other shows progress.
 - **Folders** come first, as tiles of three pictures: the posters of up to three different titles
   inside, in name order, then frames of its files to fill. A folder of one title shows its poster and
-  one wide frame. A folder nobody has read inside of (browse-only) shows a folder icon.
+  one wide frame. A folder nobody has read inside of (browse-only) shows none.
+- **A folder looks like one** (added 2026-12-26, direction A "Real folder shape"): a tab, a back and
+  a front in a blue of the theme, with the pictures standing between them. The tile keeps its size.
+  In the list, a small folder with the poster standing in it takes the poster's place. Videos stay
+  plain pictures, so the shape alone says what opens and what plays.
 - **Files** all take one shape in a folder: 2:3 posters when more than half are films and at least
   one has a poster, else 16:9 frames. A film without a poster shows its own frame, cropped.
 - **Text:** the name on two lines at most, then the size; a folder also says what it holds, and has
