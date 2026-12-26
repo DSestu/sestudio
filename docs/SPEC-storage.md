@@ -360,6 +360,12 @@ Without the phone (were N1 and N3, wanted)
 - 21: B11 works with the phone's sestudio switched to home (remote servers, Settings › Servers): its
   TV is found there, and a film of a share the phone holds is served by the phone itself, not fetched
   back from home. From the home UI in a browser over Tailscale, a TV on their network is not reachable.
+  Only the file as it is: AI frames, lighter qualities and a TV's re-encoding are made by the server
+  in use, on its GPU (2026-12-26).
+- The bridge's own network shares are listed under the bridge's name; the storage picker and its card
+  name them (2026-12-26).
+- **Change folder** on a network share, opened here or through a bridge: the folder is opened before it
+  is kept; its files get new keys, so progress on them does not follow (2026-12-26).
 - 22: the move confirmation says "it can take a while" but gives no time: nothing measures the link
   through the phone before the move starts.
 - 25 (asked 2026-11-22): each place Nearby finds is checked at once with no login (SMB as

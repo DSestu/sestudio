@@ -880,3 +880,30 @@ def test_a_server_away_from_this_network_reaches_the_phone_over_tailscale(monkey
     routes["100.100.100.100"] = "192.168.1.27"  # no Tailscale here
     with pytest.raises(OSError, match="Tailscale"):
         servers._address_toward("https://home.tail1.ts.net", "Home")
+
+
+def test_a_bridge_names_its_own_shares_not_those_it_holds_for_home(freebox):
+    c, b, _, _ = freebox
+    storage.add("smb", ["video"], "Mum's box",
+                network={"host": "nas", "share": "Disque dur", "password": "pw"})  # fmt: skip
+    _open(c, b)
+    storage._state.clear()
+    rows = {s["id"]: s for s in c.get("/api/storages").json()}
+    assert rows[b["id"]]["network"]["shares"] == ["Mum's box"]
+
+
+def test_the_folder_of_a_share_opened_through_a_bridge_can_be_changed(freebox):
+    c, b, _, _ = freebox
+    s = _open(c, b).json()
+    held = "t" + s["id"]
+    r = c.patch(f"/api/storages/{s['id']}", json={"path": "Films"})
+    assert r.status_code == 200 and r.json()["path"] == "/Films"
+    assert storage._temporary[held]["path"] == "/Films"
+    refused = c.patch(f"/api/storages/{s['id']}", json={"path": "Nope"})
+    assert refused.status_code == 400
+    assert storage.get(s["id"])["path"] == storage._temporary[held]["path"] == "/Films"
+    for _ in range(100):
+        if files := storage.files_of(storage.get(s["id"])):
+            break
+        time.sleep(0.05)
+    assert [f.path for f in files] == ["Heat (1995).mkv"]

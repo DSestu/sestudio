@@ -300,3 +300,37 @@ def test_a_server_holding_music_is_a_music_library(served, monkeypatch):
     assert audio.status_code == 206 and audio.content == b"ID3"
     # the music page lists it; the video shelf does not
     assert not any(s["id"] in t["storages"] for t in c.get("/api/downloaded").json())
+
+
+@pytest.mark.parametrize("login", [("me", "pw"), ("guest", "")])
+def test_a_file_on_smb_can_be_read_twice_at_once(monkeypatch, login):
+    """ffmpeg seeks on a second connection while the first is open: an exclusive
+    open refuses it, and an mp4 with its index at the end cannot be measured."""
+    asked = {}
+    monkeypatch.setattr(remotefs, "guest_session", lambda *a: None)
+    monkeypatch.setattr(
+        remotefs.fsspec, "filesystem", lambda kind, **kw: asked.update(kw)
+    )
+    s = {
+        "id": "n1",
+        "kind": "smb",
+        "host": "nas",
+        "share": "films",
+        "username": login[0],
+    }
+    remotefs._open(s, login[1])
+    assert asked["share_access"] == "r"
+
+
+def test_the_folder_of_a_share_can_be_changed(mem):
+    fs, _ = mem
+    fs.makedirs("/films/VF", exist_ok=True)
+    c = TestClient(create_app())
+    s = storage.add("sftp", ["video"], path="", network={"host": "nas.local"})
+    url = f"/api/storages/{s['id']}"
+    assert c.patch(url, json={"path": "films/VF/"}).json()["path"] == "/films/VF"
+    refused = c.patch(url, json={"path": "nowhere"})
+    assert refused.status_code == 400
+    assert storage.get(s["id"])["path"] == "/films/VF"  # nothing changed
+    assert c.patch(url, json={"path": ""}).json()["path"] == "/"
+    assert c.patch("/api/storages/local", json={"path": "x"}).status_code == 400

@@ -71,6 +71,8 @@ class NewStorage(BaseModel):
 
 class StorageEdit(BaseModel):
     label: str | None = None
+    #: The folder of a network share to list from; "" for its top.
+    path: str | None = None
     roles: list[str] | None = None
     #: Only `true`: downloads move *to* a storage, never away to nowhere.
     download: bool | None = None
@@ -218,6 +220,10 @@ def edit_storage(
     s = storage.get(storage_id, seen)
     if body.label is not None:
         s = storage.rename(storage_id, body.label, seen)
+    if body.path is not None:
+        s = storage.set_path(storage_id, body.path, seen)
+        if "music" in s["roles"]:
+            runner.kick(load_config().output_root)
     if body.roles is not None:
         s = storage.set_roles(storage_id, body.roles, seen)
         if "music" in s["roles"]:
@@ -406,9 +412,21 @@ bridge_share = APIRouter(prefix="/share/bridge", dependencies=[Depends(require_t
 
 @bridge_share.get("")
 async def bridge_info() -> dict[str, Any]:
-    """Its name, the Wi-Fi it is on, and the shares it holds open for the
-    sestudio that uses it as a bridge."""
-    return {**await asyncio.to_thread(bridge.info), "open": storage.temporary_ids()}
+    """Its name, the Wi-Fi it is on, the shares it holds open for the sestudio
+    that uses it as a bridge, and the names of its own: that one lists their films
+    under this machine's name."""
+    from sestudio.web.routes.downloaded import video_storages
+
+    own = [
+        s["label"]
+        for s in video_storages()
+        if s["kind"] in (*storage.NETWORK, storage.UPNP) and not s.get("temporary")
+    ]
+    return {
+        **await asyncio.to_thread(bridge.info),
+        "open": storage.temporary_ids(),
+        "shares": own,
+    }
 
 
 class BridgeOpen(BaseModel):

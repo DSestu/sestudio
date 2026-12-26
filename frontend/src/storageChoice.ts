@@ -60,8 +60,9 @@ export function videoStorages(list: StorageInfo[]): StorageInfo[] {
     && s.roles.includes('video') && s.state !== 'closed')
 }
 
-/** Where a storage is, as shown under its name: a path, or `sftp://host/path`. */
-export function whereOf(s: Pick<StorageInfo, 'kind' | 'path' | 'url'> & { host?: string; share?: string; proto?: string; via_label?: string }): string {
+/** Where a storage is, as shown under its name: a path, or `sftp://host/path`.
+ *  A bridge with shares of its own names them: their films are listed under it. */
+export function whereOf(s: Pick<StorageInfo, 'kind' | 'path' | 'url' | 'network'> & { host?: string; share?: string; proto?: string; via_label?: string }): string {
   const proto = s.kind === 'bridged' ? s.proto ?? 'smb' : s.kind
   if (proto === 'upnp') {
     const at = `media server · ${s.host ?? ''}`
@@ -72,7 +73,13 @@ export function whereOf(s: Pick<StorageInfo, 'kind' | 'path' | 'url'> & { host?:
     const at = `${proto}://${s.host ?? ''}${share}${s.path && s.path !== '/' ? s.path : ''}`
     return s.kind === 'bridged' && s.via_label ? `via ${s.via_label} · ${at}` : at
   }
+  if (s.network?.shares?.length) return `with ${s.network.shares.join(', ')}`
   return s.path ?? s.url ?? ''
+}
+
+/** Whether the folder it is listed from can be changed: a network share's, opened here or through a bridge. */
+export function canChangeFolder(s: Pick<StorageInfo, 'kind'> & { proto?: string }): boolean {
+  return NETWORK_KINDS.includes(s.kind === 'bridged' ? s.proto ?? 'smb' : s.kind)
 }
 
 /** What the Media page shows: one storage's id, or `all`. A choice whose

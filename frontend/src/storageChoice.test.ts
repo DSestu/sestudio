@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DownloadedTitle, StorageInfo } from './api'
-import { ALL_STORAGES, canHold, effectiveChoice, onStorage, placeOf, storageIcon, titleCounts } from './storageChoice'
+import { ALL_STORAGES, canChangeFolder, canHold, effectiveChoice, onStorage, placeOf, storageIcon, titleCounts, whereOf } from './storageChoice'
 
 const st = (id: string, extra: Partial<StorageInfo> = {}): StorageInfo => ({
   id, kind: 'folder', label: id, path: `/${id}`, roles: ['video'], download: false, state: 'online', ...extra,
@@ -108,5 +108,19 @@ describe('storage sides and places', () => {
     expect(placeOf(st('u', { kind: 'upnp' }))).toBe('network')
     expect(placeOf(st('r', { kind: 'remote_sestudio' }))).toBe('devices')
     expect(placeOf(st('y', { kind: 'ytmusic_account' }))).toBe('accounts')
+  })
+})
+
+describe('network shares', () => {
+  it('names the shares a bridge has of its own', () => {
+    const phone = { ...st('p', { kind: 'remote_sestudio', path: undefined, network: { name: 'Pixel', wifi: null, shares: ['Freebox', 'NAS'] } }), url: 'http://p' }
+    expect(whereOf(phone)).toBe('with Freebox, NAS')
+    expect(whereOf({ ...phone, network: { name: 'Pixel', wifi: null } })).toBe('http://p')
+  })
+  it('offers another folder of a share, not of a media server or a disk', () => {
+    expect(canChangeFolder({ kind: 'smb' })).toBe(true)
+    expect(canChangeFolder({ kind: 'bridged', proto: 'smb' })).toBe(true)
+    expect(canChangeFolder({ kind: 'bridged', proto: 'upnp' })).toBe(false)
+    expect(canChangeFolder({ kind: 'folder' })).toBe(false)
   })
 })

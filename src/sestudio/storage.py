@@ -582,6 +582,32 @@ def set_connected(storage_id: str, on: bool) -> dict[str, Any]:
     return _edit(storage_id, change)
 
 
+def set_path(storage_id: str, path: str, private: bool = False) -> dict[str, Any]:
+    """List a network share from another of its folders. The folder is opened
+    first: one that does not open changes nothing."""
+    s = get(storage_id, private)
+    if (s["proto"] if s["kind"] == BRIDGED else s["kind"]) not in NETWORK:
+        raise Invalid("Only a network share's folder can be changed")
+    path = "/" + path.strip().strip("/")
+    if path == s.get("path"):
+        return s
+    moved = {**s, "path": path}
+    if s["kind"] != BRIDGED:
+        try:
+            remotefs.check_with(moved, "")  # its password is in the vault
+        except Exception as exc:  # noqa: BLE001 - the server's own words are the answer
+            raise Invalid(f"Could not open that folder: {exc}") from None
+    elif s.get("connected", True):
+        _bridge_open(moved, vault.get(storage_id).get("password", ""))
+
+    def change(_cfg, x):
+        x["path"] = path
+
+    out = _edit(storage_id, change, private)
+    _drop_listing(s)
+    return out
+
+
 def set_auto(storage_id: str, on: bool) -> dict[str, Any]:
     """Whether a share opens by itself when its bridge is back on the same Wi-Fi (B8)."""
 

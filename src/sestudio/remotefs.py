@@ -64,10 +64,13 @@ def _open(s: dict[str, Any], secret: str | None = None) -> Any:
         return fsspec.filesystem(
             "smb", host=host, port=port, username="guest", password="",
             timeout=TIMEOUT, skip_instance_cache=True, register_session_retries=-1,
+            share_access="r",
         )  # fmt: skip
+    # "r": other reads of a file while one is open. Without it the open is exclusive,
+    # and ffmpeg, which seeks on a second connection, is refused the file.
     return fsspec.filesystem(
         "smb", host=host, port=port, username=user, password=secret,
-        timeout=TIMEOUT, skip_instance_cache=True,
+        timeout=TIMEOUT, skip_instance_cache=True, share_access="r",
     )  # fmt: skip
 
 

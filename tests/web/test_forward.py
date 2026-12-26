@@ -153,3 +153,22 @@ def test_ffmpeg_reads_a_share_held_here_as_a_bridge_from_here(monkeypatch):
     )  # the server's own
     assert not forward.relayed_here("/api/storages/tb85a290")
     assert not forward.relayed_here("/api/stream/tv")
+
+
+def test_only_the_file_itself_of_a_share_held_here_is_served_from_here(
+    switched, monkeypatch
+):
+    """What is made from the file (AI frames, a lighter quality) is the server in
+    use's work, asked with the share's id there: this machine's own is unknown to it."""
+    from sestudio import storage
+
+    monkeypatch.setattr(
+        storage, "_temporary", {"tb85a290": {"id": "tb85a290", "kind": "gone"}}
+    )
+    for made in ("hls", "segment", "tv", "tracks"):
+        r = switched.get(f"/api/downloaded/{made}", params={"path": "b85a290:a.mkv"})
+        assert r.json()["path"] == f"/api/downloaded/{made}"
+        assert "b85a290" in r.json()["query"] and "tb85a290" not in r.json()["query"]
+    switched.seen.clear()
+    switched.get("/api/downloaded/file", params={"path": "b85a290:a.mkv"})
+    assert switched.seen == []
