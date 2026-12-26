@@ -161,22 +161,31 @@ def free_memory() -> float:
     return int(out.split()[0]) / 1024
 
 
+def start_translator() -> None:
+    """Have the translator load, a llama.cpp server: beside the models here, as
+    it is a process of its own."""
+    if "llama" in _models:
+        return
+    with __import__("socket").socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    gguf = next((A.models / "mt").glob("*.gguf"))
+    _models["llama"] = subprocess.Popen(
+        [str(A.llama), "-m", str(gguf), "-c", "2048", "-np", "1"]
+        + (["-ngl", str(A.layers)] if A.layers else ["--device", "none"])
+        + ["--host", "127.0.0.1", "--port", str(port)],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    _models["llama at"] = f"http://127.0.0.1:{port}"
+
+
 def translator() -> str:
-    """The address of the translator, a llama.cpp server started here."""
+    """The address of the translator, once it answers."""
     if "translate" not in _models:
-        with __import__("socket").socket() as s:
-            s.bind(("127.0.0.1", 0))
-            port = s.getsockname()[1]
-        gguf = next((A.models / "mt").glob("*.gguf"))
-        _models["llama"] = subprocess.Popen(
-            [str(A.llama), "-m", str(gguf), "-c", "2048", "-np", "1"]
-            + (["-ngl", str(A.layers)] if A.layers else ["--device", "none"])
-            + ["--host", "127.0.0.1", "--port", str(port)],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        url = f"http://127.0.0.1:{port}"
+        start_translator()
+        url = _models["llama at"]
         until = time.time() + 120
         while True:
             try:
@@ -184,6 +193,7 @@ def translator() -> str:
                 break
             except OSError as exc:
                 if time.time() > until or _models["llama"].poll() is not None:
+                    _models.pop("llama").kill()  # another is started next time
                     raise RuntimeError("the translator did not start") from exc
                 time.sleep(0.3)
         _models["translate"] = url
@@ -894,6 +904,8 @@ def span(
     """
     to, names = to or [], names or {}
     known = remembered(media, work)
+    if to:
+        start_translator()
     mix = _sound(src)
     voices, background = separate(mix)
     skip = int(pre * SR)
