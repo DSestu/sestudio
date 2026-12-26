@@ -601,6 +601,13 @@ def downloaded_files(with_private: bool = False) -> dict[str, dict[str, Any]]:
     return rows | private.downloaded() if with_private else rows
 
 
+def title_fixes(rows: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
+    """What the user said files and folders are (see `media_names.fix_of`), by key;
+    of the public ones, unless other *rows* are given."""
+    rows = downloaded_files() if rows is None else rows
+    return {key: row["fix"] for key, row in rows.items() if row.get("fix")}
+
+
 def delete_downloaded_file(path: str) -> None:
     """Forget one file. Safe to call for a path that was never recorded."""
     if _private_key(path):
@@ -610,6 +617,30 @@ def delete_downloaded_file(path: str) -> None:
         conn = _connect()
         conn.execute("DELETE FROM downloaded_files WHERE path = ?", (path,))
         conn.commit()
+
+
+def put_downloaded_files(rows: dict[str, dict[str, Any]]) -> None:
+    """Record several rows at once; an empty one is forgotten."""
+
+    def put(st: dict[str, Any]) -> None:
+        for path, data in hidden.items():
+            if data:
+                st["downloaded"][path] = data
+            else:
+                st["downloaded"].pop(path, None)
+
+    hidden = {k: v for k, v in rows.items() if _private_key(k)}
+    if hidden:
+        private.update(put)
+    plain = {k: v for k, v in rows.items() if k not in hidden}
+    with tx() as conn:
+        conn.executemany(
+            "DELETE FROM downloaded_files WHERE path = ?", [(k,) for k in plain]
+        )
+        conn.executemany(
+            "INSERT INTO downloaded_files (path, data) VALUES (?, ?)",
+            [(k, json.dumps(v)) for k, v in plain.items() if v],
+        )
 
 
 def take_downloaded_files(storage_id: str) -> dict[str, dict[str, Any]]:
