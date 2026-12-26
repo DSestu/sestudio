@@ -115,7 +115,7 @@ def pages(monkeypatch):
     server = ThreadingHTTPServer(("0.0.0.0", 0), _Pages)
     server.asked = []
     server.base = f"http://127.0.0.1:{server.server_port}"
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
     monkeypatch.setattr(guard, "is_public", lambda address: address == "127.0.0.1")
     monkeypatch.setattr(guard, "is_lan", lambda address: address == "127.0.0.2")
     monkeypatch.setattr(warp, "proxy_url", lambda: None)
