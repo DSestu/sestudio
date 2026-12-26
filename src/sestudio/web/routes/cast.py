@@ -476,6 +476,9 @@ class CastLiveRequest(BaseModel):
     quality: int = 0
     #: A frame rate; 0 for the source's own.
     fps: int = 0
+    #: What is asked of AI voices (see ``sestudio.voices.sound.Ask``); as it was
+    #: when left out.
+    ai: str | None = None
 
 
 @router.post("/cast/live")
@@ -494,6 +497,8 @@ async def cast_live(body: CastLiveRequest, request: Request) -> dict[str, Any]:
         # 0 leaves the rung to the receiver, which picks one from the master.
         live = request.app.state.live.setdefault(body.id, {})
         live.update(rung=body.quality or None, fps=fps)
+        if body.ai is not None:
+            live["ai"] = body.ai
         return {"restarted": False}
     _active_dmr(request)
     last: DlnaPlayRequest | None = getattr(request.app.state, "dlna_play", None)

@@ -14,7 +14,8 @@ from pydantic import BaseModel, Field
 from sestudio import downloaded, hls_encode, interpolate, tv_encode
 from sestudio import private as pstore
 from sestudio import storage as storages
-from sestudio.web import ptoken
+from sestudio.voices.sound import Ask
+from sestudio.web import ptoken, voices
 from sestudio.web.proxy import master_variants
 from sestudio.web.routes.downloaded import (
     _on,
@@ -63,6 +64,8 @@ class PlanRequest(BaseModel):
     audio: int | None = Field(default=None, ge=0)
     #: The language of captions to burn in, for a TV.
     lang: str | None = None
+    #: What is asked of AI voices (see ``sestudio.voices.sound.Ask``).
+    ai: str = ""
 
 
 class Playable(BaseModel):
@@ -139,6 +142,12 @@ async def plan_media(
     )
 
 
+def voiced(body: PlanRequest) -> bool:
+    """Whether AI voices change what is sent, so it cannot go untouched."""
+    ask = voices.allowed(Ask.read(body.ai))
+    return ask is not None and ask.remade
+
+
 def _mode(fps: int, source_fps: float) -> Literal["reencoded", "ai"]:
     return "ai" if fps and fps > source_fps else "reencoded"
 
@@ -190,7 +199,7 @@ async def _plan_stored(
         kind="mp4",
         mime=downloaded.media_type_for(stored) if tv else MIME_BY_KIND["mp4"],
     )
-    asked = burn or rung or rate or voice or (body.auto and not tv)
+    asked = burn or rung or rate or voice or (body.auto and not tv) or voiced(body)
     # Without a length there is no playlist of segments to make.
     if (plays and not asked) or (not tv and not duration):
         return MediaPlan(
@@ -244,7 +253,8 @@ async def _plan_stream(body: PlanRequest, request: Request) -> MediaPlan:
         # and stays, at a low bitrate.
         plain.url += f"&height={body.quality}" if own and body.quality else "&best=1"
     auto = body.auto and not own and not tv
-    asked = bool(body.fps or auto or (lacks if own else body.quality))
+    ai = voiced(body)
+    asked = bool(body.fps or auto or (lacks if own else body.quality) or ai)
     # A master with its own qualities is made for players; the rest may be
     # HEVC, or sound a Chromecast does not decode.
     sure = body.screen == "browser" or (own and not tv) or (tv and not hls)
@@ -276,7 +286,9 @@ async def _plan_stream(body: PlanRequest, request: Request) -> MediaPlan:
     lighter = auto or (rung and not height)
     # Without a length there is no playlist of segments to make, but a live
     # one, which grows as the source's does (see `live_hls`).
-    if (plays and not lighter and not rate) or (not tv and not duration and not hls):
+    if (plays and not lighter and not rate and not ai) or (
+        not tv and not duration and not hls
+    ):
         return MediaPlan(**plain.model_dump(), duration=duration)
     if tv:
         url = f"/api/stream/tv?{base}"

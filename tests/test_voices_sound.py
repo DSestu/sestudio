@@ -1,0 +1,281 @@
+"""The sound AI makes for a video: cut into spans, made nearest first, mixed
+into segments, kept. A fake stands in for the models (``voices_fake.py``)."""
+
+import subprocess
+import sys
+import wave
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from sestudio.downloaded import ffmpeg_binary
+from sestudio.voices import engine, sound
+from sestudio.voices.sound import Ask
+
+SECONDS = 30.0
+
+
+@pytest.fixture
+def fake(tmp_path, monkeypatch):
+    """AI voices as if installed, the models faked."""
+    monkeypatch.setenv("SESTUDIO_CONFIG", str(tmp_path / "config.json"))
+    monkeypatch.setattr(engine, "WORKER", Path(__file__).with_name("voices_fake.py"))
+    monkeypatch.setattr(engine, "_env_python", lambda: Path(sys.executable))
+    monkeypatch.setattr(engine, "_llama", lambda: tmp_path / "llama-server")
+    monkeypatch.setattr(engine, "ENGINE", engine.Engine())
+    for kept in (sound.TAKES, sound.WANTS, sound.MISSED, sound.SPEED):
+        kept.clear()
+    yield
+    engine.ENGINE.stop()
+
+
+@pytest.fixture
+def take(fake, tmp_path):
+    source = tmp_path / "in.wav"
+    t = np.arange(int(SECONDS * sound.RATE)) / sound.RATE
+    y = (10000 * np.sin(2 * np.pi * 220 * t)).astype("<i2")
+    with wave.open(str(source), "wb") as f:
+        f.setnchannels(2), f.setsampwidth(2), f.setframerate(sound.RATE)
+        f.writeframes(np.stack([y, y], 1).tobytes())
+
+    def extract(at, seconds, to):
+        cut = ["-map", "0:a:0"]
+        sound.write_sound(["-ss", f"{at:.3f}"], str(source), cut, seconds, to)
+
+    beside = tmp_path / "library" / "Show S01E01.mkv"
+    return sound.take(sound.Media("k", SECONDS, extract, beside=beside))
+
+
+def tone(raw: bytes | np.ndarray) -> float:
+    """The loudest pitch in *raw*, in Hz."""
+    y = np.frombuffer(raw, "<i2").reshape(-1, 2)[:, 0].astype(float)
+    return float(
+        np.argmax(np.abs(np.fft.rfft(y * np.hanning(len(y))))) * sound.RATE / len(y)
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "ask"),
+    [
+        ("fr,30,en", Ask("fr", 30, "en")),
+        (",0,src,b", Ask("", 0, "src", True)),
+        (",-400,", Ask("", -100)),
+        (",0,", None),
+        ("fr,0,,b", Ask("fr")),  # nothing to burn in
+        ("de,0,", None),
+        ("", None),
+    ],
+)
+def test_what_is_asked_is_read_from_an_address(text, ask):
+    assert Ask.read(text) == ask
+    if ask:
+        assert Ask.read(str(ask)) == ask
+
+
+def test_the_balance_turns_one_side_down_and_never_the_other_up():
+    assert Ask(balance=0).gains == (1, 1)
+    assert Ask(balance=100).gains == (1, 0)
+    assert Ask(balance=-100).gains == (0, 1)
+    assert Ask(balance=50).gains == (1, 0.5)
+
+
+def finish(take, ask, position=0.0, tries=1):
+    for _ in range(40):
+        if not sound.step(take, ask, position, tries):
+            return
+    raise AssertionError("it never ends")
+
+
+def test_a_video_is_made_from_where_it_plays_and_leaves_no_hole(take):
+    ask = Ask("fr")
+    finish(take, ask, 14.0)
+    assert take.spans[0].a == 12.0  # the start of the segment playing
+    assert take.spans[-1].b == pytest.approx(SECONDS)
+    assert take.ready(14.0, ask) == (14.0, pytest.approx(SECONDS))
+    assert take.window(6.0, 6.0, ask) is None
+    # Gone back to: what is before is made too, up to what is there.
+    finish(take, ask, 0.0)
+    assert take.spans[0].a == 0.0
+    assert all(p.b == q.a for p, q in zip(take.spans, take.spans[1:]))
+    assert take.ready(0.0, ask) == (0.0, pytest.approx(SECONDS))
+
+
+def test_a_window_is_the_dub_over_the_background(take):
+    finish(take, Ask("fr"))
+    dubbed = take.window(6.0, 6.0, Ask("fr"))
+    assert len(dubbed) == 6 * sound.RATE * 4
+    assert tone(dubbed) == pytest.approx(440, abs=1)
+    assert tone(take.window(6.0, 6.0, Ask())) == pytest.approx(220, abs=1)
+    # Both halves of the original make it whole again.
+    whole = np.frombuffer(take.window(6.0, 6.0, Ask()), "<i2").astype(float)
+    assert np.abs(whole).max() == pytest.approx(10000, abs=150)
+    assert take.window(6.0, 6.0, Ask("en")) is None
+
+
+def test_live_lines_come_before_voices_and_late_spans_are_left(take, monkeypatch):
+    monkeypatch.setattr(sound, "_rate", [100.0])  # far slower than playback
+    ask = Ask("fr")
+    for _ in range(10):
+        if not sound.step(take, ask, 0.0):
+            break
+    assert take.reaches(0.0, lambda s: s.text) == pytest.approx(SECONDS)
+    assert not any(s.said for s in take.spans)
+
+
+def test_a_language_asked_later_is_translated_not_heard_again(take):
+    finish(take, Ask(subs="fr"))
+    before = [(s.a, s.b) for s in take.spans]
+    finish(take, Ask(subs="en"))
+    assert [(s.a, s.b) for s in take.spans] == before
+    line = take.lines()[0]
+    assert (line["src"], line["fr"], line["en"]) == (
+        "line 0", "line 0 (fr)", "line 0 (en)",
+    )  # fmt: skip
+
+
+def test_subtitles_it_has_are_its_lines_but_not_what_is_spoken(take):
+    take.media.cues = lambda: ([[1.0, 2.0, "Salut"], [5.0, 6.0, "Oui"]], "fr")
+    finish(take, Ask(subs="en"))
+    assert [x["src"] for x in take.lines()] == ["Salut", "Oui"]
+    assert take.language == "fr"
+    finish(take, Ask(subs="src"))
+    assert take.lines()[0]["src"] == "line 0"
+
+
+def test_what_is_made_survives_a_restart(take):
+    finish(take, Ask("fr"))
+    sound.TAKES.clear()
+    again = sound.take(take.media)
+    assert again is not take and again.window(0.0, 6.0, Ask("fr")) is not None
+
+
+def test_a_video_prepared_is_kept_beside_it(take):
+    seen = []
+    ask = Ask("fr", subs="fr")
+    assert sound.prepare(take, ask, lambda done: seen.append(done) or True)
+    assert seen == sorted(seen) and seen[-1] == 1.0
+    folder = take.media.beside.parent
+    assert {f.name for f in folder.iterdir()} == {
+        "Show S01E01.ai-fr.mka", "Show S01E01.ai-voices.mka",
+        "Show S01E01.ai-background.mka", "Show S01E01.ai-fr.vtt",
+        "Show S01E01.ai-ja.vtt",
+    }  # fmt: skip
+    take.spans.clear()  # its cache dropped
+    assert take.ready(3.0, ask) == (3.0, SECONDS)
+    assert tone(take.window(12.0, 6.0, ask)) == pytest.approx(440, abs=1)
+
+
+def test_a_preparation_told_to_stop_stops(take):
+    assert sound.prepare(take, Ask("fr"), lambda done: done < 0.3) is False
+    assert not take.media.beside.parent.exists()
+
+
+# --- segments ---------------------------------------------------------------------
+
+
+def probe(path: Path, kind: str) -> tuple[float, float]:
+    """The first and last timestamps of the sound ("a") or picture ("v")."""
+    out = subprocess.run(
+        [ffmpeg_binary(), "-v", "error", "-copyts", "-i", str(path), "-map", f"0:{kind}"]
+        + ["-c", "copy", "-f", "framecrc", "-"],
+        capture_output=True, text=True, check=True,
+    ).stdout  # fmt: skip
+    base = next(x for x in out.splitlines() if x.startswith("#tb")).split(":")[1]
+    num, den = map(int, base.split("/"))
+    times = [int(x.split(",")[2]) for x in out.splitlines() if x[0] != "#"]
+    return times[0] * num / den, times[-1] * num / den
+
+
+@pytest.fixture
+def plain(tmp_path):
+    """Segment 1 of a video, as the server makes them."""
+    out = tmp_path / "seg.ts"
+    subprocess.run(
+        [ffmpeg_binary(), "-v", "error", "-f", "lavfi", "-i", "color=black:s=320x180:r=24"]
+        + ["-f", "lavfi", "-i", "sine=1000:r=44100", "-t", "6", "-c:v", "libx264"]
+        + ["-pix_fmt", "yuv420p", "-bf", "0", "-c:a", "aac", "-output_ts_offset", "6"]
+        + ["-muxdelay", "0", "-muxpreload", "0", "-f", "mpegts", str(out)],
+        check=True,
+    )  # fmt: skip
+    return out
+
+
+def decoded(path: Path) -> bytes:
+    return subprocess.run(
+        [ffmpeg_binary(), "-v", "error", "-i", str(path), "-map", "0:a", "-ac", "2"]
+        + ["-ar", str(sound.RATE), "-f", "s16le", "-"],
+        capture_output=True, check=True,
+    ).stdout  # fmt: skip
+
+
+def test_a_segment_ready_has_the_dub_on_the_same_clock(take, plain):
+    finish(take, Ask("fr"))
+    out = sound.segment(take, Ask("fr"), plain, 1, 6.0, 6.0)
+    assert out != plain
+    assert tone(decoded(out)) == pytest.approx(440, abs=2)
+    for kind in "av":
+        was, now = probe(plain, kind), probe(out, kind)
+        assert now == pytest.approx(was, abs=0.05), kind
+    # Made once: the same is sent again, another balance is another.
+    assert sound.segment(take, Ask("fr"), plain, 1, 6.0, 6.0) == out
+    assert sound.segment(take, Ask("fr", 40), plain, 1, 6.0, 6.0) != out
+
+
+def test_a_segment_not_ready_plays_as_it_is_then_is_to_be_fetched_again(take, plain):
+    ask = Ask("fr")
+    assert sound.segment(take, ask, plain, 1, 6.0, 6.0) == plain
+    assert not sound.state(take, ask, 1.0)["swap"]
+    finish(take, ask)
+    assert sound.state(take, ask, 1.0)["swap"]
+    sound.segment(take, ask, plain, 1, 6.0, 6.0)
+    assert not sound.state(take, ask, 1.0)["swap"]
+
+
+def picture(path: Path) -> np.ndarray:
+    raw = subprocess.run(
+        [ffmpeg_binary(), "-v", "error", "-i", str(path), "-ss", "3.8", "-frames:v", "1"]
+        + ["-pix_fmt", "gray", "-f", "rawvideo", "-"],
+        capture_output=True, check=True,
+    ).stdout  # fmt: skip
+    return np.frombuffer(raw, np.uint8)
+
+
+def test_a_late_dub_shows_its_lines_over_the_original_voices(take, plain):
+    finish(take, Ask(subs="fr"))  # the lines, no voices: one from 9 to 11 s
+    out = sound.segment(take, Ask("fr"), plain, 1, 6.0, 6.0)
+    assert out != plain
+    assert picture(plain).max() < 40 < 150 < picture(out).max()
+    assert tone(decoded(out)) == pytest.approx(1000, abs=2)
+    assert probe(out, "v") == pytest.approx(probe(plain, "v"), abs=0.05)
+    # Not over subtitles that show already.
+    both = Ask("fr", subs="fr")
+    assert sound.segment(take, both, plain, 1, 6.0, 6.0) == plain
+
+
+def test_subtitles_are_burnt_in_only_where_the_screen_shows_none(take, plain):
+    finish(take, Ask(subs="en"))
+    assert sound.segment(take, Ask(subs="en"), plain, 1, 6.0, 6.0) == plain
+    burnt = sound.segment(take, Ask(subs="en", burn=True), plain, 1, 6.0, 6.0)
+    assert picture(burnt).max() > 150
+
+
+# --- the thread -------------------------------------------------------------------
+
+
+def test_a_player_gets_its_dub_made_and_the_work_ends_with_it(take, monkeypatch):
+    monkeypatch.setattr(sound, "GONE", 3.0)
+    sound.want(take, Ask("fr"), 0.0, playing=False)
+    thread = sound._thread[0]
+    thread.join(20)
+    assert not thread.is_alive() and not sound.WANTS
+    assert "fr" in take.spans[0].said
+
+
+def test_a_vtt_file_is_read_and_written():
+    text = "WEBVTT\r\n\r\n1\r\n00:01.500 --> 01:00:02.000 line:0\r\nA <i>b</i>\r\nc\r\n\r\n"
+    assert sound.vtt_cues(text) == [[1.5, 3602.0, "A <i>b</i>\nc"]]
+    out = sound.as_vtt(
+        [{"a": 1.5, "b": 2, "fr": "a < b --> c"}, {"a": 3, "b": 4}], "fr"
+    )
+    assert out.count(" --> ") == 1 and "a &lt; b → c" in out

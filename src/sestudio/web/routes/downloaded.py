@@ -27,7 +27,8 @@ from sestudio import tv_encode
 from sestudio import remotefs
 from sestudio import transfers
 from sestudio import storage as storages
-from sestudio.web import ptoken
+from sestudio.voices.sound import Ask
+from sestudio.web import ptoken, voices
 from sestudio.web.ranged import ranged
 from sestudio.web.routes.storages import _transfer
 from sestudio.web.routes.music_libraries import require_token
@@ -515,6 +516,12 @@ def live_audio(request: Request, live: str | None, audio: int) -> int:
     return audio if not changed else changed.get("audio", audio)
 
 
+def live_ask(request: Request, live: str | None, ai: str) -> Ask | None:
+    """What is asked of AI voices, the same way."""
+    changed = request.app.state.live.get(live) if live else None
+    return Ask.read(ai if not changed else changed.get("ai", ai))
+
+
 @router.api_route("/downloaded/tv", methods=["GET", "HEAD"])
 async def get_downloaded_tv(
     request: Request,
@@ -579,6 +586,7 @@ async def get_downloaded_hls(
     rung: int | None = None,
     fps: int = 0,
     live: str | None = None,
+    ai: str = "",
     pt: str = "",
     at: float = 0,
     private: bool = Depends(media_gate),
@@ -614,6 +622,7 @@ async def get_downloaded_hls(
     rate = f"&fps={fps}" if fps else ""
     # A cast's id, carried down to its segments (see ``segment_settings``).
     rate += f"&live={quote(live)}" if live else ""
+    rate += f"&ai={quote(ai)}" if ai else ""
     # A cast has no cookie: its token rides on every URL of the playlist.
     rate += f"&pt={quote(pt)}" if pt else ""
     variants = await asyncio.to_thread(hls_encode.hls_variants, target)
@@ -765,6 +774,7 @@ async def get_downloaded_segment(
     rung: int = 0,
     fps: int = 0,
     live: str | None = None,
+    ai: str = "",
     private: bool = Depends(media_gate),
 ) -> Response:
     """One segment of the playlist above, transcoded now if it is not cached.
@@ -797,13 +807,27 @@ async def get_downloaded_segment(
     )
     if segment is None:
         raise HTTPException(status_code=404, detail="No such segment")
+    ask = live_ask(request, live, ai)
+    key = media_key(storage_id, path)
+    segment = await voices.segment(
+        segment,
+        ask,
+        lambda: voices.media_once(
+            ("file", key, audio), lambda: voices.stored(target, key, audio)
+        ),
+        index,
+        durations or [],
+    )
     return FileResponse(
         segment,
         media_type="video/mp2t",
         # Keyed on the file's identity, so a hit stays good until the file
         # itself changes — at which point the segment's own URL changes too.
         # Not under a live id: the same URL comes at another rate once changed.
-        headers={**_CORS_HEADERS, "Cache-Control": LIVE_CACHE if live else FOREVER},
+        headers={
+            **_CORS_HEADERS,
+            "Cache-Control": LIVE_CACHE if live or ask else FOREVER,
+        },
     )
 
 

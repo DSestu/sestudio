@@ -59,6 +59,7 @@ from sestudio.web.routes import (
     stream,
     tmdb,
     watchers,
+    voices,
 )
 from sestudio.voices import engine as voices_engine
 from sestudio.watchers.poller import run_poller, watchers_enabled
@@ -331,6 +332,7 @@ def create_app(live_domain: str | None = None) -> FastAPI:
     app.include_router(seasons.router, prefix="/api")
     app.include_router(downloads.router, prefix="/api")
     app.include_router(settings.router, prefix="/api")
+    app.include_router(voices.router, prefix="/api")
     app.include_router(library.router, prefix="/api")
     app.include_router(downloaded.router, prefix="/api")
     app.include_router(downloaded.video_share, prefix="/api")
