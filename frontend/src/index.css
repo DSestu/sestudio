@@ -317,6 +317,9 @@
 @keyframes ep-in { from { opacity: .4; translate: 0 3px; } }
 /* The watch page's sheets and sources card (docs/SPEC-below-player.md). */
 @keyframes sheet-fade { from { opacity: 0; } }
+/* SwipeTabs: sideways belongs to the tabs, except in a row that scrolls sideways itself. */
+[data-swipe-tabs], [data-swipe-tabs] * { touch-action: pan-y pinch-zoom; }
+[data-swipe-tabs] [data-pan-x], [data-swipe-tabs] [data-pan-x] * { touch-action: auto; }
 /* The countdown bar under "trying X in 3 s": kept under reduced motion, it carries the timing. */
 @keyframes count-bar { from { transform: scaleX(0); } }
 .ep-in {
