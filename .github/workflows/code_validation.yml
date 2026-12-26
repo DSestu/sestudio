@@ -2,17 +2,19 @@ name: Code validation (Lint & Test)
 
 on:
   pull_request:
+  # Only for the packages of the frontend: a PR can read the cache of main, never
+  # another PR's.
+  push:
+    branches: [main]
 
 # A new push makes the run of the one before it useless.
 concurrency:
   group: code-validation-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  UV_CACHE_DIR: /tmp/.uv_cache
-
 jobs:
   lint:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -55,6 +57,7 @@ jobs:
         run: npm --prefix frontend test
 
   test:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -67,8 +70,10 @@ jobs:
             args: -m "not slow and not exclude_ci" tests/web
           - name: others
             args: -m "not slow and not exclude_ci" --ignore tests/web
-          - name: slow
-            args: -m "slow and not exclude_ci" --dist load --maxschedchunk 1
+          - name: slow, live
+            args: --slow -n 2 --dist load --maxschedchunk 1 tests/web/test_live_hls.py
+          - name: slow, others
+            args: -m "slow and not exclude_ci" --dist load --maxschedchunk 1 --ignore tests/web/test_live_hls.py
     name: test (${{ matrix.name }})
     steps:
       - name: Checkout
@@ -84,19 +89,9 @@ jobs:
         if: steps.changed.outputs.yes
         run: curl -LsSf https://astral.sh/uv/install.sh | sh
 
-      - name: Restore uv cache
-        if: steps.changed.outputs.yes
-        uses: actions/cache@v6
-        with:
-          path: /tmp/.uv_cache
-          key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
-          restore-keys: |
-            uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
-            uv-${{ runner.os }}
-
       - name: Install dependencies
         if: steps.changed.outputs.yes
-        run: uv sync --all-extras && uv cache prune --ci
+        run: uv sync --all-extras
 
       - name: Run tests
         if: steps.changed.outputs.yes
