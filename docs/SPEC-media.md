@@ -197,6 +197,8 @@ of the video (at 95 %, 3 of 7 tried showed the end credits). Posters and folder 
 - **By itself, on phone and desktop:** half a second after the page opens, moves or stops scrolling, every
   card on screen goes through its ten frames once, 0.8 s each with a 180 ms fade, then rests on its
   cover until the next stop. A card already playing carries on through a scroll.
+  All the cards change frame at the same moment, on one beat for the page; one whose frames come
+  later starts at its first frame on the next beat.
   Nothing plays while selecting, under an open menu or sheet, or when the
   page is hidden.
 - **With a mouse,** the card under it also plays, over and over, then goes back to the cover.
