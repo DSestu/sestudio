@@ -683,11 +683,14 @@ CHECK_TIMEOUT = 3.0
 NET_CHECK_TIMEOUT = 8.0
 #: How long a check's answer is trusted.
 STATE_TTL = 15.0
-#: How long another storage's listing is trusted; it is refreshed in the background.
-#: `local` keeps `downloaded.scan`'s own 10 s cache.
+#: How long a listing is trusted; past it, it is read again in the background.
+LOCAL_TTL = 10.0
 OTHER_TTL = 60.0
 #: How long a first listing (nothing kept yet) is waited for.
 FIRST_WAIT = 5.0
+#: How long an answer waits for the disk when there is a last listing to give
+#: (SPEC-media §3): a disk that is awake is read by then, a sleeping one is not.
+GRACE = 0.3
 
 _lock = threading.Lock()
 _state: dict[str, dict[str, Any]] = {}
@@ -878,28 +881,64 @@ def _entry(s: dict[str, Any]) -> dict[str, Any]:
         entry = _lists.get(s["id"])
         if entry is None or entry["path"] != _where(s):
             entry = _lists[s["id"]] = {
-                "files": None, "at": 0.0, "scan": None, "path": _where(s),
+                # A folder that was just changed for another shows nothing of the old one.
+                "files": None if entry is None else [],
+                # `due`: when it is to be read again. `changes`: see `changed`.
+                "due": 0.0, "changes": 0, "scan": None, "path": _where(s),
             }  # fmt: skip
     if entry["files"] is None:
-        entry["files"] = _kept(s["id"]) if s["id"] != LOCAL else []
+        # shortcut: a download folder changed while the app was stopped shows the old
+        # one's files until the first walk ends; keep the path in the file if it matters.
+        entry["files"] = _kept(s["id"])
     return entry
 
 
-def _scan_into(s: dict[str, Any], entry: dict[str, Any]) -> None:
+def _read(s: dict[str, Any]) -> list[Any]:
+    """Every file of a storage, asked of the storage itself."""
     from sestudio import downloaded
 
     if s["kind"] in (REMOTE, BRIDGED):
-        files = _peer_files(s)
-    elif s["kind"] == UPNP:
+        return _peer_files(s)
+    if s["kind"] == UPNP:
         from sestudio import upnpfs
 
         upnpfs.load(s)  # browsed again: its index is what the files are read by
-        files = downloaded.scan(upnpfs.top(s))
-    else:
-        files = downloaded.scan(remotefs.top(s) if s["kind"] in NETWORK else s["path"])
-    if files != entry["files"]:
-        _keep(s["id"], files)
-    entry["files"], entry["at"] = files, time.monotonic()
+        return downloaded.scan(upnpfs.top(s))
+    return downloaded.scan(remotefs.top(s) if s["kind"] in NETWORK else s["path"])
+
+
+def _walk(s: dict[str, Any], entry: dict[str, Any]) -> None:
+    """Read a storage again into its listing. Away, its last listing stays."""
+    ttl = STATE_TTL
+    try:
+        while online(s):
+            seen = entry["changes"]
+            files = _read(s)
+            with _lock:
+                if entry["changes"] != seen:
+                    continue  # a file came or went meanwhile: this may miss it
+                kept, entry["files"] = entry["files"], files
+            if files != kept:
+                _keep(s["id"], files)
+            ttl = LOCAL_TTL if s["id"] == LOCAL else OTHER_TTL
+            break
+    finally:
+        entry["due"] = time.monotonic() + ttl
+
+
+def _walking(s: dict[str, Any], entry: dict[str, Any]) -> threading.Thread | None:
+    """The thread reading *s*, started when its listing is due; None when it is not."""
+    with _lock:
+        scan = entry["scan"]
+        if scan is not None and scan.is_alive():
+            return scan
+        if time.monotonic() < entry["due"]:
+            return None
+        scan = entry["scan"] = threading.Thread(
+            target=_walk, args=(s, entry), daemon=True, name="storage-scan"
+        )
+        scan.start()
+    return scan
 
 
 def _bearer(s: dict[str, Any]) -> dict[str, str]:
@@ -941,30 +980,59 @@ def _peer_files(s: dict[str, Any]) -> list[Any]:
 
 
 def files_of(s: dict[str, Any]) -> list[Any]:
-    """Every file of a folder storage: scanned when reachable, else its last listing."""
+    """Every file of a storage: its last listing, read again when it is old."""
     if s.get("browse_only"):
         return []  # never walked, never kept (SPEC-browse-only)
     entry = _entry(s)
-    if not online(s):
-        if s["id"] == LOCAL and not entry["files"]:
-            entry["files"] = _kept(LOCAL)
-        return entry["files"]
-    if s["id"] == LOCAL:
-        # As before: scanned on the spot, under `downloaded.scan`'s own short cache.
-        _scan_into(s, entry)
-        return entry["files"]
-    if time.monotonic() - entry["at"] < OTHER_TTL:
-        return entry["files"]
-    with _lock:
-        scan = entry["scan"]
-        if scan is None or not scan.is_alive():
-            scan = entry["scan"] = threading.Thread(
-                target=_scan_into, args=(s, entry), daemon=True, name="storage-scan"
-            )
-            scan.start()
-    if not entry["files"]:
-        scan.join(FIRST_WAIT)
+    if scan := _walking(s, entry):
+        scan.join(GRACE if entry["files"] else FIRST_WAIT)
     return entry["files"]
+
+
+def refresh(storages: list[dict[str, Any]]) -> bool:
+    """Read again those whose listing is old, side by side, and wait `GRACE` for
+    them together. Whether any is still being read: `last_files` may be out of date."""
+    scans = [t for s in storages if (t := _walking(s, _entry(s)))]
+    until = time.monotonic() + GRACE
+    for scan in scans:
+        scan.join(max(0.0, until - time.monotonic()))
+    return any(scan.is_alive() for scan in scans)
+
+
+def last_files(s: dict[str, Any]) -> list[Any]:
+    """What the last listing of *s* holds, without asking the storage."""
+    return _entry(s)["files"]
+
+
+def changed(storage_id: str, *paths: str) -> None:
+    """Files were just written, moved or deleted there: their folders are read
+    again now, so no answer shows what was there before (SPEC-media §3). The whole
+    storage is read again on next use."""
+    from sestudio import downloaded
+
+    downloaded.invalidate()
+    try:
+        s = get(storage_id, True)
+        if s.get("browse_only") or s["kind"] not in (FOLDER, *NETWORK):
+            return
+        entry = _entry(s)
+        root = s["path"] if s["kind"] == FOLDER else top_of(s)
+        for folder in {p.rpartition("/")[0] for p in paths}:
+            fresh = downloaded.files_in(root, folder)
+            with _lock:
+                entry["files"] = [
+                    f for f in entry["files"] if f.path.rpartition("/")[0] != folder
+                ] + fresh
+        _keep(storage_id, entry["files"])
+    except Exception:  # noqa: BLE001 - the walk on next use finds them all the same
+        pass
+
+
+def wrote(path: Path) -> None:
+    """A download just ended at *path*: `changed`, when it is in the download folder."""
+    root = Path(get(LOCAL)["path"]).resolve()
+    if path.resolve().is_relative_to(root):
+        changed(LOCAL, path.resolve().relative_to(root).as_posix())
 
 
 def invalidate(storage_id: str | None = None) -> None:
@@ -972,7 +1040,8 @@ def invalidate(storage_id: str | None = None) -> None:
     with _lock:
         for sid, entry in _lists.items():
             if storage_id in (None, sid):
-                entry["at"] = 0.0
+                entry["due"] = 0.0
+                entry["changes"] += 1
 
 
 def _forget_memory(storage_id: str) -> None:

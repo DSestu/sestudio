@@ -425,7 +425,8 @@ const trackListeners = new Set<() => void>()
 
 function loadTracks(): Promise<void> {
   tracksLoading ??= Promise.all([getDownloadedLibrary(), fetchLibraryTracks().catch(() => [])])
-    .then(([titles, others]) => {
+    .then(([{ titles, checking }, others]) => {
+      if (checking && !titles.length) throw new Error('First read of the disk: no list yet')
       const next = new Map<string, TrackInfo>()
       for (const t of titles) for (const f of t.files) {
         if (!f.id) continue

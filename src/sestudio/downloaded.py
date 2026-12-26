@@ -130,6 +130,8 @@ _CACHE_TTL = 10.0
 
 _lock = threading.Lock()
 _cache: dict[str, tuple[float, list["DownloadedFile"]]] = {}
+#: Bumped by `invalidate`: a scan begun before it may miss the change, and is not kept.
+_changes = 0
 #: Scans running now, by key: a caller that finds one waits for it, not walks too.
 _flights: dict[str, threading.Event] = {}
 #: Roots whose kept listing already fed the tag cache (see `_seed_tags`).
@@ -188,8 +190,8 @@ def media_type_for(file: Path | str) -> str:
     return _MEDIA_TYPES.get(Path(file).suffix.lower(), "application/octet-stream")
 
 
-def _walk(root: Path) -> Iterator[Path]:
-    """Every video file under *root*, at any depth.
+def _walk(root: Path, depth: int = 0) -> Iterator[Path]:
+    """Every video file under *root*, at any depth (at `_MAX_DEPTH`, its own only).
 
     A media folder is arranged however its owner arranged it: ours writes
     ``<Series>/Season NN/<LANG>/``, but a collection that predates this tool sits
@@ -197,7 +199,7 @@ def _walk(root: Path) -> Iterator[Path]:
     and each file is read for what it says about itself, rather than only the
     shape this tool happens to write.
     """
-    stack: list[tuple[Path, int]] = [(root, 0)]
+    stack: list[tuple[Path, int]] = [(root, depth)]
     while stack:
         directory, depth = stack.pop()
         try:
@@ -419,17 +421,38 @@ def _scan_uncached(root: Path) -> list[DownloadedFile]:
             by_folder.setdefault(file.parent, []).append(file)
 
     for folder, files in by_folder.items():
-        names = {file.stem for file in files}
-        described = [_describe(file, root, names) for file in files]
-        # Only files that came out as standalone films are candidates: anything
-        # already carrying SxxEyy, or sitting under `Season NN`, has said what
-        # it is. Files loose in the root have no folder to be named after.
-        if folder != root:
-            films = [d for d in described if d.season == 0]
-            if len(films) == len(described):
-                _regroup_run(films, folder.name)
-        found.extend(described)
+        found.extend(_describe_folder(folder, files, root))
     return found
+
+
+def _describe_folder(
+    folder: Path, files: list[Path], root: Path
+) -> list[DownloadedFile]:
+    """The videos of one folder, which are read together (see `_scan_uncached`)."""
+    names = {file.stem for file in files}
+    described = [_describe(file, root, names) for file in files]
+    # Only files that came out as standalone films are candidates: anything
+    # already carrying SxxEyy, or sitting under `Season NN`, has said what
+    # it is. Files loose in the root have no folder to be named after.
+    if folder != root:
+        films = [d for d in described if d.season == 0]
+        if len(films) == len(described):
+            _regroup_run(films, folder.name)
+    return described
+
+
+def files_in(root: str | Path | RemoteFile, folder: str) -> list[DownloadedFile]:
+    """The files of one folder under *root*, as `scan` describes them."""
+    base = root if isinstance(root, RemoteFile) else Path(root)
+    directory = base.joinpath(*folder.split("/")) if folder else base
+    audio: list[Path] = []
+    videos: list[Path] = []
+    for file in _walk(directory, _MAX_DEPTH):
+        (audio if file.suffix.lower() in _AUDIO_SUFFIXES else videos).append(file)
+    return [
+        *(_describe_audio(file, base) for file in audio),
+        *_describe_folder(directory, videos, base),
+    ]
 
 
 def scan(root: str | Path | RemoteFile) -> list[DownloadedFile]:
@@ -447,7 +470,7 @@ def scan(root: str | Path | RemoteFile) -> list[DownloadedFile]:
             if hit and now - hit[0] < _CACHE_TTL:
                 return hit[1]
             flight = _flights.get(key)
-            leader = flight is None
+            leader, seen = flight is None, _changes
             if leader:
                 flight = _flights[key] = threading.Event()
         if leader:
@@ -462,7 +485,8 @@ def scan(root: str | Path | RemoteFile) -> list[DownloadedFile]:
             _seed_tags(base)
         files = _scan_uncached(base)
         with _lock:
-            _cache[key] = (now, files)
+            if seen == _changes:
+                _cache[key] = (now, files)
     finally:
         with _lock:
             _flights.pop(key, None)
@@ -512,7 +536,9 @@ def invalidate() -> None:
     """Drop the cache, so the next scan sees a just-written or deleted file."""
     from sestudio import storage  # storage reads through this module
 
+    global _changes
     with _lock:
+        _changes += 1
         _cache.clear()
     storage.invalidate()
 
