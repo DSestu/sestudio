@@ -6,6 +6,7 @@ import { glideToItem, takeBlend } from './scrub'
 import { useMusicCastSync } from '../../musicCast'
 import { loadAnalyses, RETRY_MS } from './mix/analysis'
 import { Presence, settle } from './presence'
+import { onTaken, takeSound } from '../../oneSound'
 import { soundOf, useSongVoices, useVoiced } from './songVoices'
 
 // Whether the full-screen player layer is up, and the entry points that start
@@ -160,6 +161,11 @@ export function useMusicHost() {
   useEffect(() => {
     engine.follow(q, info)
   })
+  // The music and a file of Media listened to: starting one pauses the other.
+  useEffect(() => { if (q.playing && isSoundTab()) takeSound('music') }, [q.playing])
+  useEffect(() => onTaken('music', () => {
+    if (q.playing && isSoundTab()) void queueActions.transport('pause', { position: positionNow(q, clockSkew(), Date.now(), Infinity) })
+  }))
   // The plan for the next handover needs both tracks' tempos.
   const around = q.items.slice(Math.max(0, q.current), q.current + 3).map(i => i.track_id).join(',')
   useEffect(() => {

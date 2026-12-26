@@ -147,7 +147,7 @@ function Line({ lines, controls, empty }: { lines: VoicesState['lines']; control
 
 /** The background against the voices, filled from the middle, the original mix.
  *  Moved by hand, sent once let go: each change makes the sound again. */
-function Balance({ value: sent, onChange }: { value: number; onChange: (balance: number) => void }) {
+export function Balance({ value: sent, onChange }: { value: number; onChange: (balance: number) => void }) {
   const [held, setHeld] = useState<number | null>(null)
   const value = held ?? sent
   const send = () => {

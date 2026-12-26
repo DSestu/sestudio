@@ -124,6 +124,8 @@ def test_a_series_ai_voices_are_kept_by_name(client):
     assert client.get(address).json() == {"value": None}
     assert client.put(address, json={"value": "fr,0,en"}).status_code == 200
     assert client.get(address).json() == {"value": "fr,0,en"}
+    folder = "/api/library/preferences/listen:local-radio"
+    assert client.put(folder, json={"value": {"speed": 1.2}}).status_code == 200
 
 
 def test_preferences_invalid_key_400(client):

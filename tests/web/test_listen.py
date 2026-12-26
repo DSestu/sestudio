@@ -80,6 +80,7 @@ def test_a_page_gets_its_lines_with_their_voices_and_both_languages(talks):
         {"a": 1, "b": 3, "who": 0, "src": "line 0", "fr": "line 0 (fr)"},
         {"a": 5, "b": 7, "who": 1, "src": "line 1", "fr": "line 1 (fr)"},
     ]
+    assert found["read"] == [[0, pytest.approx(SECONDS, abs=0.2)]]
     assert "lines" not in read(talks, "Talks/One.mp3", have=found["lines_at"])
     more = read(talks, "Talks/One.mp3", ask=",0,en", have=found["lines_at"])
     assert more["lines"][0]["en"] == "line 0 (en)"
@@ -105,6 +106,18 @@ def test_a_folder_says_who_speaks_when_without_starting_the_engine(talks, monkey
     assert not sound.TAKES  # nothing is left in memory for it
     assert asked(talks, "lines", "Talks/One.mp3")["lines"][1]["who"] == 1
     assert asked(talks, "lines", "Talks/Two.mp3")["lines"] == []
+
+
+def test_a_ribbon_gives_its_voices_as_they_are_heard_the_shared_one_last(talks):
+    read(talks, "Talks/One.mp3")
+    [take] = sound.TAKES.values()
+    for line, who in zip(take.lines(), (4, 2, 9, 4, 7)):
+        line["who"] = who
+    one = asked(talks, "ribbons", "Talks")["files"][0]
+    spoken = ["9" in v for v in one["voices"]]
+    # Voice 4, then voice 2, and those past the sixth together.
+    assert spoken == [True, True, False, False, False, False, True]
+    assert one["voices"][0].index("9") < one["voices"][1].index("9")
 
 
 def test_a_word_is_found_in_the_folder_and_below_whatever_its_accents(talks, tmp_path):

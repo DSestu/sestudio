@@ -126,7 +126,7 @@ def line(found: dict[str, Any]) -> dict[str, Any]:
     return {k: found[k] for k in ("a", "b", "who", *_TONGUES) if k in found}
 
 
-def _read(take: sound.Take) -> list[list[float]]:
+def heard(take: sound.Take) -> list[list[float]]:
     """From when to when it was listened to."""
     out: list[list[float]] = []
     with take.lock:
@@ -150,7 +150,7 @@ def lines(file: File) -> dict[str, Any]:
     return {
         "duration": _length(file, take),
         "language": take.language,
-        "read": _read(take),
+        "read": heard(take),
         "lines": [line(x) for x in take.lines()],
     }
 
@@ -161,13 +161,13 @@ def _digits(y: np.ndarray) -> str:
 
 
 def ribbon(file: File) -> dict[str, Any]:
-    """Who speaks when: for each voice, how much of each of :data:`POINTS` parts
-    of the file it fills, a digit each."""
+    """Who speaks when: for each voice, the first heard first, how much of each of
+    :data:`POINTS` parts of the file it fills, a digit each."""
     take = file.take()
     whole = _length(file, take)
     out: dict[str, Any] = {
         "path": file.path, "duration": whole, "language": take.language,
-        "read": _read(take), "voices": [],
+        "read": heard(take), "voices": [],
     }  # fmt: skip
     said = take.lines()
     if not said or not whole:
@@ -176,7 +176,11 @@ def ribbon(file: File) -> dict[str, Any]:
     b = np.array([x["b"] for x in said]) * POINTS / whole
     who = np.minimum([x["who"] for x in said], VOICES)
     edges = np.arange(POINTS + 1)
-    for n in range(int(who.max()) + 1):
+    # As a page colours them: in the order they are heard in, the shared one last.
+    order = [n for n in dict.fromkeys(who.tolist()) if n < VOICES]
+    if (who == VOICES).any():
+        order += [-1] * (VOICES - len(order)) + [VOICES]
+    for n in order:
         mine = who == n
         # How much was said before each edge, then between two of them.
         before = np.clip(edges[:, None], a[mine], b[mine]) - a[mine]
@@ -201,7 +205,7 @@ def search(among: list[File], q: str) -> dict[str, Any]:
     for file in among:
         take = file.take()
         said = take.lines()
-        read += bool(_read(take))
+        read += bool(heard(take))
         texts = ["\n".join(x.get(g) or "" for g in _TONGUES) for x in said]
         if not want or want not in folded("\n".join(texts)):
             continue  # most files: a whole one is folded at once

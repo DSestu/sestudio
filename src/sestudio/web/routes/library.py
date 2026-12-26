@@ -13,8 +13,8 @@ router = APIRouter()
 
 _LISTS = ("watchlist", "favourites")
 _PREF_KEYS = ("player", "playlist_collapsed", "library_layout", "check_sources")
-#: The AI voices picked for a series, one preference each.
-_VOICES_KEY = re.compile(r"ai_voices:[^/]{1,300}")
+#: The AI voices picked for a series, and for a folder of audio, one preference each.
+_VOICES_KEY = re.compile(r"(ai_voices|listen):[^/]{1,300}")
 
 
 class PrefBody(BaseModel):

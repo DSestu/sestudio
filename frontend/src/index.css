@@ -163,6 +163,40 @@
   scrollbar-color: rgb(255 255 255 / 0.18) transparent;
 }
 
+/* Listening in Media (docs/SPEC-media-listen.md). A ribbon is drawn once: where it
+   plays is a mask, bright before and dim after. */
+@property --cur {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f0b27a;
+}
+.rib-flat {
+  mask: linear-gradient(90deg, #000 var(--t, 0%), rgb(0 0 0 / 0.36) var(--t, 0%));
+}
+.rib-up > canvas {
+  mask: linear-gradient(#000 calc(var(--y, 0px) - 16px), rgb(0 0 0 / 0.3) calc(var(--y, 0px) + 8px));
+}
+.rib-next > canvas {
+  opacity: 0.3;
+}
+/* The page takes a very soft glow of the voice that speaks. */
+.listen-page {
+  transition: --cur 180ms linear;
+}
+.listen-glow {
+  background: radial-gradient(ellipse 110% 38% at 50% 38%, color-mix(in srgb, var(--cur) 8%, transparent), transparent);
+  @media (min-width: 768px) {
+    background: radial-gradient(ellipse 62% 46% at 55% 40%, color-mix(in srgb, var(--cur) 8%, transparent), transparent);
+  }
+}
+/* The words fade under the title and the dock. */
+.words {
+  mask: linear-gradient(transparent 60px, #000 150px, #000 calc(100% - 270px), transparent calc(100% - 175px));
+  @media (min-width: 768px) {
+    mask: linear-gradient(transparent 62px, #000 170px, #000 calc(100% - 210px), transparent calc(100% - 90px));
+  }
+}
+
 /* A 44px touch target around a smaller control, without changing how it looks.
    The control must be positioned (relative or absolute). */
 @utility hit {
