@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+import time
 from pathlib import Path
 
 from sestudio import downloaded, hls_encode, interpolate, lengths, private
@@ -302,8 +303,8 @@ def _thumb_dir() -> Path:
     return config_dir() / "thumbs"
 
 
-def _still_path(relative: str, mtime: float, size: int) -> Path:
-    """Where the still of a file lives, made or not.
+def _still_path(relative: str, mtime: float, size: int, kind: str = "") -> Path:
+    """Where the still of a file, or its strip of *kind* "ten", lives, made or not.
 
     Keyed on the file's path, size and mtime, so replacing a file makes a new
     still and nothing has to be invalidated by hand. One of a private file is a
@@ -311,14 +312,15 @@ def _still_path(relative: str, mtime: float, size: int) -> Path:
     """
     ending = "bin" if private.holds(relative) else "jpg"
     name = lengths.key_of(private.cache_key(relative), mtime, size)
-    return _thumb_dir() / f"{name}.{_STILL_RULE}.{ending}"
+    return _thumb_dir() / f"{name}{kind}.{_STILL_RULE}.{ending}"
 
 
 def drop_thumbnails(files: list[tuple[str, float, int]]) -> None:
     """Delete the stills of *files* (``(key, mtime, size)``), made or not: what a
     disconnected share leaves behind (SPEC-storage §10, B16)."""
     for relative, mtime, size in files:
-        _still_path(relative, mtime, size).unlink(missing_ok=True)
+        for kind in ("", "ten"):
+            _still_path(relative, mtime, size, kind).unlink(missing_ok=True)
 
 
 def drop_old_stills() -> None:
@@ -328,11 +330,11 @@ def drop_old_stills() -> None:
             still.unlink(missing_ok=True)
 
 
-def cached_thumbnail(file: Path, relative: str) -> bytes | None:
+def cached_thumbnail(file: Path, relative: str, kind: str = "") -> bytes | None:
     """The still for *file* if it has already been made, else None. No ffmpeg."""
     try:
         stat = file.stat()
-        blob = _still_path(relative, stat.st_mtime, stat.st_size).read_bytes()
+        blob = _still_path(relative, stat.st_mtime, stat.st_size, kind).read_bytes()
         return private.open_bytes(blob) if private.holds(relative) else blob
     except (OSError, private.Unreadable):
         return None
@@ -378,3 +380,108 @@ def thumbnail(file: Path, relative: str) -> bytes | None:
             )
             return image
     return None
+
+
+#: How long ten frames may take. A sound file takes under two seconds, even at
+#: 28 GB; one whose download broke has no index to jump by, and can take 16.
+_FRAMES_TIMEOUT = 10
+#: Where the strips nobody could make would be: not tried again.
+_NO_FRAMES: set[Path] = set()
+
+
+def frame_times(length: float) -> list[float]:
+    """Ten moments of a video, evenly spread: past its logos, before its credits."""
+    return [length * (0.05 + 0.85 * k / 9) for k in range(10)]
+
+
+def _jumps(file: Path, length: float) -> str:
+    """The list that makes ffmpeg open *file* at each moment in turn (its concat format)."""
+    name = file.as_posix().replace("'", "'\\''")
+    return "ffconcat version 1.0\n" + "".join(
+        f"file 'file:{name}'\ninpoint {t:.3f}\noutpoint {t + 0.05:.3f}\n"
+        for t in frame_times(length)
+    )
+
+
+def no_frames(file: Path, relative: str) -> bool:
+    """Whether *file* cannot have a strip: elsewhere, or tried in vain."""
+    # Over a network each frame costs seconds. A line break would end the file's
+    # name in the list and start an order of its own.
+    if not isinstance(file, Path) or "\n" in file.name or "\r" in file.name:
+        return True
+    stat = file.stat()
+    return _still_path(relative, stat.st_mtime, stat.st_size, "ten") in _NO_FRAMES
+
+
+#: One picture of the strip, whatever the shape of the video.
+_CELL = (
+    "scale=320:180:force_original_aspect_ratio=increase,crop=320:180,"
+    "setsar=1,format=yuvj420p"
+)
+_KEYFRAMES = ["-skip_frame", "nokey", "-threads", "1"]
+
+
+def _strip(
+    binary: str, args: list[str], until: float, frames: int, given: str = ""
+) -> bytes | None:
+    """The strip *args* draw, a JPEG; None when it was not drawn from *frames*."""
+    # Through pipes both ways: a private frame, or name, never touches the disk.
+    done = subprocess.run(
+        [binary, "-hide_banner", *args, "-fps_mode", "passthrough", "-frames:v", "1",
+         "-q:v", "5", "-c:v", "mjpeg", "-f", "image2pipe", "-"],
+        timeout=max(1, until - time.monotonic()), check=False,
+        input=given.encode(), capture_output=True,
+    )  # fmt: skip
+    # showinfo says a line for each frame it lets through.
+    return done.stdout if done.stderr.count(b" pts_time:") >= frames else None
+
+
+def _ten_frames(binary: str, file: Path, length: float) -> bytes | None:
+    until = time.monotonic() + _FRAMES_TIMEOUT
+    # One decoder that jumps from keyframe to keyframe and decodes nothing between
+    # them: a second or less, where decoding up to each exact moment took six on a
+    # 4K film. A frame is then some seconds away from its moment.
+    listed = ["-protocol_whitelist", "file,pipe", *_KEYFRAMES]
+    listed += ["-f", "concat", "-safe", "0", "-i", "pipe:0", "-an", "-sn"]
+    listed += ["-vf", f"{_CELL},showinfo,tile=10x1"]
+    if strip := _strip(binary, listed, until, 10, _jumps(file, length)):
+        return strip
+    # An AVI holds its sound ahead of its picture, and the list leaves a moment at the
+    # first packet past it: some give no frame. Then a decoder for each, which on a 4K
+    # film would take over a gigabyte of memory.
+    apart: list[str] = []
+    for t in frame_times(length):
+        apart += ["-noaccurate_seek", *_KEYFRAMES, "-ss", f"{t:.2f}", "-i", str(file)]
+    cells = ";".join(f"[{k}:v:0]trim=end_frame=1,{_CELL}[v{k}]" for k in range(10))
+    row = "".join(f"[v{k}]" for k in range(10)) + "hstack=10"
+    # The row comes out once, from its ten.
+    apart += ["-filter_complex", f"{cells};{row},showinfo"]
+    return _strip(binary, apart, until, frames=1)
+
+
+def make_frames(file: Path, relative: str) -> None:
+    """Make the strip of ten frames of *file*, side by side (SPEC-media §7)."""
+    if cached_thumbnail(file, relative, "ten"):
+        return
+    try:
+        stat = file.stat()
+        binary = ffmpeg_binary()
+        length = lengths.of(file, relative)
+        if not length:
+            return
+        with file.open("rb") as asleep:  # a disk can take 20 s to wake: not counted
+            asleep.seek(stat.st_size // 2)
+            asleep.read(1)
+    except (OSError, RuntimeError):
+        return
+    out = _still_path(relative, stat.st_mtime, stat.st_size, "ten")
+    try:
+        strip = _ten_frames(binary, file, length)
+    except (OSError, subprocess.SubprocessError):
+        strip = None
+    if strip:
+        write_bytes_atomic(
+            out, private.seal_bytes(strip) if private.holds(relative) else strip
+        )
+    else:
+        _NO_FRAMES.add(out)

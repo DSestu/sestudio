@@ -1813,6 +1813,17 @@ export function downloadedThumbUrl(path: string): string {
   return `${BASE}/downloaded/thumb?v=2&path=${encodeURIComponent(path)}`
 }
 
+/** Ten 16:9 frames of a file, side by side in one picture; null when there are none.
+ *  They are made when first asked for, so it asks again until they are there. */
+export async function downloadedFrames(path: string, signal: AbortSignal): Promise<Blob | null> {
+  for (let i = 0; i < 30 && !signal.aborted; i++) {
+    const res = await fetch(`${BASE}/downloaded/frames?path=${encodeURIComponent(path)}`, { signal })
+    if (res.status !== 202) return res.status === 200 ? res.blob() : null
+    await new Promise(again => setTimeout(again, 400))
+  }
+  return null
+}
+
 /** Delete several files; one answer each, *error* null once it is gone. */
 export async function deleteDownloadedFiles(items: { storage: string; path: string }[]): Promise<{ error: string | null }[]> {
   const res = await fetch(`${BASE}/downloaded/delete`, {
