@@ -20,12 +20,15 @@ import argparse
 import difflib
 import json
 import os
+import queue
 import re
 import subprocess
 import sys
+import threading
 import time
 import traceback
 import urllib.request
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -907,6 +910,23 @@ OPS = {
 }
 
 
+def requests() -> Iterator[bytes]:
+    """What the server asks, until it is gone: a span takes long enough that
+    the GPU cannot wait for its end to be free."""
+    asked: queue.SimpleQueue[bytes] = queue.SimpleQueue()
+
+    def listen() -> None:
+        for raw in sys.stdin.buffer:
+            asked.put(raw)
+        if "llama" in _models:
+            _models["llama"].kill()
+        os._exit(0)
+
+    threading.Thread(target=listen, daemon=True).start()
+    while True:
+        yield asked.get()
+
+
 def main() -> None:
     global A
     parser = argparse.ArgumentParser()
@@ -923,7 +943,7 @@ def main() -> None:
     answers = os.fdopen(os.dup(1), "w", encoding="utf-8", buffering=1)
     os.dup2(2, 1)
     try:
-        for raw in sys.stdin.buffer:
+        for raw in requests():
             request = json.loads(raw)
             try:
                 found = OPS[request.pop("op")](**request)

@@ -48,6 +48,7 @@ import { LISTEN_SOURCE, lastPlayed } from './listen'
 import { listenTo, useListening } from './listenPlayer'
 import ListenBar from './components/media/listen/ListenBar'
 import ListenView from './views/ListenView'
+import { rememberPages } from './titlePages'
 
 type WatchFields = Record<string, string | number | undefined>
 
@@ -202,6 +203,7 @@ export default function App() {
     }
     // `alt` and `altsrc` are paired positionally, so both come from `alts`.
     const alts = card.alts?.length ? card.alts : undefined
+    rememberPages(card)
     navigate('watch', {
       u: card.page_url,
       t: card.series_name,
@@ -459,7 +461,7 @@ export default function App() {
                 if (owner) {
                   setPlayingWatch({
                     u: params.u, t: params.t, p: params.p, lang: params.lang, ep: params.ep,
-                    // A site switch carries the other sites along; a season switch has none.
+                    // The other sites travel along, on a site switch and on a season's.
                     alt: params.alt, src: params.src, altsrc: params.altsrc,
                   })
                 }
