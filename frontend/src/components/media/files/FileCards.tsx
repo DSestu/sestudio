@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { downloadedThumbUrl } from '../../../api'
 import { fmtSize } from '../../../downloadedLibrary'
+import { covered } from '../../../covered'
 import { asPosters, clockOf, dayOf, type FileRow, type FileSort } from '../../../mediaFiles'
 import { tickState } from '../../../transfers'
 import { useMedia } from '../../../useMedia'
@@ -10,6 +11,7 @@ import { Poster } from '../../MediaCard'
 import Check from '../../storage/Check'
 import { WatchedMark } from '../ItemCard'
 import { RowMenu, type RowActions } from './FileList'
+import Slides from './Slides'
 
 /** Each shape: how many stand across a phone, the least width elsewhere, how tall
  *  its picture is for its width, and the room around its words. */
@@ -69,6 +71,30 @@ export default function FileCards({ label, rows, ...rest }: Props) {
   )
 }
 
+/** The row in the middle of the screen, half a second after scrolling stopped; -1
+ *  before that, and where nothing is to play by itself. */
+function useMiddleRow(list: RefObject<HTMLElement | null>, rowAt: (y: number) => number, on: boolean): number {
+  const [row, setRow] = useState(-1)
+  const at = useRef(rowAt)
+  useEffect(() => { at.current = rowAt })
+  useEffect(() => {
+    if (!on) return
+    let timer = 0
+    const wait = () => {
+      clearTimeout(timer)
+      setRow(-1)
+      timer = window.setTimeout(() => {
+        const box = list.current?.getBoundingClientRect()
+        if (box && box.top < innerHeight && box.bottom > 0 && !covered()) setRow(at.current(innerHeight / 2 - box.top))
+      }, 500)
+    }
+    wait()
+    addEventListener('scroll', wait, { passive: true })
+    return () => { removeEventListener('scroll', wait); clearTimeout(timer) }
+  }, [list, on])
+  return on ? row : -1
+}
+
 function Grid({ label, rows, shape, width, above, bars = false, sort, picked, onPick, selecting, onSelecting, actions }: Props & {
   shape: Shape
   width: number
@@ -91,7 +117,13 @@ function Grid({ label, rows, shape, width, above, bars = false, sort, picked, on
     const two = width > 0 && rows.slice(i, i + across).some(r => widthOf(r.name) > room)
     tops.push(tops.at(-1)! + base + (two ? LINE : 0) + gap + 6)
   }
-  const { list, from, to } = useRowsOnScreen(tops.length - 1, y => tops.findLastIndex(t => t <= y), 2, above)
+  const rowAt = (y: number) => tops.findLastIndex(t => t <= y)
+  const { list, from, to } = useRowsOnScreen(tops.length - 1, rowAt, 2, above)
+  // By itself where no mouse can ask for it.
+  const hover = useMedia('(hover: hover)')
+  const still = useMedia('(prefers-reduced-motion: reduce)')
+  // Past either end, the row nearest to it.
+  const middle = useMiddleRow(list, y => Math.min(Math.max(0, rowAt(y)), tops.length - 2), shape !== 'tile' && !hover && !still && !selecting)
   const most = Math.max(1, ...rows.map(r => r.size))
   return (
     <ul ref={list} aria-label={label} className="relative" style={{ height: tops.at(-1) }}>
@@ -105,6 +137,7 @@ function Grid({ label, rows, shape, width, above, bars = false, sort, picked, on
             key={row.key}
             row={row}
             shape={shape}
+            plays={still || selecting ? undefined : hover ? 'hover' : line === middle}
             place={place}
             of={rows.length}
             // Its menu opens leftwards: pushed back where that would leave the screen.
@@ -126,9 +159,11 @@ function Grid({ label, rows, shape, width, above, bars = false, sort, picked, on
   )
 }
 
-function Card({ row, shape, place, of, style, lines, date, share, tick, wide, boxes, selecting, onSelecting, onPick, actions }: {
+function Card({ row, shape, plays, place, of, style, lines, date, share, tick, wide, boxes, selecting, onSelecting, onPick, actions }: {
   row: FileRow
   shape: Shape
+  /** Whether its frames go by now, or while a mouse is on it. */
+  plays?: boolean | 'hover'
   place: number
   of: number
   style: CSSProperties
@@ -149,32 +184,37 @@ function Card({ row, shape, place, of, style, lines, date, share, tick, wide, bo
   // A folder nobody has read inside of cannot be taken as a whole.
   const canPick = row.copies.length > 0
   const press = useRowPress({ canPick, selecting, tick, wide, onSelecting, onPick: on => onPick(row, on), onOpen: () => actions.onOpen(row) })
+  const [hovered, setHovered] = useState(false)
   const size = canPick ? fmtSize(row.size) : ''
   const entry = row.entry && !row.entry.watched && row.entry.duration > 0 ? row.entry : undefined
   const tile = shape === 'tile'
   const poster = shape === 'poster'
+  const cover = poster ? row.item?.poster : ''
   const ring = tick ? 'ring-2 ring-primary' : ''
   return (
     <li
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
       aria-posinset={place + 1}
       aria-setsize={of}
       style={style}
       className={`group absolute has-[details[open]]:z-10 text-sm ${tile ? `rounded-box bg-base-200 ${tick ? ring : 'ring-1 ring-base-content/10'}` : ''}`}
     >
       <button type="button" {...press} aria-label={isFolder ? `Open ${row.name}` : `Play ${row.name}`} title={row.name} className="flex h-full w-full flex-col text-left">
-        <span className={`relative flex w-full shrink-0 gap-0.5 overflow-hidden bg-base-300 ${tile ? 'aspect-[2/1] rounded-t-box' : `rounded-box ${ring} ${poster ? 'aspect-[2/3]' : 'aspect-video'}`}`}>
-          {tile ? <Pictures row={row} /> : <Poster url={(poster && row.item?.poster) || downloadedThumbUrl(row.copies[0].file.path)} className="h-full w-full" />}
+        <span className={`group/picture relative flex w-full shrink-0 gap-0.5 overflow-hidden bg-base-300 ${tile ? 'aspect-[2/1] rounded-t-box' : `rounded-box ${ring} ${poster ? 'aspect-[2/3]' : 'aspect-video'}`}`}>
+          {tile ? <Pictures row={row} /> : <Poster url={cover || downloadedThumbUrl(row.copies[0].file.path)} className="h-full w-full" />}
+          {!isFolder && !cover && (plays === 'hover' ? hovered : plays) && <Slides path={row.copies[0].file.path} once={plays !== 'hover'} cropped={poster} />}
           {!isFolder && (
             <>
               {row.done > 0 && <span className="absolute right-1.5 top-1.5 rounded-full bg-black/70 p-1 text-primary"><WatchedMark /></span>}
-              {row.length && <span className={`absolute right-1.5 rounded bg-black/70 px-1.5 py-0.5 text-xs leading-none text-white tabular-nums ${entry ? 'bottom-3' : 'bottom-1.5'}`}>{lengthOf(row.length)}</span>}
+              {row.length && <span className={`absolute right-1.5 rounded bg-black/70 px-1.5 py-0.5 text-xs leading-none text-white tabular-nums group-has-data-playing/picture:hidden ${entry ? 'bottom-3' : 'bottom-1.5'}`}>{lengthOf(row.length)}</span>}
               {entry && (
                 <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1 bg-black/60">
                   <span className="block h-full bg-primary" style={{ width: `${Math.min(100, (entry.position / entry.duration) * 100)}%` }} />
                 </span>
               )}
               {!selecting && (
-                <span aria-hidden="true" className="absolute inset-0 m-auto hidden size-11 items-center justify-center rounded-full bg-primary text-primary-content [@media(hover:hover)]:group-hover:flex group-has-[button:focus-visible]:flex">
+                <span aria-hidden="true" className="absolute inset-0 m-auto hidden size-11 items-center justify-center rounded-full bg-primary text-primary-content [@media(hover:hover)]:group-hover:flex group-has-[button:focus-visible]:flex group-has-data-playing/picture:hidden!">
                   <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>
                 </span>
               )}

@@ -195,18 +195,22 @@ of the video (at 95 %, 3 of 7 tried showed the end credits). Posters and folder 
   cover. Scrolling stops it. Nothing plays while selecting, under an open menu or sheet, or when the
   page is hidden.
 - **Desktop:** it plays while the mouse is on the card, over and over, then goes back to the cover.
-- Ten small marks at the bottom of the picture show the place; the length hides meanwhile.
+- Ten small marks at the bottom of the picture show the place; the length and the play button hide
+  meanwhile, and a click still plays the file.
 - With *reduce motion* on, nothing plays.
 - **Making the frames:** `GET /api/downloaded/frames?path=…` gives one JPEG strip of ten 320×180
-  pictures. It is made the first time a card plays, two at a time at most, never for the whole
+  pictures, 202 while it is being made, or 204 when there are none. It is made the first time a card plays, two at a time at most, never for the whole
   library ahead of time, and cached beside the stills under the same name rules. Until it is there
   the cover stays. A private file's strip is sealed and never kept by the browser, as its still is.
 - **One ffmpeg, ten keyframe jumps, one decoder:** a `concat` list naming the file ten times, each
   with an `inpoint` and an `outpoint` 0.05 s later, read with `-skip_frame nokey -threads 1` into
   `tile=10x1`. Nothing between the ten points is decoded, so a picture can be some seconds away from
   its exact point.
-- **Limits:** 5 s, then the cover stays and that file isn't tried again until the server restarts or
-  the file changes: a broken download has no usable index and takes 7 to 16 s. Only for files in a
+  An AVI keeps its sound ahead of its picture, which makes the list skip some points: when fewer than
+  ten frames come out, ten inputs are read instead.
+- **Limits:** 10 s, then the cover stays and that file isn't tried again until the server restarts or
+  the file changes: a broken download has no usable index and can take 16 s. The disk is woken first,
+  outside that time. Only for files in a
   folder on this machine: over a network storage each frame costs 1 to 2.5 s.
 
 Measured on the Windows server, ten frames, seconds:

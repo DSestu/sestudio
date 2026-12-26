@@ -793,7 +793,13 @@ export interface VoicesState {
   /** The AI subtitles, when they changed since those *have* names. */
   lines_at?: string
   lines?: { a: number; b: number; text: string }[]
+  /** When people speak, from just before the position to half a minute after:
+   *  whether the sound and the subtitle asked for are made, and whether the
+   *  player was sent it without. Missing from an older server. */
+  speech?: Phrase[]
 }
+
+export interface Phrase { a: number; b: number; dub: boolean; sub: boolean; late: boolean }
 
 /** Say where a video plays and which AI voices it is to have; null when the
  *  server does not answer. */
@@ -1813,6 +1819,17 @@ export async function folderLengths(storage: string, path: string): Promise<{ to
 export function downloadedThumbUrl(path: string): string {
   // v: which frame it is, so a browser does not keep one made by an older rule.
   return `${BASE}/downloaded/thumb?v=2&path=${encodeURIComponent(path)}`
+}
+
+/** Ten 16:9 frames of a file, side by side in one picture; null when there are none.
+ *  They are made when first asked for, so it asks again until they are there. */
+export async function downloadedFrames(path: string, signal: AbortSignal): Promise<Blob | null> {
+  for (let i = 0; i < 30 && !signal.aborted; i++) {
+    const res = await fetch(`${BASE}/downloaded/frames?path=${encodeURIComponent(path)}`, { signal })
+    if (res.status !== 202) return res.status === 200 ? res.blob() : null
+    await new Promise(again => setTimeout(again, 400))
+  }
+  return null
 }
 
 /** Delete several files; one answer each, *error* null once it is gone. */

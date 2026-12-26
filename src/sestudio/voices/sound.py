@@ -23,7 +23,7 @@ import threading
 import time
 import wave
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -343,6 +343,27 @@ class Take:
     def lines(self) -> list[dict[str, Any]]:
         with self.lock:
             return [line for s in self.spans for line in s.lines]
+
+    def speech(self, t: float, ask: Ask) -> list[dict[str, Any]]:
+        """When people speak around *t*: whether each phrase has the sound and the
+        subtitle asked for, and whether the player was sent it without."""
+        sounds = replace(ask, subs="")
+        whole = ask.sounds and all(self.whole(w) for w in _sounds(ask))
+        done = self.made(sounds)
+        missed = MISSED.get(self.media.key, set()) if not self.media.live else set()
+        with self.lock:
+            return [
+                {
+                    "a": round(x["a"], 1),
+                    "b": round(x["b"], 1),
+                    "dub": bool(ask.sounds and (whole or done(s))),
+                    "sub": bool(ask.subs and x.get(ask.subs)),
+                    "late": int(x["a"] // hls_encode.HLS_SEGMENT_SECONDS) in missed,
+                }
+                for s in self.spans
+                for x in s.lines
+                if x["b"] > t - 6 and x["a"] < t + 36
+            ]
 
     def window(self, a: float, seconds: float, ask: Ask) -> bytes | None:
         """The sound from *a*, mixed as asked, as 16-bit stereo; None while it is
@@ -951,4 +972,5 @@ def state(found: Take, ask: Ask, position: float) -> dict[str, Any]:
         "speed": SPEED.get(found.media.key),
         "language": found.language,
         "error": found.failed,
+        "speech": found.speech(position, ask),
     }

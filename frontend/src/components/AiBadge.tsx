@@ -1,17 +1,19 @@
 /** A small sparkle marking a choice whose result AI makes up — here, frames
  *  drawn between the real ones. Styled inline, as it may sit inside the
  *  player's own menus, whose rules would otherwise reshape it. */
-export default function AiBadge({ waiting }: {
+export default function AiBadge({ waiting, label }: {
   /** The AI frames are not on screen yet: the source's rate plays meanwhile. */
   waiting?: boolean
+  /** What it marks, where that is not frames. */
+  label?: string
 }) {
   return (
     <span
       role="img"
-      aria-label={waiting ? 'AI frames on their way' : 'Frames drawn by AI'}
-      title={waiting
+      aria-label={label ?? (waiting ? 'AI frames on their way' : 'Frames drawn by AI')}
+      title={label ?? (waiting
         ? 'Playing the original frame rate until the AI frames are ready'
-        : 'Frames in between drawn by AI'}
+        : 'Frames in between drawn by AI')}
       className={waiting ? 'animate-pulse' : undefined}
       style={{
         opacity: waiting ? 0.5 : 1,
