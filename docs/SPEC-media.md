@@ -194,7 +194,7 @@ the place kept through Back, every control named, reachable by keyboard and at l
 **Slideshow.** A file card that shows a frame can play ten of them, spread evenly from 5 % to 90 %
 of the video (at 95 %, 3 of 7 tried showed the end credits). Posters and folder tiles stay still.
 
-- **By itself, on phone and desktop:** half a second after the page opens or scrolling stops, every
+- **By itself, on phone and desktop:** half a second after the page opens, moves or stops scrolling, every
   card on screen goes through its ten frames once, 0.8 s each with a 180 ms fade, then rests on its
   cover until the next stop. A card already playing carries on through a scroll.
   Nothing plays while selecting, under an open menu or sheet, or when the
