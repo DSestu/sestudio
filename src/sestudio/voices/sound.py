@@ -199,9 +199,12 @@ def _clock(t: float) -> str:
     )
 
 
-def as_vtt(lines: list[dict[str, Any]], subs: str, shift: float = 0.0) -> str:
-    """Subtitles of *lines* in *subs* (see :class:`Ask`), *shift* seconds later."""
-    out = ["WEBVTT", ""]
+def as_vtt(
+    lines: list[dict[str, Any]], subs: str, shift: float = 0.0, notes: tuple = ()
+) -> str:
+    """Subtitles of *lines* in *subs* (see :class:`Ask`), *shift* seconds later.
+    *notes*, one line each, are shown by no player."""
+    out = ["WEBVTT", "", *(x for note in notes for x in (f"NOTE {note}", ""))]
     for line in lines:
         said = str(line.get("src" if subs == "src" else subs, "")).strip()
         if said:
@@ -274,8 +277,13 @@ class Take:
             text = path.read_text("utf-8", "replace")
             if spoken := re.search(r"^NOTE spoken: (.+)$", text, re.M):
                 self.language = spoken[1].strip()
-            for a, b, said in vtt_cues(text):
-                line = lines.setdefault((a, b), {"a": a, "b": b, "who": 0, "src": ""})
+            cues = vtt_cues(text)
+            voices = re.search(r"^NOTE who: ([\d ]+)$", text, re.M)
+            who = [int(n) for n in voices[1].split()] if voices else []
+            if len(who) != len(cues):  # kept before they were told apart, or edited
+                who = [0] * len(cues)
+            for (a, b, said), n in zip(cues, who):
+                line = lines.setdefault((a, b), {"a": a, "b": b, "who": n, "src": ""})
                 line[language] = html.unescape(said)
                 if spoken:
                     line["src"] = line[language]
@@ -801,9 +809,11 @@ def keep(found: Take, ask: Ask) -> None:
     beside.parent.mkdir(parents=True, exist_ok=True)
     spoken = (found.language or "src")[:2].lower()
     for name in dict.fromkeys([spoken, *ask.to]) if ask.text else []:
-        text = as_vtt(found.lines(), name if name in ask.to else "src")
-        if name == spoken:
-            text = text.replace("\n", f"\n\nNOTE spoken: {found.language}\n", 1)
+        subs = name if name in ask.to else "src"
+        voices = [x["who"] for x in found.lines() if str(x.get(subs, "")).strip()]
+        notes = (f"spoken: {found.language}",) if name == spoken else ()
+        notes += (f"who: {' '.join(map(str, voices))}",)
+        text = as_vtt(found.lines(), subs, notes=notes)
         _replace(beside.with_name(f"{beside.stem}.ai-{name}.vtt"), text.encode())
     if not (ask.sounds or found.media.whole) or all(map(found.whole, _sounds(ask))):
         return

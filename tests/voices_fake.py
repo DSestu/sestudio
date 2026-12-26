@@ -1,6 +1,6 @@
 """A stand-in for ``sestudio/voices/worker.py``: the same requests and answers,
 without models. The voices of a span are half its sound and the background the
-other half; somebody speaks from 1 to 3 s of every four; a dub is a steady tone.
+other half; one of two people speaks from 1 to 3 s of every four; a dub is a steady tone.
 
 Run as a script by the tests, in place of the real one.
 """
@@ -43,7 +43,13 @@ def span(media, work, src, at, pre=0.0, last=False, cues=None, cues_in=None,
         said = [(s + 1.0, s + 3.0, f"line {s // 4}") for s in starts]
         said = [x for x in said if x[0] >= at and x[1] <= end] if text else []
     lines = [
-        {"a": a, "b": b, "who": 0, "src": t, **{g: f"{t} ({g})" for g in to or []}}
+        {
+            "a": a,
+            "b": b,
+            "who": int(a // 4) % 2,
+            "src": t,
+            **{g: f"{t} ({g})" for g in to or []},
+        }
         for a, b, t in said
     ]
     return {"to": end, "language": cues_in or "Japanese", "lines": lines}

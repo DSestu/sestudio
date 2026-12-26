@@ -20,12 +20,15 @@ import argparse
 import difflib
 import json
 import os
+import queue
 import re
 import subprocess
 import sys
+import threading
 import time
 import traceback
 import urllib.request
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -201,6 +204,26 @@ class Media:
 
 
 MEDIA: dict[str, Media] = {}
+
+
+def remembered(media: str, work: str) -> Media:
+    """What is known of *media*. A process that was stopped left who speaks in
+    *work*: the voices keep their numbers."""
+    known = MEDIA.get(media)
+    if known is None:
+        known = MEDIA[media] = Media()
+        try:
+            known.speakers = list(np.load(Path(work) / "speakers.npy"))
+        except (OSError, ValueError):
+            pass  # none was heard yet
+    return known
+
+
+def remember(known: Media, work: str) -> None:
+    part = Path(work) / "speakers.part"
+    with part.open("wb") as f:
+        np.save(f, np.array(known.speakers))
+    part.replace(Path(work) / "speakers.npy")
 
 
 def separate(mix: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -744,7 +767,7 @@ def span(
     *src* when it is the *last*, or runs into one that is done.
     """
     to, names = to or [], names or {}
-    known = MEDIA.setdefault(media, Media())
+    known = remembered(media, work)
     mix = _sound(src)
     voices, background = separate(mix)
     skip = int(pre * SR)
@@ -762,11 +785,12 @@ def span(
             units = from_cues([c for c in mine if c[0] < end - 0.1], talk, end)
         else:
             units = heard(known, v16, list(names), sung)
-        lines = (
-            [{"a": a, "b": b, "who": 0, "src": t} for a, b, t in units]
-            if sung
-            else told_apart(known, at, units, v16)
-        )
+        if sung:
+            lines = [{"a": a, "b": b, "who": 0, "src": t} for a, b, t in units]
+        else:
+            lines = told_apart(known, at, units, v16)
+            if known.speakers:
+                remember(known, work)
         spoken = cues_in or known.language or ""
         for line in lines:
             for g in to:
@@ -806,7 +830,7 @@ def say(
 ) -> dict[str, Any]:  # fmt: skip
     """The *lines* of a span already taken apart, said in the language *to*:
     *how*, in a few words, or as each voice comes."""
-    known = MEDIA.setdefault(media, Media())
+    known = remembered(media, work)
     stem = f"{round(at * 1000):09d}"
     voices = _sound(Path(work) / f"{stem}-voices.wav")
     background = _sound(Path(work) / f"{stem}-background.wav")
@@ -886,6 +910,23 @@ OPS = {
 }
 
 
+def requests() -> Iterator[bytes]:
+    """What the server asks, until it is gone: a span takes long enough that
+    the GPU cannot wait for its end to be free."""
+    asked: queue.SimpleQueue[bytes] = queue.SimpleQueue()
+
+    def listen() -> None:
+        for raw in sys.stdin.buffer:
+            asked.put(raw)
+        if "llama" in _models:
+            _models["llama"].kill()
+        os._exit(0)
+
+    threading.Thread(target=listen, daemon=True).start()
+    while True:
+        yield asked.get()
+
+
 def main() -> None:
     global A
     parser = argparse.ArgumentParser()
@@ -902,7 +943,7 @@ def main() -> None:
     answers = os.fdopen(os.dup(1), "w", encoding="utf-8", buffering=1)
     os.dup2(2, 1)
     try:
-        for raw in sys.stdin.buffer:
+        for raw in requests():
             request = json.loads(raw)
             try:
                 found = OPS[request.pop("op")](**request)

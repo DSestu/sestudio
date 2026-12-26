@@ -1,5 +1,6 @@
 """The AI voices process: asked, answering, dying, and refused where it cannot run."""
 
+import subprocess
 import sys
 
 import httpx
@@ -89,3 +90,28 @@ def test_a_download_goes_on_from_where_it_stopped(tmp_path, monkeypatch):
     engine._fetch("https://example.test/w", to, seen.append)
     assert to.read_bytes() == whole
     assert asked == ["bytes=4-"] and sum(seen) == 6
+
+
+def test_the_worker_leaves_with_the_server_even_in_the_middle_of_a_job():
+    busy = (
+        "import sys, time; sys.path.insert(0, sys.argv.pop(1)); import worker as w;"
+        "w.free_memory = lambda: 0;"
+        "w.OPS['warm'] = lambda: (print('busy', file=sys.stderr), time.sleep(60));"
+        "w.main()"
+    )
+    proc = subprocess.Popen(
+        [sys.executable, "-u", "-c", busy, str(engine.WORKER.parent)]
+        + ["--models", ".", "--llama", ".", "--work", "."],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
+    try:
+        assert proc.stdin and proc.stderr
+        proc.stdin.write(b'{"op": "warm"}\n')
+        proc.stdin.flush()
+        assert any(b"busy" in line for line in proc.stderr)
+        proc.stdin.close()
+        assert proc.wait(10) == 0
+    finally:
+        proc.kill()

@@ -53,6 +53,34 @@ export function listingKey(source: string, url: string): string {
   return `${source}|${url.replace(/^[a-z]+:\/\/[^/]+/i, '')}`
 }
 
+/**
+ * The cards of a search that are the open title on another site: its season, and
+ * the same name or the same TMDB id.
+ */
+export async function onOtherSites(
+  cards: SeasonCard[],
+  { seriesName, season, isFilm, source, pageUrl, tmdbId }: Omit<Params, 'merged' | 'tmdbTitle'>,
+): Promise<SeasonCard[]> {
+  const wanted = normalize(seriesName)
+  const matches = await Promise.all(
+    cards
+      .filter(
+        card =>
+          (card.source ?? 'fstream') !== source &&
+          card.page_url !== pageUrl &&
+          card.is_film === isFilm &&
+          (isFilm || card.season_number === season),
+      )
+      .map(async card => {
+        if (normalize(card.series_name) === wanted) return card
+        if (!tmdbId) return null
+        const meta = await lookupTmdb(card.series_name, card.year ?? 0, card.is_film)
+        return meta?.tmdb_id === tmdbId ? card : null
+      }),
+  )
+  return matches.filter((c): c is SeasonCard => c !== null)
+}
+
 interface Params {
   seriesName: string
   season: number
@@ -61,6 +89,8 @@ interface Params {
   pageUrl: string
   /** TMDB id of the open title, when known — the reliable cross-site identity. */
   tmdbId?: number
+  /** Its TMDB title, searched too: a site may only answer to that name. */
+  tmdbTitle?: string
   /** Pages search already folded into this card; known-good without a lookup. */
   merged: { page_url: string; source: string; series_name: string; poster_url: string; year: number }[]
 }
@@ -78,7 +108,7 @@ interface Params {
  * Seasons must line up too, so season 2 never silently switches to season 1.
  */
 export function useAlternateSources({
-  seriesName, season, isFilm, source, pageUrl, tmdbId, merged,
+  seriesName, season, isFilm, source, pageUrl, tmdbId, tmdbTitle, merged,
 }: Params): {
   sources: AlternateSource[]
   loading: boolean
@@ -104,49 +134,47 @@ export function useAlternateSources({
   }, [])
 
   const identity = `${source}|${pageUrl}|${season}`
-  const loading = loadingFor === identity
+  // The TMDB match often lands after the first lookup, which could only compare
+  // names: with it, the title is looked up again. What was found stays meanwhile.
+  const lookup = `${identity}|${tmdbId ?? ''}`
+  const loading = loadingFor === lookup
+
+  // Kept per name, so that second lookup does not ask every site again.
+  const searches = useRef(new Map<string, Promise<SeasonCard[]>>())
+  function searchOnce(name: string): Promise<SeasonCard[]> {
+    const known = searches.current.get(name)
+    if (known) return known
+    const asked = searchSeasons(name)
+    searches.current.set(name, asked)
+    asked.catch(() => searches.current.delete(name))
+    return asked
+  }
 
   function ensureLoaded() {
     const wantedIdentity = identity
+    const wantedLookup = lookup
     if (!seriesName || isPrivateTitle(seriesName)) return
-    if (loadedFor.current === wantedIdentity) return
-    if (inflightFor.current === wantedIdentity) return
-    inflightFor.current = wantedIdentity
-    setLoadingFor(wantedIdentity)
+    if (loadedFor.current === wantedLookup) return
+    if (inflightFor.current === wantedLookup) return
+    inflightFor.current = wantedLookup
+    setLoadingFor(wantedLookup)
 
-    const stale = () => inflightFor.current !== wantedIdentity
+    const stale = () => inflightFor.current !== wantedLookup
+    const names = [seriesName]
+    if (tmdbId && tmdbTitle && normalize(tmdbTitle) !== normalize(seriesName)) names.push(tmdbTitle)
 
-    searchSeasons(seriesName)
-      .then(async cards => {
-        const plausible = cards.filter(
-          card =>
-            (card.source ?? 'fstream') !== source &&
-            card.page_url !== pageUrl &&
-            card.is_film === isFilm &&
-            (isFilm || card.season_number === season),
-        )
-        const wanted = normalize(seriesName)
-        const matches = await Promise.all(
-          plausible.map(async card => {
-            if (normalize(card.series_name) === wanted) return card
-            if (!tmdbId) return null
-            const meta = await lookupTmdb(
-              card.series_name, card.year ?? 0, card.is_film,
-            )
-            return meta?.tmdb_id === tmdbId ? card : null
-          }),
-        )
+    // A search by the second name only adds: failing, it costs nothing found by the first.
+    Promise.all(names.map((name, i) => (i ? searchOnce(name).catch(() => []) : searchOnce(name))))
+      .then(async found => {
+        const cards = await onOtherSites(found.flat(), { seriesName, season, isFilm, source, pageUrl, tmdbId })
         if (stale()) return
         // Results are kept even if the menu was closed meanwhile, so reopening
         // it shows them instantly instead of starting over.
-        setResult({
-          identity: wantedIdentity,
-          cards: matches.filter((c): c is SeasonCard => c !== null),
-        })
-        loadedFor.current = wantedIdentity
+        setResult({ identity: wantedIdentity, cards })
+        loadedFor.current = wantedLookup
       })
       .catch(() => {
-        if (!stale()) setResult({ identity: wantedIdentity, cards: [] })
+        if (!stale()) setResult(r => (r.identity === wantedIdentity ? r : { identity: wantedIdentity, cards: [] }))
       })
       .finally(() => {
         if (stale()) return

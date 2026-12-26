@@ -49,9 +49,20 @@ except ImportError:  # pragma: no cover
     quickjs = None  # type: ignore[assignment]
 
 try:  # pragma: no cover - the Windows engine; absent where QuickJS builds
-    from py_mini_racer import MiniRacer
+    from py_mini_racer import MiniRacer, init_mini_racer
 except ImportError:  # pragma: no cover
     MiniRacer = None  # type: ignore[assignment,misc]
+
+# V8 write-protects its memory with CPU keys that only the thread starting it and
+# that thread's later children hold. Started by a worker on a first decode, it
+# segfaults the whole server when an older worker decodes next. So it starts here,
+# at import, on the main thread and before the workers.
+if quickjs is None and MiniRacer is not None:
+    try:
+        init_mini_racer(ignore_duplicate_init=True)
+    except Exception as exc:  # noqa: BLE001 - a broken engine costs the decodes only
+        logger.warning("MiniRacer can't start (%s)", exc)
+        MiniRacer = None  # type: ignore[assignment,misc]
 
 ENGINE_AVAILABLE = quickjs is not None or MiniRacer is not None
 # Named for diagnostics — which engine a machine ended up with is the first
