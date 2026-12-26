@@ -168,6 +168,7 @@ def _times(path: Path, stream: str = "0:v:0") -> list[float]:
     return downloaded._packet_times([], str(path), stream)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("apart", [False, True])
 def test_each_segment_goes_on_from_the_last(source, apart):
     """At half the rate and a lighter size: no frame or sound lost between two,
@@ -194,6 +195,7 @@ def test_each_segment_goes_on_from_the_last(source, apart):
     assert "426x240" in report
 
 
+@pytest.mark.slow
 def test_ai_frames_keep_the_clock_and_leave_time_to_draw(source, monkeypatch):
     # Whatever else this machine is doing.
     monkeypatch.setattr(hls_builds, "draw_speed", lambda media: 9.0)
@@ -216,6 +218,7 @@ def test_ai_frames_keep_the_clock_and_leave_time_to_draw(source, monkeypatch):
     )
 
 
+@pytest.mark.slow
 def test_the_player_never_waits_for_a_slow_gpu(source, monkeypatch):
     monkeypatch.setattr(
         interpolate, "interpolate", lambda a, b, t: (time.sleep(0.3), a)[1]
@@ -231,6 +234,7 @@ def test_the_player_never_waits_for_a_slow_gpu(source, monkeypatch):
     assert live_hls.shown(live.url) == (at, False)
 
 
+@pytest.mark.slow
 def test_an_advert_s_cut_is_passed_on_and_not_drawn_across(source):
     source.cut = 3
     live = _live(source)
@@ -245,6 +249,7 @@ def test_an_advert_s_cut_is_passed_on_and_not_drawn_across(source):
     assert "#EXT-X-DISCONTINUITY-SEQUENCE:1" in lines
 
 
+@pytest.mark.slow
 def test_it_follows_and_lets_go(source, tmp_path, monkeypatch):
     """New segments are made before they are asked for, old ones deleted, and
     nothing is left once nobody watches."""
@@ -267,6 +272,7 @@ def test_it_follows_and_lets_go(source, tmp_path, monkeypatch):
     assert source.reads == reads
 
 
+@pytest.mark.slow
 def test_numbers_never_go_back_when_the_source_starts_again(source):
     """A host that ends its playlist's address gives another, from zero."""
     live = _live(source)
@@ -278,6 +284,7 @@ def test_numbers_never_go_back_when_the_source_starts_again(source):
     assert live._after(105) is None
 
 
+@pytest.mark.slow
 def test_the_routes_serve_a_stream_without_a_length(source, monkeypatch):
     client = TestClient(create_app(live_domain="https://fs03.lol"))
     token = sign(
@@ -334,6 +341,7 @@ def _tone(path: Path) -> float:
     return float(np.argmax(np.abs(np.fft.rfft(y))) * 44100 / len(y))
 
 
+@pytest.mark.slow
 def test_a_live_stream_is_held_back_for_its_dub(source, fake):
     """Played as it comes: each segment dubbed, on the source's own clock."""
     live, ask = _live(source), Ask("fr")
@@ -364,6 +372,7 @@ def test_a_live_stream_is_held_back_for_its_dub(source, fake):
     assert dubbed[-1] == listed[-1] and len(dubbed) >= 4
 
 
+@pytest.mark.slow
 def test_a_browser_is_told_how_a_live_dub_goes(source, fake, monkeypatch):
     source.published = 12
     client = TestClient(create_app(live_domain="https://fs03.lol"))
@@ -395,6 +404,7 @@ def test_a_browser_is_told_how_a_live_dub_goes(source, fake, monkeypatch):
     assert 50 <= found["until"] <= 58 and not found["swap"] and not found["done"]
 
 
+@pytest.mark.slow
 def test_a_live_stream_s_sound_is_read_from_its_own_segments(source, tmp_path):
     source.cut = 3  # read apart on each side of a cut, and joined
     live = _live(source)
@@ -413,6 +423,7 @@ def test_a_live_stream_s_sound_is_read_from_its_own_segments(source, tmp_path):
     assert starts == pytest.approx([0.5, 2.5], abs=0.05)
 
 
+@pytest.mark.slow
 def test_what_was_made_of_a_live_stream_goes_with_it(source, fake):
     source.published = 12
     live, ask = _live(source), Ask("fr")
@@ -451,6 +462,7 @@ def _marks(path: Path) -> tuple[list[float], list[float]]:
     )
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("apart", [False, True])
 def test_a_tv_s_live_stream_changes_in_place_and_stays_in_step(source, tmp_path, apart):
     """At the source's rate, then with AI frames, then lighter: one stream."""
@@ -489,6 +501,7 @@ def test_a_tv_s_live_stream_changes_in_place_and_stays_in_step(source, tmp_path,
         assert abs(seen - heard) < 0.08
 
 
+@pytest.mark.slow
 def test_a_tv_s_live_stream_goes_back_for_its_dub(source, fake, tmp_path, monkeypatch):
     """Asked for as it plays: held back from then on, then dubbed."""
     # Shorter than the stream, longer than what ffmpeg holds.
@@ -531,6 +544,7 @@ def test_a_tv_s_live_stream_goes_back_for_its_dub(source, fake, tmp_path, monkey
     assert np.sum(np.abs(pitches - 440) < 3) >= 4
 
 
+@pytest.mark.slow
 def test_a_tv_goes_on_at_the_source_s_rate_when_drawing_is_too_slow(
     source, monkeypatch
 ):

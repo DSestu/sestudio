@@ -86,7 +86,12 @@ packages = ["src/sestudio"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src", "."]
-markers = ["exclude_ci: needs files that only exist on the developer machine"]
+testpaths = ["tests"]
+addopts = "-n auto --dist worksteal"
+markers = [
+    "exclude_ci: needs files that only exist on the developer machine",
+    "slow: plays or encodes in real time; left out unless --slow or its file is named",
+]
 
 [dependency-groups]
 dev = [
@@ -106,4 +111,5 @@ dev = [
     # platforms where a wheel actually exists — cp311/cp312 only, no aarch64,
     # no musl, unbuildable on Windows — so `uv sync` never needs a compiler.
     "quickjs>=1.19.4; sys_platform != 'win32' and platform_machine == 'x86_64' and python_version < '3.13'",
+    "pytest-xdist>=3.9.0",
 ]

@@ -10,7 +10,9 @@
 
 - Several agents share this machine, and together they ran it out of memory. Run anything heavy through `scripts/heavy.sh`, by its path from the repo root: pytest, vitest, `npm run build`, `tsc`, and Playwright or browser scripts. It runs one at a time across all worktrees, at low priority and capped at 6 GB (exit 137 means the cap was hit), and stops what the command leaves behind. Waiting for a turn counts in the command's timeout, so give it a long one or run it in the background. Never use it for a server or a preview.
 
-- Locally, run only the pytest files that cover what changed (`scripts/heavy.sh uv run pytest tests/test_x.py`). The full suite takes about 9 minutes and runs on GitHub for every PR: never run it here unless asked. The frontend suite takes seconds, so run all of it (`scripts/heavy.sh npm --prefix frontend test`).
+- Locally, run only the pytest files that cover what changed (`scripts/heavy.sh uv run pytest tests/test_x.py`). Naming a file runs its slow tests too. The full suite runs on GitHub for every PR: never run it here unless asked. When asked, `uv run pytest` is all but the slow tests (under a minute) and `--slow` adds them. The frontend suite takes seconds, so run all of it (`scripts/heavy.sh npm --prefix frontend test`).
+
+- Mark a test `@pytest.mark.slow` when it plays or encodes in real time and takes over a second. Before that, look for a wait to shorten, or a clip to make once with `encode` (`tests/conftest.py`). Tests run in parallel, each with its own settings and library: no fixed ports, no shared files.
 
 - Stop every server, preview and browser you started once you are done with it, and check that it is gone.
 

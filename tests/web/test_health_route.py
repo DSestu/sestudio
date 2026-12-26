@@ -102,7 +102,7 @@ def test_a_search_that_hangs_or_crashes_is_failing(client, monkeypatch):
 
     def self_test(site):
         if site.id == "fstream":
-            release.wait(5)
+            release.wait(0.5)
         else:
             raise KeyError("series")
 

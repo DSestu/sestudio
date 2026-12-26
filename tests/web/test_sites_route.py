@@ -25,6 +25,11 @@ def client(tmp_path, monkeypatch):
     return TestClient(app)
 
 
+@pytest.fixture(autouse=True)
+def _no_site_refresh():
+    """Not here: the lookup at startup is what these test, on fake sites."""
+
+
 def test_lists_registered_sites_as_enabled_by_default(client):
     resp = client.get("/api/sites")
     assert resp.status_code == 200

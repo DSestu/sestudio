@@ -741,6 +741,7 @@ def test_tv_seek_with_a_byte_range_is_answered_partial(client, out):
     assert resp.content[0] == 0x47
 
 
+@pytest.mark.slow
 def test_tv_stream_follows_a_change_without_the_tv_reconnecting(out):
     """Quality changed mid-cast: the same stream goes on, a new encode at the
     new settings carrying on at the next frame — none twice, none missing.

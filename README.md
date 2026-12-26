@@ -551,7 +551,7 @@ The Android app needs an arm64 phone on Android 8 or newer, and brings the rest.
 ## Development
 
 ```bash
-uv run pytest                      # backend tests
+uv run pytest                      # backend tests (--slow adds the ones that play in real time)
 uv run sestudio --no_https         # backend for the dev proxy, HTTP on 8080
 
 cd frontend

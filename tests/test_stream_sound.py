@@ -46,6 +46,7 @@ def stream(request, tmp_path, monkeypatch):
     server.shutdown()
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("at", [0.0, 11.5, 20.0])
 def test_a_streams_sound_starts_where_asked(stream, tmp_path, at):
     out = tmp_path / "out.wav"

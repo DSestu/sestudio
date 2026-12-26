@@ -363,8 +363,9 @@ def test_jsdecode_runs_known_schemes_too():
         "return 42",  # non-string result is rejected, not returned
     ],
 )
-def test_jsdecode_contains_hostile_bodies(hostile_body: str):
+def test_jsdecode_contains_hostile_bodies(hostile_body: str, monkeypatch):
     """A hostile or runaway body yields None rather than escaping or hanging."""
+    monkeypatch.setattr(jsdecode, "_TIME_LIMIT_SECONDS", 1)
     assert jsdecode.run_inline_decoder(hostile_body, "aGVsbG8=") is None
 
 
@@ -414,7 +415,8 @@ def test_either_engine_decodes_a_known_scheme(engine):
         "return 42",
     ],
 )
-def test_either_engine_contains_hostile_bodies(engine, hostile_body: str):
+def test_either_engine_contains_hostile_bodies(engine, hostile_body: str, monkeypatch):
+    monkeypatch.setattr(jsdecode, "_TIME_LIMIT_SECONDS", 1)
     assert jsdecode.run_inline_decoder(hostile_body, "aGVsbG8=") is None
 
 

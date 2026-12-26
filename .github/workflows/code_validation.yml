@@ -3,13 +3,43 @@ name: Code validation (Lint & Test)
 on:
   pull_request:
 
+# A new push makes the run of the one before it useless.
+concurrency:
+  group: code-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_CACHE_DIR: /tmp/.uv_cache
+
 jobs:
-  code_validation:
+  lint:
     runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
 
-    env:
-      UV_CACHE_DIR: /tmp/.uv_cache
+      - name: Set up uv
+        run: curl -LsSf https://astral.sh/uv/install.sh | sh
 
+      - name: Run code checkers
+        run: uvx pre-commit run --all-files
+
+      # The frontend build above has installed its packages.
+      - name: Run frontend tests
+        run: npm --prefix frontend test
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The slow tests play in real time: apart, so that they have the machine to themselves.
+        include:
+          - name: quick
+            args: -m "not slow and not exclude_ci"
+          - name: slow
+            args: -m "slow and not exclude_ci"
+    name: test (${{ matrix.name }})
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -32,15 +62,8 @@ jobs:
       - name: Install dependencies
         run: uv sync --all-extras
 
-      - name: Run code checkers
-        run: uv run pre-commit run --all-files
-
-      # The code checkers above installed node_modules for the frontend build.
-      - name: Run frontend tests
-        run: npm --prefix frontend test
-
       - name: Minimize uv cache
         run: uv cache prune --ci
 
       - name: Run tests
-        run: uv run pytest -m "not exclude_ci" -vrx tests
+        run: uv run pytest ${{ matrix.args }} -rx --durations=15

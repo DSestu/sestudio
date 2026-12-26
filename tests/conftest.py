@@ -1,29 +1,103 @@
+import os
+import subprocess
+import sys
 from pathlib import Path
 
-import pytest
+# The suite runs one process per core: a pool of maths threads in each of them only
+# fights the others (100 s instead of 9 for the music tests). Before numpy is imported.
+for _pool in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_pool, "1")
+
+import pytest  # noqa: E402
+
+from sestudio import library, private  # noqa: E402
 
 FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def pytest_addoption(parser):
+    parser.addoption("--slow", action="store_true", help="run the slow tests too")
+
+
+def _names_a_file(config) -> bool:
+    return any(".py" in arg for arg in config.args)
+
+
+def pytest_xdist_auto_num_workers(config):
+    """A file or two is quicker without starting workers."""
+    return 0 if _names_a_file(config) else None
+
+
+def pytest_collection_modifyitems(config, items):
+    """`slow` tests run with `--slow` or when their file is named, the ones that need
+    this machine when named one by one; `-m` decides alone."""
+    if config.option.markexpr or any("::" in arg for arg in config.args):
+        return
+    left_out = {"exclude_ci"}
+    if not (config.option.slow or _names_a_file(config)):
+        left_out.add("slow")
+    dropped = [item for item in items if left_out & set(item.keywords)]
+    config.hook.pytest_deselected(items=dropped)
+    items[:] = [item for item in items if item not in dropped]
 
 
 def load_fixture(name: str) -> str:
     return (FIXTURES / name).read_text(encoding="utf-8")
 
 
-def make_clip(path: Path, seconds: int = 9) -> None:
-    """A small video: red in its first third, green in its second, blue in its last."""
-    import subprocess
+_encoded: dict[tuple[str, ...], bytes] = {}
 
+
+def encode(path: Path, *args: str) -> None:
+    """What ffmpeg makes of *args*, written to *path*; encoded once per process."""
     from sestudio.media import ffmpeg_binary
 
+    key = (path.suffix, *args)
+    if key not in _encoded:
+        subprocess.run(
+            [ffmpeg_binary(), "-v", "error", "-y", *args, str(path)], check=True
+        )
+        _encoded[key] = path.read_bytes()
+    path.write_bytes(_encoded[key])
+
+
+def make_clip(path: Path, seconds: int = 9) -> None:
+    """A small video: red in its first third, green in its second, blue in its last."""
     third = seconds / 3
     colours = [f"color={c}:s=64x36:r=5:d={third}" for c in ("red", "lime", "blue")]
-    subprocess.run(
-        [ffmpeg_binary(), "-loglevel", "error", "-y"]
-        + [x for c in colours for x in ("-f", "lavfi", "-i", c)]
-        + ["-filter_complex", "concat=n=3", "-g", "1", "-pix_fmt", "yuv420p"]
-        + [str(path)],
-        check=True,
+    encode(
+        path,
+        *[x for c in colours for x in ("-f", "lavfi", "-i", c)],
+        *("-filter_complex", "concat=n=3", "-g", "1", "-pix_fmt", "yuv420p"),
     )
+
+
+@pytest.fixture(autouse=True)
+def _own_files(monkeypatch, tmp_path_factory):
+    """Settings and library of its own: never this machine's, nor another test's."""
+    folder = tmp_path_factory.mktemp("sestudio")
+    monkeypatch.setenv("SESTUDIO_CONFIG", str(folder / "config.json"))
+    monkeypatch.setenv("SESTUDIO_DB", str(folder / "library.db"))
+    library.reset_connection()
+    yield
+    library.reset_connection()
+
+
+@pytest.fixture(autouse=True)
+def _quick_passphrases(monkeypatch):
+    """Slow on purpose against guessing: a tenth of a second each, thirty times a test."""
+    monkeypatch.setitem(private._SCRYPT, "n", 2)
+
+
+async def _nothing(_app) -> None:
+    pass
+
+
+@pytest.fixture(autouse=True)
+def _no_site_refresh(monkeypatch):
+    """An app that starts looks up where every site moved to, on the network."""
+    if app := sys.modules.get("sestudio.web.app"):
+        monkeypatch.setattr(app, "_refresh_sites", _nothing)
 
 
 @pytest.fixture(autouse=True)

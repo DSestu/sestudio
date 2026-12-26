@@ -2,7 +2,6 @@
 """What is said in a folder's audio (docs/SPEC-media-listen.md §7-§9)."""
 
 import json
-import subprocess
 import time
 import wave
 
@@ -10,9 +9,9 @@ import numpy as np
 import pytest
 
 from sestudio import downloaded, storage
-from sestudio.downloaded import ffmpeg_binary
 from sestudio.voices import engine, sound
 from sestudio.web import listen
+from tests.conftest import encode
 
 from .test_private_storages import (  # noqa: F401  (fixtures)
     _add_public,
@@ -26,11 +25,7 @@ SECONDS = 20
 
 def _talk(path, seconds=SECONDS):
     path.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(
-        [ffmpeg_binary(), "-v", "error", "-f", "lavfi", "-i"]
-        + [f"sine=300:r=44100:d={seconds}", str(path)],
-        check=True,
-    )
+    encode(path, "-f", "lavfi", "-i", f"sine=300:r=44100:d={seconds}")
 
 
 @pytest.fixture
@@ -143,6 +138,7 @@ def test_a_storage_opened_folder_by_folder_is_searched_too(talks, tmp_path):
     assert one["duration"] == pytest.approx(SECONDS, abs=0.2)
 
 
+@pytest.mark.slow
 def test_a_prepared_file_keeps_its_voices(talks):
     was = read(talks, "Talks/One.mp3")["lines"]
     [take] = sound.TAKES.values()

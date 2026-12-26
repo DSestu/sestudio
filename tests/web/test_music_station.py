@@ -91,6 +91,7 @@ def ts_stream_types(ts: bytes) -> set[int]:
     return types
 
 
+@pytest.mark.slow
 def test_one_stream_with_picture_and_sound_and_a_clock_the_tv_can_follow(
     tmp_path, jpeg
 ):
@@ -136,6 +137,7 @@ def test_one_stream_with_picture_and_sound_and_a_clock_the_tv_can_follow(
     assert abs(np.argmax(np.abs(np.fft.rfft(x[44100 : 44100 * 2]))) - 440) <= 2
 
 
+@pytest.mark.slow
 def test_it_stops_by_itself_when_no_one_pulls_the_stream(tmp_path, jpeg):
     files = {"a": (tone(tmp_path / "a.flac", 440, 20), None)}
     mix = mixer.Mixer(FakePort(["a"]), Files(files))
@@ -194,6 +196,7 @@ def client(tmp_path, monkeypatch, jpeg):
     library.reset_connection()
 
 
+@pytest.mark.slow
 def test_routes_start_status_stream_and_stop_over_the_real_queue(client):
     assert client.get("/api/music/station/status").json()["running"] is False
     assert client.get("/api/music/station/stream").status_code == 409
