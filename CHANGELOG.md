@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.38.0](https://github.com/DSestu/sestudio/compare/v1.37.1...v1.38.0) (2026-12-26)
+
+
+### New features
+
+* **links:** pasted links to the local network open ([#822](https://github.com/DSestu/sestudio/issues/822)) ([f5d6dda](https://github.com/DSestu/sestudio/commit/f5d6dda6f1a75d0cb3dab898e0ac3fd84b13a0fd))
+* **watch:** pick what to download on season tracks ([#824](https://github.com/DSestu/sestudio/issues/824)) ([42a6f64](https://github.com/DSestu/sestudio/commit/42a6f64465d9b7cd67b054b4a946c129a66f7fd7))
+* **watch:** the tabs under the player slide, and a finger drags them ([#823](https://github.com/DSestu/sestudio/issues/823)) ([1a3ddf2](https://github.com/DSestu/sestudio/commit/1a3ddf270fcc8ef66d4cba14ce216c77f64c5c91))
+
+
+### Bug fixes
+
+* **bridge:** AI frames on shares opened through a bridge, and their folder can be changed ([#825](https://github.com/DSestu/sestudio/issues/825)) ([9415220](https://github.com/DSestu/sestudio/commit/94152201c0acb88c8a5fb9b097485937a86b3266))
+* **watch:** each caption shows once after AI frames or an episode change ([#820](https://github.com/DSestu/sestudio/issues/820)) ([fe0a398](https://github.com/DSestu/sestudio/commit/fe0a3988a845f87b3e838497253ca13cbd2d12d5))
+
 ## [1.37.1](https://github.com/DSestu/sestudio/compare/v1.37.0...v1.37.1) (2026-12-25)
 
 
