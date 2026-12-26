@@ -117,6 +117,9 @@ export function useWatchState(): Store {
   return useSyncExternalStore(subscribe, () => store)
 }
 
+/** The same outside React. */
+export const watchSnapshot = (): Store => store
+
 export function getProgress(ep: PlayableEpisode): WatchEntry | undefined {
   return store[keyOf(ep)]
 }

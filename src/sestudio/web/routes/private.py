@@ -73,6 +73,8 @@ def unlock(body: Unlock, request: Request, response: Response) -> dict[str, bool
 def lock(request: Request, response: Response) -> dict[str, bool]:
     private.close_session(request.cookies.get(private.COOKIE))
     response.delete_cookie(private.COOKIE, path="/")
+    # Pictures and subtitles of private files the browser kept go too.
+    response.headers["Clear-Site-Data"] = '"cache"'
     return {"open": False}
 
 
