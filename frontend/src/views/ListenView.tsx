@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useMemo, useState, type CSSProperties, type 
 import { LANGUAGE } from '../aiVoices'
 import { runVoicesSetup } from '../api'
 import { segments } from '../browsePath'
+import { playNext, useLockedNext } from '../castQueue'
 import { covered } from '../covered'
 import { bandsOf, coloursOf, levels, lineAt, rowsOf, shownOf, tongues, type Shown } from '../listen'
 import {
@@ -13,6 +14,7 @@ import { IconButton } from '../components/media/listen/icons'
 import PrepareSheet from '../components/media/listen/PrepareSheet'
 import ReadAlong from '../components/media/listen/ReadAlong'
 import Ribbon from '../components/media/listen/Ribbon'
+import SendMenu from '../components/media/listen/SendMenu'
 import { replaceParams, type Navigate } from '../nav'
 import TransferMenu, { AI_ICON } from '../components/storage/TransferMenu'
 import { useVoicesSetup } from '../useAiSetup'
@@ -82,6 +84,8 @@ function Page({ file, onBack, onQueued }: { file: Listening; onBack: () => void;
   useEffect(() => { if (flat) void askShape() }, [flat])
   const line = lines[lineAt(lines, at)]
   const go = (t: number) => { setHeld(false); seek(t) }
+  // The next file is private: the TV waits for its passphrase.
+  const locked = useLockedNext()
   const wrong = file.error ?? (state?.setup?.error ? 'AI voices could not be installed. The original plays.' : state?.error ? 'AI voices stopped. The original plays.' : null)
   const tryAgain = () => {
     if (state?.setup?.error) void runVoicesSetup().catch(() => {}).then(retry)
@@ -105,9 +109,10 @@ function Page({ file, onBack, onQueued }: { file: Listening; onBack: () => void;
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-base font-semibold tracking-tight">{file.title}</h1>
           <p className="truncate text-[12.5px] text-base-content/75">
-            {segments(file.folder).pop() ?? storages.find(s => s.id === file.storage)?.label ?? ''}
+            {file.screen ? <span className="text-primary">On {file.screen.device}</span> : segments(file.folder).pop() ?? storages.find(s => s.id === file.storage)?.label ?? ''}
           </p>
         </div>
+        <SendMenu file={file} />
         {parts.length > 0 && (
           <TransferMenu
             name={file.title} className="[&>summary]:size-11"
@@ -119,7 +124,14 @@ function Page({ file, onBack, onQueued }: { file: Listening; onBack: () => void;
         )}
       </header>
 
-      {wrong ? (
+      {locked ? (
+        <Float>
+          <p role="status" className="flex min-h-11 min-w-0 items-center gap-1 rounded-2xl bg-base-300 pl-4 pr-1.5 text-[13.5px] shadow-lg">
+            <span className="min-w-0 truncate">The TV stopped: {locked.title} is private</span>
+            <button type="button" onClick={() => void playNext()} className="min-h-11 shrink-0 px-2.5 font-semibold text-primary">Play next</button>
+          </p>
+        </Float>
+      ) : wrong ? (
         <Float>
           <p role="status" className="flex min-h-11 items-center gap-1 rounded-2xl bg-base-300 pl-4 pr-1.5 text-[13.5px] shadow-lg">
             {wrong}

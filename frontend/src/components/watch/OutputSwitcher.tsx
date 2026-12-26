@@ -269,7 +269,7 @@ export default function OutputSwitcher({
       const plan = await mediaPlan({ url: src.url, screen: 'chromecast', quality, fps, ai })
       await castToChromecast(
         `${base}${await castPath(plan, quality)}`,
-        castMime(plan.kind),
+        castMime(plan),
         title,
         (src.subtitles ?? []).map((sub, i) => ({
           // A private file has no cookie on the receiver: its token rides on every URL.
@@ -281,7 +281,7 @@ export default function OutputSwitcher({
         onStep,
         undefined,
         undefined,
-        plan.untouched && { url: `${base}${plan.untouched.url}`, mime: castMime(plan.untouched.kind) },
+        plan.untouched && { url: `${base}${plan.untouched.url}`, mime: castMime(plan.untouched) },
         // AI subtitles come in the picture.
         shown !== -1 && !readAsk(ai).subs,
       )

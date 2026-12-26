@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import {
-  downloadedFileUrl, folderPageUrl, getPreference, heardIn, putPreference, ribbonsOf, shapeOf, voicedUrl, voicesState,
+  downloadedFileUrl, folderPageUrl, getPreference, heardIn, putPreference, ribbonsOf, shapeOf, voicedUrl, voicesState, withPt,
   type Said, type Span, type VoicesState,
 } from './api'
 import { LANGUAGE, writeAsk, type Dub } from './aiVoices'
@@ -8,14 +8,20 @@ import { folderOf, mediaKey, segments } from './browsePath'
 import {
   LISTEN_SOURCE, PLAIN, againFrom, choiceKey, inOrder, pageAsk, readChoice, soundAsk, stepFrom, titleOf, tongues, type Choice,
 } from './listen'
+import { askCast } from './castLock'
+import { startCastQueue } from './castQueue'
 import { onTaken, takeSound } from './oneSound'
+import { getCastSession, startCastSession } from './playbackSession'
+import { loadPlayerPrefs, savePlayerPrefs } from './playerPrefs'
+import { changeSound, onScreens, playThere, screenState, seekThere, sendSound, stopThere, type Screen } from './soundOnTv'
 import { fileKey, fileProgress, saveProgress } from './watchState'
 import type { PlayableEpisode } from './providers'
 
 // The player of Media's audio files (docs/SPEC-media-listen.md §5 to §7): one
 // sound for the app, that goes on when its page is left. The file plays as it
 // is; once a dub or a balance is asked, its sound comes from the server, which
-// sends the original wherever they are not made yet.
+// sends the original wherever they are not made yet. Sent to a TV, the page
+// stays: its words follow the TV, and its buttons work there.
 
 /** How often the server is told where it plays, which also keeps the words coming. */
 const POLL_MS = 2000
@@ -48,6 +54,8 @@ export interface Listening {
   aside: { at: number; waiting: boolean } | null
   /** Something else took the sound: its bar is put away. */
   away: boolean
+  /** The TV or speaker that plays it instead of this device. */
+  screen: Screen | null
 }
 
 let now: Listening | null = null
@@ -76,7 +84,24 @@ let poll = 0
 let have = ''
 let saved = 0
 
-export const position = (): number => el?.currentTime ?? 0
+/** Where the TV was when it last said, and when that was: it says so seldom. */
+let there = { at: 0, since: 0 }
+/** Until then it may still speak of before what it was just asked. */
+let unsure = 0
+/** Being sent something: it may be gone from what it played. */
+let sending = 0
+/** The sound it was sent, as `from` for this device. */
+let sent = ''
+const TV_LAG_MS = 2500
+
+const place = (at: number) => { there = { at, since: performance.now() } }
+/** *patch* what is known of the TV, from where it is now. */
+function onTv(patch: { playing?: boolean }, at = position()) { place(at); set(patch) }
+
+export const position = (): number => {
+  if (!now?.screen) return el?.currentTime ?? 0
+  return Math.min(there.at + (now.playing ? (performance.now() - there.since) / 1000 : 0), now.duration || Infinity)
+}
 
 /** The place, read again a few times a second while it plays. */
 export function usePlace(): number {
@@ -109,16 +134,16 @@ function episode(l: Listening): PlayableEpisode {
   }
 }
 function save() {
-  if (!now || !el || !el.duration) return
+  if (!now || !(now.screen ? now.duration : el?.duration)) return
   saved = Date.now()
-  saveProgress(episode(now), el.currentTime, now.duration || el.duration)
+  saveProgress(episode(now), position(), now.duration || el!.duration)
 }
 
-/** An element whose events are heard only while it is the one playing. */
+/** An element whose events are heard only while it is the one playing, and here. */
 function make(): HTMLAudioElement {
   const a = new Audio()
   a.preload = 'auto'
-  const on = (name: string, f: () => void) => a.addEventListener(name, () => { if (a === el && now) f() })
+  const on = (name: string, f: () => void) => a.addEventListener(name, () => { if (a === el && now && !now.screen) f() })
   on('playing', () => { takeSound('listen'); set({ playing: true, error: null, away: false }) })
   on('pause', () => { if (!a.ended) set({ playing: false }); save() })
   on('durationchange', () => { if (isFinite(a.duration)) set({ duration: a.duration }) })
@@ -147,6 +172,28 @@ function load(a: HTMLAudioElement, sound: string, t: number) {
 
 /** Refused where nobody touched the page yet, after a reload: it waits for Play. */
 const run = (a: HTMLAudioElement) => a.play().catch(() => { if (a === el && a.paused) set({ playing: false }) })
+
+// --- wherever it plays -------------------------------------------------------
+
+function goOn() {
+  if (!now?.screen) { if (el) void run(el); return }
+  unsure = Date.now() + TV_LAG_MS
+  onTv({ playing: true })
+  playThere(now.screen.on, true)
+}
+function hold() {
+  if (!now?.screen) { el?.pause(); return }
+  unsure = Date.now() + TV_LAG_MS
+  onTv({ playing: false })
+  playThere(now.screen.on, false)
+  save()
+}
+function jump(t: number) {
+  if (!now?.screen) { if (el) el.currentTime = t; return }
+  unsure = Date.now() + TV_LAG_MS
+  onTv({}, t)
+  seekThere(now.screen.on, t)
+}
 
 /** Go on from another sound without a gap: it loads a little ahead, and takes
  *  over once the one playing gets there. */
@@ -189,7 +236,10 @@ function change(ask: string) {
 
 /** The sound follows what is picked, and what this server can do. */
 function follow() {
-  if (now && el) change(soundAsk(now.choice, now.language, can))
+  if (!now || !el) return
+  const ask = soundAsk(now.choice, now.language, can)
+  if (now.screen) void changeThere(ask)
+  else change(ask)
 }
 
 async function ask() {
@@ -220,11 +270,20 @@ async function ask() {
 }
 
 /** Play an audio file, from *at* or from where it stopped. */
-export async function listenTo(storage: string, path: string, opts: { at?: number; play?: boolean; private?: boolean } = {}) {
-  if (now?.storage === storage && now.path === path && el) {
+export async function listenTo(storage: string, path: string, opts: { at?: number; play?: boolean; private?: boolean; pt?: string } = {}) {
+  const already = () => now?.storage === storage && now.path === path
+  if (now && already() && el) {
     if (opts.at !== undefined) seek(opts.at)
-    if (opts.play !== false && el.paused) void run(el)
+    if (opts.play !== false && !now.screen && el.paused) void run(el)
     return
+  }
+  // What plays on a TV is changed there; each private file asks before it goes.
+  const screen = now?.screen ?? null
+  let pt = opts.pt ?? ''
+  if (screen && opts.pt === undefined) {
+    const given = await askCast({ url: downloadedFileUrl(mediaKey(storage, path)), name: titleOf(path), tv: screen.device })
+    if (given === null || !now || already()) return
+    pt = given
   }
   save()
   stopOnce()
@@ -238,20 +297,25 @@ export async function listenTo(storage: string, path: string, opts: { at?: numbe
   now = {
     storage, path, folder, private: opts.private ?? same?.private ?? false, title: titleOf(path), files: same?.files ?? [path],
     playing: false, duration: done?.duration ?? 0, lines: [], read: [], language: null, state: null, shape: null, error: null, aside: null,
-    choice: same?.choice ?? PLAIN, away: false,
+    choice: same?.choice ?? PLAIN, away: false, screen,
   }
   // Within the tap that asked for it, or a phone refuses to play.
   refused = null
   el ??= make()
-  load(el, soundAsk(now.choice, null, can), at)
-  if (opts.play !== false) void run(el)
+  if (screen) {
+    place(at)
+    void toScreen(screen, at, pt).catch(() => { if (turn === opened) home('The TV could not play it.') })
+  } else {
+    load(el, soundAsk(now.choice, null, can), at)
+    if (opts.play !== false) void run(el)
+  }
   tell()
   const mine = () => turn === opened
   const about = heardIn(storage, path).then(h => {
     if (mine()) set({ lines: h.lines, read: h.read, language: h.language, duration: now!.duration || h.duration })
   }, () => {})
   if (!same) {
-    void ribbonsOf(storage, folder).then(files => { if (mine()) set({ files: inOrder(files).map(f => f.path) }) }, () => {})
+    void ribbonsOf(storage, folder).then(files => { if (mine()) { set({ files: inOrder(files).map(f => f.path) }); queue() } }, () => {})
     if (!now.private) {
       const kept = await getPreference(choiceKey(storage, folder)).catch(() => null)
       if (!mine()) return
@@ -266,6 +330,7 @@ export async function listenTo(storage: string, path: string, opts: { at?: numbe
 export function retry() {
   if (!now || !el) return
   refused = null
+  if (now.screen) { set({ error: null }); void changeThere(soundAsk(now.choice, now.language, can), true); return }
   load(el, soundAsk(now.choice, now.language, can), position())
   set({ error: null })
   void run(el)
@@ -286,9 +351,9 @@ export function choose(next: Partial<Choice>, keep = true) {
 
 export function toggle() {
   if (!now || !el) return
-  if (once) { stopOnce(); void run(el); return }
-  if (el.paused) void run(el)
-  else el.pause()
+  if (once) { stopOnce(); goOn(); return }
+  if (now.screen ? now.playing : !el.paused) hold()
+  else goOn()
 }
 export function seek(t: number) {
   if (!now || !el) return
@@ -296,13 +361,13 @@ export function seek(t: number) {
   // A sound on its way was loading for another place.
   changing++
   coming = null
-  el.currentTime = Math.max(0, Math.min(t, (now.duration || Infinity) - 0.5))
+  jump(Math.max(0, Math.min(t, (now.duration || Infinity) - 0.5)))
   tell()
   follow()
   void ask()
 }
 export const step = (by: 1 | -1) => { if (now) seek(stepFrom(now.lines, now.read, position(), by)) }
-export const again = () => { if (now) { seek(againFrom(now.lines, now.read, position())); if (el?.paused) void run(el) } }
+export const again = () => { if (now) { seek(againFrom(now.lines, now.read, position())); if (now.screen ? !now.playing : el?.paused) goOn() } }
 
 export function next() {
   if (!now) return
@@ -323,7 +388,7 @@ export async function sayOnce(i: number) {
   const dub = otherDub(now)
   if (!line || (!dub && tongues(now.choice, now.language).hear === 'src')) { if (line) seek(line.a); return }
   seek(line.a)
-  el.pause()
+  hold()
   const turn = opened
   const mine = () => turn === opened && now?.aside?.at === i
   set({ aside: { at: i, waiting: !!dub } })
@@ -336,7 +401,7 @@ export async function sayOnce(i: number) {
       if (s?.starts != null && s.starts <= 0 && s.until != null && s.until >= Math.min(line.b, now!.duration || line.b) - 0.1) break
       if (!s?.dub || s.error || Date.now() > until) {
         set({ aside: null, error: `That line could not be said in ${LANGUAGE[dub]}.` })
-        void run(el)
+        goOn()
         return
       }
       await new Promise(r => window.setTimeout(r, 400))
@@ -348,18 +413,18 @@ export async function sayOnce(i: number) {
   once = a
   a.currentTime = line.a
   a.playbackRate = now.choice.speed
-  const goOn = () => {
+  const after = () => {
     if (once !== a) return
     stopOnce()
-    if (el) { el.currentTime = line.b; void run(el) }
+    if (now) { jump(line.b); goOn() }
   }
   const timer = window.setInterval(() => {
     if (once !== a) window.clearInterval(timer)
-    else if (a.currentTime >= line.b) { window.clearInterval(timer); goOn() }
+    else if (a.currentTime >= line.b) { window.clearInterval(timer); after() }
   }, 60)
-  a.addEventListener('ended', goOn)
-  a.addEventListener('error', goOn)
-  a.play().catch(goOn)
+  a.addEventListener('ended', after)
+  a.addEventListener('error', after)
+  a.play().catch(after)
 }
 function stopOnce() {
   const was = once
@@ -389,8 +454,140 @@ export function close() {
   tell()
 }
 
-onTaken('listen', () => {
+// --- on a TV -------------------------------------------------------------------
+
+const samePlace = (media: string) => new URL(media, 'http://here').searchParams.get('path') === key()
+
+/** Send what is listened to there, from *at*. *pt*: the pass of a private file. */
+async function toScreen(screen: Screen, at: number, pt: string, onStep?: (text: string) => void) {
+  const l = now!
+  const turn = opened
+  const ask = soundAsk(l.choice, l.language, can)
+  const mine = ++sending
+  try {
+    await sendSound(screen, withPt(downloadedFileUrl(key()), pt), { title: l.title, folder: segments(l.folder).pop() ?? '', ask, at, onStep })
+    if (turn !== opened || !now) return
+    el?.pause()
+    sent = ask
+    unsure = Date.now() + TV_LAG_MS
+    startCastSession(episode(now), screen.on, screen.device)
+    now = { ...now, screen }
+    queue()
+    onTv({ playing: true }, at)
+  } finally {
+    if (mine === sending) sending = 0
+  }
+  // Its choices may have been read meanwhile.
+  follow()
+}
+
+/** Send it to *screen*; throws why it could not. */
+export async function sendTo(screen: Screen, pt: string, onStep?: (text: string) => void) {
   if (!now) return
+  stopOnce()
+  await toScreen(screen, position(), pt, onStep)
+  savePlayerPrefs({ lastTv: { mode: screen.on, udn: screen.udn, name: screen.device } })
+  void ask()
+}
+
+/** The files after it, for the TV to go on with. */
+function queue() {
+  const l = now
+  if (!l?.screen) return
+  const episodes = l.files.map(path => episode({ ...l, path, title: titleOf(path) }))
+  startCastQueue({
+    episodes, index: l.files.indexOf(l.path), autoplay: true,
+    fileUrl: ep => downloadedFileUrl(ep.disk_path!),
+    cast: (ep, pt) => listenTo(l.storage, l.files[episodes.indexOf(ep)], { pt }),
+  })
+}
+
+/** Another sound of the file there: it is loaded again, from the same place. */
+async function changeThere(ask: string, again = false) {
+  if (!now?.screen || sending || (ask === sent && !again)) return
+  const mine = ++sending
+  const { on } = now.screen
+  sent = ask
+  try {
+    const at = position()
+    const { playing } = now
+    await changeSound(on, ask, at)
+    unsure = Date.now() + TV_LAG_MS
+    if (now?.screen) onTv({ playing: true }, at)
+    // Loaded again, it plays.
+    if (!playing) hold()
+  } catch {
+    if (now?.screen) set({ error: 'The TV could not change the sound.' })
+  } finally {
+    if (mine === sending) sending = 0
+  }
+  follow()
+}
+
+/** The sound comes back to this device, paused where the TV was. */
+function home(error: string | null = null) {
+  if (!now || !el) return
+  const at = position()
+  save()
+  set({ screen: null, playing: false, error })
+  load(el, soundAsk(now.choice, now.language, can), at)
+}
+/** Go on here instead. */
+export function bringBack() {
+  if (!now?.screen || !el) return
+  const { on } = now.screen
+  home()
+  void run(el)
+  unsure = Date.now() + 2 * TV_LAG_MS
+  stopThere(on)
+}
+/** Stop the TV; the place is kept here. */
+export function stopScreen() {
+  if (!now?.screen) return
+  const { on } = now.screen
+  home()
+  unsure = Date.now() + 2 * TV_LAG_MS
+  stopThere(on)
+}
+
+onScreens(() => {
+  const l = now
+  if (!l || sending) return
+  if (!l.screen) { find(l); return }
+  const s = screenState(l.screen.on)
+  if (!s.connected) { home(); return }
+  if (Date.now() < unsure) return
+  // It was sent something else, from elsewhere in the app.
+  if (s.media && !samePlace(s.media)) { home(); return }
+  if (s.stopped) { if (l.playing) onTv({ playing: false }); return }
+  if (!l.duration && s.length) set({ duration: s.length })
+  const off = s.at - position()
+  // A DLNA TV tells whole seconds, a little late: the place is only moved by more.
+  const near = l.screen.on === 'dlna' && off > -1.7 && off < 0.6
+  if (!near || s.playing !== l.playing) onTv({ playing: s.playing }, near ? undefined : s.at)
+})
+
+/** The page was loaded again while a TV plays its file: it is followed again. */
+function find(l: Listening) {
+  if (l.playing || Date.now() < unsure) return
+  for (const on of ['dlna', 'chromecast'] as const) {
+    const s = screenState(on)
+    if (!s.connected || s.stopped || !s.media || !samePlace(s.media)) continue
+    const { lastTv } = loadPlayerPrefs()
+    const known = lastTv?.mode === on ? lastTv : null
+    const device = getCastSession()?.device ?? known?.name ?? 'the TV'
+    sent = soundAsk(l.choice, l.language, can)
+    now = { ...l, screen: { on, device, udn: known?.udn } }
+    startCastSession(episode(now), on, device)
+    queue()
+    onTv({ playing: s.playing }, s.at)
+    return
+  }
+}
+
+onTaken('listen', () => {
+  // A TV plays on, whatever is heard here.
+  if (!now || now.screen) return
   stopOnce()
   el?.pause()
   set({ away: true })

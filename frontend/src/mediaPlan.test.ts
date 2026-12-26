@@ -8,7 +8,7 @@ const answers = (body: unknown, status = 200) => {
   return f
 }
 const plan = (over: Partial<MediaPlan> = {}): MediaPlan => ({
-  url: '/api/downloaded/hls?path=a&audio=0&pt=1.x', kind: 'hls', mode: 'ai', fps: 60, pt: '1.x', untouched: null, ...over,
+  url: '/api/downloaded/hls?path=a&audio=0&pt=1.x', kind: 'hls', mime: '', mode: 'ai', fps: 60, pt: '1.x', untouched: null, ...over,
 })
 afterEach(() => vi.unstubAllGlobals())
 

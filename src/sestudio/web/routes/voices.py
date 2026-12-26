@@ -8,7 +8,6 @@ import urllib.parse
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from sestudio import downloaded
@@ -219,7 +218,7 @@ async def voices_state(body: StateRequest, request: Request) -> dict[str, Any]:
 @router.get("/music/voiced.wav")
 async def voiced_track(
     request: Request, library: str, track: str, ask: str
-) -> StreamingResponse:
+) -> Response:
     """A track with the sound *ask* wants: a file as long as the track, whose
     parts are made as they are read, and are its own until they can be."""
     asked = voices.allowed(Ask.read(ask))
@@ -234,14 +233,14 @@ async def voiced_track(
     return _wav(request, media, asked)
 
 
-@router.get("/downloaded/voiced.wav")
+@router.api_route("/downloaded/voiced.wav", methods=["GET", "HEAD"])
 async def voiced_file(
     request: Request,
     path: str = Query(...),
     storage: str = Query(storages.LOCAL),
     ask: str = "",
     private: bool = Depends(media_gate),
-) -> StreamingResponse:
+) -> Response:
     """A stored file's sound alone, with what *ask* wants of it; its own when
     nothing is asked or can be, for a browser that cannot play the file."""
     asked = voices.allowed(Ask.read(ask)) if ask else None
@@ -255,7 +254,7 @@ async def voiced_file(
     return _wav(request, media, asked or Ask())
 
 
-def _wav(request: Request, media: Media, asked: Ask) -> StreamingResponse:
+def _wav(request: Request, media: Media, asked: Ask) -> Response:
     size = len(voices.wav_head(0)) + round(media.duration * sound.RATE) * 4
     wanted = re.fullmatch(r"bytes=(\d+)-(\d*)", request.headers.get("range", ""))
     start = int(wanted[1]) if wanted else 0
@@ -265,11 +264,15 @@ def _wav(request: Request, media: Media, asked: Ask) -> StreamingResponse:
     headers = {"Accept-Ranges": "bytes", "Content-Length": str(end - start)}
     if wanted:
         headers["Content-Range"] = f"bytes {start}-{end - 1}/{size}"
+    headers["Cache-Control"] = "no-store"
+    status = 206 if wanted else 200
+    if request.method == "HEAD":  # a TV asks what it is before playing it
+        return Response(status_code=status, media_type="audio/wav", headers=headers)
     return ClosingStreamingResponse(
         voices.track_sound(media, asked, start, end),
-        status_code=206 if wanted else 200,
+        status_code=status,
         media_type="audio/wav",
-        headers={**headers, "Cache-Control": "no-store"},
+        headers=headers,
     )
 
 

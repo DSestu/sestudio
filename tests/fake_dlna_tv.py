@@ -213,7 +213,7 @@ class FakeTv:
     ):
         self.ip, self.port = ip, port
         self.delays = delays or {}
-        self.uri = ""
+        self.uri = self.metadata = ""
         self.state = "STOPPED"
         self.started = 0.0
         self.fetched: dict = {}
@@ -308,6 +308,7 @@ class FakeTv:
     def handle(self, action: str, args: dict) -> dict:
         if action == "SetAVTransportURI":
             self.uri = args.get("CurrentURI", "")
+            self.metadata = args.get("CurrentURIMetaData", "")
             self.state = "STOPPED"
             threading.Thread(target=self._fetch, daemon=True).start()
         elif action == "Play":

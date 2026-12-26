@@ -58,8 +58,9 @@ function Choices({ file, title }: { file: Listening; title: string }) {
       </>}
       {state?.balance && <Balance value={choice.balance} onChange={balance => choose({ balance })} />}
       {/* The title says it where it is the only choice. */}
-      {(state?.dub || words || state?.balance) && <Label>Speed</Label>}
-      <Segments label="Speed" className="bg-base-100 mt-2" choices={SPEEDS.map(s => ({ id: String(s), text: `${s}×`, on: choice.speed === s, pick: () => choose({ speed: s }) }))} />
+      {(state?.dub || words || state?.balance) && !file.screen && <Label>Speed</Label>}
+      {/* A TV plays at its own. */}
+      {!file.screen && <Segments label="Speed" className="bg-base-100 mt-2" choices={SPEEDS.map(s => ({ id: String(s), text: `${s}×`, on: choice.speed === s, pick: () => choose({ speed: s }) }))} />}
     </div>
   )
 }
