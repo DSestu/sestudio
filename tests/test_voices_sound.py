@@ -157,6 +157,12 @@ def test_what_is_made_survives_a_restart(take):
     assert again is not take and again.window(0.0, 6.0, Ask("fr")) is not None
 
 
+def test_a_video_whose_sound_ends_before_its_picture_is_prepared_to_its_end(take):
+    take.media.duration = SECONDS + 0.7
+    assert sound.prepare(take, Ask("fr"), lambda _done: True)
+    assert take.reaches(0.0, take.made(Ask("fr"))) >= SECONDS + 0.6
+
+
 def test_a_video_prepared_is_kept_beside_it(take):
     seen = []
     ask = Ask("fr", subs="fr")
