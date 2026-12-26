@@ -209,7 +209,7 @@ def _files(
         return [
             dataclasses.replace(f, track_id=downloaded.track_id(f.path, lib_id))
             for f in storage.files_of(root.storage)
-            if f.kind == "audio"
+            if f.is_track
         ]
     return downloaded.audio_files(root, lib_id) if root.is_dir() else []
 

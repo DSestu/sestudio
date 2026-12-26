@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { browseFile, clock, crumbsOf, joinPath, parentPath } from './browsePath'
+import { browseFile, clock, crumbsOf, joinPath, parentPath, videosOf } from './browsePath'
 
 describe('browse paths', () => {
   it('joins and climbs', () => {
@@ -19,6 +19,14 @@ describe('browse paths', () => {
     const f = { name: 'e1.mkv', size: 5, mtime: 9, path: 'a/e1.mkv' }
     expect(browseFile('nas', f)).toMatchObject({ path: 'nas:a/e1.mkv', rel: 'a/e1.mkv', storage: 'nas', title: 'e1.mkv' })
     expect(browseFile('local', f).path).toBe('a/e1.mkv')
+  })
+
+  it('tells sound from video', () => {
+    const video = { name: 'e1.mkv', size: 5, mtime: 9, path: 'e1.mkv' }
+    const audio = { name: 'c1.mp3', size: 5, mtime: 9, path: 'c1.mp3', kind: 'audio' as const }
+    expect(browseFile('nas', audio).kind).toBe('audio')
+    expect(browseFile('nas', video)).not.toHaveProperty('kind')
+    expect(videosOf([video, audio])).toEqual([video])
   })
 
   it('formats a resume point', () => {

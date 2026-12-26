@@ -59,22 +59,34 @@ def test_a_browse_only_storage_holds_no_title_and_unticking_brings_them_back(c, 
     assert _titled(c) == [f"{s['id']}:Zebra Heist/{FILE}"]
 
 
-def test_browse_lists_one_level_videos_only_in_natural_order(c, tmp_path):
+def test_browse_lists_one_level_in_natural_order(c, tmp_path):
     root = tmp_path / "films"
     (root / "Season 10").mkdir(parents=True)
     (root / "Season 2" / "deep").mkdir(parents=True)
     (root / "Season 2" / "deep" / "x.mkv").write_bytes(b"x")
     (root / ".hidden").mkdir()
-    for name, size in (("e10.mkv", 3), ("E2.mp4", 5), ("notes.txt", 1), (".h.mp4", 1)):
+    for name, size in (
+        ("e10.mkv", 3),
+        ("E2.mp4", 5),
+        ("e3.MP3", 4),
+        ("notes.txt", 1),
+        (".h.mp4", 1),
+    ):
         (root / name).write_bytes(b"." * size)
     s = _add_public(c, root)
     body = c.get(f"/api/storages/{s['id']}/browse").json()
     assert body["folders"] == ["Season 2", "Season 10"]
     assert [(f["name"], f["size"], f["path"]) for f in body["files"]] == [
         ("E2.mp4", 5, "E2.mp4"),
+        ("e3.MP3", 4, "e3.MP3"),
         ("e10.mkv", 3, "e10.mkv"),
     ]
     assert body["files"][0]["mtime"] > 0
+    assert [f.get("kind") for f in body["files"]] == [None, "audio", None]
+    season = c.get(
+        "/api/downloaded/folder-season", params={"storage": s["id"], "path": ""}
+    ).json()
+    assert [e["path"] for e in season["episodes"]] == ["E2.mp4", "e10.mkv"]
     inner = c.get(f"/api/storages/{s['id']}/browse", params={"path": "Season 2/deep"})
     assert inner.json()["files"][0]["path"] == "Season 2/deep/x.mkv"
 

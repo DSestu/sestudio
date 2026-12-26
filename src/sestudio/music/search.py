@@ -129,7 +129,7 @@ def search_library(query: str, root: str) -> list[dict[str, Any]]:
             "duration": f.duration or 0,
         }
         for f in downloaded.scan(root)
-        if f.kind == "audio"
+        if f.is_track
     ]
     try:
         tracks += libraries.other_tracks()

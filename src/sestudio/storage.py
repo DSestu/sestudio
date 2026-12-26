@@ -959,7 +959,7 @@ def _bearer(s: dict[str, Any]) -> dict[str, str]:
 
 
 def _peer_files(s: dict[str, Any]) -> list[Any]:
-    """Another sestudio's films (spec §9, X3), as its share lists them: each file
+    """Another sestudio's films and audio (spec §9, X3), as its share lists them: each file
     keeps that server's own key as its path."""
     from sestudio import downloaded
 
@@ -985,9 +985,11 @@ def _peer_files(s: dict[str, Any]) -> list[Any]:
             ai_fps=int(f.get("ai_fps") or 0),
             height=int(f.get("height") or 0),
             duration=f.get("duration"),
+            kind="audio" if t.get("kind") == "audio" else "video",
+            artist=f.get("artist") or "",
+            album=f.get("album") or "",
         )  # fmt: skip
         for t in r.json()
-        if t.get("kind") != "audio"
         for f in t.get("files", [])
         if f.get("path")
     ]
