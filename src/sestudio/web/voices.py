@@ -41,16 +41,17 @@ _PARTIAL = re.compile(
 _SPARSE = 25.0
 
 
-def allowed(ask: Ask | None) -> Ask | None:
+def allowed(ask: Ask | None, reading: bool = False) -> Ask | None:
     """*ask* less what is switched off in the settings; None when nothing is left
-    or AI voices cannot be used now."""
+    or AI voices cannot be used now. *reading*: its lines are the page, which
+    dubs alone are enough for."""
     if ask is None or not engine.available():
         return None
     cfg = load_config()
     left = Ask(
         ask.voice if cfg.ai_dubbing else "",
         ask.balance if cfg.ai_balance else 0,
-        ask.subs if cfg.ai_subtitles else "",
+        ask.subs if cfg.ai_subtitles or (reading and cfg.ai_dubbing) else "",
         ask.burn,
     )
     return left if left.sounds or left.subs else None
@@ -202,25 +203,29 @@ async def track_sound(
     media: Media, ask: Ask, start: int, end: int
 ) -> AsyncIterator[bytes]:
     """The bytes from *start* to *end* of the WAV file of a track, with the sound
-    *ask* wants: its own where that is not made yet, once it is to play."""
+    *ask* wants: its own where that is not made yet, once it is to play, and all
+    along when nothing is asked."""
     take, own = sound.take(media), _Own(sound.take(media))
     head = wav_head(media.duration)
     if start < len(head):
         yield head[start : min(len(head), end)]
     at = max(0, start - len(head))
-    skip, left = at % 4, end - max(start, len(head))
+    # From a tenth of a second on: an exact place for ffmpeg, told milliseconds.
+    skip, left = at % (sound.RATE // 10 * 4), end - max(start, len(head))
     t = (at - skip) / 4 / sound.RATE
     try:
         while left > 0:
-            whole = all(take.whole(w) for w in sound._sounds(ask))
+            whole = not ask.sounds or all(take.whole(w) for w in sound._sounds(ask))
             seconds = min(5.0 if whole else 1.0, media.duration - t)
             if seconds < 1 / sound.RATE:
                 yield bytes(left)
                 return
-            piece = await asyncio.to_thread(take.window, t, seconds, ask)
+            piece = None
+            if ask.sounds:
+                piece = await asyncio.to_thread(take.window, t, seconds, ask)
             while piece is None:
                 heard = sound.WANTS.get(media.key)
-                if heard is None or t - heard.now() < 4:
+                if not ask.sounds or heard is None or t - heard.now() < 4:
                     piece = await asyncio.to_thread(own.read, t, seconds)
                 else:  # what a browser reads far ahead may yet be made
                     await asyncio.sleep(0.3)

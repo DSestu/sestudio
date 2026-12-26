@@ -7,7 +7,7 @@ import re
 import urllib.parse
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -18,10 +18,16 @@ from sestudio.sites import SiteError
 from sestudio.voices import engine, sound
 from sestudio.voices.sound import Ask, Media
 from sestudio.web import hls as hls_builds
-from sestudio.web import live_hls
+from sestudio.web import listen, live_hls
 from sestudio.web import tv as tv_pipe
 from sestudio.web import voices
-from sestudio.web.routes.downloaded import _resolved, media_key
+from sestudio.web.routes.downloaded import (
+    _resolved,
+    _transfer,
+    media_gate,
+    media_key,
+    session_gate,
+)
 from sestudio.web.routes.plan import private_ok
 from sestudio.web.routes.stream import transcode_source
 from sestudio.web.streaming import ClosingStreamingResponse
@@ -52,6 +58,8 @@ class StateRequest(BaseModel):
     audio: int | None = Field(default=None, ge=0)
     #: A stream's own subtitles, for its lines.
     captions: list[Caption] = Field(default=[], max_length=60)
+    #: The page is made of its lines: each with its voice, and all its languages.
+    reading: bool = False
     #: The `lines_at` of the lines the player holds.
     have: str = ""
 
@@ -124,7 +132,7 @@ async def voices_state(body: StateRequest, request: Request) -> dict[str, Any]:
     written = body.ask
     if written is None:
         written = found["asked"] = asked_of_cast(request, body.live, body.url)
-    ask = voices.allowed(Ask.read(written))
+    ask = voices.allowed(Ask.read(written), body.reading)
     if ask is None:
         return found
     private = private_ok(request, body.url)
@@ -184,7 +192,13 @@ async def voices_state(body: StateRequest, request: Request) -> dict[str, Any]:
             and drawn is not None
             and min(state["speed"], drawn) < 1
         )
-        if ask.subs:
+        if body.reading:
+            lines = take.lines()
+            at = "-".join(str(sum(g in x for x in lines)) for g in ("src", *sound.DUBS))
+            state["lines_at"] = at
+            if at != body.have:
+                state["lines"] = [listen.line(x) for x in lines]
+        elif ask.subs:
             lines = take.lines()
             at = f"{ask.subs}{len(lines)}-{sum(ask.subs in x for x in lines)}"
             state["lines_at"] = at
@@ -216,6 +230,31 @@ async def voiced_track(
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     if media is None:
         raise HTTPException(status_code=404, detail="No such track")
+    return _wav(request, media, asked)
+
+
+@router.get("/downloaded/voiced.wav")
+async def voiced_file(
+    request: Request,
+    path: str = Query(...),
+    storage: str = Query(storages.LOCAL),
+    ask: str = "",
+    private: bool = Depends(media_gate),
+) -> StreamingResponse:
+    """A stored file's sound alone, with what *ask* wants of it; its own when
+    nothing is asked or can be, for a browser that cannot play the file."""
+    asked = voices.allowed(Ask.read(ask)) if ask else None
+    file = await asyncio.to_thread(_resolved, path, storage, private)
+    key = media_key(storage, path)
+    media = await asyncio.to_thread(
+        voices.media_once, ("file", key, 0), lambda: voices.stored(file, key, 0)
+    )
+    if media is None:
+        raise HTTPException(status_code=422, detail="That file has no sound to play")
+    return _wav(request, media, asked or Ask())
+
+
+def _wav(request: Request, media: Media, asked: Ask) -> StreamingResponse:
     size = len(voices.wav_head(0)) + round(media.duration * sound.RATE) * 4
     wanted = re.fullmatch(r"bytes=(\d+)-(\d*)", request.headers.get("range", ""))
     start = int(wanted[1]) if wanted else 0
@@ -231,3 +270,52 @@ async def voiced_track(
         media_type="audio/wav",
         headers={**headers, "Cache-Control": "no-store"},
     )
+
+
+# --- what is said in a folder's audio (docs/SPEC-media-listen.md) ------------------
+
+
+def _files(
+    response: Response,
+    storage: str = Query(...),
+    path: str = Query(""),
+    private: bool = Depends(session_gate),
+) -> tuple[str, str, bool]:
+    response.headers["Cache-Control"] = "no-store"
+    return storage, path, private
+
+
+def _heard(find: Any, *args: Any, **kw: Any) -> Any:
+    try:
+        return _transfer(find, *args, **kw)
+    except listen.Missing:
+        raise HTTPException(404, "No such file") from None
+
+
+@router.get("/voices/lines")
+def voices_lines(at: tuple[str, str, bool] = Depends(_files)) -> dict[str, Any]:
+    """What was heard so far in one audio file."""
+    return listen.lines(_heard(listen.one, *at))
+
+
+@router.get("/voices/ribbons")
+def voices_ribbons(at: tuple[str, str, bool] = Depends(_files)) -> dict[str, Any]:
+    """Who speaks when, in each audio file of a folder."""
+    return {"files": [listen.ribbon(f) for f in _heard(listen.files, *at)]}
+
+
+@router.get("/voices/search")
+def voices_search(
+    at: tuple[str, str, bool] = Depends(_files),
+    q: str = Query(..., min_length=1, max_length=200),
+) -> dict[str, Any]:
+    """Where *q* is said in the audio of a folder and of those below it."""
+    return listen.search(_heard(listen.files, *at, below=True), q)
+
+
+@router.get("/voices/shape")
+def voices_shape(at: tuple[str, str, bool] = Depends(_files)) -> dict[str, str]:
+    """How loud an audio file is all along, for one nobody speaks in."""
+    storage, path, private = at
+    file = _resolved(path, storage, private)
+    return {"shape": listen.shape(file, media_key(storage, path))}
