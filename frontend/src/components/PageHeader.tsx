@@ -233,7 +233,13 @@ function Menu({ children }: { children: ReactNode }) {
 }
 
 /** The page's tabs as a segmented control, its pill sliding under the selected one. */
-export function Segmented<T extends string>({ tabs, tab, onTab }: { tabs: HeaderTab<T>[]; tab?: T; onTab: (id: T) => void }) {
+export function Segmented<T extends string>({ tabs, tab, onTab, pillRef }: {
+  tabs: HeaderTab<T>[]
+  tab?: T
+  onTab: (id: T) => void
+  /** For SwipeTabs, whose pill moves with the finger. */
+  pillRef?: React.Ref<HTMLSpanElement>
+}) {
   const index = Math.max(0, tabs.findIndex(t => t.id === tab))
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   /** Arrow keys move between tabs, as the tablist role promises. */
@@ -253,6 +259,7 @@ export function Segmented<T extends string>({ tabs, tab, onTab }: { tabs: Header
       style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
     >
       <span
+        ref={pillRef}
         aria-hidden="true"
         className="absolute inset-y-0.75 left-0.75 rounded-[9px] bg-primary/24 transition-transform duration-[180ms] ease-smooth motion-reduce:transition-none"
         style={{ width: `calc((100% - 0.375rem) / ${tabs.length})`, transform: `translateX(${index * 100}%)` }}

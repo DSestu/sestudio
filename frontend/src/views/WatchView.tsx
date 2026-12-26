@@ -19,7 +19,8 @@ import { withStorage } from '../privateLists'
 import EmptyState from '../components/EmptyState'
 import SaveToggles from '../components/SaveToggles'
 import WatchToggle from '../components/WatchToggle'
-import PageHeader, { Segmented } from '../components/PageHeader'
+import PageHeader from '../components/PageHeader'
+import SwipeTabs from '../components/SwipeTabs'
 import TitleHeader from '../components/season/TitleHeader'
 import BottomSheet from '../components/watch/BottomSheet'
 import MissingVersions from '../components/watch/MissingVersions'
@@ -1163,6 +1164,8 @@ export default function WatchView({
     }
   }, [hasEpisodes])
   const docked = dock.progress > 0.98
+  /** Where the page shows again under the player: its wrapper's bottom padding ends there. */
+  const underPlayer = () => (playerBox.current?.getBoundingClientRect().bottom ?? 0) + 8
   const controls = useBrowserPlayerControls()
 
   const currentListing = listings.find(l => l.current)
@@ -1685,15 +1688,13 @@ export default function WatchView({
             {/* Phone: episodes, about and sources, one tab at a time. A title with
                 only its sources (a file with no TMDB match) shows them without tabs. */}
             <div className="lg:hidden scroll-mt-24" ref={tabsBox}>
-              {tabs.length > 1 && (
-                <Segmented
-                  tabs={tabs.map(id => ({ id, label: id[0].toUpperCase() + id.slice(1) }))}
-                  tab={shownTab}
-                  onTab={setTab}
-                />
-              )}
-              {tabs.length > 0 && <div className="mt-3">
-                {shownTab === 'episodes' && (
+              {tabs.length > 0 && <SwipeTabs
+                tabs={tabs.map(id => ({ id, label: id[0].toUpperCase() + id.slice(1) }))}
+                tab={shownTab}
+                onTab={setTab}
+                top={underPlayer}
+                className="mt-3 [--bleed:var(--gutter)]"
+                page={id => id === 'episodes' ? (
                   // Bounded to the space between the docked player and the
                   // dock, so the list scrolls inside itself, opens on the episode
                   // playing, and keeps the download bar in reach.
@@ -1701,18 +1702,17 @@ export default function WatchView({
                     <div className="flex-1 min-h-0">{renderList(false)}</div>
                     {downloadBar}
                   </div>
-                )}
-                {shownTab === 'about' && (
+                ) : (
                   <div className="flex flex-col gap-4">
                     <TitleHeader meta={meta} navigate={navigate} />
                     {side === 'more' && videoLink && (
                       <div className="rounded-box bg-base-200 p-3 flex flex-col gap-3">
-                        <VideoSide layout="phone" upNext={upNext} channel={videoLink.channel} channelLink={channelHref(videoLink.channel_url, sourceId)} channelVideos={moreVideos} onOpen={openVideo} />
+                        <VideoSide layout="phone" upNext={upNext} channel={videoLink.channel} channelLink={channelHref(videoLink.channel_url, sourceId)} channelVideos={moreVideos} onOpen={openVideo} top={underPlayer} />
                       </div>
                     )}
                   </div>
                 )}
-              </div>}
+              />}
             </div>
 
           </div>

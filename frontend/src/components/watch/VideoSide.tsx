@@ -3,7 +3,7 @@ import type { VideoInfo } from '../../api'
 import type { VideoNext } from '../../useVideoNext'
 import { clock } from '../../browsePath'
 import { useWatchers } from '../../watchers'
-import { Segmented } from '../PageHeader'
+import SwipeTabs from '../SwipeTabs'
 import { VideoRows } from './SideLists'
 
 type Tab = 'up' | 'related' | 'channel'
@@ -13,13 +13,15 @@ type Tab = 'up' | 'related' | 'channel'
  * Related / More from <channel>; on phones three tabs, Up next · Related ·
  * Channel. Twitch has no Related.
  */
-export function VideoSide({ layout, upNext, channel, channelLink, channelVideos, onOpen }: {
+export function VideoSide({ layout, upNext, channel, channelLink, channelVideos, onOpen, top }: {
   layout: 'desk' | 'phone'
   upNext: VideoNext
   channel: string
   channelLink: string
   channelVideos: VideoInfo[]
   onOpen: (v: VideoInfo) => void
+  /** See SwipeTabs. */
+  top?: () => number
 }) {
   const followed = new Set(useWatchers().filter(w => w.kind === 'channel').map(w => String(w.config.channel_url ?? '')))
   const hasRelated = upNext.related.length > 0
@@ -66,28 +68,34 @@ export function VideoSide({ layout, upNext, channel, channelLink, channelVideos,
   return (
     <div className="flex flex-col gap-4">
       {layout === 'desk' && card}
-      {tabs.length > 1 && <Segmented tabs={tabs} tab={tab} onTab={setTab} />}
       {tabs.length === 1 && layout === 'desk' && tab === 'channel' && (
         <p className="text-[13px] font-semibold">More from {channel}</p>
       )}
-      {tab === 'up' && (
-        <div className="flex flex-col gap-4">
-          {card ?? <p className="text-sm text-base-content/55">Nothing queued after this one.</p>}
-          {upNext.earlier.length > 0 && (
-            <div className="flex flex-col gap-2.5">
-              <p className="text-[13px] font-semibold">Earlier parts</p>
-              <VideoRows videos={upNext.earlier} onOpen={onOpen} />
-            </div>
-          )}
-        </div>
-      )}
-      {tab === 'related' && <VideoRows videos={upNext.related} onOpen={onOpen} followed={followed} channel />}
-      {tab === 'channel' && (
-        <div className="flex flex-col gap-2.5">
-          <VideoRows videos={channelVideos.slice(0, 12)} onOpen={onOpen} />
-          <a href={channelLink} className="text-xs text-base-content/55 hover:text-base-content self-start">See all on {channel} ›</a>
-        </div>
-      )}
+      {tab && <SwipeTabs
+        tabs={tabs}
+        tab={tab}
+        onTab={setTab}
+        top={top}
+        className="[--bleed:0.75rem]"
+        page={id => id === 'up' ? (
+          <div className="flex flex-col gap-4">
+            {card ?? <p className="text-sm text-base-content/55">Nothing queued after this one.</p>}
+            {upNext.earlier.length > 0 && (
+              <div className="flex flex-col gap-2.5">
+                <p className="text-[13px] font-semibold">Earlier parts</p>
+                <VideoRows videos={upNext.earlier} onOpen={onOpen} />
+              </div>
+            )}
+          </div>
+        ) : id === 'related' ? (
+          <VideoRows videos={upNext.related} onOpen={onOpen} followed={followed} channel />
+        ) : (
+          <div className="flex flex-col gap-2.5">
+            <VideoRows videos={channelVideos.slice(0, 12)} onOpen={onOpen} />
+            <a href={channelLink} className="text-xs text-base-content/55 hover:text-base-content self-start">See all on {channel} ›</a>
+          </div>
+        )}
+      />}
     </div>
   )
 }

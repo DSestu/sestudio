@@ -76,7 +76,7 @@ Right column (desktop) / below the player (phone):
   Without a series: the next unwatched video in New. With an **Autoplay** switch (stored).
 - Tabs **Related** (YouTube's own related list; channels I follow tagged **Following**) and
   **More from <channel>** (today's list). Twitch videos have no related list: the tab is hidden.
-- Phone: tabs **Up next · Related · Channel**. Up next lists the card, then the series' earlier parts.
+- Phone: tabs **Up next · Related · Channel**. Up next lists the card, then the series' earlier parts. They slide and drag like the page's own tabs; on desktop a click slides, a mouse does not drag.
 - At the end of the video, the player's countdown (5 s) shows as a corner card with the next
   video's thumbnail, **Play now** and **Cancel**; it plays the Up next video.
 

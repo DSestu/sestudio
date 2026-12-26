@@ -77,7 +77,7 @@ export default function TitleHeader({ meta, navigate }: Props) {
 
         {cast.length > 0 && (
           // A row that scrolls on a phone; two columns of faces beside the text on desktop.
-          <ul className="flex gap-3 overflow-x-auto pb-1 lg:grid lg:grid-cols-2 lg:gap-x-3.5 lg:gap-y-3 lg:overflow-visible lg:pb-0 lg:content-start">
+          <ul data-pan-x className="flex gap-3 overflow-x-auto pb-1 lg:grid lg:grid-cols-2 lg:gap-x-3.5 lg:gap-y-3 lg:overflow-visible lg:pb-0 lg:content-start">
             {cast.map(c => (
               <li key={c.id} className="shrink-0 w-16 lg:w-auto min-w-0">
                 <button

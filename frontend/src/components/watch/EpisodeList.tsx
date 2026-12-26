@@ -475,6 +475,7 @@ export default function EpisodeList({
         {multi && (
           <div
             className="relative flex gap-1 rounded-xl bg-black/22 p-0.75 overflow-x-auto [scrollbar-width:none]"
+            data-pan-x
             role="tablist"
             aria-label="Seasons"
           >
