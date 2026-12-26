@@ -178,10 +178,14 @@ export function voicesLine(ask: VoicesAsk, state: VoicesState | null, at: number
   if (state.error) return `${what} stopped: ${state.error} The original plays.`
   if (state.plain) return `${what} loaded too slowly, so the original plays. Trying again by itself.`
   if (state.done) return `${what} ready to the end.`
+  if (state.live && ((state.starts ?? 2) > 1 || state.until == null)) {
+    return `${what} on ${ask.dub || !ask.balance ? 'their' : 'its'} way. Live plays 30 s late from now on, the time they take.`
+  }
   const busy = state.crowded ? ' Other programs hold memory on the graphics card, which slows this.' : ''
   if (state.until == null || state.starts == null) return `${what} on ${ask.dub || !ask.balance ? 'their' : 'its'} way.${plays}${busy}`
   if (state.starts > 1) return `${what} in about ${Math.ceil(state.starts)} s.${plays}`
   const speed = state.speed != null ? `, made ${state.speed.toFixed(1)}× ${state.speed < 1 ? 'the speed of' : 'faster than'} playback` : ''
-  if (state.until - at < 6) return `${what} fell behind${speed}.${ask.dub ? ' Original voices until they catch up.' : ''}${busy}`
+  if (state.until - at < (state.live ? 1 : 6)) return `${what} fell behind${speed}.${ask.dub ? ' Original voices until they catch up.' : ''}${busy}`
+  if (state.live) return `${what} on, 30 s behind the live${speed}.`
   return `${what} ready up to ${fmtTime(state.until)}${speed}.`
 }

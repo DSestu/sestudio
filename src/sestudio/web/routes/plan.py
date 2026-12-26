@@ -256,13 +256,16 @@ async def _plan_stream(body: PlanRequest, request: Request) -> MediaPlan:
         plain.url += f"&height={body.quality}" if own and body.quality else "&best=1"
     auto = body.auto and not own and not tv
     ai = voiced(body)
+    # On a live stream AI subtitles come in the picture (see `voices.live_segment`).
+    titled = hls and voices.allowed(Ask.read(body.ai)) is not None
     asked = bool(body.fps or auto or (lacks if own else body.quality) or ai)
     # A master with its own qualities is made for players; the rest may be
     # HEVC, or sound a Chromecast does not decode.
     sure = body.screen == "browser" or (own and not tv) or (tv and not hls)
-    if sure and not asked:
+    if sure and not asked and not titled:
         return MediaPlan(**plain.model_dump())
     probe = await asyncio.to_thread(downloaded.probe_stream, source, hls=hls)
+    ai = ai or bool(titled and probe and not probe.duration)
     if tv and height and probe and hls and not probe.duration:
         # A live one is read at its best whatever the quality, which then
         # changes in place: another picture of it cannot be started where the

@@ -18,10 +18,10 @@ from fastapi.responses import StreamingResponse
 from sestudio import downloaded
 from sestudio import tv_encode
 from sestudio.config import load_config
-from sestudio.voices.sound import Media
+from sestudio.voices.sound import Ask, Media
 from sestudio.web.live_hls import Live
 from sestudio.web.streaming import ClosingStreamingResponse
-from sestudio.web.voices import ForTv, for_tv
+from sestudio.web.voices import ForTv, allowed, for_tv
 
 logger = logging.getLogger(__name__)
 
@@ -391,37 +391,57 @@ def tv_live_from(
     """How to start a TV run of a *live* stream. It cannot be seeked: each run
     reads the source's segments from the one being sent, its beginning dropped
     up to the moment asked for. Both of a drawn one read from the same."""
-    # The TV's clock less the stream's, set when it starts.
+    # The TV's clock less the stream's, set when it starts, and again when AI
+    # voices are first asked for: it goes back to where there is time for them.
     offset: float | None = None
+    held = False
     # Of the one picture and sound its playlist lists.
     stream = dataclasses.replace(probe, video=0, audio=0)
 
     def run_from(start: float, settings: TvSettings) -> _TvRun:
-        nonlocal offset
-        number, into = live.at(None if offset is None else start - offset)
+        nonlocal offset, held
+        voiced = allowed(Ask.read(settings[4])) is not None
+        if voiced and not held:
+            live.media()  # kept further back from now on
+            offset = None
+        held = held or voiced
+        number, into = live.at(None if offset is None else start - offset, voiced)
         if offset is None:
             segment = live.segments.get(number)
-            offset = start - (segment.at if segment else 0.0)
+            offset = start - (segment.at + into if segment else 0.0)
+        voices = for_tv(settings[4], live.media, start, tv_played[0], offset)
+        titles, sound = (voices.titles, voices.input) if voices else (None, None)
         source, rung = live.reading_from(number), settings[0]
         fps, drawn = tv_encode.tv_fps(settings[1], probe.fps, rung)
         if drawn:
             return _TvRun(
                 tv_encode.tv_drawn_encode(
-                    source, start, 0, rung, fps, probe.fps, stream, into
+                    source, start, 0, rung, fps, probe.fps, stream, into, sound
                 ),
                 tv_encode.tv_stream_command(
-                    source, start, 0, None, probe.hdr, rung, stream, raw=True, into=into
+                    source,
+                    start,
+                    0,
+                    titles,
+                    probe.hdr,
+                    rung,
+                    stream,
+                    raw=True,
+                    into=into,
                 ),
                 tv_encode.tv_frame(rung),
                 probe.fps,
                 fps,
                 load_config().ai_max_hold,
+                voices,
             )
         return _TvRun(
             tv_encode.tv_stream_command(
-                source, start, 0, None, probe.hdr, rung, stream, fps=fps, into=into
-            )
-        )
+                source, start, 0, titles, probe.hdr, rung, stream, fps=fps, into=into,
+                sound=sound,
+            ),
+            voices=voices,
+        )  # fmt: skip
 
     return run_from
 

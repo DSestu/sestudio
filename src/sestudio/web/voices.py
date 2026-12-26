@@ -14,6 +14,7 @@ import threading
 import time
 import wave
 from collections.abc import Callable, Iterable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,7 @@ from sestudio.config import load_config
 from sestudio.remotefs import media_input
 from sestudio.voices import engine, kept, sound
 from sestudio.voices.sound import Ask, Media
+from sestudio.web.live_hls import Live, clock_of
 
 logger = logging.getLogger(__name__)
 
@@ -185,6 +187,25 @@ async def segment(
     return await asyncio.to_thread(made)
 
 
+async def live_segment(plain: Path, ask: Ask | None, live: Live, number: int) -> Path:
+    """Segment *number* of a live stream, *plain*, with the sound *ask* wants, as
+    :func:`segment` does. Its AI subtitles come in the picture: they are ready
+    before it is sent, and a live player's clock is its own."""
+    ask, piece = allowed(ask), live.segments.get(number)
+    if ask is None or piece is None:
+        return plain
+    ask = replace(ask, burn=bool(ask.subs))
+
+    def made() -> Path:
+        take = sound.take(live.media())
+        sound.want(take, ask, piece.at)
+        return sound.segment(
+            take, ask, plain, number, piece.at, piece.video.seconds, clock_of(plain)
+        )
+
+    return await asyncio.to_thread(made)
+
+
 #: The longest a Chromecast, which holds several segments, is kept waiting.
 _PATIENCE = 6.0
 
@@ -221,9 +242,14 @@ class ForTv:
     to be shown."""
 
     def __init__(
-        self, take: sound.Take, ask: Ask, start: float, played: Callable[[], float]
-    ) -> None:
-        self._take, self._ask, self._played = take, ask, played
+        self, take: sound.Take, ask: Ask, start: float, played: Callable[[], float],
+        shift: float = 0.0,
+    ) -> None:  # fmt: skip
+        #: What the TV's clock is ahead of the video's: a live stream's starts
+        #: before the TV does.
+        self._shift = shift
+        self._take, self._ask, self._played = take, ask, lambda: played() - shift
+        start -= shift
         #: Seconds the run waited for a dub, which are not the encoder's fault.
         self.waited = 0.0
         #: Whether the sound sent last is the video's own, for want of the dub.
@@ -270,10 +296,13 @@ class ForTv:
         self.until = end
         if lines:
             self.titles = self._take.folder / "tv.vtt"
-            self.titles.write_text(sound.as_vtt(lines, language), encoding="utf-8")
+            self.titles.write_text(
+                sound.as_vtt(lines, language, self._shift), encoding="utf-8"
+            )
 
     def stale(self, at: float) -> bool:
         """Whether, sent up to *at*, there are lines it does not have."""
+        at -= self._shift
         end = self._take.media.duration
         return (
             (bool(self._ask.subs) or self.late)
@@ -287,24 +316,28 @@ class ForTv:
         return (
             bool(self._ask.subs)
             and held > _HOLD
-            and self.until - 0.1 <= at < self._take.media.duration - 1
+            and self.until - 0.1 <= at - self._shift < self._take.media.duration - 1
             and not self.stale(at)
         )
 
     # --- its sound
 
     def _feed(self, server: socket.socket, t: float) -> None:
-        take, ask = self._take, self._ask
-        end = take.media.duration
+        take, ask, media = self._take, self._ask, self._take.media
         own = _Own(take)
         try:
             with server:
                 server.settimeout(60)
                 to, _ = server.accept()
             with to:
-                while t < end - 0.01 and not self._over.is_set():
+                while not self._over.is_set():
+                    if media.live and t + 1 > media.duration:
+                        self._over.wait(0.25)  # not there yet
+                        continue
+                    if t >= media.duration - 0.01:
+                        return
                     whole = all(take.whole(w) for w in sound._sounds(ask))
-                    seconds = min(6.0 if whole else 1.0, end - t)
+                    seconds = min(6.0 if whole else 1.0, media.duration - t)
                     piece = take.window(t, seconds, ask)
                     asked = time.monotonic()
                     while piece is None and t - self._played() > _HOLD:
@@ -337,7 +370,9 @@ class _Own:
             warm = min(at, sound.WARM)
             self._take.folder.mkdir(parents=True, exist_ok=True)
             file = self._take.folder / "own.wav"
-            self._take.media.extract(at - warm, warm + max(self.PIECE, seconds), file)
+            there = self._take.media.duration - at if self._take.media.live else 1e9
+            piece = max(min(self.PIECE, there), seconds)
+            self._take.media.extract(at - warm, warm + piece, file)
             with wave.open(str(file), "rb") as f:
                 f.setpos(min(f.getnframes(), round(warm * sound.RATE)))
                 self._pcm = f.readframes(f.getnframes())
@@ -355,12 +390,15 @@ def for_tv(
     media: Callable[[], Media | None],
     start: float,
     played: Callable[[], float],
+    shift: float = 0.0,
 ) -> ForTv | None:
     """The AI voices *ai* asks for in a TV's stream from *start* on; None when it
     asks for none, or they cannot be had."""
     ask = allowed(Ask.read(ai))
     found = media() if ask else None
-    return ForTv(sound.take(found), ask, start, played) if ask and found else None
+    if ask is None or found is None:
+        return None
+    return ForTv(sound.take(found), ask, start, played, shift)
 
 
 # --- prepared ahead ----------------------------------------------------------------

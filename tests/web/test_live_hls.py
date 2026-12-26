@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import re
 import subprocess
+import sys
 import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -17,12 +18,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sestudio import downloaded, hls_encode, interpolate
+from sestudio.config import update_config
 from sestudio.media import ffmpeg_binary
+from sestudio.voices import engine
+from sestudio.voices import sound as voices
+from sestudio.voices.sound import Ask
 from sestudio.web import hls as hls_builds
 from sestudio.web import live_hls, tv
+from sestudio.web import voices as playing
 from sestudio.web.app import create_app
 from sestudio.web.proxy import sign
-from sestudio.web.routes import stream
+from sestudio.web.routes import plan, stream
+from sestudio.web.routes import voices as told
 
 FPS, COUNT, WINDOW = 30, 20, 8
 
@@ -294,6 +301,131 @@ def test_the_routes_serve_a_stream_without_a_length(source, monkeypatch):
     assert live_hls.shown(f"{source.base}/master.m3u8")[0] == (144, 0)
 
 
+@pytest.fixture
+def fake(tmp_path, monkeypatch):
+    """AI voices as if installed, the models faked, a live stream held 8 s back."""
+    monkeypatch.setattr(engine, "refused", lambda: None)
+    monkeypatch.setattr(engine, "installed", lambda: True)
+    worker = Path(__file__).parents[1] / "voices_fake.py"
+    monkeypatch.setattr(engine, "WORKER", worker)
+    monkeypatch.setattr(engine, "_env_python", lambda: Path(sys.executable))
+    monkeypatch.setattr(engine, "_llama", lambda: tmp_path / "llama-server")
+    monkeypatch.setattr(engine, "ENGINE", engine.Engine())
+    monkeypatch.setattr(live_hls, "VOICED_BEHIND", 8.0)
+    monkeypatch.setattr(voices, "FIRST_SPAN", 3.0)
+    update_config(
+        lambda c: [setattr(c, f"ai_{x}", True) for x in ("dubbing", "subtitles")]
+    )
+    for kept in (voices.TAKES, voices.WANTS, voices.MISSED, voices.SPEED):
+        kept.clear()
+    yield
+    voices.WANTS.clear()
+    engine.ENGINE.stop()
+
+
+def _tone(path: Path) -> float:
+    """The loudest pitch of a segment, in Hz."""
+    raw = subprocess.run(
+        [ffmpeg_binary(), "-v", "error", "-i", str(path), "-map", "0:a", "-ac", "1"]
+        + ["-ar", "44100", "-f", "s16le", "-"],
+        capture_output=True, check=True,
+    ).stdout  # fmt: skip
+    y = np.frombuffer(raw, "<i2").astype(float)
+    return float(np.argmax(np.abs(np.fft.rfft(y))) * 44100 / len(y))
+
+
+def test_a_live_stream_is_held_back_for_its_dub(source, fake):
+    """Played as it comes: each segment dubbed, on the source's own clock."""
+    live, ask = _live(source), Ask("fr")
+    source.published = 6
+    first = _numbers(live.playlist("me", (0, 0), "s?a=1", ask))
+    assert first == [100, 101, 102]  # too little behind it yet: how it starts
+    listed, sent, dubbed = first, set(), []
+    while source.published < COUNT:
+        time.sleep(1.5)
+        source.published += 1
+        _wait(lambda: len(live.segments) and live._length >= source.published - 0.1)
+        now = _numbers(live.playlist("me", (0, 0), "s?a=1", ask))
+        assert now[0] >= listed[0] and now[-1] >= listed[-1]
+        listed = now
+        for number in [n for n in listed if n not in sent]:
+            sent.add(number)
+            plain = asyncio.run(live.segment("me", (0, 0), number))
+            made = asyncio.run(playing.live_segment(plain, ask, live, number))
+            if made == plain:
+                continue
+            dubbed.append(number)
+            assert _tone(made) == pytest.approx(440, abs=2)
+            assert _times(made)[0] == pytest.approx(_times(plain)[0], abs=0.001)
+            heard = _times(made, "0:a:0")[0]
+            assert heard == pytest.approx(_times(plain)[0], abs=0.05)
+    # Never nearer than that to what is live, and dubbed once it runs.
+    assert listed[-1] == 100 + COUNT - 8 - 1
+    assert dubbed[-1] == listed[-1] and len(dubbed) >= 4
+
+
+def test_a_browser_is_told_how_a_live_dub_goes(source, fake, monkeypatch):
+    source.published = 12
+    client = TestClient(create_app(live_domain="https://fs03.lol"))
+    token = sign(
+        client.app.state.proxy_secret, "https://x/m.m3u8", "https://x/", "voe", ttl=60
+    )
+    for module in (stream, plan, told):
+        monkeypatch.setattr(
+            module, "transcode_source", lambda *_a: (f"{source.base}/master.m3u8", True)
+        )
+    url = f"/api/stream/proxy?token={token}"
+
+    def state(at: float) -> dict:
+        body = {"url": url, "position": at, "ask": "fr,0,"}
+        return client.post("/api/voices/state", json=body).json()
+
+    assert state(0)["live"] and state(0)["until"] is None  # played as it is
+    # AI subtitles too need it re-encoded: they come in the picture.
+    for ai in ("fr,0,", ",0,fr"):
+        body = {"url": url, "screen": "browser", "ai": ai}
+        assert client.post("/api/media/plan", json=body).json()["mode"] == "reencoded"
+    media = client.get(f"/api/stream/hls?token={token}&rung=0&live=me&ai=fr,0,").text
+    segment = media.strip().splitlines()[-1]
+    assert segment.endswith("index=106")  # the first three it has
+    assert client.get(f"/api/stream/{segment}").status_code == 200
+    # On the clock of the player, which starts when it does.
+    _wait(lambda: state(50.0)["until"] is not None)
+    found = state(50.0)
+    assert 50 <= found["until"] <= 58 and not found["swap"] and not found["done"]
+
+
+def test_a_live_stream_s_sound_is_read_from_its_own_segments(source, tmp_path):
+    source.cut = 3  # read apart on each side of a cut, and joined
+    live = _live(source)
+    live.media()
+    live.viewers["me"] = ((0, 0), time.monotonic(), None)
+    live._sound(1.5, 4.0, tmp_path / "out.wav")
+    raw = subprocess.run(
+        [ffmpeg_binary(), "-v", "error", "-i", str(tmp_path / "out.wav"), "-ac", "1"]
+        + ["-f", "s16le", "-"], capture_output=True, check=True,
+    ).stdout  # fmt: skip
+    heard = np.abs(np.frombuffer(raw, "<i2").astype(int))
+    assert len(heard) == 4 * voices.RATE
+    loud = np.flatnonzero(heard > 3000) / voices.RATE
+    # Beeps at 2 and 4 s of the stream.
+    starts = [loud[0], *loud[1:][np.diff(loud) > 0.5]]
+    assert starts == pytest.approx([0.5, 2.5], abs=0.05)
+
+
+def test_what_was_made_of_a_live_stream_goes_with_it(source, fake):
+    source.published = 12
+    live, ask = _live(source), Ask("fr")
+    live.playlist("me", (0, 0), "s?a=1", ask)
+    take = voices.take(live.media())
+    _wait(lambda: any("fr" in s.said for s in list(take.spans)))
+    made = list(take.folder.glob("*-fr.wav"))
+    take.let_go(take.spans[-1].b + 1)
+    assert made and not any(p.exists() for p in made)
+    live.close()
+    assert not voices.WANTS and live.media().key not in voices.TAKES
+
+
 def _marks(path: Path) -> tuple[list[float], list[float]]:
     """When the white pictures and the beeps start, on *path*'s own clock."""
 
@@ -355,6 +487,48 @@ def test_a_tv_s_live_stream_changes_in_place_and_stays_in_step(source, tmp_path,
     assert len(pictures) == len(beeps) >= 7
     for seen, heard in zip(pictures, beeps, strict=True):
         assert abs(seen - heard) < 0.08
+
+
+def test_a_tv_s_live_stream_goes_back_for_its_dub(source, fake, tmp_path, monkeypatch):
+    """Asked for as it plays: held back from then on, then dubbed."""
+    # Shorter than the stream, longer than what ffmpeg holds.
+    monkeypatch.setattr(playing, "_HOLD", 5.0)
+    source.published = 10
+    live = _live(source)
+    settings = [(240, 0, 0, None, "")]
+    run_from = tv.tv_live_from(live, live.probe)
+
+    def publish():
+        while source.published < COUNT:
+            time.sleep(1)
+            source.published += 1
+        source.ended = True
+
+    threading.Thread(target=publish, daemon=True).start()
+
+    async def collect() -> bytes:
+        got = b""
+        async for chunk in tv._live_piped(0.0, lambda: settings[0], run_from):
+            got += chunk
+            if tv.tv_sent[0] > 2:
+                settings[0] = (240, 0, 0, None, "fr,0,")
+        return got
+
+    out = tmp_path / "tv.ts"
+    out.write_bytes(asyncio.run(collect()))
+    times = _times(out)
+    # Two seconds as it was, then from eight seconds back to the end.
+    assert times[-1] - times[0] > COUNT - 8 + 2
+    assert max(b - a for a, b in zip(times, times[1:], strict=False)) < 0.08
+    heard = _times(out, "0:a:0")
+    assert heard[-1] == pytest.approx(times[-1], abs=0.3)
+    raw = subprocess.run(
+        [ffmpeg_binary(), "-v", "error", "-i", str(out), "-map", "0:a", "-ac", "1"]
+        + ["-ar", "8000", "-f", "s16le", "-"], capture_output=True, check=True,
+    ).stdout  # fmt: skip
+    seconds = np.frombuffer(raw, "<i2")[: len(raw) // 16000 * 8000].reshape(-1, 8000)
+    pitches = np.argmax(np.abs(np.fft.rfft(seconds, axis=1)), axis=1)
+    assert np.sum(np.abs(pitches - 440) < 3) >= 4
 
 
 def test_a_tv_goes_on_at_the_source_s_rate_when_drawing_is_too_slow(
