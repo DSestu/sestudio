@@ -22,6 +22,7 @@ import AwayBanner from '../AwayBanner'
 import DeleteFiles from '../DeleteFiles'
 import FixTitle from '../FixTitle'
 import Downloads from './Downloads'
+import FileCards from './FileCards'
 import FileList from './FileList'
 import { FilesBar, PickedBar, Space, ViewList, type FilesView } from './FilesControls'
 
@@ -34,6 +35,7 @@ const VIEWS: FilesView[] = [
   { id: 'downloads', label: 'Downloads', icon: 'M12 4v11m0 0l-4.5-4.500M12 15l4.5-4.500M5 20h14' },
 ]
 
+const CARDS_KEY = 'sestudio.fileCards.v1'
 const SORT_KEY = 'sestudio.fileSort.v1'
 const LARGEST: FileSort = { by: 'size', flip: false }
 /** The order picked for every folder; none until one is. */
@@ -140,6 +142,14 @@ export default function FilesMode({ downloads, forDownloads, canDelete, onSearch
     setFolderSort(next)
     if (!privateOpenNow()) try { localStorage.setItem(SORT_KEY, JSON.stringify(next)) } catch { /* only a nicety */ }
   }
+
+  const [asCards, setAsCards] = useState(() => { try { return localStorage.getItem(CARDS_KEY) === '1' } catch { return false } })
+  const onCards = (on: boolean) => {
+    setAsCards(on)
+    try { localStorage.setItem(CARDS_KEY, on ? '1' : '0') } catch { /* only a nicety */ }
+  }
+  // Versions are for comparing, line by line.
+  const cards = view === 'extra' ? undefined : asCards
 
   const flat: Copy[] = node ? copiesIn(node) : []
 
@@ -263,6 +273,8 @@ export default function FilesMode({ downloads, forDownloads, canDelete, onSearch
       viewsOnly={viewsOnly}
       sort={sort}
       onSort={onSort}
+      cards={cards}
+      onCards={onCards}
       inFolder={at !== ''}
       where={at ? crumbs.at(-1)! : view === 'folders' ? top : shownView.label}
       find={find}
@@ -329,8 +341,9 @@ export default function FilesMode({ downloads, forDownloads, canDelete, onSearch
       ? <EmptyState title="Nothing matches" message={unscanned ? 'Find looks in the open folder only here.' : 'No file and no folder is named that way here.'} action={{ label: 'Clear', onClick: () => onFind('') }} />
       : <EmptyState title={EMPTY[view][0]} message={EMPTY[view][1]} />
   } else {
+    const Shown = cards ? FileCards : FileList
     body = (
-      <FileList
+      <Shown
         key={where}
         label={at ? crumbs.at(-1)! : shownView.label}
         rows={sorted}
