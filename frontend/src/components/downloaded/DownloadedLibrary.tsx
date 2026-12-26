@@ -3,7 +3,7 @@ import type { AppSettings, DownloadedFile, DownloadedTitle, SeasonCard } from '.
 import {
   DOWNLOADED_SOURCE, deleteDownloadedFile, downloadedPageUrl, downloadedThumbUrl,
 } from '../../api'
-import { fmtSize, hasAi, refreshDownloadedLibrary, useDownloadedLibrary } from '../../downloadedLibrary'
+import { fmtSize, hasAi, refreshDownloadedLibrary, useDownloadedLibrary, useDownloadedLoaded } from '../../downloadedLibrary'
 import { matchesAllGenres } from '../../genreFilter'
 import GenreChips from '../GenreChips'
 import ResponsiveModal from '../ResponsiveModal'
@@ -114,6 +114,7 @@ export default function DownloadedLibrary({
   onOpenTitle, settings, onUpdateSettings, onPlayFile, onPlayFolder,
 }: Props) {
   const everything = useDownloadedLibrary()
+  const loaded = useDownloadedLoaded()
   // Re-renders the browse rows when a file's progress is saved.
   useWatchState()
   // The storage the page is on (SPEC-storage §8.1), or every one at once.
@@ -393,9 +394,14 @@ export default function DownloadedLibrary({
   }
 
   if (titles.length === 0) {
-    const empty = (
+    const empty = !loaded ? (
+      <p role="status" className="py-16 text-center text-sm text-base-content/60">
+        <span className="loading loading-spinner loading-sm mr-2 align-middle" />
+        Reading your files
+      </p>
+    ) : (
       <EmptyState
-        title="Nothing downloaded yet"
+        title="Nothing here yet"
         message="Episodes you download are kept here, ready to play without the source site."
       />
     )

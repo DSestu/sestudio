@@ -25,3 +25,11 @@ def _no_genre_model(monkeypatch):
 def _no_warp(monkeypatch):
     """The WARP tunnel registers a device and downloads wireproxy; no test may."""
     monkeypatch.setattr("sestudio.warp.proxy_url", lambda: None)
+
+
+@pytest.fixture(autouse=True)
+def _awake_disk(monkeypatch):
+    """A listing waits for its walk: a test that adds a file and lists must see it,
+    however busy the machine. `test_listing.py` tests the short wait itself."""
+    monkeypatch.setattr("sestudio.storage.GRACE", 10.0)
+    monkeypatch.setattr("sestudio.storage.FIRST_WAIT", 20.0)

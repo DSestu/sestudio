@@ -1,0 +1,288 @@
+# Spec: Media, for watching and for managing files — V1
+
+Status: approved (2026-12-26). Plan: [PLAN-media.md](PLAN-media.md). The decisions marked
+**(default)** were proposed with it: change them here if wrong.
+
+## 1. Objective
+
+Media does two jobs equally well: choosing something to watch, and managing the files. Today it
+does neither, because:
+
+- **It opens on a false answer.** With a cold disk the page says "Nothing downloaded yet" for up
+  to 14 s, then moves its content around.
+- **It misreads the files.** Numbered episodes are listed as films, and raw release names are sent
+  to TMDB, which knows about 25% of them. The four layouts are ways to live with that.
+
+Media gets two modes, **Watch | Files**, in place of the Collection and Queue tabs. Private
+libraries get the same two modes with no TMDB: their pictures are frames of the videos.
+
+## 2. Stories
+
+**Watch**
+- **W1.** I continue a show at the next episode in one tap.
+- **W2.** I browse what I own and have not seen.
+- **W3.** I type a few letters and find a title, whatever its file is called.
+- **W4.** I pick the language or the AI-frames version of an episode.
+- **W5.** Recordings and rare files are as easy to find as known films.
+
+**Files**
+- **M1.** I find the biggest files, the extra versions and what I have watched, and delete them
+  together: one summary to confirm, and only if *Allow file deletion* is on.
+- **M2.** I copy or move a show to another storage and follow it.
+- **M3.** I check a download, play it when it is done, retry it if it failed.
+- **M4.** I tell Media once what a wrong or unknown title is.
+- **M5.** I walk folders, sort what is inside them, and play from there.
+
+**Both**
+- **B1.** The library shows at once, even when the disk sleeps.
+- **B2.** I go from a title to its files and back without losing my place.
+- **B3.** I choose one storage or all of them, and see which are offline.
+
+**Private**
+- **P1.** Unlocked, a private library has the same Watch and Files modes.
+- **P2.** Nothing about it is sent to TMDB.
+- **P3.** Each video's picture is a frame taken one third into it, made once and kept.
+
+## 3. Listing (B1)
+
+- `GET /api/downloaded` answers at once from the last listing, for `local` too. Other storages
+  already work this way (`storage.files_of`). The walk runs in the background, one at a time.
+- The body stays a list. A header, `X-Listing: checking | fresh`, says whether a walk is running.
+  While it is `checking`, the client asks again every 2 s and the switcher shows "checking for
+  new files".
+- A download, copy, move or delete changes the kept listing directly, so a deleted file never
+  comes back on screen while the walk runs.
+- "Nothing here yet" shows only when the listing is `fresh` and empty. On the very first run there
+  is no listing to show, and the page says "Reading your files".
+- New files join the page without moving what is already in view.
+
+## 4. Identification (W2, W3, W5, M4), public storages only
+
+The server names the files. The page stops asking TMDB for each title (about 1,100 requests a
+visit today).
+
+1. **Clean the name.** Drop site tags, resolution, codec, source, language and group. Keep the
+   year. The file name stays visible in Files.
+2. **Recognise numbered folders.** A folder of numbered files is one show. When its parent only
+   holds such folders ("Saga 01", "Saga 02"), the parent is the show and they are its parts.
+3. **Ask TMDB once per title,** in the background, 4 at a time. The answer is kept in
+   `library.db`, misses included. A miss is asked again after 30 days, or when its name changes.
+4. **Accept only a sure match.** The cleaned name must equal the French or original title, and the
+   year must be within 1 when the file has one. Anything else is *Not identified*. A miss is
+   better than a wrong poster. `tmdb.enrich`'s fallback to the first result is not used here.
+5. **The user's answer wins (M4).** *Wrong title? Fix it* offers a TMDB search, *Keep as its own
+   show*, or *Separate videos*. It is stored for the folder, or for the file when it is alone,
+   and covers files added to that folder later. A walk never overwrites it.
+
+Each title in `GET /api/downloaded` gains `meta` (title, year, poster, rating, genres; `null` when
+not identified) and `kind`: `show`, `film` or `other`.
+
+**Watch progress must survive.** Progress is keyed by series, season and number, and regrouping
+changes those. Each regrouped file carries `was`, its former key. Progress is read from the new
+key, then from `was`; it is written to the new key. Nothing is rewritten in bulk.
+
+## 5. Pictures and lengths (P3, sort by Length)
+
+**One rule for every still, public or private: the frame at one third of the video.** It replaces
+the frame at 2 minutes. When the length is unknown, the still falls back to 2 minutes, then 5 s,
+as today.
+
+Tried on 24 files of the public library (4 at a time, 2026-12-26): 24 usable frames, none black,
+about 9 KB each. Reading the length took 0.5 s and the frame 0.8 s (medians); the slowest was 6 s,
+on a 4K file.
+
+- Stills are made on demand for what is on screen, by the existing pool of 4, and kept in
+  `thumbs/`. The key gains a version, so the rule change makes new ones.
+- On the first start after the update, the old `thumbs/` files are deleted once. They are a cache,
+  and nothing else is kept there.
+- **Lengths** are read by the same probe and kept in `library.db` under the still's own key
+  (`cache_key`), so a private path is never written in clear.
+- The whole library's lengths are read once in the background, 2 at a time, and only while nothing
+  plays, encodes or downloads. A browse-only storage has no such pass: only the open folder's
+  files are read.
+- A show's or a folder's picture is the still of the episode to watch next, else of its first
+  video.
+
+## 6. Watch mode (W1–W5): Shelves
+
+- **Shelves, in order:** Continue, Shows, Films, Recordings and other videos. An empty shelf is
+  not shown. *See all* opens that shelf as a wall, with the sort menu.
+- **Continue** plays the next unwatched episode, or resumes the one in progress. One tap starts
+  it. Today a title opened from disk starts at its first file (`WatchView.tsx:281`); that is
+  fixed for every entry point.
+- **Shows and Films** use 2:3 posters. **Recordings** and anything unidentified use 16:9 stills
+  with their cleaned name, in the shelf that fits their kind.
+- **Find** matches the title, the original title, the cleaned name and the file name, ignoring
+  accents and case. Results replace the shelves as you type.
+- **Filters:** *Not watched yet*, and Genre. On phone both are behind *Filter*.
+- **A title** opens a sheet: seasons, one row per episode, one chip per version (W4), then Copy,
+  Move and Delete. *Show in Files* opens its folder (B2), and Back returns to the same place.
+
+## 7. Files mode (M1–M5): List
+
+- **Views:** Folders, Largest, Extra versions, Watched, Not identified, Downloads. A side list on
+  desktop, a menu on phone. Largest lists files across all folders.
+- **Extra versions** lists episodes and films held in more than one file. Files count as versions
+  of one another only when their lengths are within 5%: wrongly numbered episodes share a number,
+  not a length. Nothing is ticked in advance.
+- **A row** shows the picture, the title with its file name under it, and its size. A tap on a
+  folder opens it. A tap on a file plays it, with its folder as the season (SPEC-browse-only).
+- **Selecting:** checkboxes on desktop, *Select* or a long press on phone. The bar then shows the
+  count, the size, *Copy to…*, *Move to…* and *Delete…*. Copy and Move use the existing
+  `TransferMenu`.
+- **Delete** shows one summary: how many files, the space freed, one line per item with what is
+  not watched yet, and "The files cannot be brought back". It is absent when *Allow file deletion*
+  is off, and the server refuses it too.
+- `POST /api/downloaded/delete` takes `{items: [{storage, path}]}` and answers per file. If some
+  fail, the others are still deleted and the page lists the failures with *Retry*.
+- **Downloads** holds what Queue held: downloads, copies and moves, with Play, Retry, Cancel and
+  *Clear finished*. `?tab=queue` and the notification links open it.
+
+### Sorting (M5)
+
+| Mode | First | Rows without a value |
+|---|---|---|
+| Name | A to Z, 2 before 10 | none |
+| Date added | newest | none |
+| Size | largest | none |
+| Length | longest | last |
+| Last watched | watched longest ago | last |
+
+- Works in every folder and every view. Desktop: column titles and the sort button. Phone: the
+  sort button. Choosing the active mode again reverses it.
+- Subfolders stay above files, and both follow the mode. A folder counts the size and length of
+  everything in it, its newest date, and its latest watch. In a browse-only storage a folder's
+  totals are unknown, so folders there sort by name.
+- One choice for all folders, remembered on the device. Until one is made, the top list opens by
+  Size and folders open by Name.
+- While the lengths of a folder are being read, the header says "Reading lengths, 120 of 644". The
+  list is sorted again once, when they are all in.
+- "Date added" is the file's own date. A copied file can carry an older one.
+
+## 8. Private libraries (P1–P3)
+
+Everything in SPEC-private-mode still holds. What changes:
+
+- **No TMDB, on any page.** The server's identification skips private storages and never reads
+  their names. The pages also stop asking for private titles. Today Media (`DownloadedLibrary`)
+  and the watch page (`WatchView`) both send them while unlocked. Home's suggestions
+  (`routes/home.py:223`) are checked for the same.
+- **Watch** has the shelves Continue, Folders and Videos, all with 16:9 stills. There are no
+  ratings and no genre filter. A numbered folder is still one show, named from its folder.
+- **Browse-only private storages** (the default for new ones) stay unscanned. Watch shows Continue,
+  then the open folder's subfolders and videos as cards. A folder's card lists that one folder to
+  find its first video, once the card is on screen. *Find* covers the open folder only. Files
+  offers Folders and Downloads; the other views need a scan, so they are absent.
+- **Fix a title** offers a name, *Keep as its own show* and *Separate videos*, with no search. It is
+  kept in `private.bin`.
+- **All storages** mixes private and public titles while unlocked. A title held on both is looked
+  up from its public files only.
+- **Private stills are encrypted on disk (default).** They are pictures of the private videos, and
+  today they are plain JPEGs in `thumbs/`. They are sealed with the store's key, as `private.bin`
+  is.
+- **The browser keeps no copy (default).** They are sent with `Cache-Control: no-store`. Today the
+  browser may keep them for a year, after a lock too. The server's copy keeps them quick.
+- Media's last mode, sort and place are not saved while a private storage is open.
+
+## 9. What goes away
+
+The Details, Grid, Browse and Tree layouts of Downloaded and their toggle; `DownloadedTree`,
+`DownloadedBrowser` and `DownloadedFilesModal`; the *Not on TMDB* section; `useTitlesMeta` in
+Media. `FolderBrowse` becomes the Files list. The other pages keep their layouts.
+
+## 10. Commands
+
+```
+Frontend: cd frontend && npm test && npm run lint && npm run build
+Server:   uv run pytest tests/test_media_names.py tests/web/test_downloaded.py
+All:      uv run pytest
+```
+
+## 11. Project structure
+
+```
+src/sestudio/media_names.py               clean a name, group numbered folders (pure functions)
+src/sestudio/identify.py                  the background pass, the kept answers, the user's fixes
+src/sestudio/tv_encode.py                 stills: the one-third rule, sealed when private
+src/sestudio/storage.py                   listings: answer first, walk after
+src/sestudio/web/routes/downloaded.py     listing with meta, bulk delete, fix a title
+frontend/src/views/MediaView.tsx          the two modes
+frontend/src/components/media/            Shelves, TitleSheet, FilesList, SelectionBar, FixTitle
+frontend/src/fileSort.ts                  the five sort modes
+```
+
+## 12. Code style
+
+As the code around it: a docstring says why, pure functions hold the rules, components stay thin.
+
+```ts
+/** Rows without a value go last, whichever way the list runs. */
+export function byValue(value: (r: Row) => number | undefined, desc: boolean) {
+  return (a: Row, b: Row) => {
+    const x = value(a), y = value(b)
+    if (x === undefined || y === undefined) return +(x === undefined) - +(y === undefined)
+    return desc ? y - x : x - y
+  }
+}
+```
+
+## 13. Testing
+
+- **pytest:** names (a table of about 60 release names of public films, with the wanted title or
+  "not identified"), numbered folders, `was` keys, listing while a walk is slow, bulk delete with
+  one failure and with the setting off, the one-third still, lengths.
+- **Private, with generated clips in a temporary storage only:** a recorder on the TMDB client
+  sees no request; no file under the config directory holds the storage's names or a readable
+  JPEG; stills answer `no-store`, and 404 when locked.
+- **vitest:** the five sort modes, the Continue rule, extra versions, and Media rendered with 3,000
+  files (nothing renders it in a test today).
+- **On the real public library, read-only:** the critique's measuring script, before and after, on
+  desktop and phone sizes.
+- **Never open, list or picture the owner's private library** while building or testing.
+
+## 14. Boundaries
+
+- **Always:** phone and desktop together; `npm run build` after a frontend change; keep the
+  private-mode gates on every new route.
+- **Ask first:** restarting the live server; any deletion, copy or move of real files, even as a
+  test; a new dependency.
+- **Never:** send anything about a private file to TMDB or a log; write an owner's titles or paths
+  in this repository; delete a file without the summary; rewrite watch progress in bulk.
+
+## 15. Success criteria
+
+1. With a listing kept and the disk asleep, the first shelf is on screen in under 1 s, and
+   "Nothing here yet" never shows for a library that holds files.
+2. Layout shift is under 0.1 on desktop and phone (0.74 and 1.01 today).
+3. A visit to Media makes no TMDB request from the browser (about 1,100 today).
+4. No folder of numbered episodes is listed as films (23 folders, 373 files today). Of 60 sampled
+   unidentified films, at least 35 are identified, and none wrongly.
+5. Continue starts the right episode in one tap. All progress recorded before the update is there.
+6. Files never holds more than 3,000 DOM nodes (57,820 in Tree today), and changing the sort of
+   3,000 files takes under 100 ms.
+7. The five sort modes work in a folder, on phone and desktop, and survive a reload.
+8. Unlocked, browsing and playing a private library makes no TMDB request, and after a lock no
+   private picture is left in the browser or readable on disk.
+9. On a 390 px phone, the first picture starts within 300 px of the top (656 px today).
+10. Every control has a name, is at least 44 px on phone, and works from the keyboard.
+
+## 16. Build order
+
+| PR | What it gives |
+|---|---|
+| 1 | The library shows at once (§3) |
+| 2 | Private titles stop reaching TMDB; private stills sealed and `no-store` (§8) |
+| 3 | One-third stills and lengths (§5) |
+| 4 | Right names and grouping, with progress kept (§4) |
+| 5 | Watch mode, public and private (§6, §8) |
+| 6 | Files mode: list, sorting, selection, Downloads (§7) |
+| 7 | Bulk delete and extra versions (§7) |
+| 8 | Fix a title (§4); old layouts removed (§9); measures (§15) |
+
+## 17. Out of scope (deferred)
+
+- Sorting by size per episode, release year or picture quality: offered, not needed for the stories.
+- The space map (Files B) and the single wall (Watch B): not picked. *See all* keeps the wall.
+- Renaming or tidying files on disk: Media reads names, it does not change them.
+- Finding a frame that is better than the one-third one (faces, brightness): the sample needs none.
+- Searching a browse-only storage below the open folder: it needs the scan that mode avoids.

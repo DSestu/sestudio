@@ -521,6 +521,24 @@ def sweep_stale_parts(max_age: float = 3600.0) -> int:
 
 
 def _run_job(job: Transfer) -> None:
+    touched: list[tuple[str, str]] = []
+    try:
+        if not _run_items(job, touched):
+            return
+    finally:  # before it is said to be done: whoever hears it lists the files
+        for sid in {sid for sid, _ in touched}:
+            storage.changed(sid, *(path for s, path in touched if s == sid))
+    with _wake:
+        if job.status != "cancelled":
+            job.status = (
+                "failed" if any(i.status == "failed" for i in job.items) else "done"
+            )
+        job.finished = time.time()
+
+
+def _run_items(job: Transfer, touched: list[tuple[str, str]]) -> bool:
+    """Copy or move each file still waiting, noting in *touched* what came or went
+    as (storage, path). False when it stops to wait for a bridge."""
     dest = storage.get(job.to, True)
     for item in job.items:
         if item.status != "waiting":
@@ -556,7 +574,9 @@ def _run_job(job: Transfer) -> None:
                 copied.append(sidecar)
             if cancelled:
                 break  # the source stays whole
-            new_key = _key(job.to, _relative(dest, target))
+            new_path = _relative(dest, target)
+            new_key = _key(job.to, new_path)
+            touched.append((job.to, new_path))
             kept.follow(voiced, target, new_key, job.mode == "move")
             meta = library.downloaded_files(True).get(item.source)
             if meta:
@@ -565,6 +585,7 @@ def _run_job(job: Transfer) -> None:
                 for sidecar in copied:
                     sidecar.unlink(missing_ok=True)
                 source.unlink()
+                touched.append((sid, rel))
                 if meta:
                     library.delete_downloaded_file(item.source)
             item.status = "done"
@@ -574,7 +595,7 @@ def _run_job(job: Transfer) -> None:
                 logger.info("Transfer %s waits for %s", job.id, away)
                 with _wake:
                     job.status, job.waiting = "paused", away
-                return
+                return False
             if _touches_private(job):
                 # names, paths and the error's own words stay out of the log
                 logger.warning(
@@ -586,13 +607,7 @@ def _run_job(job: Transfer) -> None:
             else:
                 logger.warning("Transfer %s: %s failed: %s", job.id, item.source, exc)
             item.status, item.error = "failed", str(exc) or type(exc).__name__
-    with _wake:
-        if job.status != "cancelled":
-            job.status = (
-                "failed" if any(i.status == "failed" for i in job.items) else "done"
-            )
-        job.finished = time.time()
-    downloaded.invalidate()
+    return True
 
 
 def _away(source_key: str, to: str) -> str:

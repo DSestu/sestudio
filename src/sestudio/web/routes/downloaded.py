@@ -84,26 +84,36 @@ def video_storages(private: bool = False) -> list[dict[str, Any]]:
     ]
 
 
+def _listed(only: set[str] | None, private: bool) -> list[dict[str, Any]]:
+    """The video storages a listing covers: those in *only*, or all of them."""
+    return [
+        s
+        for s in video_storages(private)
+        # A share opened here as a bridge is listed only for the one that asked.
+        if (s["id"] in only if only is not None else not s.get("temporary"))
+    ]
+
+
 def _scanned(
-    only: set[str] | None = None, private: bool = False
+    only: set[str] | None, private: bool, files_of: Callable[[dict[str, Any]], Any]
 ) -> list[tuple[str, downloaded.DownloadedFile]]:
-    """Every file of every video storage (or of those in *only*), with the storage it is on.
+    """Every file of those storages, with the storage it is on.
 
     Audio comes from ``local`` only: a music folder elsewhere is a music
     library, listed by the music page, not here.
     """
     return [
         (s["id"], f)
-        for s in video_storages(private)
-        # A share opened here as a bridge is listed only for the one that asked.
-        if (s["id"] in only if only is not None else not s.get("temporary"))
-        for f in storages.files_of(s)
+        for s in _listed(only, private)
+        for f in files_of(s)
         if s["id"] == storages.LOCAL or f.kind != "audio"
     ]
 
 
 def _listing(
-    only: set[str] | None = None, private: bool = False
+    only: set[str] | None = None,
+    private: bool = False,
+    files_of: Callable[[dict[str, Any]], Any] = storages.files_of,
 ) -> list[dict[str, Any]]:
     """Downloaded files of every video storage, grouped into titles.
 
@@ -115,7 +125,7 @@ def _listing(
     manifest = library.downloaded_files(private)
 
     groups: dict[tuple[str, int, str], dict[str, Any]] = {}
-    for storage_id, file in _scanned(only, private):
+    for storage_id, file in _scanned(only, private, files_of):
         path = _key(storage_id, file.path)
         meta = manifest.get(path, {})
         key = (file.series, file.season, file.kind)
@@ -196,9 +206,19 @@ def _listing(
 
 
 @router.get("/downloaded")
-async def list_downloaded(request: Request) -> list[dict[str, Any]]:
+async def list_downloaded(request: Request, response: Response) -> list[dict[str, Any]]:
+    """The library as last listed, at once: a sleeping disk takes 14 s to read.
+    ``X-Listing`` says whether it is being read again (SPEC-media §3)."""
     runner.kick(load_config().output_root)
-    return await asyncio.to_thread(_listing, None, pstore.session(request))
+    private = pstore.session(request)
+
+    def listing() -> tuple[bool, list[dict[str, Any]]]:
+        checking = storages.refresh(_listed(None, private))
+        return checking, _listing(None, private, storages.last_files)
+
+    checking, titles = await asyncio.to_thread(listing)
+    response.headers["X-Listing"] = "checking" if checking else "fresh"
+    return titles
 
 
 @router.get("/downloaded/season")
@@ -1014,9 +1034,9 @@ async def delete_downloaded_file(
         target.unlink()
         kept.forget(made, names)
         library.delete_downloaded_file(key)
+        storages.changed(*_split(path, storage_id, private))
 
     await asyncio.to_thread(delete)
-    downloaded.invalidate()
     return {"status": "ok"}
 
 
