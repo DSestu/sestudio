@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
-import { balanceText, readAsk, tracksOf, voicesLine, voicesPhase, type PanelVoices } from '../../aiVoices'
-import type { VoicesState } from '../../api'
-import type { BrowserPlayerControls } from '../../browserPlayerControls'
+import { useState, type ReactNode } from 'react'
+import { balanceText, readAsk, tracksOf, type PanelVoices } from '../../aiVoices'
 import AiBadge from '../AiBadge'
-import { fmtTime } from '../music/format'
 import Segments, { type Choice } from '../Segments'
-import { Label } from './panelParts'
+
+/** The name over a row of the Playback panel's choices. */
+export const Label = ({ children }: { children: ReactNode }) => (
+  <p className="mt-3.5 mb-1.5 flex h-4.5 items-center gap-1.5 whitespace-nowrap text-base-content/75">{children}</p>
+)
 
 /** Longest name, in letters, two of which fit side by side. */
 const SHORT = 9
@@ -38,7 +39,7 @@ function Pair({ name, own, made, choices, fill, waiting }: {
   waiting: boolean
 }) {
   return (
-    <div className={choices.length ? `grid gap-2 ${choices.length > 2 ? 'grid-cols-[minmax(0,1fr)_minmax(0,2fr)]' : 'grid-cols-[minmax(0,2fr)_minmax(0,3fr)]'}` : undefined}>
+    <div className={choices.length ? 'grid gap-2 grid-cols-[minmax(0,3fr)_minmax(0,5fr)]' : undefined}>
       <div>
         <Label>{name}</Label>
         <Own label={name} choices={own} />
@@ -53,22 +54,18 @@ function Pair({ name, own, made, choices, fill, waiting }: {
   )
 }
 
-/** *fill*: how far the voices picked are from being heard, 1 once they are. */
-export function VoiceChoices({ voices, can, fill, position, length }: {
+/** What is heard and read: the video's own, or what AI makes of it. *fill*: how
+ *  far that is from being there, 1 once it is. */
+export default function SoundChoices({ voices, can, fill }: {
   voices: PanelVoices
-  can: { dub: boolean; balance: boolean }
+  can: { dub: boolean; subtitles: boolean; balance: boolean }
   fill: number
-  position: number
-  /** Seconds the video lasts, 0 while unknown. */
-  length: number
 }) {
-  const { state, onAsk } = voices
+  const { state, captions, onAsk, onCaption } = voices
   const ask = readAsk(voices.ask)
-  const phase = voicesPhase(ask, state, position)
-  const heard = ask.dub !== '' || ask.balance !== 0
-  const playing = phase === 'on' || phase === 'done'
-  const slowed = !!state?.crowded && (phase === 'behind' || phase === 'coming')
-  const until = state?.done ? length : state?.until ?? 0
+  const subs = can.subtitles ? ask.subs : ''
+  const own = !subs && captions.some(c => c.on)
+  const back = (index: number | null) => { if (subs) onAsk({ subs: '' }); onCaption(index) }
   return (
     <>
       <Pair
@@ -78,70 +75,22 @@ export function VoiceChoices({ voices, can, fill, position, length }: {
           { id: 'en', text: 'English', on: ask.dub === 'en', pick: () => onAsk({ dub: 'en' }) },
         ] : []}
       />
+      {(can.subtitles || captions.length > 0) && (
+        <Pair
+          name="Subtitles" made="Written by AI" fill={fill} waiting={subs !== '' && fill < 1}
+          own={[
+            { id: 'off', text: 'Off', on: !subs && !own, pick: () => back(null) },
+            ...captions.map((c, i) => ({ id: String(i), text: c.label, on: !subs && c.on, pick: () => back(i) })),
+          ]}
+          choices={can.subtitles ? [
+            { id: 'src', text: state?.language ?? 'As spoken', on: subs === 'src', pick: () => onAsk({ subs: 'src' }) },
+            { id: 'fr', text: 'French', on: subs === 'fr', pick: () => onAsk({ subs: 'fr' }) },
+            { id: 'en', text: 'English', on: subs === 'en', pick: () => onAsk({ subs: 'en' }) },
+          ] : []}
+        />
+      )}
       {can.balance && <Balance value={ask.balance} onChange={balance => onAsk({ balance })} />}
-      {heard && phase !== 'none' && (length > 0 && !slowed && (playing || phase === 'wait' || phase === 'behind') ? (
-        <div className="mt-3.5 text-base-content/75">
-          <p className="flex justify-between">
-            {ask.dub ? 'Dubbed so far' : 'Made so far'}
-            <span className="tabular-nums text-base-content">{state?.done ? 'To the end' : `${fmtTime(until)} of ${fmtTime(length)}`}</span>
-          </p>
-          <div aria-hidden="true" className="mt-1.5 h-1 overflow-hidden rounded-full bg-base-content/14">
-            <i className="block h-full origin-left bg-linear-to-r from-[#7c3aed] to-[#db2777]" style={{ transform: `scaleX(${Math.min(1, until / length)})` }} />
-          </div>
-        </div>
-      ) : (
-        <p className="mt-2 text-xs/4 text-base-content/75">
-          {slowed ? 'Other programs hold memory on the graphics card, which slows this.' : voicesLine(ask, state, position)}
-        </p>
-      ))}
     </>
-  )
-}
-
-export function SubtitleChoices({ voices, can, fill, controls }: {
-  voices: PanelVoices
-  can: { subtitles: boolean }
-  fill: number
-  controls: BrowserPlayerControls | null
-}) {
-  const { state, captions, onAsk, onCaption } = voices
-  const subs = can.subtitles ? readAsk(voices.ask).subs : ''
-  const back = (index: number | null) => { if (subs) onAsk({ subs: '' }); onCaption(index) }
-  const own = !subs && captions.some(c => c.on)
-  return (
-    <>
-      <Pair
-        name="Subtitles" made="Written by AI" fill={fill} waiting={subs !== '' && fill < 1}
-        own={[
-          { id: 'off', text: 'Off', on: !subs && !own, pick: () => back(null) },
-          ...captions.map((c, i) => ({ id: String(i), text: c.label, on: !subs && c.on, pick: () => back(i) })),
-        ]}
-        choices={can.subtitles ? [
-          { id: 'src', text: 'As spoken', on: subs === 'src', pick: () => onAsk({ subs: 'src' }) },
-          { id: 'fr', text: 'French', on: subs === 'fr', pick: () => onAsk({ subs: 'fr' }) },
-          { id: 'en', text: 'English', on: subs === 'en', pick: () => onAsk({ subs: 'en' }) },
-        ] : []}
-      />
-      <Line
-        lines={subs ? state?.lines : undefined} controls={controls}
-        empty={subs ? 'The first line is on its way' : own ? 'The video’s own subtitles are showing' : 'Subtitles are off'}
-      />
-    </>
-  )
-}
-
-/** The subtitle being said, as the player shows it. */
-function Line({ lines, controls, empty }: { lines: VoicesState['lines']; controls: BrowserPlayerControls | null; empty: string }) {
-  const [at, setAt] = useState(() => controls?.position() ?? 0)
-  useEffect(() => {
-    const timer = window.setInterval(() => setAt(controls?.position() ?? 0), 250)
-    return () => window.clearInterval(timer)
-  }, [controls])
-  const said = lines?.find(l => l.a <= at && at < l.b)?.text
-  return (
-    <p className={`mt-3.5 grid min-h-15 place-items-center rounded-lg bg-base-100 px-3.5 py-2 text-center text-balance ${said ? 'text-[15px]/5' : 'text-base-content/75'}`}>
-      {said ?? (lines?.length ? '…' : empty)}
-    </p>
   )
 }
 
