@@ -269,7 +269,7 @@ def test_a_voice_says_its_first_line_once_and_goes_on_from_it(tmp_path, monkeypa
             who.line(text, sample, 5.0, 1, first)
     assert [x["text"] for x in asked] == [
         "(calm)" + worker_of_models.FIRST_LINE["fr"],
-        *("La ferme.", "Je vais bien, merci.") * 2,
+        *(" La ferme.", " Je vais bien, merci.") * 2,
     ]
     assert "prompt_text" not in asked[0]
     assert asked[1]["prompt_text"] == asked[0]["text"]

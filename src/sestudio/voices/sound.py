@@ -243,7 +243,7 @@ def is_kept(beside: Path, ask: Ask) -> bool:
 
 #: Raised when lines come out better than those in the cache, which are then made
 #: again.
-MADE = 3
+MADE = 4
 
 
 class Take:
@@ -710,7 +710,12 @@ def _take_apart(found: Take, ask: Ask, at: float) -> None:
         for g in set(ask.to) - set(here.to):
             into = _prompt("into", g)
             said = engine.ENGINE.ask(
-                "translate", lines=here.lines, to=g, language=found.language, into=into
+                "translate",
+                lines=here.lines,
+                to=g,
+                language=found.language,
+                into=into,
+                sung=media.whole,
             )["said"]
             for line, text in zip(here.lines, said):
                 line[g] = text
@@ -774,7 +779,7 @@ def _say(found: Take, span: Span, language: str, tries: int) -> None:
     began, how = time.monotonic(), _prompt("voice", language)
     answer = engine.ENGINE.ask(
         "say", media=found.media.key, work=str(found.folder), at=span.a,
-        lines=span.lines, to=language, tries=tries, how=how,
+        lines=span.lines, to=language, tries=tries, how=how, cued=span.cued,
     )  # fmt: skip
     if how != _prompt("voice", language) or language not in span.to:
         return  # changed meanwhile: said again

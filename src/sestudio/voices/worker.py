@@ -44,8 +44,9 @@ LANGUAGES = {"fr": "French", "en": "English"}
 #: Said before a line of a few words, which alone comes out garbled or in
 #: another voice; then cut off.
 LEAD_IN = {"fr": "Écoute-moi bien.", "en": "Listen to me carefully."}
-#: What each voice says once, never heard: all its lines go on from there, which
-#: holds it far better than the original voice alone does.
+#: What each voice says once, never heard: a line goes on from there when it comes
+#: out wrong going on from the original one. It holds the voice, but is calm: what
+#: goes on from it has none of the actor's tone.
 FIRST_LINE = {
     "fr": "Écoute-moi bien, je vais tout t'expliquer, et après on verra.",
     "en": "Listen to me carefully, I'll explain it all, and then we'll see.",
@@ -59,6 +60,10 @@ ONE_VOICE = 0.45
 NO_VOICE = 0.2
 #: Seconds of somebody's lines to clone their voice from, and how few will do.
 SAMPLE, ENOUGH = 6.0, 3.0
+
+#: Letters said in a second, in French as in English: more of them than a line
+#: lasts are translated again, shorter.
+LETTERS = 15
 
 #: GPU memory everything but the translator takes, and the translator, in GB:
 #: measured on an RTX 4090. What does not fit goes to the processor: past the
@@ -751,17 +756,35 @@ def _save(kept: Path, sound: np.ndarray) -> None:
 
 
 def translate(
-    text: str, before: list[str], language: str, names: dict[str, str]
+    text: str, before: list[str], language: str, names: dict[str, str],
+    lasts: float = 0.0,
+) -> str:  # fmt: skip
+    """*text* in *language*, named as a person would: "French as in France". To be
+    said in the seconds it *lasts*, or as long as it comes when that is 0."""
+    said = _translate(text, before, language, names)
+    if lasts >= 1 and len(bare(said)) > 1.1 * LETTERS * lasts:
+        few = max(2, round(LETTERS * lasts / 4.6))  # letters a word
+        short = _translate(text, before, language, names, few)
+        if bare(short) and len(bare(short)) < len(bare(said)):
+            return short
+    return said
+
+
+def _translate(
+    text: str, before: list[str], language: str, names: dict[str, str], few: int = 0
 ) -> str:
-    """*text* in *language*, named as a person would: "French as in France"."""
+    """In *few* words at most, if not 0."""
     glossary = "".join(f"{a} 翻译成 {b}\n" for a, b in names.items() if a in text)
     context = "\n".join(before)
     ask = f"参考下面的翻译：\n{glossary}\n" if glossary else ""
+    brief = f"译文要简短口语化，不超过{few}个词，" if few else ""
     if context:
         ask += (
-            f"{context}\n参考上面的信息，把下面的文本翻译成{language}，"
+            f"{context}\n参考上面的信息，把下面的文本翻译成{language}，{brief}"
             f"注意不需要翻译上文，也不要额外解释：\n{text}"
         )
+    elif few:
+        ask += f"把下面的文本翻译成{language}，{brief}不要额外解释：\n{text}"
     else:
         ask += (
             f"Translate the following segment into {language}, "
@@ -792,18 +815,25 @@ class Speaker:
         self.rate = self.model.tts_model.sample_rate
         self.sample = work / f"sample-{os.getpid()}.wav"
         self.first = work / f"first-{os.getpid()}.wav"
-        #: Whether lines go on from the one in :attr:`first`.
-        self.goes_on = False
 
-    def say(self, text: str) -> np.ndarray:
-        before = {}
-        if self.goes_on:
-            before["prompt_wav_path"] = str(self.first)
-            before["prompt_text"] = self.how + FIRST_LINE[self.language]
+    def say(
+        self, text: str, sample: np.ndarray,
+        before: tuple[np.ndarray, int, str] | None = None,
+    ) -> np.ndarray:  # fmt: skip
+        """*text* in the voice of *sample* (16 kHz), as one who goes on from what
+        was said *before*: its sound, the rate of it, and its words."""
+        import soundfile as sf
+
+        sf.write(self.sample, sample, 16000)
+        after: dict[str, str] = {}
+        if before:
+            sf.write(self.first, before[0], before[1])
+            after["prompt_wav_path"] = str(self.first)
+            after["prompt_text"] = self.how + before[2]
         made = self.model.generate(
-            text=text if self.goes_on else self.how + text,
+            text=" " + text if before else self.how + text,
             reference_wav_path=str(self.sample),
-            cfg_value=2.0, inference_timesteps=10, **before,
+            cfg_value=2.0, inference_timesteps=10, **after,
         )  # fmt: skip
         return np.asarray(made, np.float32).reshape(-1)
 
@@ -820,10 +850,11 @@ class Speaker:
             y[-n:] *= np.linspace(1, 0, n)
         return y
 
-    def hear(self, y: np.ndarray, marks: bool = False) -> Any:
+    def hear(self, y: np.ndarray, marks: bool = False, told: bool = True) -> Any:
+        """What is said in *y*; not *told* the language, it says which it hears."""
         heard = np.pad(resample(y, self.rate, 16000), 4800)
         return listener().transcribe(
-            audio=(heard, 16000), language=LANGUAGES[self.language],
+            audio=(heard, 16000), language=LANGUAGES[self.language] if told else None,
             return_time_stamps=marks,
         )[0]  # fmt: skip
 
@@ -833,11 +864,18 @@ class Speaker:
             None, "".join(words(want)), "".join(words(got))
         ).ratio()
 
-    def led(self, text: str) -> tuple[np.ndarray | None, float]:
+    def right(self, y: np.ndarray, text: str, guess: bool) -> float:
+        """How much of *text* is heard in *y*, 0..1. With *guess*, it must sound
+        like its language too: going on from an actor, it can keep their accent."""
+        got = self.hear(y, told=not guess)
+        known = not guess or got.language == LANGUAGES[self.language]
+        return self.match(text, got.text) * (1.0 if known else 0.7)
+
+    def led(self, text: str, sample: np.ndarray) -> tuple[np.ndarray | None, float]:
         """*text* said after :data:`LEAD_IN`, which is then cut off at the
         quietest point between the two."""
         lead = LEAD_IN[self.language]
-        y = self.say(f"{lead} {text}")
+        y = self.say(f"{lead} {text}", sample)
         marks = [k for k in self.hear(y, True).time_stamps or [] if words(k.text)]
         n = len(words(lead))
         if len(marks) <= n:
@@ -856,31 +894,43 @@ class Speaker:
 
     def line(
         self, text: str, sample: np.ndarray, room: float, tries: int,
-        first: np.ndarray | None = None,
+        first: np.ndarray | None = None, own: np.ndarray | None = None, said: str = "",
     ) -> np.ndarray | None:  # fmt: skip
-        """*text* in the voice of *sample* (16 kHz), to fit in *room* seconds:
-        the best of up to *tries*, each listened to again. It goes on from the
-        *first* line of that voice, if there is one."""
-        import soundfile as sf
+        """*text* in the voice of *sample* (16 kHz), to fit in *room* seconds: the
+        best of several, each listened to again.
 
-        sf.write(self.sample, sample, 16000)
-        self.goes_on = first is not None
-        if first is not None:
-            sf.write(self.first, first, self.rate)
+        It goes on from the original line, its sound *own* (16 kHz) and what is
+        *said* in it, which is how it gets the actor's voice and tone. When that
+        comes out wrong *tries* times or so, it goes on from the *first* line of
+        that voice; without either, from nothing."""
         short = len(words(text)) <= 3
-        target = print_of(sample) if tries > 1 else None
+        acted = own is not None and bool(bare(said))
+        # In the voice of that very line, then of all the actor says.
+        plan: list[np.ndarray | None] = []
+        if own is not None and acted:
+            plan = [own, sample] * ((tries + 1) // 2)
+        plain = len(plan)
+        plan += [None] * (2 if acted else tries + 1)
+        checked = acted or tries > 1
+        target = print_of(sample) if checked else None
+        # The language of a word or two is anybody's guess.
+        guess = own is not None and len(own) >= 1.5 * 16000
         best: tuple[float, np.ndarray] | None = None
-        for n in range(tries + 1):
-            if n == tries and best is not None:
-                break
+        for n, voice_of in enumerate(plan):
+            if n == len(plan) - 1 and best is not None:
+                break  # only there for when nothing came out at all
+            ok = 1.0
+            if own is not None and voice_of is not None:
+                y = self.trim(self.say(text, voice_of, (own, 16000, said)))
+                ok = self.right(y, text, guess) if len(y) else 0.0
             # Alone, a word or two comes out garbled: it needs a line before it.
-            if short and first is None and n % 2 == 0:
-                y, ok = self.led(text)
+            elif short and first is None and (n - plain) % 2 == 0:
+                y, ok = self.led(text, sample)
             else:
-                y = self.trim(self.say(text))
-                ok = 1.0
-                if tries > 1 and len(y):
-                    ok = self.match(text, self.hear(y).text)
+                before = (first, self.rate, FIRST_LINE[self.language])
+                y = self.trim(self.say(text, sample, None if first is None else before))
+                if checked and len(y):
+                    ok = self.right(y, text, guess)
             if y is None or len(y) < 0.12 * self.rate:
                 continue
             long = max(0.0, len(y) / self.rate / room - 1.2)
@@ -890,17 +940,19 @@ class Speaker:
             score = ok + 0.8 * same - 0.5 * long
             if best is None or score > best[0]:
                 best = (score, y)
-            if ok > 0.85 and same > (0.3 if short else 0.35) and not long:
-                break
+            # In a hurry, clear is good enough.
+            fine = tries == 1 or (same > (0.3 if short else 0.35) and not long)
+            if ok > 0.85 and fine:
+                return y
         return None if best is None else best[1]
 
     def fitted(self, y: np.ndarray, own: float, room: float) -> np.ndarray:
         """*y* at 44.1 kHz, said faster when it is longer than the *own* seconds
-        the line took, or than the *room* there is."""
+        the line took, or than the *room* there is, and slower when shorter."""
         import imageio_ffmpeg
 
         faster = pace(len(y) / self.rate, own, room)
-        if faster < 1.02:
+        if abs(faster - 1) < 0.02:
             return resample(y, self.rate, SR)
         out = subprocess.run(
             [imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-f", "f32le"]
@@ -916,7 +968,9 @@ class Speaker:
 def pace(takes: float, own: float, room: float) -> float:
     """How much faster to say a line that *takes* so many seconds: a little, to
     end with the lips, which took *own*; more, not to run into the next line,
-    *room* seconds after its start."""
+    *room* seconds after its start. Under 1, slower: a little, for the same."""
+    if takes < own:
+        return max(takes / own, 0.85)
     return min(max(takes / room, min(takes / (own + 0.3), 1.2), 1.0), 1.35)
 
 
@@ -942,7 +996,9 @@ def dubbed(
         room = max(line["b"] - line["a"], until - line["a"] - 0.05)
         sample = sample_of(media, line, work)
         first = first_line(media, media.first(line["who"]), who, sample, work)
-        y = who.line(line[language], sample, room, tries, first)
+        # Not of a song, where nobody is told apart: it would go on singing.
+        acted = line["clip"] if media.first(line["who"]) < len(media.speakers) else None
+        y = who.line(line[language], sample, room, tries, first, acted, line["src"])
         if y is None:
             continue
         y = who.fitted(y, line["b"] - line["a"], room)
@@ -1037,6 +1093,7 @@ def span(
                         known.said[-5:],
                         (into or {}).get(g) or LANGUAGES[g],
                         names,
+                        0.0 if sung else line["b"] - line["a"],
                     )
                 )
             known.said.append(line["src"])
@@ -1062,10 +1119,11 @@ def span(
 
 def say(
     media: str, work: str, at: float, lines: list[dict[str, Any]], to: str,
-    tries: int = 1, how: str = "",
+    tries: int = 1, how: str = "", cued: bool = False,
 ) -> dict[str, Any]:  # fmt: skip
     """The *lines* of a span already taken apart, said in the language *to*:
-    *how*, in a few words, or as each voice comes."""
+    *how*, in a few words, or as each voice comes. *cued*: they are written as in
+    subtitles, which are not the words spoken."""
     known = remembered(media, work)
     stem = f"{round(at * 1000):09d}"
     voices = _sound(Path(work) / f"{stem}-voices.wav")
@@ -1076,6 +1134,12 @@ def say(
         a, b = line["a"] - at, line["b"] - at
         clip = v16[int(a * 16000) : int(b * 16000)]
         own.append({**line, "a": a, "b": b, "clip": clip, "print": print_of(clip)})
+    if cued and own:
+        clips = [(x["clip"], 16000) for x in own]
+        for i in range(0, len(clips), 8):
+            told = listener().transcribe(audio=clips[i : i + 8], language=None)
+            for x, r in zip(own[i:], told):
+                x["src"] = r.text
     heard_at = {round(b[0], 1) for b in known.bank}
     # Taken apart by a process since stopped: its voices are not in the bank.
     known.bank += [
@@ -1089,8 +1153,9 @@ def say(
 
 
 def translate_lines(
-    lines: list[dict[str, Any]], to: str, language: str | None = None, into: str = ""
-) -> dict[str, Any]:
+    lines: list[dict[str, Any]], to: str, language: str | None = None, into: str = "",
+    sung: bool = False,
+) -> dict[str, Any]:  # fmt: skip
     """*lines* written down already, in one more language."""
     said, before = [], []
     for line in lines:
@@ -1098,7 +1163,13 @@ def translate_lines(
         said.append(
             line["src"]
             if same
-            else translate(line["src"], before[-5:], into or LANGUAGES[to], {})
+            else translate(
+                line["src"],
+                before[-5:],
+                into or LANGUAGES[to],
+                {},
+                0.0 if sung else line["b"] - line["a"],
+            )
         )
         before.append(line["src"])
     return {"said": said}
@@ -1124,9 +1195,8 @@ def warm(parts: list[str]) -> dict[str, Any]:
             who = Speaker("en", A.work)
             t = np.arange(3 * 16000) / 16000
             hum = 0.1 * np.sin(2 * np.pi * 150 * t) * (1 + np.sin(2 * np.pi * 3 * t))
-            __import__("soundfile").write(who.sample, hum.astype(np.float32), 16000)
             for text in ("Hello, how are you today?", "Good morning."):
-                who.say(text)
+                who.say(text, hum.astype(np.float32))
         took[part] = round(time.time() - clock, 1)
     return {"took": took, "crowded": "llama" in _models and A.layers < 99}
 

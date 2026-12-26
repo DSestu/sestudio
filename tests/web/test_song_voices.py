@@ -195,3 +195,53 @@ def test_a_dubbed_line_ends_with_the_lips_when_it_can():
     assert worker.pace(4.0, own=2.0, room=5.0) == 1.2  # not rushed for silence
     assert worker.pace(2.6, own=2.0, room=2.0) == pytest.approx(1.3)
     assert worker.pace(9.0, own=2.0, room=2.0) == 1.35
+    assert worker.pace(1.9, own=2.0, room=5.0) == pytest.approx(0.95)
+    assert worker.pace(0.5, own=2.0, room=5.0) == 0.85  # slower, never drawling
+
+
+def test_a_translation_too_long_to_be_said_in_time_is_asked_for_again(monkeypatch):
+    asked = []
+
+    def answer(text, before, language, names, few=0):
+        asked.append(few)
+        return "Je m'en occupe." if few else "Après, laisse-moi donc m'en occuper."
+
+    monkeypatch.setattr(worker, "_translate", answer)
+    assert worker.translate("x", [], "French", {}, 1.2) == "Je m'en occupe."
+    assert asked == [0, 4]
+    assert "Après" in worker.translate("x", [], "French", {}, 9.0)
+    assert "Après" in worker.translate("x", [], "French", {})  # a song's
+
+
+def test_a_line_goes_on_from_the_actor_until_it_is_clear(monkeypatch):
+    import numpy as np
+
+    class Speaker(worker.Speaker):
+        def __init__(self, clear):
+            self.language, self.how, self.rate = "fr", "", 16000
+            self.clear, self.asked = clear, []
+
+        def say(self, text, sample, before=None):
+            self.asked.append((len(sample), before and before[2]))
+            return np.full(16000, len(self.asked) / 10, np.float32)
+
+        def right(self, y, text, guess):
+            return 1.0 if len(self.asked) >= self.clear else 0.3
+
+    monkeypatch.setattr(worker, "print_of", lambda clip: np.ones(1))
+    monkeypatch.setattr(worker, "resample", lambda x, rate, to: x)
+    sample, first, own = (np.ones(n, np.float32) for n in (300, 200, 32000))
+
+    def ways(clear, tries=1, **original):
+        who = Speaker(clear)
+        assert who.line("un deux trois quatre", sample, 2.0, tries, first, **original)[
+            500
+        ] == pytest.approx(min(clear, len(who.asked)) / 10)
+        return who.asked
+
+    calm = worker.FIRST_LINE["fr"]
+    said = {"own": own, "said": "one two"}
+    assert ways(1, **said) == [(32000, "one two")]
+    assert ways(3, **said) == [(32000, "one two"), (300, "one two"), (300, calm)]
+    assert ways(1) == [(300, calm)]  # nobody is known to say it
+    assert len(ways(7, tries=5, **said)) == 7
