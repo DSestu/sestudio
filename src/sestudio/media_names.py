@@ -14,7 +14,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable
 from functools import lru_cache
 from pathlib import PurePosixPath
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from sestudio import downloaded
 from sestudio.downloaded import DownloadedFile
@@ -251,6 +251,8 @@ class Said:
     recorded: str = ""
     #: Which disc of a film cut in several.
     disc: int = 0
+    #: What the user said it is, when they did (see `fix_of`).
+    fix: dict[str, Any] | None = None
 
 
 def _stem(file: DownloadedFile) -> str:
@@ -265,9 +267,80 @@ def _parent(path: str) -> str:
     return path.rpartition("/")[0]
 
 
-def arrange(files: Iterable[DownloadedFile]) -> list[Said]:
+def _above(path: str) -> list[str]:
+    """The folders *path* is in, the nearest first."""
+    out = []
+    while path := _parent(path):
+        out.append(path)
+    return out
+
+
+def fix_of(fixes: dict[str, dict[str, Any]], key: str) -> dict[str, Any] | None:
+    """What the user said the file of this key is: about itself, else about the
+    nearest folder it is in, which is kept with a "/" at its end."""
+    for place in (key, *(f"{folder}/" for folder in _above(key))):
+        if place in fixes:
+            return fixes[place]
+    return None
+
+
+def places(asked: set[str], everything: Iterable[str]) -> set[str]:
+    """Where an answer about the files *asked* is kept: the folders that hold nothing
+    else, so that it covers what is added there later. A file that is alone, or among
+    others, is its own place."""
+    if len(asked) == 1:
+        return set(asked)
+    mixed = {folder for p in everything if p not in asked for folder in _above(p)}
+    shared = set.intersection(*({*_above(p)} for p in asked))
+    top = max(shared, key=len, default="")
+    # A show's only season: the next one goes beside it.
+    if top and _SEASON.fullmatch(_plain(PurePosixPath(top).name)):
+        top = _parent(top) or top
+    out = set()
+    for path in asked:
+        best = path
+        for folder in _above(path):
+            if folder in mixed or len(folder) < len(top):
+                break
+            best = f"{folder}/"
+        out.add(best)
+    return out
+
+
+def arrange(
+    files: Iterable[DownloadedFile],
+    fixes: dict[str, dict[str, Any]] | None = None,
+    prefix: str = "",
+) -> list[Said]:
     """What the videos of one storage are: the numbered ones become episodes of the
-    show their folder names, and every file gets a clean name."""
+    show their folder names, and every file gets a clean name. What the user said
+    (*fixes*, by key: *prefix* and the path) wins over the names."""
+    said = _arrange(files)
+    if not fixes:
+        return said
+    return [_fixed(one, fix_of(fixes, prefix + one.file.path)) for one in said]
+
+
+def _fixed(one: Said, fix: dict[str, Any] | None) -> Said:
+    if not fix or fix["as"] == "auto":
+        return one
+    file, stem = one.file, _stem(one.file)
+    if fix["as"] == "show":
+        if file.is_film:
+            file = _moved(file, file.series, 1, 0, file.title)
+    elif not file.is_film:
+        file = _moved(file, stem, 0, 0, stem)
+    moved = _was(one.file, file.series, file.season, file.number)
+    said = dataclasses.replace(one, file=file, fix=fix, was=moved or one.was)
+    if fix["as"] == "separate":
+        name = clean(stem)
+        return dataclasses.replace(
+            said, name=name.title, year=name.year, part="", recorded="", disc=0
+        )
+    return dataclasses.replace(said, name=fix["name"])
+
+
+def _arrange(files: Iterable[DownloadedFile]) -> list[Said]:
     said: list[Said] = []
     loose: dict[str, list[DownloadedFile]] = defaultdict(list)
     episodes: dict[str, list[DownloadedFile]] = defaultdict(list)

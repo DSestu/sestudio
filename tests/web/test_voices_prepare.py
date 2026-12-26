@@ -50,7 +50,8 @@ def job(client, job_id: str) -> dict:  # noqa: F811
 def until(client, job_id: str, says) -> dict:  # noqa: F811
     end = time.monotonic() + 30
     while not says(found := job(client, job_id)):
-        assert time.monotonic() < end, found
+        at = {k: found[k] for k in ("status", "phase", "detail", "progress")}
+        assert time.monotonic() < end, at
         time.sleep(0.03)
     return found
 

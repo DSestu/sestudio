@@ -90,18 +90,3 @@ export function folderAt(root: FolderNode, path: string[]): FolderNode | null {
   }
   return node
 }
-
-/** Child folders, then files, each in natural order. */
-export function sortedChildren(node: FolderNode): {
-  folders: FolderNode[]
-  files: Leaf[]
-} {
-  return {
-    folders: [...node.folders.values()].sort((a, b) =>
-      a.name.localeCompare(b.name, undefined, { numeric: true }),
-    ),
-    files: [...node.files].sort((a, b) =>
-      a.file.path.localeCompare(b.file.path, undefined, { numeric: true }),
-    ),
-  }
-}

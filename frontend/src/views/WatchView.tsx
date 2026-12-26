@@ -43,6 +43,7 @@ import { listingKey, useAlternateSources } from '../useAlternateSources'
 import type { SourceListing } from '../useSourceListings'
 import { useSourceListings } from '../useSourceListings'
 import type { ShowSeason } from '../useShowSeasons'
+import { pickUp } from '../mediaItems'
 import { useShowSeasons } from '../useShowSeasons'
 import { useSeasonLists } from '../useSeasonLists'
 import { InPortal, OutPortal } from '../reversePortal'
@@ -297,7 +298,11 @@ export default function WatchView({
     const fresh = isFolder && shuffle && wanted === undefined
       ? playableEps.filter(e => !watch[ownKeyOf(e)]?.watched)
       : []
-    const target = (wanted !== undefined && wanted !== null
+    // Held on disk and opened with no episode asked for: where it was left.
+    const left = downloadedTitle && !shuffle && wanted === undefined
+      ? pickUp(playableEps, e => watch[ownKeyOf(e)])
+      : undefined
+    const target = left ?? (wanted !== undefined && wanted !== null
       ? playableEps.find(e => e.number >= wanted)
       : undefined) ?? (fresh.length ? fresh[Math.floor(Math.random() * fresh.length)] : playableEps[0])
     setCurrentNumber(target?.number ?? null)
@@ -307,7 +312,12 @@ export default function WatchView({
   // A channel name is no film title: TMDB would only find a namesake. A title on
   // disk waits for the listing: only it says whether its name may be asked about.
   const named = !isVideo && !isFolder && (!!detail || sourceId !== DOWNLOADED_SOURCE)
-  const meta = useTmdb(seriesName, 0, !!detail?.is_film, !!settings.tmdb_configured && named)
+  // On disk only: what it is called, not what its files are. A private title keeps the
+  // name it is guarded by (see `privateTitles`).
+  const shownName = sourceId === DOWNLOADED_SOURCE && downloadedTitle
+    ? downloadedTitle.meta?.title || downloadedTitle.name || seriesName : seriesName
+  const askedName = downloadedTitle?.private ? seriesName : shownName
+  const meta = useTmdb(askedName, (shownName !== seriesName && downloadedTitle?.meta?.year) || 0, !!detail?.is_film, !!settings.tmdb_configured && named)
 
   // A film or a video is one item: no playlist, and a right column only when
   // there is something real for it (docs/SPEC-watch-page.md, A).
@@ -1080,7 +1090,7 @@ export default function WatchView({
       onClose={closeDownload}
       seasonsNow={downloadSeasons}
       playing={{ season, number: currentNumber }}
-      single={isSingle ? seriesName : undefined}
+      single={isSingle ? shownName : undefined}
       noun={isFolder || isPage ? 'video' : 'episode'}
       lang={isFolder || sourceId === WEB_SOURCE ? '' : activeLang.toUpperCase()}
       pick={downloadPick}
@@ -1159,8 +1169,8 @@ export default function WatchView({
   const currentListing = listings.find(l => l.current)
   // A failure opens the sources by itself (the popover on desktop, the sheet on
   // a phone, both closing again once something plays), so a dead player is never
-  // left without the way out on screen.
-  const sourcesShown = sourcesOpen
+  // left without the way out on screen. Never over another page: the player goes on there.
+  const sourcesShown = sourcesOpen && visible
   // Adjusted during render, as the audio track is above, rather than in an effect.
   const alarm = sourceFailed || counting
   const [failedSeen, setFailedSeen] = useState(false)
@@ -1195,7 +1205,7 @@ export default function WatchView({
   const closePlayback = useCallback(() => setPlaybackOpen(false), [])
   const episodeLabel = current && !detail?.is_film
     ? `E${String(current.number).padStart(2, '0')} · ${current.title}`
-    : seriesName
+    : shownName
 
   // Audio tracks, for the copy on disk. Only shown when the file actually has a
   // choice to make, and only while it is the thing playing — a streamed host
@@ -1339,7 +1349,7 @@ export default function WatchView({
           {sourcesFor(() => setSourcesOpen(false))}
         </DropCard>
         <DropCard
-          open={versionsOpen && versions.length > 1}
+          open={versionsOpen && visible && versions.length > 1}
           anchor={pillBox}
           cardRef={versionsBox}
           onClose={() => setVersionsOpen(false)}
@@ -1406,7 +1416,7 @@ export default function WatchView({
           otherwise add a second card and desktop portal. */}
       {visible && (
         <PageHeader
-          title={seriesName}
+          title={shownName}
           wrapTitle
           inPage
           // Real history back, so a search (with its query and filters in the
