@@ -27,6 +27,10 @@ export interface BrowserPlayerControls {
   height: () => number
   /** Heights the source plays at, best first; empty when it has one. */
   qualities: number[]
+  /** The video's own subtitles, the one showing marked. */
+  captions: { label: string; lang: string; showing: boolean }[]
+  /** Show one of those by its place, null for none; remembered as a pick in the player is. */
+  showCaption: (index: number | null) => void
   /** Frames the video has shown and dropped so far, null where the browser can't say. */
   frames: () => { total: number; dropped: number } | null
   /** Why nothing plays (no source, or the one playing died); null while it plays or is still loading. */

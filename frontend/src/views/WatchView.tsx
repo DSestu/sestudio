@@ -54,7 +54,9 @@ import type { Navigate } from '../nav'
 import { DOWNLOADED_PROVIDER, orderProviders, playbackOrder, type PlayableEpisode } from '../providers'
 import { useProviderSources } from '../useProviderSources'
 import { rivalsOf, type Entrant } from '../sourceRace'
-import { useBrowserFps, useBrowserQuality, useTvFps, useTvQuality } from '../browserFps'
+import { setBrowserFps, useBrowserFps, useBrowserQuality, useTvFps, useTvQuality } from '../browserFps'
+import { pickVoices, useVoicesAsk, useVoicesState } from '../aiVoices'
+import VoicePickers from '../components/VoicePickers'
 import { getBrowserSession, useCastSession } from '../playbackSession'
 import {
   fileFor, fmtSize, langsFor, originalFor, sanitizeName, titleFor, UNKNOWN_LANG, useDownloadedLibrary, versionOf, versionsOf,
@@ -76,6 +78,7 @@ const NO_EMBEDS: Record<string, string> = {}
  *  subtitle list, and a fresh [] each render would restart playback. */
 const NO_SUBTITLES: StreamSubtitle[] = []
 const NO_AUDIO: DownloadedTrack[] = []
+const NO_ROWS: { label: string; on: boolean }[] = []
 
 // The phone's version of what the desktop shows around the player, one job per
 // tab; the playback settings and the sources are sheets (docs/SPEC-below-player.md).
@@ -691,12 +694,13 @@ export default function WatchView({
         kind: 'mp4' as const,
         provider: DOWNLOADED_PROVIDER,
         subtitles: downloadedSubs,
+        audioLangs: downloadedAudio.map(t => t.lang),
         // The tracks answer read the file and its length: it can be played,
         // as it is or re-encoded, so the player starts now rather than after a check.
         ready: subs.hls,
       }
       : null),
-    [downloadedPath, fresh, audioTrack, downloadedSubs, subs.hls],
+    [downloadedPath, fresh, audioTrack, downloadedSubs, downloadedAudio, subs.hls],
   )
 
   // The other sites' hosts for this episode, tried along with this one's.
@@ -1147,6 +1151,8 @@ export default function WatchView({
   /** Where the page shows again under the player: its wrapper's bottom padding ends there. */
   const underPlayer = () => (playerBox.current?.getBoundingClientRect().bottom ?? 0) + 8
   const controls = useBrowserPlayerControls()
+  const voices = useVoicesAsk(current, source)
+  const voicesNow = useVoicesState()
 
   const currentListing = listings.find(l => l.current)
   // A failure opens the sources by itself (the popover on desktop, the sheet on
@@ -1194,21 +1200,22 @@ export default function WatchView({
   // serves one track and has nothing to switch between. The server builds the
   // chosen track (no browser can pick one), so the first use of a track pauses
   // briefly and later ones are instant.
-  const audioPicker = active === DOWNLOADED_PROVIDER && downloadedAudio.length > 1 && (
-    <label className="mt-2.5 flex items-center justify-between gap-2.5 text-base-content/75">
-      Audio
-      <select
-        className="select select-sm select-bordered w-auto max-w-54 max-lg:h-11 text-base-content"
-        value={audioTrack}
-        onChange={e => setAudioIndex(Number(e.target.value))}
-      >
-        {downloadedAudio.map(track => (
-          <option key={track.index} value={track.index}>
-            {track.label}
-          </option>
-        ))}
-      </select>
-    </label>
+  const audioPicker = current && (
+    <VoicePickers
+      ask={voices}
+      state={voicesNow}
+      position={position}
+      audio={active === DOWNLOADED_PROVIDER ? downloadedAudio.map(track => ({ label: track.label, on: track.index === audioTrack })) : NO_ROWS}
+      captions={controls?.captions.map(c => ({ label: c.label, on: c.showing })) ?? NO_ROWS}
+      row={{
+        line: 'mt-2.5 flex items-center justify-between gap-2.5 text-base-content/75',
+        control: 'select select-sm select-bordered w-auto max-w-54 max-lg:h-11 text-base-content',
+      }}
+      onAsk={next => pickVoices(current, next)}
+      onAudio={i => setAudioIndex(downloadedAudio[i].index)}
+      onCaption={i => controls?.showCaption(i)}
+      onDropFrames={() => setBrowserFps(0)}
+    />
   )
 
   // Document PiP, not the browser's element PiP: it carries the caption overlay
