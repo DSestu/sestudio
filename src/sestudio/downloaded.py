@@ -99,6 +99,7 @@ _MEDIA_TYPES = {
 # (see `_describe_audio`).
 _AUDIO_MEDIA_TYPES = {
     ".m4a": "audio/mp4",
+    ".m4b": "audio/mp4",
     ".mp3": "audio/mpeg",
     ".opus": "audio/ogg",
     ".ogg": "audio/ogg",
@@ -107,6 +108,10 @@ _AUDIO_MEDIA_TYPES = {
 }
 _AUDIO_SUFFIXES = frozenset(_AUDIO_MEDIA_TYPES)
 _MEDIA_TYPES.update(_AUDIO_MEDIA_TYPES)
+
+#: An audiobook: for Media to play (SPEC-media-listen), never a track of Music.
+_BOOK_SUFFIX = ".m4b"
+_TRACK_SUFFIXES = _AUDIO_SUFFIXES - {_BOOK_SUFFIX}
 
 #: The one library there is for now (SPEC-music §13.1): the download root.
 LOCAL_LIBRARY = "local"
@@ -178,6 +183,11 @@ class DownloadedFile:
     @property
     def is_film(self) -> bool:
         return self.season == 0
+
+    @property
+    def is_track(self) -> bool:
+        """Whether Music lists it."""
+        return self.kind == "audio" and not self.path.lower().endswith(_BOOK_SUFFIX)
 
 
 def media_type_for(file: Path | str) -> str:
@@ -532,7 +542,7 @@ def audio_files(root: str | Path, library: str = LOCAL_LIBRARY) -> list[Download
     ``local`` ids are the ones every earlier build wrote; another library hashes
     its own id in, so the same relative path in two folders is two tracks.
     """
-    files = [f for f in scan(root) if f.kind == "audio"]
+    files = [f for f in scan(root) if f.is_track]
     if library == LOCAL_LIBRARY:
         return files
     return [dataclasses.replace(f, track_id=track_id(f.path, library)) for f in files]

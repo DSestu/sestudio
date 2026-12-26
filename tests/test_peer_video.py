@@ -64,8 +64,12 @@ def test_the_share_needs_a_token(peer):
     assert c.get("/api/share/video/file", params={"path": REL}).status_code == 401
 
 
-def test_another_sestudios_films_list_and_play(peer):
+def test_another_sestudios_films_and_audio_list_and_play(peer, tmp_path):
     c, url, token = peer
+    talk = tmp_path / "out" / "Talks" / "One.mp3"
+    talk.parent.mkdir()
+    talk.write_bytes(b"ID3-bytes")
+    downloaded.invalidate()
     r = c.post("/api/storages", json={"kind": "remote_sestudio", "roles": ["video"],
                "url": url, "token": token, "label": "Living room"})  # fmt: skip
     assert r.status_code == 200, r.text
@@ -80,6 +84,12 @@ def test_another_sestudios_films_list_and_play(peer):
     assert part.status_code == 206 and part.content == b"2345"
     relayed = c.get(f"/api/storages/{rid}/raw/{REL}")
     assert relayed.content == b"0123456789"
+    [talks] = [t for t in titles if t["kind"] == "audio"]
+    assert sorted(f["path"] for f in talks["files"]) == sorted(
+        ["Talks/One.mp3", f"{rid}:Talks/One.mp3"]
+    )
+    heard = c.get("/api/downloaded/file", params={"path": f"{rid}:Talks/One.mp3"})
+    assert heard.content == b"ID3-bytes"
     # read only from here
     c.put("/api/settings", json={"allow_file_deletion": True})
     gone = c.delete("/api/downloaded/file", params={"path": f"{rid}:{REL}"})

@@ -1386,7 +1386,7 @@ def test_playlists_carry_the_storage_down_to_segments(nas, monkeypatch):
 def test_listing_covers_every_video_storage(nas):
     c, nas_id, root = nas
     _write(root / "Only On Nas.mkv")
-    _write(root / "song.mp3")  # a music folder elsewhere is a music library, not this
+    _write(root / "Talks" / "One.mp3")
     downloaded.invalidate()
     titles = {t["series"]: t for t in _titles(c)}
     show = titles["My Show"]
@@ -1394,7 +1394,28 @@ def test_listing_covers_every_video_storage(nas):
     paths = {f["storage"]: (f["path"], f["rel"]) for f in show["files"]}
     assert paths == {"local": (REL, REL), nas_id: (f"{nas_id}:{REL}", REL)}
     assert titles["Only On Nas"]["storages"] == [nas_id]
-    assert not any(t["kind"] == "audio" for t in titles.values())
+    [talks] = [t for t in titles.values() if t["kind"] == "audio"]
+    [one] = talks["files"]
+    assert (one["path"], one["kind"]) == (f"{nas_id}:Talks/One.mp3", "audio")
+    # Music plays a file by its id: only the download folder's have one here.
+    assert "id" not in one
+
+
+def test_an_audiobook_is_in_media_and_not_in_music(served, out):
+    _write(out / "Books" / "Emma.m4b")
+    _write(out / "Books" / "Song.mp3")
+    downloaded.invalidate()
+    files = {
+        Path(f["path"]).name: f
+        for t in _titles(served)
+        if t["kind"] == "audio"
+        for f in t["files"]
+    }
+    assert set(files) == {"Emma.m4b", "Song.mp3"}
+    assert "id" in files["Song.mp3"] and "id" not in files["Emma.m4b"]
+    assert [f.path for f in downloaded.audio_files(out)] == ["Books/Song.mp3"]
+    book = served.get("/api/downloaded/file", params={"path": "Books/Emma.m4b"})
+    assert book.headers["content-type"] == "audio/mp4"
 
 
 def test_a_listed_key_plays_without_a_storage(nas):

@@ -298,7 +298,7 @@ def test_a_server_holding_music_is_a_music_library(served, monkeypatch):
     audio = c.get(f"/api/music/libraries/{s['id']}/tracks/{track['id']}/audio",
                   headers={"Range": "bytes=0-2"})  # fmt: skip
     assert audio.status_code == 206 and audio.content == b"ID3"
-    # the music page lists it; the video shelf does not
+    # a storage that holds only music is the music page's
     assert not any(s["id"] in t["storages"] for t in c.get("/api/downloaded").json())
 
 

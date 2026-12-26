@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { browseFolder, downloadedThumbUrl, type DownloadedFile, type StorageInfo } from '../../api'
-import { browseFile, folderOf, joinPath, segments } from '../../browsePath'
+import { browseFile, folderOf, joinPath, segments, videosOf } from '../../browsePath'
 import { count, pickUp, timeLeft } from '../../mediaItems'
 import { matchKey } from '../../topMatch'
 import type { Folder } from '../../useFolder'
@@ -40,7 +40,7 @@ export default function FolderCards({ storage, folder, find, fresh, progressOf, 
   const { path, open, away, shown } = folder
   const want = matchKey(find)
   const has = (name: string) => !want || matchKey(name).includes(want)
-  const all = (shown?.files ?? []).map(f => browseFile(storage.id, f))
+  const all = videosOf(shown?.files ?? []).map(f => browseFile(storage.id, f))
   const files = all.filter(f => has(f.title) && !(fresh && progressOf(f)?.watched))
   const folders = (shown?.folders ?? []).filter(has)
 
@@ -121,7 +121,7 @@ function FolderCard({ storage, path, progressOf, onOpen }: { storage: string; pa
       if (!e.isIntersecting) return
       seen.disconnect()
       browseFolder(storage, path).then(
-        r => { if (!gone) setHeld({ folders: r.folders, files: r.files.map(f => browseFile(storage, f)) }) },
+        r => { if (!gone) setHeld({ folders: r.folders, files: videosOf(r.files).map(f => browseFile(storage, f)) }) },
         () => {}, // it says so when it is opened
       )
     }, { rootMargin: '200px' })
@@ -173,7 +173,7 @@ function FolderContinue({ storage, watched, onPlayFile }: Pick<Props, 'storage' 
     let gone = false
     for (const dir of finished ? finished.split('\n') : []) {
       browseFolder(storage.id, dir).then(
-        r => { if (!gone) setListed(prev => ({ ...prev, [dir]: r.files.map(f => browseFile(storage.id, f)) })) },
+        r => { if (!gone) setListed(prev => ({ ...prev, [dir]: videosOf(r.files).map(f => browseFile(storage.id, f)) })) },
         () => {}, // the shelf does without it
       )
     }
