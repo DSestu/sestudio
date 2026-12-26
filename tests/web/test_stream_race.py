@@ -172,7 +172,8 @@ def test_closing_the_request_ends_what_is_still_tried(monkeypatch):
     url = f"http://127.0.0.1:{port}/api/stream/race"
     try:
         with httpx.stream("POST", url, json={"entrants": [entrant]}) as resp:
-            assert "stream" in json.loads(next(resp.iter_lines()))
+            lines = resp.iter_lines()  # kept: dropping it closes the request
+            assert "stream" in json.loads(next(lines))
             assert not ended.is_set()
         assert ended.wait(2)
     finally:
