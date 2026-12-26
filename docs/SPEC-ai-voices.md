@@ -85,7 +85,7 @@ falling back, on the user's card with the translator on it.
 
 ## D4. The rows
 
-In the Playback panel, [SPEC-playback-score.md](SPEC-playback-score.md) replaces
+In the Playback panel, [SPEC-playback-faces.md](SPEC-playback-faces.md) replaces
 them; Send to TV and the casting bar keep them.
 
 Mockups 1 to 3. **Audio**, **Subtitles**, **Balance** and one line of state, in the Playback

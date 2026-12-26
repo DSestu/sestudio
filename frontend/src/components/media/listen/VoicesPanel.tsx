@@ -6,9 +6,8 @@ import { useMedia } from '../../../useMedia'
 import { useModalBack } from '../../../useModalBack'
 import Segments from '../../Segments'
 import BottomSheet from '../../watch/BottomSheet'
-import { Label } from '../../watch/panelParts'
 import Popover from '../../watch/Popover'
-import { Balance } from '../../watch/VoiceChoices'
+import { Balance, Label } from '../../watch/SoundChoices'
 
 /** How a folder is listened to: the languages, the balance and the speed. */
 export default function VoicesPanel({ open, onClose, anchor, file }: {

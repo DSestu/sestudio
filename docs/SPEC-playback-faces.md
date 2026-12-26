@@ -1,6 +1,7 @@
-# Spec delta: picture, voices and subtitles in the Playback panel
+# Spec delta: picture and sound in the Playback panel
 
-Status: implemented (design C, "Score", picked 2026-12-26; spec written on autopilot)
+Status: implemented (design B, "Two faces", picked 2026-12-26 after design C,
+"Score", had shipped in its place)
 
 Changes [SPEC-playback-panel.md](SPEC-playback-panel.md) (the buffer, what is
 under it, the metrics) and D4 of [SPEC-ai-voices.md](SPEC-ai-voices.md) (its
@@ -20,31 +21,32 @@ the verdict and the buffer. They become part of the panel.
 
 ## What it holds
 
-With voices or subtitles to choose, top to bottom:
+With AI voices, subtitles or balance on offer, top to bottom:
 
 1. **Verdict.** Also of the voices, see below.
-2. **Lanes** on the same 30 s: Picture (the hill), Voices, Subtitles, each with
-   what is picked. They are tabs: a press shows a lane's choices under them.
-   Picture is open first. A lane with nothing to choose isn't there.
-   Under the axis, the seconds of the open lane: loaded, and made.
-3. **The open lane's choices**, in a space as tall as the tallest, so nothing
-   under it moves.
-   - Picture: quality, frame rates, held drawings, as before.
-   - Voices: the video's own beside "Dubbed by AI"; the balance; how far it is dubbed.
-   - Subtitles: Off and the video's own beside "Written by AI"; the line being said.
-4. **Metrics**, 3 × 2: Source, Connection, Dropped, AI frames, AI voices,
-   Graphics card (load, memory).
+2. **Buffer**, of both, on the same 30 s: the hill of frames, under it a pill
+   for each phrase, and under that a dash for its subtitle. Under the axis, the
+   seconds of the video, of the frames (loaded, drawn) and of the voices
+   (loaded, made), always two lines tall.
+3. **Two faces**, tabs that say what is picked. Picture is shown first. They
+   share one space as tall as the taller, so the panel keeps its height.
+   - **Picture** is the panel as it was: quality, frame rates, held drawings,
+     and Source, AI speed, Connection, Dropped frames.
+   - **Sound** is its twin: the video's own voices beside "Dubbed by AI", its
+     subtitles beside "Written by AI", the balance, and AI voices, Dubbed so
+     far, Graphics card (load, memory), Connection.
 
-Without AI voices the panel is as it was, one buffer and 2 × 2 metrics; the
-tracks of a file with several come above the metrics.
+Without AI voices the panel is as it was, one buffer and the picture's choices;
+the tracks of a file with several come above the metrics.
 
-- A phrase is a mark as long as it is spoken: grey while the original plays,
-  outlined once made, filled once in the browser. Subtitles are thinner marks.
-  Where the server can't say when people speak (balance alone, an older
-  server), one mark from where it starts to how far it is ready.
-- With nothing asked of AI, nobody listened yet: a thin line.
+- A pill is as long as the phrase: grey while the original plays, outlined once
+  made, filled once in the browser. Where the server can't say when people
+  speak (balance alone, an older server), one pill from where it starts to how
+  far it is ready.
+- With nothing asked of AI, nobody listened yet: "Original voices".
 - The video's own choices are segments while there are two at most with short
   names, else one select.
+- Subtitles as spoken carry the name of the language once it is heard.
 - The balance fills from its middle, says its value, and has a Reset.
 
 ## The verdict

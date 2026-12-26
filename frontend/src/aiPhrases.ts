@@ -1,8 +1,8 @@
 import type { Phrase, VoicesState } from './api'
 import type { Poured } from './aiHill'
 
-// The Playback panel's voices and subtitles lanes (docs/SPEC-playback-score.md):
-// one mark a phrase, on the hill's 30 seconds.
+// What is said, under the Playback panel's hill (docs/SPEC-playback-faces.md):
+// one mark a phrase, on its 30 seconds.
 
 const part = (x: number) => Math.max(0, Math.min(1, x))
 
