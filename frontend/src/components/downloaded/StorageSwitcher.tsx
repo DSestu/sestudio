@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import type { StorageInfo } from '../../api'
-import { useDownloadedChecking, useDownloadedLibrary } from '../../downloadedLibrary'
+import { fmtSize, useDownloadedChecking, useDownloadedLibrary } from '../../downloadedLibrary'
 import { splitPrivate } from '../../privateLists'
 import { UnlockedLabel } from '../private/LockButton'
 import {
@@ -69,13 +69,15 @@ export default function StorageSwitcher() {
     <details ref={menu} className="dropdown w-full md:w-auto">
       <summary
         className={`flex items-center gap-2 h-9 px-3 rounded-field bg-base-100/70 border border-primary/25 hover:border-primary/50 cursor-pointer list-none text-sm min-w-0 w-full md:w-auto md:max-w-md`}
-        aria-label={`Storage: ${current?.label ?? 'All storages'}`}
       >
+        <span className="sr-only">Storage: </span>
         <StorageGlyph storage={current} />
         <span className="font-medium whitespace-nowrap">{current?.label ?? 'All storages'}</span>
         {current?.state === 'offline' && <span className="text-error text-xs whitespace-nowrap">offline</span>}
         {current && (
-          <span className="font-mono text-xs text-base-content/50 truncate min-w-0">{whereOf(current)}</span>
+          current.usage && current.state !== 'offline'
+            ? <span className="text-xs text-base-content/60 whitespace-nowrap tabular-nums">{fmtSize(current.usage.free)} free</span>
+            : <span className="font-mono text-xs text-base-content/50 truncate min-w-0">{whereOf(current)}</span>
         )}
         <svg className="w-3 h-3 ml-auto shrink-0 opacity-60" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
           <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />

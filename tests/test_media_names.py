@@ -253,3 +253,21 @@ def test_a_large_library_is_read_fast():
     start = time.perf_counter()
     arrange(files)
     assert time.perf_counter() - start < 3
+
+
+def test_an_answer_is_kept_for_the_folder_that_holds_nothing_else():
+    from sestudio.media_names import places
+
+    show = {"TV/Show/S1/1.mkv", "TV/Show/S1/2.mkv", "TV/Show/S2/1.mkv"}
+    others = {"TV/Else/1.mkv", "film.mkv"}
+    assert places(show, show | others) == {"TV/Show/"}
+    # Never the folder above it, even when the show is all there is in it.
+    assert places(show, show) == {"TV/Show/"}
+    # A show's only season says it for the seasons to come.
+    one = {"TV/Show/Season 1/1.mkv", "TV/Show/Season 1/2.mkv"}
+    assert places(one, one | others) == {"TV/Show/"}
+    # Among other files, each file for itself; what is whole, as a folder.
+    mixed = {"Mix/a.mkv", "Mix/b.mkv", "Mix/In/c.mkv"}
+    assert places(mixed, mixed | {"Mix/z.mkv"}) == {"Mix/a.mkv", "Mix/b.mkv", "Mix/In/"}
+    assert places({"A 1/x.mkv", "A 2/x.mkv"}, others) == {"A 1/", "A 2/"}
+    assert places({"Alone/x.mkv"}, {"Alone/x.mkv"}) == {"Alone/x.mkv"}

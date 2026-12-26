@@ -83,7 +83,7 @@ export default function NowStrip({ lastVisit, jobs, lang, onOpen, onNavigate, on
           act: () => onOpenDownloaded(item.title, item.file),
         }
       case 'failed': {
-        // shortcut: no retry endpoint for a job; the queue is where to redo it.
+        // Media's downloads say why it failed, and can retry it.
         const open = () => onNavigate('media', { tab: 'queue' })
         return { thumb: alertIcon('text-error'), open, action: 'View', act: open }
       }

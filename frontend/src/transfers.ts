@@ -70,6 +70,9 @@ export function titleEntries(files: DownloadedFile[]): TransferEntry[] {
 export const writable = (s: StorageInfo) =>
   (s.kind === 'folder' || s.kind === 'bridged' || NETWORK_KINDS.includes(s.kind)) && !readOnly(s)
 
+/** Files can be deleted from it here: not from another sestudio, however it is reached. */
+export const deletable = (s: StorageInfo | undefined) => Boolean(s && (s.kind === 'folder' || NETWORK_KINDS.includes(s.kind)))
+
 /** Files are only read from it: a media server, here or through a bridge (SPEC-storage §11, M5). */
 export const readOnly = (s: StorageInfo) => s.kind === 'upnp' || (s.kind === 'bridged' && s.proto === 'upnp')
 

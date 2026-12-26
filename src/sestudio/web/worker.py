@@ -96,6 +96,11 @@ class DownloadJob:
     improve: Improve | None = None
     # Its AI voices and subtitles are made once it is here.
     prepare: Prepare | None = None
+    # What was asked for, to ask again when it failed (a DownloadSpec).
+    spec: Any = None
+    # The folder it is kept in, as the listing's keys begin: "", "Show/S01/" or
+    # "nas:Show/". None for a file staged for a device.
+    kept_in: str | None = None
 
     @property
     def log_name(self) -> str:
@@ -260,11 +265,16 @@ class JobStore:
         self._pool.shutdown(wait=False, cancel_futures=True)
         self._improver.shutdown(wait=False, cancel_futures=True)
 
-    def clear_terminal(self) -> int:
-        """Remove done/failed/cancelled jobs from the store. Returns count removed."""
+    def clear_terminal(self, only: str | None = None) -> int:
+        """Remove done/failed/cancelled jobs from the store, or the one named *only*.
+        Returns count removed."""
         terminal = {"done", "failed", "cancelled"}
         with self._lock:
-            to_remove = [jid for jid, j in self._jobs.items() if j.status in terminal]
+            to_remove = [
+                jid
+                for jid, j in self._jobs.items()
+                if j.status in terminal and only in (None, jid)
+            ]
             for jid in to_remove:
                 job = self._jobs[jid]
                 # Device-bound files live in a temp dir purely to be served to
