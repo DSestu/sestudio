@@ -63,6 +63,17 @@ class StateRequest(BaseModel):
     have: str = ""
 
 
+class WakeRequest(BaseModel):
+    #: As in :class:`StateRequest`.
+    ask: str
+
+
+@router.post("/voices/wake", status_code=204)
+def wake(body: WakeRequest) -> None:
+    """A page with a video that asks this is open: what makes it loads meanwhile."""
+    voices.wake(Ask.read(body.ask))
+
+
 def _base(source: str) -> str:
     parsed = urllib.parse.urlparse(source)
     return f"{parsed.scheme}://{parsed.netloc}"
@@ -161,7 +172,12 @@ async def voices_state(body: StateRequest, request: Request) -> dict[str, Any]:
         for said in state["speech"]:
             said["a"] = round(said["a"] - at + body.position, 1)
             said["b"] = round(said["b"] - at + body.position, 1)
-        return {**state, "live": True, "crowded": engine.ENGINE.crowded}
+        return {
+            **state,
+            "live": True,
+            "crowded": engine.ENGINE.crowded,
+            "loading": engine.ENGINE.loading,
+        }
 
     def look() -> dict[str, Any]:
         if (live := look_live()) is not None:
@@ -177,6 +193,7 @@ async def voices_state(body: StateRequest, request: Request) -> dict[str, Any]:
         state = sound.state(take, ask, body.position)
         #: Other programs hold the graphics card's memory: slower.
         state["crowded"] = engine.ENGINE.crowded
+        state["loading"] = engine.ENGINE.loading
         # Both at work, and one of them too slow: the user says which goes.
         if body.live == "dlna":  # which says nothing of how fast it draws
             drawn = 1.0 if tv_pipe.tv_draws[0] else None

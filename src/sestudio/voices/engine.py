@@ -87,11 +87,16 @@ _MODELS: list[tuple[str, str, str, tuple[str, ...]]] = [
 SIZE_GB = 25
 #: GPU memory a card must have: the voice and the listener alone hold 13 GB.
 NEEDS_GB = 15
-#: Seconds unused after which the process is stopped, and the memory it holds
-#: given back to games and AI frames.
+#: And what must be free for the voices to be loaded without anybody waiting.
+ROOM_GB = 13.5
+#: Seconds unused after which the process is stopped, or its models moved to the
+#: computer's memory (``ai_voices_ready``), and the card's given back to games
+#: and AI frames.
 IDLE = 300.0
 
 WORKER = Path(__file__).with_name("worker.py")
+#: All of its models, in the order a video needs them.
+PARTS = ["separate", "listen", "translate", "speak"]
 
 _BUSY = ("runtime", "models", "test")
 #: As ``interpolate._setup``: "idle", one of :data:`_BUSY`, "ready" or "failed".
@@ -164,6 +169,42 @@ def refused() -> str | None:
 
 def installed() -> bool:
     return (home() / ".complete").is_file()
+
+
+def kept_ready() -> bool:
+    """Whether its models are never dropped, only moved off the card."""
+    cfg = load_config()
+    return cfg.ai_voices_ready and wanted(cfg)
+
+
+_readying = threading.Lock()
+
+
+def keep_ready() -> None:
+    """Load the models in the background and park them, now and whenever the
+    process is gone, for as long as the settings say so."""
+
+    def work() -> None:
+        if not _readying.acquire(False):
+            return
+        try:
+            while kept_ready():
+                wait = 60.0
+                # Never at the cost of a game: it is tried again later.
+                if not ENGINE.running() and available() and (free() or 0) >= ROOM_GB:
+                    try:
+                        ENGINE.ask("warm", parts=PARTS)
+                        ENGINE.loading = False
+                        ENGINE.let_go()
+                    except EngineError as exc:
+                        logger.warning("AI voices could not be made ready: %s", exc)
+                        wait = 900.0
+                time.sleep(wait)
+        finally:
+            _readying.release()
+
+    if kept_ready():
+        threading.Thread(target=work, name="voices-ready", daemon=True).start()
 
 
 def info() -> dict[str, Any]:
@@ -311,7 +352,7 @@ def _install() -> None:
         # A first run fetches the separator's weights, compiles the voice and
         # says whether any of it works here.
         _setup.update(step="test", progress=None)
-        ENGINE.ask("warm", parts=["separate", "listen", "translate", "speak"])
+        ENGINE.ask("warm", parts=PARTS)
         (home() / ".complete").write_text("", encoding="utf-8")
         _setup.update(step="ready", progress=None)
     except Exception as exc:  # noqa: BLE001 — shown in the settings, not raised in a thread
@@ -355,6 +396,13 @@ class Engine:
         self._used = 0.0
         #: Whether the graphics card had no room for all of it.
         self.crowded = False
+        #: Whether its models wait in the computer's memory, off the card.
+        self.parked = False
+        #: Whether they are loaded for the first time, which takes a minute.
+        self.loading = False
+        #: Whether it has said nothing yet since its models came back to the card.
+        self._back = False
+        self._waking = threading.Lock()
         atexit.register(self.stop)
 
     def running(self) -> bool:
@@ -368,6 +416,7 @@ class Engine:
 
         # Its session holds gigabytes, and is made again when next asked for.
         interpolate.release()
+        self.parked, self.loading = False, True
         work = home() / "work"
         work.mkdir(parents=True, exist_ok=True)
         log = (home() / "worker.log").open("wb")
@@ -389,43 +438,97 @@ class Engine:
         return self._proc
 
     def _reap(self, proc: subprocess.Popen[bytes]) -> None:
-        """Stop *proc* once nobody has asked anything of it for :data:`IDLE`."""
+        """Have *proc* leave the card once nobody has asked anything of it for
+        :data:`IDLE`."""
         while proc.poll() is None:
             time.sleep(5)
-            if time.monotonic() - self._used > IDLE and self._lock.acquire(False):
-                try:
-                    if self._proc is proc:
-                        self._kill()
-                finally:
-                    self._lock.release()
+            if time.monotonic() - self._used > IDLE and self._proc is proc:
+                self.let_go()
+
+    def let_go(self) -> None:
+        """Give the card back: the models wait in the computer's memory if they
+        are to be kept ready, or go. Not in the middle of a request."""
+        if not self._lock.acquire(False):
+            return
+        try:
+            if not kept_ready():
+                self._kill()
+            elif self.running() and not self.parked:
+                self._ask("park")
+                self.parked = True
+        except EngineError as exc:
+            logger.warning("AI voices could not be kept ready: %s", exc)
+            self._kill()
+        finally:
+            self._lock.release()
+
+    def wake(self, parts: list[str]) -> None:
+        """Have *parts* of it at work soon: somebody is about to play a video that
+        needs them. Returns at once."""
+
+        def work() -> None:
+            if not self._waking.acquire(False):
+                return
+            try:
+                if self.running() and not self.parked:
+                    return
+                for part in parts:
+                    self.ask("warm", parts=[part])
+                    time.sleep(0.05)  # who waits for a span goes first
+                self.loading = False
+            except EngineError as exc:  # said to the player when it asks
+                logger.warning("AI voices: %s", exc)
+            finally:
+                self._waking.release()
+
+        threading.Thread(target=work, name="voices-wake", daemon=True).start()
 
     def ask(self, op: str, **said: Any) -> dict[str, Any]:
         """One request, waited on; requests go one after another."""
         with self._lock:
-            self._used = time.monotonic() + 3600  # not idle while it works
+            if self.parked:
+                from sestudio import interpolate
+
+                interpolate.release()
+                self.parked, self._back = False, True
             try:
-                proc = self._proc if self.running() else self._start()
-                assert proc is not None and proc.stdin and proc.stdout
-                proc.stdin.write(json.dumps({"op": op, **said}).encode() + b"\n")
-                proc.stdin.flush()
-                answer = proc.stdout.readline()
-                if not answer:
+                found = self._ask(op, **said)
+            except EngineError:
+                if self._back:  # they did not come back well: loaded afresh
                     self._kill()
-                    raise EngineError("the AI voices process stopped")
-                found = json.loads(answer)
-            except (OSError, ValueError) as exc:
+                raise
+            if op == "say":
+                self._back = False
+        if "crowded" in found:
+            self.crowded = found["crowded"]
+        if op == "say":  # the last to load
+            self.loading = False
+        return found
+
+    def _ask(self, op: str, **said: Any) -> dict[str, Any]:
+        self._used = time.monotonic() + 3600  # not idle while it works
+        try:
+            proc = self._proc if self.running() else self._start()
+            assert proc is not None and proc.stdin and proc.stdout
+            proc.stdin.write(json.dumps({"op": op, **said}).encode() + b"\n")
+            proc.stdin.flush()
+            answer = proc.stdout.readline()
+            if not answer:
                 self._kill()
-                raise EngineError(str(exc)) from exc
-            finally:
-                self._used = time.monotonic()
+                raise EngineError("the AI voices process stopped")
+            found = json.loads(answer)
+        except (OSError, ValueError) as exc:
+            self._kill()
+            raise EngineError(str(exc)) from exc
+        finally:
+            self._used = time.monotonic()
         if "error" in found:
             raise EngineError(found["error"])
-        if "crowded" in found["ok"]:
-            self.crowded = found["ok"]["crowded"]
         return found["ok"]
 
     def _kill(self) -> None:
         proc, self._proc = self._proc, None
+        self.parked = self.loading = self._back = False
         if proc is None:
             return
         # Its input closed, it stops the translator it started, then itself.

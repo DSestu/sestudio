@@ -63,6 +63,7 @@ class SettingsBody(BaseModel):
     ai_subtitles: bool | None = None
     ai_balance: bool | None = None
     ai_prepare_new: bool | None = None
+    ai_voices_ready: bool | None = None
     ai_prompts: dict[str, str] | None = None
     ytmusic_cookies: str | None = None
     twitch_auth_token: str | None = None
@@ -146,6 +147,7 @@ async def put_settings(body: SettingsBody, request: Request) -> dict[str, Any]:
     if body.ai_dubbing or body.ai_subtitles or body.ai_balance:
         # The first of them switched on fetches what all of them need.
         await asyncio.to_thread(voices_engine.setup_if_needed)
+    voices_engine.keep_ready()
     if changed := {k for k, _ in before.items() ^ cfg.ai_prompts.items()}:
         await asyncio.to_thread(voices_sound.reword, changed)
     for source, latest in pulls:
@@ -239,7 +241,9 @@ def _apply_settings(cfg, body: SettingsBody, request: Request, pulls: list) -> N
         cfg.allow_file_deletion = body.allow_file_deletion
     if body.frame_interpolation is not None:
         cfg.frame_interpolation = body.frame_interpolation
-    for name in ("ai_dubbing", "ai_subtitles", "ai_balance", "ai_prepare_new"):
+    for name in (
+        "ai_dubbing", "ai_subtitles", "ai_balance", "ai_prepare_new", "ai_voices_ready",
+    ):  # fmt: skip
         if (on := getattr(body, name)) is not None:
             setattr(cfg, name, on)
     for key, text in (body.ai_prompts or {}).items():

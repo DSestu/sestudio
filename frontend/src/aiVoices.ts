@@ -206,7 +206,7 @@ export function voicesLine(ask: VoicesAsk, state: VoicesState | null, at: number
     case 'done': return `${what} ready to the end.`
     case 'coming': return state.live
       ? `${what} on ${their} way. Live plays 30 s late from now on, the time they take.`
-      : `${what} on ${their} way.${plays}${busy}`
+      : `${what} on ${their} way${state.loading ? ': the AI is loading, which takes about a minute' : ''}.${plays}${busy}`
     case 'wait': return `${what} in about ${Math.ceil(state.starts!)} s.${plays}`
     case 'behind': return `${what} fell behind${speed}.${ask.dub ? ' Original voices until they catch up.' : ''}${busy}`
     case 'on': return state.live ? `${what} on, 30 s behind the live${speed}.` : `${what} ready up to ${fmtTime(state.until!)}${speed}.`
@@ -224,7 +224,7 @@ export function voicesSay(ask: VoicesAsk, state: VoicesState | null, at: number)
     case 'setup': return { tone: 'ai', title: 'AI voices are being installed', line: `${state!.setup!.progress != null ? `${Math.round(state!.setup!.progress * 100)}%. ` : ''}${until}` }
     case 'error': return { tone: 'warn', title: `${what} stopped`, line: state!.error! }
     case 'plain': return { tone: 'warn', title: `${what} loaded too slowly`, line: 'The original plays. Trying again by itself.' }
-    case 'coming': return { tone: 'ai', title: `${what} start${s} soon`, line: state!.live ? 'Live plays 30 s late from now on, the time they take.' : until }
+    case 'coming': return { tone: 'ai', title: state!.loading ? 'The AI voices are loading' : `${what} start${s} soon`, line: state!.loading ? `About a minute. ${until}` : state!.live ? 'Live plays 30 s late from now on, the time they take.' : until }
     case 'wait': return { tone: 'ai', title: `${what} start${s} in ${Math.ceil(state!.starts!)} s`, line: until }
     case 'behind': return {
       tone: 'warn', behind: true, title: `${what} fell behind`,

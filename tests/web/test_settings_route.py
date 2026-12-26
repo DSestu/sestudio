@@ -142,6 +142,12 @@ def test_ai_voices_are_opt_in_and_set_up_by_the_first(client, monkeypatch, name)
     assert started == [False, True]
 
 
+def test_ai_voices_are_kept_ready_only_when_told_to(client):
+    assert client.get("/api/settings").json()["ai_voices_ready"] is False
+    client.put("/api/settings", json={"ai_voices_ready": True})
+    assert client.get("/api/settings").json()["ai_voices_ready"] is True
+
+
 def test_ai_prompts_change_one_by_one_and_go_back_to_the_default(client, monkeypatch):
     from sestudio.config import AI_PROMPTS, load_config
     from sestudio.voices import sound

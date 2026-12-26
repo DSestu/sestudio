@@ -130,6 +130,26 @@ def test_live_lines_come_before_voices_and_late_spans_are_left(take, monkeypatch
     assert not any(s.said for s in take.spans)
 
 
+def test_the_speed_told_counts_all_the_work_and_not_the_models_loading(
+    take, monkeypatch
+):
+    clock, ask = [0.0], engine.ENGINE.ask
+    monkeypatch.setattr(sound.time, "monotonic", lambda: clock[0])
+
+    def slow(op, **said):
+        found = ask(op, **said)
+        clock[0] += {"span": 34.0, "say": 32.0}[op]
+        return {**found, "loading": 30.0}
+
+    monkeypatch.setattr(engine.ENGINE, "ask", slow)
+    monkeypatch.setattr(sound, "_rate", [0.6])
+    while not any(s.said for s in take.spans):
+        sound.step(take, Ask("fr"), 0.0)
+    made = next(s for s in take.spans if s.said)
+    assert sound.SPEED["k"] == pytest.approx((made.b - made.a) / 6)
+    assert sound._rate[0] < 1  # or what is near is taken for out of reach
+
+
 def test_a_language_asked_later_is_translated_not_heard_again(take):
     finish(take, Ask(subs="fr"))
     before = [(s.a, s.b) for s in take.spans]

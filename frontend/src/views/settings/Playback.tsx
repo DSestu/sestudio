@@ -232,6 +232,13 @@ function VoicesSection({ settings, onUpdate }: SettingsProps) {
         disabled={!settings.ai_dubbing && !settings.ai_prepare_new}
         onChange={ai_prepare_new => flip({ ai_prepare_new })}
       />
+      <ToggleRow
+        label="Keep AI voices ready"
+        help="A dub starts in seconds, for about 12 GB of the server's memory all the time. Off, they load when you open a video, which takes about a minute"
+        checked={settings.ai_voices_ready === true}
+        disabled={!on && !settings.ai_voices_ready}
+        onChange={ai_voices_ready => flip({ ai_voices_ready })}
+      />
       {setup && (
         <SettingRow
           label="Engine"

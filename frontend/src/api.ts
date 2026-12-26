@@ -108,6 +108,8 @@ export interface AppSettings {
   ai_subtitles?: boolean
   ai_balance?: boolean
   ai_prepare_new?: boolean
+  /** Its models wait in the server's memory, for a dub to start in seconds. */
+  ai_voices_ready?: boolean
   /** What the models are told, by "voice-fr", "into-fr"…: how each dub speaks,
    *  and what is translated into. Sent back with the ones that change. */
   ai_prompts?: Record<string, string>
@@ -785,6 +787,8 @@ export interface VoicesState {
   error?: string | null
   /** Other programs hold the graphics card's memory, which slows them. */
   crowded?: boolean
+  /** The models load, which takes a minute: nothing is made meanwhile. */
+  loading?: boolean
   /** The graphics card cannot make them and AI frames at once. */
   clash?: boolean
   /** A live stream: played half a minute behind, for them to be made. */
@@ -876,6 +880,15 @@ export async function voicesState(ask: object): Promise<unknown> {
   } catch {
     return null
   }
+}
+
+/** A video that asks this is open: what makes it loads before it plays. */
+export function wakeVoices(ask: string): void {
+  void fetch(`${BASE}/voices/wake`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ask }),
+  }).catch(() => {})
 }
 
 /** What a video can be played at. */

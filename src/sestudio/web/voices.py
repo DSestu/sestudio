@@ -57,6 +57,19 @@ def allowed(ask: Ask | None, reading: bool = False) -> Ask | None:
     return left if left.sounds or left.subs else None
 
 
+def wake(ask: Ask | None) -> None:
+    """Have what *ask* needs load: the video is open, and about to play."""
+    if (ask := allowed(ask)) is None:
+        return
+    needs = {
+        "separate": True,
+        "listen": ask.text,
+        "translate": ask.to,
+        "speak": ask.voice,
+    }
+    engine.ENGINE.wake([part for part in engine.PARTS if needs[part]])
+
+
 def preference(series: str) -> str:
     """The preference a series' choice of AI voices is kept under: the same as
     the page makes (``voicesPreference``)."""
@@ -542,8 +555,6 @@ PARTS: dict[str, Ask] = {
     "subs_en": Ask(subs="en"),
     "apart": Ask(balance=100),
 }
-#: GB of the card the voices hold: less left, and Windows makes all of it crawl.
-_ROOM = 13.5
 
 
 def preparable(parts: Iterable[str] = tuple(PARTS)) -> list[Ask]:
@@ -578,12 +589,12 @@ class Room:
         free = engine.free()
         if free is None:
             return True
-        if not engine.ENGINE.running():
-            self._left, self._ok = None, free >= _ROOM
+        if not engine.ENGINE.running() or engine.ENGINE.parked:
+            self._left, self._ok = None, free >= engine.ROOM_GB
         elif self._left is None:
             self._left = free  # with all of it loaded
         elif free < self._left - 1.5:
             # Another program came for it, and has it as soon as this lets go.
-            engine.ENGINE.stop()
+            engine.ENGINE.let_go()
             self._left, self._ok = None, False
         return self._ok

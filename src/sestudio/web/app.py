@@ -161,6 +161,7 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     if os.environ.get("SESTUDIO_AI_WARMUP") == "1":
         # Fetches and times it in the background, instead of when a video first asks.
         interpolate.status()
+    voices_engine.keep_ready()
     try:
         await asyncio.to_thread(music_playlists.migrate_mixes)
     except Exception:  # the old mixes stay in their table and are retried next start

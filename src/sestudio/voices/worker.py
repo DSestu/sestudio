@@ -19,6 +19,8 @@ from __future__ import annotations
 import argparse
 import contextlib
 import difflib
+import functools
+import gc
 import hashlib
 import itertools
 import json
@@ -31,7 +33,7 @@ import threading
 import time
 import traceback
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -67,6 +69,10 @@ TRANSLATOR_LAYERS = 33
 
 A: argparse.Namespace
 _models: dict[str, Any] = {}
+#: Seconds spent loading since the last answer, which are not how fast it works.
+_loading = [0.0]
+#: Whether the models wait in the computer's memory, off the graphics card.
+_parked = [False]
 
 
 def bare(text: str) -> str:
@@ -95,6 +101,21 @@ def resample(x: np.ndarray, rate: int, to: int) -> np.ndarray:
 # --- the models, each loaded on first use ---------------------------------------
 
 
+def loads(load: Callable[[], Any]) -> Callable[[], Any]:
+    """*load*, the time it takes counted in :data:`_loading`."""
+
+    @functools.wraps(load)
+    def timed() -> Any:
+        began = time.monotonic()
+        try:
+            return load()
+        finally:
+            _loading[0] += time.monotonic() - began
+
+    return timed
+
+
+@loads
 def separator() -> Any:
     if "separate" not in _models:
         os.environ["TORCH_HOME"] = str(A.models / "torch")
@@ -104,6 +125,7 @@ def separator() -> Any:
     return _models["separate"]
 
 
+@loads
 def vad() -> Any:
     if "vad" not in _models:
         from silero_vad import load_silero_vad
@@ -112,6 +134,7 @@ def vad() -> Any:
     return _models["vad"]
 
 
+@loads
 def speaker() -> Any:
     if "speaker" not in _models:
         from speechbrain.inference.speaker import EncoderClassifier
@@ -125,6 +148,7 @@ def speaker() -> Any:
     return _models["speaker"]
 
 
+@loads
 def listener() -> Any:
     if "listen" not in _models:
         import torch
@@ -141,6 +165,7 @@ def listener() -> Any:
     return _models["listen"]
 
 
+@loads
 def voice() -> Any:
     if "speak" not in _models:
         from voxcpm import VoxCPM
@@ -161,11 +186,38 @@ def free_memory() -> float:
     return int(out.split()[0]) / 1024
 
 
+def room() -> int:
+    """How many layers of the translator the card has room for, beside the rest."""
+    import torch
+
+    held = torch.cuda.memory_reserved() / 2**30  # by the models here
+    if "llama" in _models:
+        held += TRANSLATOR_NEED * min(1, A.layers / TRANSLATOR_LAYERS)
+    spare = (free_memory() + held - VOICES_NEED) / TRANSLATOR_NEED
+    return 99 if spare >= 1 else max(0, int(spare * TRANSLATOR_LAYERS))
+
+
+def stop_translator() -> None:
+    if "llama" in _models:
+        _models["llama"].kill()
+    for left in ("llama", "llama at", "translate"):
+        _models.pop(left, None)
+
+
 def start_translator() -> None:
     """Have the translator load, a llama.cpp server: beside the models here, as
-    it is a process of its own."""
+    it is a process of its own. One that did not fit on the card is moved there
+    once it does: on the processor it takes most of the time of a span."""
     if "llama" in _models:
-        return
+        if A.layers >= 99 or time.monotonic() < _models["look again"]:
+            return
+        _models["look again"] = time.monotonic() + 15
+        if room() < 99:
+            return
+        stop_translator()
+    A.layers = room()
+    print(f"translator layers on the GPU: {A.layers}", file=sys.stderr, flush=True)
+    _models["look again"] = time.monotonic() + 15
     with __import__("socket").socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
@@ -181,6 +233,7 @@ def start_translator() -> None:
     _models["llama at"] = f"http://127.0.0.1:{port}"
 
 
+@loads
 def translator() -> str:
     """The address of the translator, once it answers."""
     if "translate" not in _models:
@@ -193,11 +246,54 @@ def translator() -> str:
                 break
             except OSError as exc:
                 if time.time() > until or _models["llama"].poll() is not None:
-                    _models.pop("llama").kill()  # another is started next time
+                    stop_translator()  # another is started next time
                     raise RuntimeError("the translator did not start") from exc
                 time.sleep(0.3)
         _models["translate"] = url
     return _models["translate"]
+
+
+def move(to: str) -> None:
+    """Every model here, to the card ("cuda") or the computer's memory ("cpu")."""
+    import torch
+
+    if to == "cpu":
+        # What the compiled voice recorded on the card, at addresses given back:
+        # recorded again as it next speaks, the compiled code stays.
+        from torch._inductor.cudagraph_trees import reset_cudagraph_trees
+
+        reset_cudagraph_trees()
+    if "separate" in _models:
+        _models["separate"].to(to)
+    if "speaker" in _models:
+        _models["speaker"].mods.to(to)
+    if "listen" in _models:
+        _models["listen"].model.to(to)
+        _models["listen"].forced_aligner.model.to(to)
+    if "speak" in _models:
+        speaks = _models["speak"].tts_model
+        speaks.to(to)
+        for part in (speaks.base_lm, speaks.residual_lm):
+            part.kv_cache.kv_cache = part.kv_cache.kv_cache.to(to)
+    gc.collect()
+    torch.cuda.empty_cache()
+
+
+def park() -> dict[str, Any]:
+    """Give the card back, the models kept in the computer's memory: they are at
+    work again in seconds, where loading and compiling them takes a minute."""
+    if not _parked[0]:
+        stop_translator()
+        move("cpu")
+        _parked[0] = True
+    return {}
+
+
+@loads
+def unpark() -> None:
+    if _parked[0]:
+        move("cuda")
+        _parked[0] = False
 
 
 def print_of(clip: np.ndarray) -> np.ndarray:
@@ -950,6 +1046,8 @@ def span(
     return {
         "to": round(at + end, 4),
         "language": cues_in or known.language,
+        # The translator did not fit on the graphics card beside the rest.
+        "crowded": bool(to) and A.layers < 99,
         "lines": [
             {
                 "a": round(at + x["a"], 2),
@@ -1030,8 +1128,7 @@ def warm(parts: list[str]) -> dict[str, Any]:
             for text in ("Hello, how are you today?", "Good morning."):
                 who.say(text)
         took[part] = round(time.time() - clock, 1)
-    # The translator did not fit on the graphics card beside the rest.
-    return {"took": took, "crowded": A.layers < 99}
+    return {"took": took, "crowded": "llama" in _models and A.layers < 99}
 
 
 def forget(media: str) -> dict[str, Any]:
@@ -1045,6 +1142,7 @@ OPS = {
     "translate": translate_lines,
     "warm": warm,
     "forget": forget,
+    "park": park,
 }
 
 
@@ -1060,8 +1158,7 @@ def requests() -> Iterator[bytes]:
     def listen() -> None:
         for raw in server:
             asked.put(raw)
-        if "llama" in _models:
-            _models["llama"].kill()
+        stop_translator()
         os._exit(0)
 
     threading.Thread(target=listen, daemon=True).start()
@@ -1076,10 +1173,7 @@ def main() -> None:
     parser.add_argument("--llama", type=Path, required=True)
     parser.add_argument("--work", type=Path, required=True)
     A = parser.parse_args()
-    # Settled before anything is loaded, by what other programs left.
-    spare = (free_memory() - VOICES_NEED) / TRANSLATOR_NEED
-    A.layers = 99 if spare >= 1 else max(0, int(spare * TRANSLATOR_LAYERS))
-    print(f"translator layers on the GPU: {A.layers}", file=sys.stderr, flush=True)
+    A.layers = 0
     # Libraries print where they like: answers go to the real stdout, and what
     # they print to the log.
     answers = os.fdopen(os.dup(1), "w", encoding="utf-8", buffering=1)
@@ -1087,8 +1181,14 @@ def main() -> None:
     try:
         for raw in requests():
             request = json.loads(raw)
+            _loading[0] = 0.0
             try:
-                found = OPS[request.pop("op")](**request)
+                op = request.pop("op")
+                if op not in ("park", "forget"):
+                    unpark()
+                found = OPS[op](**request)
+                if _loading[0] > 0.1:
+                    found["loading"] = round(_loading[0], 1)
                 answers.write(json.dumps({"ok": found}) + "\n")
             except Exception as exc:  # noqa: BLE001 — said to the server, which goes on
                 traceback.print_exc()
@@ -1096,8 +1196,7 @@ def main() -> None:
                     json.dumps({"error": f"{type(exc).__name__}: {exc}"}) + "\n"
                 )
     finally:
-        if "llama" in _models:
-            _models["llama"].kill()
+        stop_translator()
 
 
 if __name__ == "__main__":
