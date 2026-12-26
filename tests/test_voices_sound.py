@@ -352,8 +352,9 @@ class Tv:
 
 @pytest.fixture
 def unmade(monkeypatch):
-    """Nothing is made but by the test itself."""
-    monkeypatch.setattr(sound, "want", lambda *_a, **_k: None)
+    """Nothing is made but by the test itself, and no TV goes on asking after it:
+    a video being prepared would wait for whoever watches."""
+    monkeypatch.setattr(ForTv, "_ask_on", lambda self: None)
 
 
 def test_a_tv_waits_for_the_dub_while_it_has_enough_to_play(take, unmade):
@@ -399,8 +400,6 @@ def test_a_tv_s_stream_starts_again_with_the_next_lines(take, unmade):
     whole = ForTv(take, ask, 0.0, lambda: 0.0)
     assert whole.until == pytest.approx(SECONDS)
     assert not whole.stale(SECONDS) and not whole.waits(SECONDS, 30)
-    for run in (before, after, whole):
-        run.stop()  # or it goes on saying that somebody watches
 
 
 def test_a_segment_is_waited_for_only_when_it_is_almost_ready(take, monkeypatch):
