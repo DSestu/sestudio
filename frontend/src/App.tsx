@@ -49,21 +49,12 @@ import { listenTo, useListening, useShownHere } from './listenPlayer'
 import ListenBar from './components/media/listen/ListenBar'
 import ListenView from './views/ListenView'
 import { rememberPages } from './titlePages'
-
-type WatchFields = Record<string, string | number | undefined>
+import { isNewOpening, playerAfter, type WatchRecord } from './watchOpen'
 
 /** A show's seasons are separate pages but one title: the view is keyed by the
  *  title, so moving between its seasons keeps the page (and the player) mounted. */
-function titleKey(rec: WatchFields): string {
+function titleKey(rec: WatchRecord): string {
   return `${rec.src ?? 'fstream'}|${rec.t}`
-}
-
-/** Field-by-field equality for the open-watch record. */
-function sameWatch(a: WatchFields | null, b: WatchFields): boolean {
-  if (!a) return false
-  const keys = new Set([...Object.keys(a), ...Object.keys(b)])
-  for (const key of keys) if (a[key] !== b[key]) return false
-  return true
 }
 
 export default function App() {
@@ -96,7 +87,6 @@ export default function App() {
   // shows, `playingWatch` the one that owns the player. They are the same title
   // unless "play on open" is off, in which case opening a title only browses it
   // and whatever was playing keeps playing until you press play.
-  type WatchRecord = Record<string, string | number | undefined>
   const [browseWatch, setBrowseWatch] = useState<WatchRecord | null>(null)
   const [playingWatch, setPlayingWatch] = useState<WatchRecord | null>(null)
   const [playerNode] = useState(createPortalNode)
@@ -109,16 +99,16 @@ export default function App() {
   // Morph the player between the pane and the mini-player when navigating across
   // the watch boundary (#20). Falls back to an instant switch where View
   // Transitions aren't supported or the user prefers reduced motion.
-  const navigate = useCallback<Navigate>((view, params) => {
+  const navigate = useCallback<Navigate>((view, params, asked) => {
     const crosses = (route.view === 'watch') !== (view === 'watch')
     const startVT = (document as Document & {
       startViewTransition?: (cb: () => void) => unknown
     }).startViewTransition
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (crosses && playingWatch && startVT && !reduce) {
-      startVT.call(document, () => flushSync(() => rawNavigate(view, params)))
+      startVT.call(document, () => flushSync(() => rawNavigate(view, params, asked)))
     } else {
-      rawNavigate(view, params)
+      rawNavigate(view, params, asked)
     }
   }, [route.view, playingWatch, rawNavigate])
 
@@ -158,18 +148,11 @@ export default function App() {
       alt: route.params.get('alt') ?? undefined,
       src: route.params.get('src') ?? undefined,
       altsrc: route.params.get('altsrc') ?? undefined,
+      ask: route.asked ? route.visit : 0,
     }
-    // Every field, not just the URL. Switching source by clicking a language
-    // badge can land on the same page_url with a different lang, and comparing
-    // `u` alone dropped that navigation entirely — the hash changed and the
-    // view did not. Comparing the whole record is also what stops this from
-    // looping, since it only sets state when something actually differs.
-    if (u && !sameWatch(browseWatch, opened)) {
+    if (u && isNewOpening(browseWatch, opened)) {
       setBrowseWatch(opened)
-      // Play on open, but never over something: whatever is already playing
-      // keeps the player until it is closed, and this title is only browsed.
-      // Off, nothing is ever claimed automatically.
-      if (settings.autoplay_on_open !== false && !playingWatch) setPlayingWatch(opened)
+      setPlayingWatch(playerAfter(playingWatch, opened, settings.autoplay_on_open !== false))
     }
   }
 
@@ -457,9 +440,10 @@ export default function App() {
               episode={rec.ep !== undefined ? Number(rec.ep) : undefined}
               file={rec.f ? String(rec.f) : undefined}
               openVersion={rec.v ? String(rec.v) : undefined}
+              ask={Number(rec.ask ?? 0)}
               visible={visible}
               playerNode={owner ? playerNode : null}
-              onRequestPlayback={ep => setPlayingWatch(ep === undefined ? rec : { ...rec, ep })}
+              onRequestPlayback={ep => setPlayingWatch(ep === undefined ? rec : { ...rec, ep, f: undefined })}
               onSwitchSeason={params => {
                 // The record the route derives from these params, so the playing
                 // title follows the move instead of being left on the old season.
@@ -521,7 +505,7 @@ export default function App() {
       {playingWatch && !pipWindow && !(heard && !heard.away) && !(route.view === 'watch' && browsingPlaying) && (
         <MiniPlayer
           node={playerNode}
-          onOpen={() => navigate('watch', playingWatch)}
+          onOpen={() => navigate('watch', { ...playingWatch, ask: undefined }, false)}
           onClose={() => setPlayingWatch(null)}
         />
       )}
