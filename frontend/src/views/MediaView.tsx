@@ -34,6 +34,10 @@ interface Props {
   /** Play a file in its folder, as one season. */
   onPlayFile: (file: DownloadedFile) => void
   onPlayFolder: (storage: string, path: string, shuffle: boolean) => void
+  /** Open an audio file, to listen to it. */
+  onListen: (storage: string, path: string, at?: number) => void
+  /** Files were sent to the queue from here. */
+  onQueued: () => void
 }
 
 /** What there is to watch, and the files it is made of (docs/SPEC-media.md). */
@@ -54,9 +58,9 @@ export default function MediaView({ downloads, onNavigate, canDelete, ...play }:
   }
 
   /** One step on from the sheet, so Back reopens it. */
-  function showInFiles(place: Place) {
+  function showInFiles(place: Place, browsing?: { id: string; path: string }) {
     window.history.replaceState(window.history.state, '', '#/media?tab=watch')
-    window.history.pushState({ __media: place }, '', '#/media?tab=files')
+    window.history.pushState({ __media: place, ...(browsing && { __browse: browsing }) }, '', '#/media?tab=files')
     setAt({ tab: 'files', forDownloads: false })
     window.scrollTo({ top: 0 })
   }

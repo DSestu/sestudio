@@ -182,6 +182,12 @@
 .rib-next > canvas {
   opacity: 0.3;
 }
+/* The last sentence heard, over its folder: in the device's own serif. */
+.listen-said {
+  font-family: ui-serif, 'New York', 'Iowan Old Style', Charter, Georgia, 'Noto Serif', serif;
+  letter-spacing: -0.015em;
+  color: color-mix(in srgb, var(--c) 34%, #fff);
+}
 /* The page takes a very soft glow of the voice that speaks. */
 .listen-page {
   transition: --cur 180ms linear;

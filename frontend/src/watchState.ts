@@ -293,6 +293,8 @@ export interface WatchingItem {
   resume: { number: number; title: string; position: number; duration: number }
   /** True when `resume` is an episode not yet started, rather than a partial one. */
   isNextUp: boolean
+  /** The key of the file to resume, when its progress is kept under one. */
+  file_key?: string
   /** Episodes of this series marked watched, for the "4 of 20 watched" line. */
   watchedCount: number
   /** Season length when known, the denominator of that same line. */
@@ -318,7 +320,8 @@ export interface WatchingItem {
 export function watching(state: Store = view): WatchingItem[] {
   const groups = new Map<string, WatchEntry[]>()
   for (const entry of Object.values(state)) {
-    const key = `${entry.series}|S${entry.season}`
+    // Two folders of audio, or one and a film, can share a name.
+    const key = entry.source === 'listen' ? entry.page_url : `${entry.series}|S${entry.season}`
     const group = groups.get(key)
     if (group) group.push(entry)
     else groups.set(key, [entry])
@@ -338,6 +341,7 @@ export function watching(state: Store = view): WatchingItem[] {
       lang: latest.lang,
       source: latest.source,
       watchedCount: entries.filter(e => e.watched).length,
+      file_key: latest.watched ? undefined : latest.file_key,
       seasonEpisodes: latest.seasonEpisodes,
       updatedAt: latest.updatedAt,
     }

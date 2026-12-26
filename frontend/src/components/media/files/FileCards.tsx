@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { downloadedThumbUrl } from '../../../api'
+import { AI_ICON, TransferIcon } from '../../storage/TransferMenu'
 import { fmtSize } from '../../../downloadedLibrary'
 import { covered } from '../../../covered'
 import { asPosters, clockOf, dayOf, type FileRow, type FileSort } from '../../../mediaFiles'
@@ -191,6 +192,7 @@ function Card({ row, shape, plays, place, of, style, lines, date, share, tick, w
   const entry = row.entry && !row.entry.watched && row.entry.duration > 0 ? row.entry : undefined
   const tile = shape === 'tile'
   const poster = shape === 'poster'
+  const sound = !isFolder && row.copies[0]?.file.kind === 'audio'
   const cover = poster ? row.item?.poster : ''
   const ring = tick ? 'ring-2 ring-primary' : ''
   return (
@@ -208,8 +210,8 @@ function Card({ row, shape, plays, place, of, style, lines, date, share, tick, w
           className={`group/picture relative flex shrink-0 ${tile ? 'mx-2 mt-[19px]' : `w-full overflow-hidden bg-base-300 rounded-box ${ring} ${poster ? 'aspect-[2/3]' : 'aspect-video'}`}`}
           style={tile ? { height: (style.width as number) * SHAPES.tile.tall - 19 } : undefined}
         >
-          {tile ? <Pictures row={row} /> : <Poster url={cover || downloadedThumbUrl(row.copies[0].file.path)} className="h-full w-full" />}
-          {!isFolder && !cover && playing && <Slides path={row.copies[0].file.path} once={!hovered} onOver={() => setRested(true)} cropped={poster} />}
+          {tile ? <Pictures row={row} /> : sound ? <TransferIcon d={AI_ICON} className="m-auto size-10 text-base-content/40" /> : <Poster url={cover || downloadedThumbUrl(row.copies[0].file.path)} className="h-full w-full" />}
+          {!isFolder && !sound && !cover && playing && <Slides path={row.copies[0].file.path} once={!hovered} onOver={() => setRested(true)} cropped={poster} />}
           {!isFolder && (
             <>
               {row.done > 0 && <span className="absolute right-1.5 top-1.5 rounded-full bg-black/70 p-1 text-primary"><WatchedMark /></span>}

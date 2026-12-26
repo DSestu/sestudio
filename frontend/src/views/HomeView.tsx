@@ -31,6 +31,8 @@ import { openWatching, savedItems, type OpenTitle } from '../rowItems'
 import { useWatchers } from '../watchers'
 import { useUpcoming } from '../upcoming'
 import { useWatchState, watching } from '../watchState'
+import { audioFolders, withNextHeard } from '../listen'
+import { useDownloadedLibrary } from '../downloadedLibrary'
 
 /** Rows New episodes shows before deferring to Activity. */
 const FINDINGS_LIMIT = 3
@@ -96,7 +98,8 @@ export default function HomeView({
   const { rows: downloadRows, fill: downloadFill } = useHomeDownloads(jobs, lastVisit)
   const deviceCopies = useDeviceCopies()
 
-  const inProgress = watching(watch)
+  const library = useDownloadedLibrary()
+  const inProgress = withNextHeard(watching(watch), audioFolders(library, watch), watch)
   // Home's posters carry no per-item controls: Home is for launching, the
   // Library is for managing (#26). The version they were saved in rides along.
   const saved = (list: ListName) => {

@@ -7,14 +7,16 @@ import {
   continuing, copyToPlay, count, fileProgressIn, findIn, isWatched, itemsOf, keepOrder, lastLang, timeLeft, topFolders,
   type Continued, type Copy, type FolderCard, type Kind, type MediaItem,
 } from '../../mediaItems'
+import { audioFolders, goingFolders, type AudioFolder } from '../../listen'
 import { SORTS_FOR, defaultSortFor, sortItems, type SortKey } from '../../sortItems'
 import {
   ALL_STORAGES, offlineIds, onStorage, setStorageChoice, sinceLabel, useStorageChoice, useStorages, videoStorages,
 } from '../../storageChoice'
 import { canSendFrom, commonDir, deletable, relOf, type TransferRequest } from '../../transfers'
+import { matchKey } from '../../topMatch'
 import { useFolder } from '../../useFolder'
 import { isReturning, usePlace, type Place } from '../../usePlace'
-import { useWatchState, type WatchEntry } from '../../watchState'
+import { fileKey, useWatchState, type WatchEntry } from '../../watchState'
 import { StorageGlyph } from '../downloaded/StorageSwitcher'
 import EmptyState from '../EmptyState'
 import MediaCard from '../MediaCard'
@@ -26,6 +28,7 @@ import FixTitle from './FixTitle'
 import ContinueCard from './ContinueCard'
 import FolderCards, { FRAMES, FolderMark } from './FolderCards'
 import ItemCard from './ItemCard'
+import { FolderCard as ListenCard, GoOnCard } from './listen/ListenCards'
 import Shelf from './Shelf'
 import TitleSheet from './TitleSheet'
 import WatchFilters from './WatchFilters'
@@ -40,6 +43,7 @@ const SHELVES: { id: Kind; title: string }[] = [
   { id: 'other', title: 'Recordings and other videos' },
 ]
 const VIDEOS = 'videos'
+const LISTEN = 'listen'
 const FOLDERS = 'folders'
 
 interface Filters { storage: string; find: string; fresh: boolean; genres: string[]; sort: SortKey }
@@ -52,10 +56,12 @@ interface Props {
   /** Play a file in its folder, as one season. */
   onPlayFile: (file: DownloadedFile) => void
   onPlayFolder: (storage: string, path: string, shuffle: boolean) => void
+  onListen: (storage: string, path: string, at?: number) => void
+  onQueued: () => void
   /** The setting that allows deleting files is on. */
   canDelete: boolean
   /** Open the Files mode at a place. */
-  onShowInFiles: (place: Place) => void
+  onShowInFiles: (place: Place, browsing?: { id: string; path: string }) => void
 }
 
 /**
@@ -63,7 +69,7 @@ interface Props {
  * there is, on shelves. A private library has its own shelves, made of its frames,
  * and one that is never scanned is walked folder by folder.
  */
-export default function WatchMode({ onPlay, onPlayFile, onPlayFolder, canDelete, onShowInFiles }: Props) {
+export default function WatchMode({ onPlay, onPlayFile, onPlayFolder, onListen, onQueued, canDelete, onShowInFiles }: Props) {
   const everything = useDownloadedLibrary()
   const loaded = useDownloadedLoaded()
   const watched = useWatchState()
@@ -94,14 +100,20 @@ export default function WatchMode({ onPlay, onPlayFile, onPlayFolder, canDelete,
   }
   const items = kept.items
 
+  const audio = useMemo(() => audioFolders(onStorage(everything, choice), watched), [everything, choice, watched])
+  const sought = matchKey(find)
+  const heard = audio.filter(f => !picked.size
+    && !(fresh && f.files.every(x => watched[fileKey(f.storage, x.rel ?? x.path)]?.watched))
+    && (!sought || [f.name, ...f.files.map(x => x.title)].some(n => matchKey(n).includes(sought))))
+
   const passes = (i: MediaItem) => !(fresh && isWatched(i, watched)) && matchesAllGenres(i.genres, picked)
   const shown = items.filter(passes)
   const allGenres = [...new Set(items.flatMap(i => i.genres))].sort((a, b) => a.localeCompare(b, 'fr'))
   // A card with no file on a storage that answers stays, greyed (SPEC-storage S14).
-  const awayLabel = (i: MediaItem) => {
-    if (!i.storages.every(id => away.has(id))) return undefined
-    const since = Math.min(...i.storages.map(id => storages.find(s => s.id === id)?.since ?? Infinity))
-    return `On ${i.storages.map(labelOf).join(' + ')} · offline${Number.isFinite(since) ? ` since ${sinceLabel(since)}` : ''}`
+  const awayLabel = (on: string[]) => {
+    if (!on.every(id => away.has(id))) return undefined
+    const since = Math.min(...on.map(id => storages.find(s => s.id === id)?.since ?? Infinity))
+    return `On ${on.map(labelOf).join(' + ')} · offline${Number.isFinite(since) ? ` since ${sinceLabel(since)}` : ''}`
   }
 
   const play = (copy: Copy) => {
@@ -112,15 +124,26 @@ export default function WatchMode({ onPlay, onPlayFile, onPlayFolder, canDelete,
   }
   const openItem = (i: MediaItem) => open({ ...place, file: i.files[0].path })
   const sheet = place.file ? items.find(i => i.files.some(f => f.path === place.file)) : undefined
-  const card = (i: MediaItem) => <ItemCard key={i.key} item={i} watched={watched} away={awayLabel(i)} onOpen={() => openItem(i)} />
+  const card = (i: MediaItem) => <ItemCard key={i.key} item={i} watched={watched} away={awayLabel(i.storages)} onOpen={() => openItem(i)} />
   const onShelf = (i: MediaItem) => (
     <div key={i.key} className={`${i.poster ? 'w-28 sm:w-32 lg:w-36' : 'w-52 sm:w-60'} shrink-0 snap-start`}>{card(i)}</div>
   )
 
-  const going = continuing(items.filter(i => !i.storages.every(id => away.has(id))), watched).slice(0, CONTINUED)
+  /** Files at a folder; on several storages, the storage is its first step. */
+  const showFolder = (id: string, dir: string) =>
+    onShowInFiles({ see: 'folders', at: { choice, path: choice === ALL_STORAGES && video.length > 1 ? joinPath(id, dir) : dir } })
+  const listenCard = (f: AudioFolder) => (
+    <ListenCard key={f.key} folder={f} watched={watched} label={labelOf(f.storage)} away={awayLabel([f.storage])} onOpen={() => showFolder(f.storage, f.path)} />
+  )
+
+  const going = [
+    ...continuing(items.filter(i => !i.storages.every(id => away.has(id))), watched),
+    ...goingFolders(audio.filter(f => !away.has(f.storage)), watched),
+  ].sort((a, b) => ('item' in b ? b.at : b.last) - ('item' in a ? a.at : a.last)).slice(0, CONTINUED)
   const continueShelf = going.length > 0 && (
     <Shelf title="Continue">
       {going.map(c => {
+        if ('folder' in c) return <GoOnCard key={c.folder.key} folder={c.folder} opening={c} watched={watched} label={labelOf(c.folder.storage)} onPlay={() => onListen(c.folder.storage, c.path)} />
         const copy = copyToPlay(c.episode, watched, lastLang(c.item, watched), away)
         return (
           <ContinueCard
@@ -176,9 +199,12 @@ export default function WatchMode({ onPlay, onPlayFile, onPlayFolder, canDelete,
         }}
         onPlayFile={onPlayFile}
         onPlayFolder={onPlayFolder}
+        onListen={onListen}
+        onQueued={onQueued}
+        onManage={() => onShowInFiles({ see: 'folders', at: { choice: here.id, path: folder.path }, manage: true }, here.browse_only ? { id: here.id, path: folder.path } : undefined)}
       />
     )
-  } else if (!items.length) {
+  } else if (!items.length && !audio.length) {
     body = everything.length > 0 && here ? (
       <EmptyState
         title={`Nothing on ${here.label} yet`}
@@ -198,8 +224,29 @@ export default function WatchMode({ onPlay, onPlayFile, onPlayFolder, canDelete,
       <EmptyState title="Nothing here yet" message="Episodes you download are kept here, ready to play without the source site." />
     )
   } else if (wall) {
-    body = <Wall {...wall} found={Boolean(find.trim())} sort={sort} onSort={next => change({ sort: next })} card={card} onBack={close}
-      onClear={() => change({ find: '', fresh: false, genres: [] })} />
+    const found = Boolean(find.trim())
+    const sounds = found && heard.length > 0
+    body = (
+      <>
+        {(wall.items.length > 0 || !sounds) && (
+          <Wall {...wall} found={found} sort={sort} onSort={next => change({ sort: next })} card={card} onBack={close}
+            onClear={() => change({ find: '', fresh: false, genres: [] })} />
+        )}
+        {sounds && (
+          <section aria-label="Listen" className="flex flex-col gap-4">
+            <WallHeader title="Listen" count={heard.length} />
+            <div className={FRAMES}>{heard.map(listenCard)}</div>
+          </section>
+        )}
+      </>
+    )
+  } else if (place.see === LISTEN) {
+    body = (
+      <section aria-label="Listen" className="flex flex-col gap-4">
+        <WallHeader title="Listen" count={heard.length} onBack={close} />
+        <div className={FRAMES}>{heard.map(listenCard)}</div>
+      </section>
+    )
   } else if (place.see === FOLDERS && isPrivate) {
     body = (
       <section aria-label="Folders" className="flex flex-col gap-4">
@@ -209,9 +256,13 @@ export default function WatchMode({ onPlay, onPlayFile, onPlayFolder, canDelete,
     )
   } else {
     const folders = isPrivate ? topFolders(shown) : []
-    const shelves = isPrivate
-      ? [{ id: VIDEOS, title: 'Videos', items: videos }]
-      : SHELVES.map(s => ({ ...s, items: shown.filter(i => i.kind === s.id) }))
+    const shelf = (id: string, title: string, items: MediaItem[]) => ({ id, title, count: items.length, cards: () => items.slice(0, ON_SHELF).map(onShelf) })
+    const shelves = isPrivate ? [shelf(VIDEOS, 'Videos', videos)] : SHELVES.map(s => shelf(s.id, s.title, shown.filter(i => i.kind === s.id)))
+    // After Films; a private library has one shelf before it.
+    shelves.splice(isPrivate ? 1 : 2, 0, {
+      id: LISTEN, title: 'Listen', count: heard.length,
+      cards: () => heard.slice(0, ON_SHELF).map(f => <div key={f.key} className="w-52 sm:w-60 shrink-0 snap-start">{listenCard(f)}</div>),
+    })
     body = (
       <div className="flex flex-col gap-7">
         {continueShelf}
@@ -220,12 +271,12 @@ export default function WatchMode({ onPlay, onPlayFile, onPlayFolder, canDelete,
             {folders.slice(0, ON_SHELF).map(f => <div key={f.name} className="w-52 sm:w-60 shrink-0 snap-start">{folderCard(f)}</div>)}
           </Shelf>
         )}
-        {shelves.filter(s => s.items.length).map(s => (
-          <Shelf key={s.id} title={s.title} count={s.items.length} onSeeAll={() => { open({ see: s.id }); window.scrollTo({ top: 0 }) }}>
-            {s.items.slice(0, ON_SHELF).map(onShelf)}
+        {shelves.filter(s => s.count).map(s => (
+          <Shelf key={s.id} title={s.title} count={s.count} onSeeAll={() => { open({ see: s.id }); window.scrollTo({ top: 0 }) }}>
+            {s.cards()}
           </Shelf>
         ))}
-        {!shown.length && (
+        {!shown.length && !heard.length && (
           <EmptyState title="Nothing matches" message={fresh ? 'Everything that matches is watched.' : 'No title carries every genre you picked.'}
             action={{ label: 'Clear filters', onClick: () => change({ fresh: false, genres: [] }) }} />
         )}
@@ -280,7 +331,7 @@ export default function WatchMode({ onPlay, onPlayFile, onPlayFolder, canDelete,
             // On several storages, the first one that answers.
             const id = sheet.storages.find(s => !away.has(s)) ?? sheet.storages[0]
             const dir = commonDir(sheet.files.filter(f => (f.storage ?? 'local') === id).map(relOf))
-            onShowInFiles({ see: 'folders', at: { choice, path: choice === ALL_STORAGES && video.length > 1 ? joinPath(id, dir) : dir } })
+            showFolder(id, dir)
           }}
           onClose={close}
         />

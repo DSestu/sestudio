@@ -1,7 +1,7 @@
 import { type FocusEvent, type HTMLAttributes, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CatalogInfo } from '../api'
 import { useBrowserSession } from '../playbackSession'
-import { useListening } from '../listenPlayer'
+import { useListening, useShownHere } from '../listenPlayer'
 import { useCastState } from '../cast'
 import { useDlnaState } from '../dlnaControl'
 import { navTabs, type Tab, type View } from '../nav'
@@ -90,7 +90,8 @@ export default function AppShell({ view, onNavigate, downloadBadge = 0, unreadBa
   // the strip sits on it.
   const browserSession = useBrowserSession()
   const heard = useListening()
-  const miniActive = (view !== 'watch' && browserSession !== null) || (view !== 'listen' && !!heard && !heard.away)
+  const heardHere = useShownHere()
+  const miniActive = (view !== 'watch' && browserSession !== null) || (view !== 'listen' && !!heard && !heard.away && !heardHere)
   const bottomBar = castConnected || dlnaConnected || miniActive
   const phoneStrip = usePhoneStripShown()
   // While the library is selecting, its action bar takes the tab bar's slot

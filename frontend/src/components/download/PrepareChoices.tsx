@@ -2,7 +2,7 @@ import { PARTS } from '../../improve'
 import type { DownloadChoices } from '../../useDownloadChoices'
 
 /** What AI makes ahead of the picked videos (docs/SPEC-ai-voices.md, D6). */
-export default function PrepareChoices({ choices }: { choices: DownloadChoices }) {
+export default function PrepareChoices({ choices }: { choices: Pick<DownloadChoices, 'items' | 'parts' | 'prepare' | 'setPrepare'> }) {
   const { items, parts, prepare, setPrepare } = choices
   if (!prepare) return null
   const fetched = items.filter(i => i.embed_url && !i.original).length

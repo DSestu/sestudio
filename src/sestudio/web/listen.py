@@ -209,11 +209,15 @@ def search(among: list[File], q: str) -> dict[str, Any]:
         texts = ["\n".join(x.get(g) or "" for g in _TONGUES) for x in said]
         if not want or want not in folded("\n".join(texts)):
             continue  # most files: a whole one is folded at once
+        # The number a page gives a voice: which one it is heard, the shared one last.
+        heard_in = dict.fromkeys(x["who"] for x in said if x["who"] < VOICES)
+        rank = {who: n for n, who in enumerate(heard_in)}
         for x, text in zip(said, texts):
             if want in folded(text):
                 places += 1
                 if len(hits) < HITS:
-                    hits.append({"path": file.path, **line(x)})
+                    voice = rank.get(x["who"], VOICES)
+                    hits.append({"path": file.path, "voice": voice, **line(x)})
     return {"files": len(among), "read": read, "places": places, "hits": hits}
 
 

@@ -112,7 +112,7 @@ function picturesOf(copies: Copy[], items: Set<MediaItem | undefined>, itemOf: R
   const posters = [...new Set([...items].filter(i => posterOf(i)).sort((a, b) => natural.compare(a!.name, b!.name)).map(posterOf))].slice(0, 3)
   const others = copies.filter(c => !posters.includes(posterOf(itemOf.get(c.file.path))))
   const room = items.size === 1 && posters.length ? 1 : 3 - posters.length
-  return [...posters.map(poster => ({ poster })), ...(others.length ? others : copies).slice(0, room).map(c => ({ path: c.file.path }))]
+  return [...posters.map(poster => ({ poster })), ...(others.length ? others : copies).filter(c => c.file.kind !== 'audio').slice(0, room).map(c => ({ path: c.file.path }))]
 }
 
 /** Whether files stand as 2:3 posters: when most are films, and one of them has a poster. */

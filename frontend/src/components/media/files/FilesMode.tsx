@@ -16,9 +16,10 @@ import { useLengths } from '../../../useLengths'
 import { usePlace } from '../../../usePlace'
 import { useWatchState } from '../../../watchState'
 import EmptyState from '../../EmptyState'
-import TransferMenu, { type FolderPlay } from '../../storage/TransferMenu'
+import TransferMenu, { type FolderPlay, type MenuExtra } from '../../storage/TransferMenu'
 import TransferPicker from '../../storage/TransferPicker'
 import AwayBanner from '../AwayBanner'
+import ListenFolder from '../listen/ListenFolder'
 import DeleteFiles from '../DeleteFiles'
 import FixTitle from '../FixTitle'
 import Downloads from './Downloads'
@@ -81,10 +82,14 @@ interface Props {
   /** Play a file in its folder, as one season. */
   onPlayFile: (file: DownloadedFile) => void
   onPlayFolder: (storage: string, path: string, shuffle: boolean) => void
+  /** Open an audio file, to listen to it. */
+  onListen: (storage: string, path: string, at?: number) => void
+  /** Files were sent to the queue from here. */
+  onQueued: () => void
 }
 
 /** Media's Files mode (docs/SPEC-media.md §7): what is on the disk, and what to do with it. */
-export default function FilesMode({ downloads, forDownloads, canDelete, onSearch, onPlay, onPlayFile, onPlayFolder }: Props) {
+export default function FilesMode({ downloads, forDownloads, canDelete, onSearch, onPlay, onPlayFile, onPlayFolder, onListen, onQueued }: Props) {
   const everything = useDownloadedLibrary()
   const loaded = useDownloadedLoaded()
   const watched = useWatchState()
@@ -98,7 +103,7 @@ export default function FilesMode({ downloads, forDownloads, canDelete, onSearch
   const unscanned = Boolean(here?.browse_only)
   const away = offlineIds(storages)
 
-  const { place, open } = usePlace()
+  const { place, open, close } = usePlace()
   const views = VIEWS
     .filter(v => v.id === 'folders' || v.id === 'downloads' || !(unscanned || (v.id === 'unknown' && here?.private)))
   const view = views.find(v => v.id === place.see)?.id ?? (forDownloads ? 'downloads' : 'folders')
@@ -284,11 +289,50 @@ export default function FilesMode({ downloads, forDownloads, canDelete, onSearch
       canSelect={rows.some(r => r.copies.length > 0)}
     />
   )
+  const folderMenu = (play: FolderPlay | undefined, extra?: MenuExtra[]) => (
+    <TransferMenu
+      name={crumbs.at(-1) ?? top}
+      extra={extra}
+      play={play}
+      onPick={node && node.count && flat.every(c => sendable(c.file))
+        ? mode => setSending({ mode, name: crumbs.at(-1)!, entries: folderEntries(node, everywhere) }) : undefined}
+      onFix={!extra && !unscanned && node?.count ? () => setFixing({ files: flat.map(c => c.file), folder: crumbs.at(-1) }) : undefined}
+      onDelete={canGo(flat.map(c => c.file)) ? () => setDeleting(flat.map(c => c.file)) : undefined}
+      className="max-sm:ml-auto [&>summary]:max-lg:size-11"
+    />
+  )
+  // A folder of audio is listened to, until its files are to be managed (docs/SPEC-media-listen.md §4).
+  const audio = view === 'folders' && at !== '' && !place.manage
+    && (unscanned ? browsed.length > 0 && browsed.every(c => c.file.kind === 'audio')
+      : !!node?.files.length && flat.every(c => c.file.kind === 'audio'))
+  const listen = audio && (() => {
+    const [id, rel] = inside(at)
+    return (
+      <ListenFolder
+        key={where}
+        storage={id}
+        path={rel}
+        name={crumbs.at(-1)!}
+        folders={unscanned ? folder.shown?.folders ?? [] : [...node!.folders.values()].map(f => f.name)}
+        isPrivate={!!storages.find(s => s.id === id)?.private}
+        onBack={() => goUp(crumbs.length - 1)}
+        onFolder={name => { if (unscanned) folder.open(joinPath(at, name)); else go('folders', joinPath(at, name)); window.scrollTo({ top: 0 }) }}
+        onOpen={(path, from) => onListen(id, path, from)}
+        onManage={path => {
+          open({ see: 'folders', at: { choice, path: at }, manage: true })
+          const file = path && (unscanned ? browsed : flat).find(c => relOf(c.file) === path)?.file
+          if (file) setSelection({ choice, files: new Map([[file.path, file]]), on: true })
+        }}
+        onQueued={onQueued}
+        menu={extra => folderMenu(undefined, extra)}
+      />
+    )
+  })()
   const heading = (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
       <div className="flex min-w-0 flex-1 items-center gap-2 max-sm:basis-full">
         {at && (
-          <button type="button" onClick={() => goUp(crumbs.length - 1)} aria-label={`Back to ${crumbs.at(-2) ?? names.at(-1)}`} className="hit relative btn btn-ghost btn-square btn-sm -ml-1.5">
+          <button type="button" onClick={() => (place.manage ? close() : goUp(crumbs.length - 1))} aria-label={place.manage ? `Back to ${crumbs.at(-1)}` : `Back to ${crumbs.at(-2) ?? names.at(-1)}`} className="hit relative btn btn-ghost btn-square btn-sm -ml-1.5">
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
           </button>
         )}
@@ -308,17 +352,7 @@ export default function FilesMode({ downloads, forDownloads, canDelete, onSearch
           </h2>
           <p role="status" className="shrink-0 text-xs text-base-content/60 tabular-nums">{facts}</p>
         </div>
-        {at && (playOf(at) || node) && (
-          <TransferMenu
-            name={crumbs.at(-1) ?? top}
-            play={playOf(at)}
-            onPick={node && node.count && flat.every(c => sendable(c.file))
-              ? mode => setSending({ mode, name: crumbs.at(-1)!, entries: folderEntries(node, everywhere) }) : undefined}
-            onFix={!unscanned && node?.count ? () => setFixing({ files: flat.map(c => c.file), folder: crumbs.at(-1) }) : undefined}
-            onDelete={canGo(flat.map(c => c.file)) ? () => setDeleting(flat.map(c => c.file)) : undefined}
-            className="max-sm:ml-auto [&>summary]:max-lg:size-11"
-          />
-        )}
+        {at && (playOf(at) || node) && folderMenu(playOf(at))}
       </div>
       {bar(false)}
     </div>
@@ -381,8 +415,7 @@ export default function FilesMode({ downloads, forDownloads, canDelete, onSearch
       <div className="flex min-w-0 flex-col gap-3">
         <AwayBanner storage={here} />
         {!at && view !== 'downloads' && <div className="xl:hidden">{space}</div>}
-        {view !== 'downloads' && heading}
-        {body}
+        {listen || <>{view !== 'downloads' && heading}{body}</>}
       </div>
       {shows && (
         <PickedBar

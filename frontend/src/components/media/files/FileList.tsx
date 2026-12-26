@@ -9,7 +9,7 @@ import { useRowsOnScreen } from '../../../useRowsOnScreen'
 import { useMedia } from '../../../useMedia'
 import { Poster } from '../../MediaCard'
 import Check from '../../storage/Check'
-import TransferMenu, { type FolderPlay } from '../../storage/TransferMenu'
+import TransferMenu, { AI_ICON, TransferIcon, type FolderPlay } from '../../storage/TransferMenu'
 
 /** The columns past the name: for files, and for a list of folders only. */
 const COLS = { files: 'lg:grid-cols-[1.25rem_minmax(0,1fr)_6.5rem_3.5rem_6rem_5rem_2.25rem]', folders: 'lg:grid-cols-[1.25rem_minmax(0,1fr)_7rem_6rem_8rem_5rem_2.25rem]' }
@@ -232,10 +232,11 @@ function Picture({ row }: { row: FileRow }) {
     )
   }
   const file = row.copies[0]?.file
-  const url = row.item?.poster || (file && downloadedThumbUrl(file.path))
+  const sound = file?.kind === 'audio'
+  const url = row.item?.poster || (file && !sound && downloadedThumbUrl(file.path))
   return (
     <span className="relative flex h-11 w-8 shrink-0 items-center justify-center overflow-hidden rounded bg-base-300">
-      {url && <Poster url={url} className="h-full w-full" />}
+      {url ? <Poster url={url} className="h-full w-full" /> : sound && <TransferIcon d={AI_ICON} className="size-4.5 text-base-content/60" />}
       {file && (
         <span aria-hidden="true" className="absolute inset-0 hidden items-center justify-center bg-base-100/70 text-primary [@media(hover:hover)]:group-hover:flex">
           <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>

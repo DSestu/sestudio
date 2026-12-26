@@ -41,11 +41,11 @@ import WatchView from './views/WatchView'
 import LanWarningModal from './components/LanWarningModal'
 import { isLoopback, useServerLan } from './serverLan'
 import { useActiveServerWatch } from './servers'
-import { playsAs, versionParam } from './downloadedLibrary'
+import { downloadedSnapshot, playsAs, versionParam } from './downloadedLibrary'
 import { fileProgressIn, pickUp } from './mediaItems'
 import { watchSnapshot } from './watchState'
-import { LISTEN_SOURCE, lastPlayed } from './listen'
-import { listenTo, useListening } from './listenPlayer'
+import { LISTEN_SOURCE, audioFolders, goingFolders, lastPlayed } from './listen'
+import { listenTo, useListening, useShownHere } from './listenPlayer'
 import ListenBar from './components/media/listen/ListenBar'
 import ListenView from './views/ListenView'
 import { rememberPages } from './titlePages'
@@ -104,6 +104,7 @@ export default function App() {
   const pipWindow = usePiPWindow()
   // An audio file listened to, whatever page is open.
   const heard = useListening()
+  const heardHere = useShownHere()
 
   // Morph the player between the pane and the mini-player when navigating across
   // the watch boundary (#20). Falls back to an instant switch where View
@@ -197,7 +198,9 @@ export default function App() {
   function openTitle(card: SeasonCard, episode: number, lang: string) {
     // A folder of audio: the file played last in it.
     if (card.source === LISTEN_SOURCE) {
-      const last = lastPlayed(card.page_url, Object.values(watchSnapshot()))
+      const watched = watchSnapshot()
+      const going = goingFolders(audioFolders(downloadedSnapshot(), watched), watched).find(g => g.folder.key === card.page_url)
+      const last = going ? { storage: going.folder.storage, path: going.path } : lastPlayed(card.page_url, Object.values(watched))
       if (last) listen(last.storage, last.path)
       return
     }
@@ -288,9 +291,9 @@ export default function App() {
   }
 
   /** Listen to an audio file of Media. The address says which, but for a private one. */
-  function listen(storage: string, path: string) {
+  function listen(storage: string, path: string, at?: number) {
     const hidden = !!storages.find(s => s.id === storage)?.private
-    void listenTo(storage, path, { private: hidden })
+    void listenTo(storage, path, { private: hidden, at })
     navigate('listen', hidden ? {} : { s: storage, p: path })
   }
 
@@ -390,7 +393,7 @@ export default function App() {
             navigate={navigate}
           />
         )}
-        {route.view === 'listen' && <ListenView params={route.params} first={route.visit === 1} navigate={navigate} />}
+        {route.view === 'listen' && <ListenView params={route.params} first={route.visit === 1} navigate={navigate} onQueued={() => setDownloadTick(t => t + 1)} />}
         {route.view === 'channel' && (
           <ChannelView
             key={route.params.get('u') ?? ''}
@@ -430,6 +433,8 @@ export default function App() {
             canDelete={settings.allow_file_deletion === true}
             onPlay={openDownloadedTitle}
             onPlayFile={playInFolder}
+            onListen={listen}
+            onQueued={() => setDownloadTick(t => t + 1)}
             onPlayFolder={(storage, path, shuffle) => openFolderSeason(storage, path, { shuffle })}
           />
         )}
@@ -511,7 +516,7 @@ export default function App() {
       {/* Minimised browser player — shown whenever the playing title is not the
           one on screen, which includes browsing a *different* title in the
           watch view ("play on open" off). */}
-      {heard && !heard.away && route.view !== 'listen' && <ListenBar file={heard} onOpen={() => listen(heard.storage, heard.path)} />}
+      {heard && !heard.away && route.view !== 'listen' && !heardHere && <ListenBar file={heard} onOpen={() => listen(heard.storage, heard.path)} />}
       {playingWatch && !pipWindow && !(heard && !heard.away) && !(route.view === 'watch' && browsingPlaying) && (
         <MiniPlayer
           node={playerNode}
