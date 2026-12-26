@@ -5,7 +5,7 @@ const { getPreference, putPreference } = vi.hoisted(() => ({
   getPreference: vi.fn(async () => null as unknown), putPreference: vi.fn(async () => {}),
 }))
 vi.mock('./api', () => ({ getPreference, putPreference, voicesState: vi.fn() }))
-const { askOf, castAsk, NO_VOICES, pickVoices, readAsk, realLanguages, voicesAsk, voicesLine, voicesPreference, writeAsk } = await import('./aiVoices')
+const { askOf, balanceText, castAsk, NO_VOICES, pickVoices, readAsk, realLanguages, tracksOf, voicesAsk, voicesLine, voicesPreference, voicesSay, writeAsk } = await import('./aiVoices')
 
 const ep = (number: number, more = {}) => ({
   number, title: '', embed_urls: {}, series_name: 'Loki', season: 1, poster_url: '', page_url: '', lang: 'vo', ...more,
@@ -70,10 +70,50 @@ describe('the line of state', () => {
   ])('says one thing for %j', (more, line) => {
     expect(voicesLine(ask, state(more), 10)).toBe(line)
   })
+  it.each([
+    [{ starts: null, until: null }, 'ai', 'French voices start soon'],
+    [{ starts: 11.2, until: 60 }, 'ai', 'French voices start in 12 s'],
+    [{ until: 13, speed: 0.6 }, 'warn', 'French voices fell behind'],
+    [{ error: 'out of memory.' }, 'warn', 'French voices stopped'],
+    [{ setup: { step: 'model', progress: 0.42, error: null } }, 'ai', 'AI voices are being installed'],
+    [{ setup: { step: 'model', progress: null, error: 'no space' } }, 'warn', 'AI voices could not be installed'],
+  ])('gives the headline for %j', (more, tone, title) => {
+    expect(voicesSay(ask, state(more as Partial<VoicesState>), 10)).toMatchObject({ tone, title })
+  })
+  it('leaves the headline alone while they play', () => {
+    expect(voicesSay(ask, state({}), 10)).toBeNull()
+    expect(voicesSay(ask, state({ done: true }), 10)).toBeNull()
+    expect(voicesSay(readAsk(',30,'), state({ starts: 4 }), 0)?.title).toBe('Balance starts in 4 s')
+  })
   it('is silent when nothing is asked', () => {
+    expect(voicesSay(NO_VOICES, state({}), 0)).toBeNull()
     expect(voicesLine(NO_VOICES, state({}), 0)).toBe('')
     expect(voicesLine(ask, null, 0)).toBe('')
   })
+})
+
+describe('the video’s own tracks', () => {
+  const panel = (audio: { label: string; on: boolean }[], language?: string) => ({
+    ask: 'fr,0,', state: { dub: true, subtitles: true, balance: true, setup: null, language } as VoicesState,
+    audio, captions: [], onAsk: vi.fn(), onAudio: vi.fn(), onCaption: vi.fn(),
+  })
+  it('names the only one by what is spoken, never by its number', () => {
+    const name = (...p: Parameters<typeof panel>) => tracksOf(panel(...p), false)[0].text
+    expect([name([{ label: 'Track 1', on: true }], 'Japanese'), name([{ label: 'VO', on: true }], 'Japanese'), name([])]).toEqual(['Japanese', 'VO', 'Original'])
+  })
+  it('takes the dub off when one is picked', () => {
+    const p = panel([{ label: 'French', on: true }, { label: 'English', on: false }])
+    const [fr, en] = tracksOf(p, true)
+    expect([fr.on, en.on]).toEqual([false, false])
+    en.pick()
+    expect(p.onAsk).toHaveBeenCalledWith({ dub: '' })
+    expect(p.onAudio).toHaveBeenCalledWith(1)
+  })
+})
+
+it('says the balance from both sides', () => {
+  expect([0, 30, 100, -40, -100].map(balanceText))
+    .toEqual(['Original mix', 'Background 30% quieter', 'Voices alone', 'Voices 40% quieter', 'Background alone'])
 })
 
 it('asks a Chromecast for subtitles in the picture, a TV as the browser is', () => {

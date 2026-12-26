@@ -56,9 +56,8 @@ import type { Navigate } from '../nav'
 import { DOWNLOADED_PROVIDER, orderProviders, playbackOrder, type PlayableEpisode } from '../providers'
 import { useProviderSources } from '../useProviderSources'
 import { rivalsOf, type Entrant } from '../sourceRace'
-import { setBrowserFps, useBrowserFps, useBrowserQuality, useTvFps, useTvQuality } from '../browserFps'
+import { useBrowserFps, useBrowserQuality, useTvFps, useTvQuality } from '../browserFps'
 import { pickVoices, useVoicesAsk, useVoicesState } from '../aiVoices'
-import VoicePickers from '../components/VoicePickers'
 import { getBrowserSession, useCastSession } from '../playbackSession'
 import {
   fileFor, fmtSize, langsFor, originalFor, sanitizeName, titleFor, UNKNOWN_LANG, useDownloadedLibrary, versionOf, versionsOf,
@@ -1213,30 +1212,6 @@ export default function WatchView({
     ? `E${String(current.number).padStart(2, '0')} · ${current.title}`
     : shownName
 
-  // Audio tracks, for the copy on disk. Only shown when the file actually has a
-  // choice to make, and only while it is the thing playing — a streamed host
-  // serves one track and has nothing to switch between. The server builds the
-  // chosen track (no browser can pick one), so the first use of a track pauses
-  // briefly and later ones are instant.
-  const audioPicker = current && (
-    <VoicePickers
-      ask={voices}
-      state={voicesNow}
-      position={position}
-      audio={active === DOWNLOADED_PROVIDER ? downloadedAudio.map(track => ({ label: track.label, on: track.index === audioTrack })) : NO_ROWS}
-      // Without AI, the player's own menu has them.
-      captions={(voicesNow?.subtitles && controls?.captions.map(c => ({ label: c.label, on: c.showing }))) || NO_ROWS}
-      row={{
-        line: 'mt-2.5 flex items-center justify-between gap-2.5 text-base-content/75',
-        control: 'select select-sm select-bordered w-auto max-w-54 max-lg:h-11 text-base-content',
-      }}
-      onAsk={next => pickVoices(current, next)}
-      onAudio={i => setAudioIndex(downloadedAudio[i].index)}
-      onCaption={i => controls?.showCaption(i)}
-      onDropFrames={() => setBrowserFps(0)}
-    />
-  )
-
   // Document PiP, not the browser's element PiP: it carries the caption overlay
   // and controls into the floating window, which element PiP drops.
   // Chromium-only, so hidden elsewhere.
@@ -1267,9 +1242,20 @@ export default function WatchView({
         setSourcesOpen(true)
       }}
       onClose={closePlayback}
-    >
-      {audioPicker}
-    </PlaybackPanel>
+      voices={{
+        ask: voices,
+        state: voicesNow,
+        // Only the copy on disk has several: a streamed host serves one. The
+        // server builds the one chosen, as no browser can pick it, so its first
+        // use pauses briefly.
+        audio: active === DOWNLOADED_PROVIDER ? downloadedAudio.map(track => ({ label: track.label, on: track.index === audioTrack })) : NO_ROWS,
+        // Without AI, the player's own menu has them.
+        captions: (voicesNow?.subtitles && controls?.captions.map(c => ({ label: c.label, on: c.showing }))) || NO_ROWS,
+        onAsk: next => { if (current) pickVoices(current, next) },
+        onAudio: i => setAudioIndex(downloadedAudio[i].index),
+        onCaption: i => controls?.showCaption(i),
+      }}
+    />
   )
 
   // Where the episode plays from: the copy on disk, or a stream. Disk comes

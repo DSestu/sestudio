@@ -100,6 +100,11 @@ def test_a_stored_file_plays_with_the_dub_once_it_is_made(client):
     assert found["swap"] is False  # it holds none of those to come yet
     assert client.get(segment).content != before.content
     assert [x["text"] for x in found["lines"]][:2] == ["line 0 (fr)", "line 1 (fr)"]
+    first = found["speech"][0]
+    assert first["dub"] and first["sub"] and first["a"] < first["b"]
+    assert first["late"]  # its segment was sent before the dub was there
+    assert not any(x["dub"] for x in state(client, ask=",0,fr")["speech"])
+    assert not state(client, ask="fr,0,fr", position=1000)["speech"]
     again = state(client, ask="fr,0,fr", have=found["lines_at"])
     assert "lines" not in again
     # The same address without a dub is the video's own.
