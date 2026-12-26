@@ -14,6 +14,7 @@ env:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -22,32 +23,69 @@ jobs:
         run: curl -LsSf https://astral.sh/uv/install.sh | sh
 
       - name: Run code checkers
-        run: uvx pre-commit run --all-files
+        run: SKIP=frontend-build uvx pre-commit run --all-files
 
-      # The frontend build above has installed its packages.
-      - name: Run frontend tests
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # the merge and what it merges into
+
+      - name: See whether the frontend changed
+        id: changed
+        run: git diff --quiet HEAD^1 HEAD -- frontend scripts/build-frontend.sh .pre-commit-config.yaml .github tests/fixtures || echo "yes=1" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Node
+        if: steps.changed.outputs.yes
+        uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build
+        if: steps.changed.outputs.yes
+        run: scripts/build-frontend.sh
+
+      - name: Run tests
+        if: steps.changed.outputs.yes
         run: npm --prefix frontend test
 
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        # The slow tests play in real time: apart, so that they have the machine to themselves.
+        # The slow tests play in real time: apart, so that they have the machine to
+        # themselves, and handed out one by one, or a worker gets all the long ones.
         include:
-          - name: quick
-            args: -m "not slow and not exclude_ci"
+          - name: web
+            args: -m "not slow and not exclude_ci" tests/web
+          - name: others
+            args: -m "not slow and not exclude_ci" --ignore tests/web
           - name: slow
-            args: -m "slow and not exclude_ci"
+            args: -m "slow and not exclude_ci" --dist load --maxschedchunk 1
     name: test (${{ matrix.name }})
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # the merge and what it merges into
+
+      - name: See whether more than the frontend or the docs changed
+        id: changed
+        run: git diff --quiet HEAD^1 HEAD -- . ':!frontend' ':!docs' ':!*.md' || echo "yes=1" >> "$GITHUB_OUTPUT"
 
       - name: Set up uv
+        if: steps.changed.outputs.yes
         run: curl -LsSf https://astral.sh/uv/install.sh | sh
 
       - name: Restore uv cache
+        if: steps.changed.outputs.yes
         uses: actions/cache@v6
         with:
           path: /tmp/.uv_cache
@@ -56,14 +94,10 @@ jobs:
             uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
             uv-${{ runner.os }}
 
-      - name: "Set up Python"
-        run: uv python install
-
       - name: Install dependencies
-        run: uv sync --all-extras
-
-      - name: Minimize uv cache
-        run: uv cache prune --ci
+        if: steps.changed.outputs.yes
+        run: uv sync --all-extras && uv cache prune --ci
 
       - name: Run tests
+        if: steps.changed.outputs.yes
         run: uv run pytest ${{ matrix.args }} -rx --durations=15

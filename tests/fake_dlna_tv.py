@@ -269,7 +269,9 @@ class FakeTv:
 
         self.httpd = ThreadingHTTPServer(("0.0.0.0" if ssdp else ip, port), Handler)
         self.port = self.httpd.server_address[1]  # port 0 picks a free one
-        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        threading.Thread(
+            target=self.httpd.serve_forever, args=(0.01,), daemon=True
+        ).start()
         if ssdp:
             threading.Thread(target=self._ssdp, daemon=True).start()
 

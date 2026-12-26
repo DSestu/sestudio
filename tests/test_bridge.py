@@ -573,7 +573,7 @@ def test_a_windows_pc_is_found_and_named(monkeypatch):
             pass
 
     web = http.server.HTTPServer(("127.0.0.1", 0), Meta)
-    threading.Thread(target=web.serve_forever, daemon=True).start()
+    threading.Thread(target=web.serve_forever, args=(0.01,), daemon=True).start()
     udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     udp.bind(("127.0.0.1", 0))
 
