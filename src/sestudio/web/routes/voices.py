@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import urllib.parse
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from sestudio import downloaded
 from sestudio import storage as storages
 from sestudio.config import load_config
+from sestudio.sites import SiteError
 from sestudio.voices import engine, sound
 from sestudio.voices.sound import Ask, Media
 from sestudio.web import hls as hls_builds
@@ -21,8 +24,12 @@ from sestudio.web import voices
 from sestudio.web.routes.downloaded import _resolved, media_key
 from sestudio.web.routes.plan import private_ok
 from sestudio.web.routes.stream import transcode_source
+from sestudio.web.streaming import ClosingStreamingResponse
 
 router = APIRouter()
+
+#: A track of the music queue, with the sound asked for.
+TRACK_PATH = "/api/music/voiced.wav"
 
 
 class Caption(BaseModel):
@@ -73,6 +80,10 @@ def media_at(
             ),
             key,
         )
+    if parsed.path == TRACK_PATH:
+        asked = Ask.read(query.get("ask", [""])[0])
+        ids = [query.get(x, [""])[0] for x in ("library", "track")]
+        return (voices.track_media(ids[0], ids[1], asked) if asked else None), ""
     if parsed.path.startswith("/api/stream/"):
         source, hls = transcode_source(request, query.get("token", [""])[0])
         # Its captions are known to the player alone: not lost on a segment's ask.
@@ -177,9 +188,43 @@ async def voices_state(body: StateRequest, request: Request) -> dict[str, Any]:
             if at != body.have:
                 state["lines"] = [
                     {"a": x["a"], "b": x["b"], "text": x[ask.subs]}
+                    # Lyrics are read in both.
+                    | ({"src": x["src"]} if body.url.startswith(TRACK_PATH) else {})
                     for x in lines
                     if x.get(ask.subs)
                 ]
         return state
 
     return {**found, **await asyncio.to_thread(look)}
+
+
+@router.get("/music/voiced.wav")
+async def voiced_track(
+    request: Request, library: str, track: str, ask: str
+) -> StreamingResponse:
+    """A track with the sound *ask* wants: a file as long as the track, whose
+    parts are made as they are read, and are its own until they can be."""
+    asked = voices.allowed(Ask.read(ask))
+    if asked is None or not asked.sounds:
+        raise HTTPException(status_code=404, detail="Nothing is made of that track")
+    try:
+        media = await asyncio.to_thread(voices.track_media, library, track, asked)
+    except SiteError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    if media is None:
+        raise HTTPException(status_code=404, detail="No such track")
+    size = len(voices.wav_head(0)) + round(media.duration * sound.RATE) * 4
+    wanted = re.fullmatch(r"bytes=(\d+)-(\d*)", request.headers.get("range", ""))
+    start = int(wanted[1]) if wanted else 0
+    end = min(size, int(wanted[2]) + 1) if wanted and wanted[2] else size
+    if start >= end:
+        raise HTTPException(416, headers={"Content-Range": f"bytes */{size}"})
+    headers = {"Accept-Ranges": "bytes", "Content-Length": str(end - start)}
+    if wanted:
+        headers["Content-Range"] = f"bytes {start}-{end - 1}/{size}"
+    return ClosingStreamingResponse(
+        voices.track_sound(media, asked, start, end),
+        status_code=206 if wanted else 200,
+        media_type="audio/wav",
+        headers={**headers, "Cache-Control": "no-store"},
+    )

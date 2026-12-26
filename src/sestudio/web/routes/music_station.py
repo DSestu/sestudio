@@ -14,7 +14,9 @@ from pydantic import BaseModel, Field
 from sestudio import tv_encode
 from sestudio.config import load_config
 from sestudio.music import queue, station
+from sestudio.music.mixer import Mixer
 from sestudio.music.station import BrowserCapture, Station
+from sestudio.web import voices
 from sestudio.web.streaming import ClosingStreamingResponse
 
 router = APIRouter(prefix="/music/station")
@@ -42,6 +44,7 @@ def make_station(request: Request, fps: int | None) -> Station:
     cfg = load_config()
     return Station(
         BrowserCapture(_tv_url(request), cfg.station_browser),
+        Mixer(voiced=voices.fill_track),
         fps=fps or cfg.station_fps,
     )
 

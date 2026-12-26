@@ -35,7 +35,7 @@ export const takeBlend = (): number | null => {
 export const gesture = { active: false, endedAt: 0 }
 export const scrubbing = () => gesture.active || Date.now() - gesture.endedAt < 150
 
-const SKIP = 'button, input, a, textarea, [role=slider], [data-queue], [data-addp]'
+const SKIP = 'button, input, a, textarea, [role=slider], [data-queue], [data-addp], [data-lyrics]'
 
 interface Drag {
   x0: number
@@ -51,6 +51,13 @@ interface Drag {
 
 /** The seek bar's drag, in the playing track's seconds; t0 is the release time (0 while dragging). */
 export const bar = { pos: null as number | null, t0: 0 }
+/** Go to a second of the playing track. */
+export function seekTo(t: number) {
+  bar.pos = t
+  bar.t0 = performance.now()
+  engine.seek(t)
+  void queueActions.transport('seek', { position: t })
+}
 /** Where the seek bar holds the playing track, so the timeline follows a drag; null when it does not. */
 export function barPos(now: number): number | null {
   if (bar.pos === null) return null

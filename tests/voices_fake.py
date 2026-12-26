@@ -29,7 +29,7 @@ def _write(work, at, what, y):
 
 
 def span(media, work, src, at, pre=0.0, last=False, cues=None, cues_in=None,
-         names=None, to=None, text=True):  # fmt: skip
+         names=None, to=None, text=True, sung=False):  # fmt: skip
     y = _read(src)[int(pre * SR) :] // 2
     # A real one ends at a silence: here a second short, unless it is the last.
     n = len(y) if last else len(y) - SR

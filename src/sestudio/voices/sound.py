@@ -151,6 +151,9 @@ class Media:
     #: A live stream (see ``web/live_hls.py``): *duration* is what came so far,
     #: and what is too old to be played again is dropped.
     live: bool = False
+    #: A song: made in one piece, as its lines are cut by the music and not by
+    #: silences, and kept once made, as it is played again.
+    whole: bool = False
 
     def open_from(self, at: float) -> bool:
         """Whether there is enough past *at* to take apart: of a live stream, a
@@ -224,7 +227,14 @@ def is_kept(beside: Path, ask: Ask) -> bool:
     """Whether all *ask* wants of a video is kept by it."""
     names = [beside_name(beside.stem, w) for w in _sounds(ask)] if ask.sounds else []
     names += [f"{beside.stem}.ai-{g}.vtt" for g in ask.to]
-    return all(beside.with_name(name).is_file() for name in names)
+    return all(beside.with_name(name).is_file() for name in names) and (
+        ask.subs != "src"
+        or any(
+            "NOTE spoken:" in f.read_text("utf-8", "replace")
+            for f in kept_files(beside)
+            if f.suffix == ".vtt"
+        )
+    )
 
 
 class Take:
@@ -269,7 +279,7 @@ class Take:
                 if spoken:
                     line["src"] = line[language]
             languages.append(language)
-        if not lines:
+        if not languages:
             return False
         said = {g: 5 for g in DUBS if self.whole(g)}
         to = [g for g in DUBS if g in languages]
@@ -511,6 +521,8 @@ def _run() -> None:
             current = max(WANTS.values(), key=lambda w: w.at)
         try:
             worked = step(current.take, current.ask, current.now())
+            if not worked and current.take.media.whole:
+                _settle(current.take, current.ask)
             current.take.failed = None
         except Exception as exc:  # noqa: BLE001 — said to the player; tried again
             logger.warning("AI voices: %s", exc)
@@ -531,6 +543,8 @@ def step(
     *tries* is how often a line is said again until it is right; 0 for as many
     as the time before it plays allows, less being heard on the first try."""
     media = found.media
+    if media.beside and is_kept(media.beside, ask):
+        return False
     if found.recalled and ask.voice and not found.whole(ask.voice):
         # A dub it does not have is made of sounds no longer there.
         found.recalled, found.spans = False, []
@@ -560,6 +574,44 @@ def step(
         _take_apart(found, ask, written)
         return True
     return False
+
+
+#: What is kept of songs not played lately, in bytes: some three hundred.
+_SONGS_BYTES = 3 * 1024**3
+
+
+def _settle(found: Take, ask: Ask) -> None:
+    """Keep a song once it is made, in place of what it was made with."""
+    beside = found.media.beside
+    if beside is None or found.reaches(0.0, found.made(ask)) < found.media.duration - 1:
+        return
+    kept = found.whole("background")
+    if not kept or not is_kept(beside, ask):
+        keep(found, ask)
+        for made in found.folder.glob("*.wav"):
+            with contextlib.suppress(OSError):
+                made.unlink()
+        _prune_songs(beside.parent)
+    else:
+        kept.touch()  # the last to go
+
+
+def _prune_songs(folder: Path) -> None:
+    songs: dict[str, list[os.DirEntry[str]]] = {}
+    for file in os.scandir(folder):
+        songs.setdefault(file.name.partition(".")[0], []).append(file)
+    left = sum(f.stat().st_size for files in songs.values() for f in files)
+    for key, files in sorted(
+        songs.items(), key=lambda s: max(f.stat().st_mtime for f in s[1])
+    ):
+        if left <= _SONGS_BYTES:
+            return
+        if key not in WANTS:
+            left -= sum(f.stat().st_size for f in files)
+            for file in files:
+                with contextlib.suppress(OSError):
+                    os.unlink(file.path)
+            drop(key)
 
 
 def _tries(ahead: float) -> int:
@@ -598,8 +650,11 @@ def _take_apart(found: Take, ask: Ask, at: float) -> None:
         at = max([start, *(s.b for s in found.spans if start < s.b <= at)])
     short = media.live or (fresh and not here)
     length = min(after - at, FIRST_SPAN if short else SPAN)
+    if media.whole:
+        at, after = 0.0, media.duration
+        length = after
     # No crumb left before what follows.
-    if after - at - length < 4:
+    elif after - at - length < 4:
         length = after - at
     pre = min(1.0, at)
     found.folder.mkdir(parents=True, exist_ok=True)
@@ -620,6 +675,7 @@ def _take_apart(found: Take, ask: Ask, at: float) -> None:
         cues_in=cues[1] if cues else None,
         to=ask.to,
         text=ask.text,
+        sung=media.whole,
     )
     source.unlink(missing_ok=True)
     found.language = answer["language"] or found.language
@@ -687,7 +743,7 @@ def keep(found: Take, ask: Ask) -> None:
         if name == spoken:
             text = text.replace("\n", f"\n\nNOTE spoken: {found.language}\n", 1)
         _replace(beside.with_name(f"{beside.stem}.ai-{name}.vtt"), text.encode())
-    if not ask.sounds or all(found.whole(w) for w in _sounds(ask)):
+    if not (ask.sounds or found.media.whole) or all(map(found.whole, _sounds(ask))):
         return
     for which in dict.fromkeys(("voices", *_sounds(ask))):
         out = beside.with_name(beside_name(beside.stem, which))

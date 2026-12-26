@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import re
 import threading
 import time
 from collections.abc import Callable
@@ -24,6 +25,8 @@ STATION = "main"
 MIX_MODES = ("fade", "sync")
 MIX_BARS = (4, 8, 16, 32)
 MAX_NUDGE_MS = 500
+#: The languages a track's speech may be dubbed in; "" for as it is.
+DUBS = ("", "fr", "en")
 
 DEFAULT_MIX_SETTINGS: dict[str, Any] = {
     "mode": "sync",
@@ -56,6 +59,7 @@ def _empty() -> dict[str, Any]:
         "mix": {},
         "next_item": 1,
         "source": None,
+        "voices": "",
     }
 
 
@@ -93,6 +97,8 @@ def _view(rev: int, doc: dict[str, Any]) -> dict[str, Any]:
         "source": doc.get("source"),
         # The last tracks left by Next, True when it was well before their end (a branch condition, §5).
         "skips": doc.get("skips", []),
+        # What AI makes of the songs: "<balance>,<lyrics>" (:func:`ask_of`), "" for nothing.
+        "voices": doc.get("voices", ""),
         "station": _station_clock,
         "volume": _volume,
     }
@@ -471,6 +477,29 @@ def set_mix(
         return {"from": from_id, "to": to_id, "settings": clean}
 
     return _mutate("mix", if_rev, change)
+
+
+def ask_of(state: dict[str, Any], item: dict[str, Any]) -> str:
+    """What AI voices are asked of *item*, as ``voices/sound.py`` `Ask` reads it."""
+    return f"{item.get('dub', '')},{state.get('voices') or '0,'}"
+
+
+def set_voices(
+    voices: str, dub: str, item_ids: list[str], if_rev: int | None = None
+) -> dict[str, Any]:
+    """Ask AI for *voices* of every track, and the speech of *item_ids* in *dub*
+    ("" for as it is): a song is not to be spoken because a show was."""
+    if not re.fullmatch(r"|-?\d{1,3},(|src|fr|en)", voices) or dub not in DUBS:
+        raise Invalid("not a way to play voices")
+
+    def change(doc: dict[str, Any]) -> dict[str, Any]:
+        doc["voices"] = voices
+        for item in doc["items"]:
+            if item["item_id"] in item_ids:
+                item["dub"] = dub
+        return {"voices": voices, "dub": dub, "item_ids": item_ids}
+
+    return _mutate("voices", if_rev, change)
 
 
 def set_default_mix(mode: str, if_rev: int | None = None) -> dict[str, Any]:

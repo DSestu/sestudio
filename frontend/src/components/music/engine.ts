@@ -121,6 +121,8 @@ class AudioEngine {
   private cur: string | null = null
   private fade: Fade | null = null
   private advanced: string | null = null
+  /** The playing track's other sound (its AI voices came, or left), about to take over in the idle element. */
+  private swap: { url: string; tries: number } | null = null
   /** Blend length for the next change of track, set by the event that causes it. */
   blend: number = BLEND.glide
   private queue: QueueState | null = null
@@ -257,6 +259,9 @@ class AudioEngine {
     this.blend = BLEND.glide
     if (this.fade) return
     const el = this.els[this.act]
+    if (el.dataset.src === info.url) this.swap = null
+    else if (q.playing && !el.paused) this.startSwap(info)
+    else this.load(this.act, info, want)
     if (!this.glide && Math.abs(el.currentTime - want) > DRIFT) el.currentTime = want
     if (q.playing) {
       void this.ctx.resume()
@@ -267,7 +272,39 @@ class AudioEngine {
     this.preloadNext()
   }
 
+  /** Start *info*'s new sound beside the one playing, unheard until it is in step (`tick`). */
+  private startSwap(info: TrackInfo) {
+    if (this.swap?.url === info.url) return
+    this.swap = { url: info.url, tries: 0 }
+    const idle = 1 - this.act
+    this.gains[idle].gain.cancelScheduledValues(0)
+    this.gains[idle].gain.value = 0
+    this.load(idle, info, this.time)
+    this.els[idle].play().catch(() => {})
+  }
+
+  private tickSwap() {
+    const from = this.act
+    const to = 1 - from
+    const [a, b] = [this.els[from], this.els[to]]
+    if (a.ended) this.swap = null
+    if (!this.swap || a.paused || b.seeking || b.readyState < 3) return
+    b.playbackRate = a.playbackRate
+    // In step within 20 ms, or as near as three tries bring it.
+    if (Math.abs(b.currentTime - a.currentTime) > 0.02 && this.swap.tries++ < 3) {
+      b.currentTime = a.currentTime + 0.01
+      return
+    }
+    this.swap = null
+    this.act = to
+    const now = this.ctx!.currentTime
+    this.gains[from].gain.setTargetAtTime(0, now, 0.04)
+    this.gains[to].gain.setTargetAtTime(1, now, 0.04)
+    window.setTimeout(() => { if (this.act === to && !this.fade) a.pause() }, 300)
+  }
+
   private silence() {
+    this.swap = null
     if (this.fade) this.endFade()
     this.els.forEach(el => el.pause())
     if (!this.queue?.items[this.queue.current]) this.cur = null
@@ -287,7 +324,7 @@ class AudioEngine {
 
   private hardLoad(item: QueueItem, info: TrackInfo, offset: number) {
     if (this.fade) this.endFade()
-    this.glide = null
+    this.glide = this.swap = null
     this.els.forEach(el => el.pause())
     this.load(this.act, info, offset)
     this.gains[this.act].gain.cancelScheduledValues(0)
@@ -298,7 +335,7 @@ class AudioEngine {
 
   private xfade(item: QueueItem, info: TrackInfo, offset: number, length: number, plan?: Plan) {
     if (this.fade) this.endFade()
-    this.glide = null
+    this.glide = this.swap = null
     const ctx = this.ctx!
     const from = this.act
     const to = 1 - from
@@ -350,7 +387,7 @@ class AudioEngine {
   /** Load the next track into the idle element so its blend starts at once. */
   private preloadNext() {
     const q = this.queue
-    if (!q || this.fade) return
+    if (!q || this.fade || this.swap) return
     const next = q.items[q.current + 1]
     const info = next && this.resolve(next.track_id)
     const idle = this.els[1 - this.act]
@@ -375,6 +412,7 @@ class AudioEngine {
   private tick() {
     this.trims.forEach((_, i) => this.retrim(i))
     this.applyLead()
+    if (this.swap) this.tickSwap()
     const q = this.queue
     const f = this.fade
     if (f && this.ctx!.currentTime >= f.end) {

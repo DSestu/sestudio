@@ -6,6 +6,7 @@ import { glideToItem, takeBlend } from './scrub'
 import { useMusicCastSync } from '../../musicCast'
 import { loadAnalyses, RETRY_MS } from './mix/analysis'
 import { Presence, settle } from './presence'
+import { soundOf, useSongVoices, useVoiced } from './songVoices'
 
 // Whether the full-screen player layer is up, and the entry points that start
 // playback: they claim the sound for this tab and wake the audio engine
@@ -143,7 +144,10 @@ export function togglePlay(playing: boolean, position: number) {
 export function useMusicHost() {
   useMusicCastSync()
   const q = useMusicQueue()
-  const info = useTrackInfo(q)
+  const own = useTrackInfo(q)
+  useSongVoices(q, useLayerOpen())
+  useVoiced()
+  const info = soundOf(own)
   useEffect(() => {
     // A beat sync enters mid-track, so the server is told where once the queue has moved on.
     engine.onAdvance = sync => void queueActions.transport('next').then(() => { if (sync) engine.resync() })
@@ -176,6 +180,7 @@ export function useMusicHost() {
 export function useTvSound() {
   const q = useMusicQueue()
   const info = useTrackInfo(q)
+  useSongVoices(q, true) // the lyrics
   useEffect(() => { engine.unlock() }, [])
   useEffect(() => {
     engine.follow(q, info)

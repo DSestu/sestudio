@@ -24,6 +24,8 @@ export interface QueueItem extends TrackRef {
   title?: string
   artist?: string
   duration?: number
+  /** The language AI dubs its speech in, absent for none. */
+  dub?: '' | 'fr' | 'en'
   /** What this item's join did, when the queue plays a flow (SPEC-music-flows §6). */
   flow?: FlowSlot
 }
@@ -83,6 +85,8 @@ export interface QueueState {
   source?: QueueSource | null
   /** The last tracks left by Next, true when skipped well before their end. */
   skips?: boolean[]
+  /** What AI makes of the songs: "<balance>,<lyrics>", '' for nothing (docs/SPEC-ai-voices.md, D8). */
+  voices?: string
 }
 export interface StationClock {
   item_id: string | null
@@ -181,6 +185,11 @@ export function applyEvent(s: QueueState, ev: QueueEvent, serverNow: number): Qu
     }
     case 'mixd':
       return Object.assign(next, { default_mix: ev.mode as string })
+    case 'voices': {
+      const dubbed = ev.item_ids as string[]
+      next.items = s.items.map(i => (dubbed.includes(i.item_id) ? { ...i, dub: ev.dub as QueueItem['dub'] } : i))
+      return Object.assign(next, { voices: ev.voices as string })
+    }
     default:
       return null
   }
@@ -241,7 +250,7 @@ async function refetch() {
   if (res.ok) setState(await res.json())
 }
 
-const OPS = ['ins', 'rm', 'mv', 'ord', 'go', 'set', 'fut', 'mix', 'mixd', 'transport']
+const OPS = ['ins', 'rm', 'mv', 'ord', 'go', 'set', 'fut', 'mix', 'mixd', 'transport', 'voices']
 
 function connect() {
   if (source) return
@@ -350,6 +359,8 @@ export const queueActions = {
   /** A pair's own mix settings (every field: the server stores them whole). */
   setMix: (from: string, to: string, settings: MixSettings) =>
     send('PUT', `/mix/${encodeURIComponent(from)}/${encodeURIComponent(to)}`, settings),
+  /** What AI makes of every track, and the language the speech of *itemIds* is dubbed in. */
+  setVoices: (voices: string, dub: string, itemIds: string[]) => send('PUT', '/voices', { voices, dub, item_ids: itemIds }),
   setDefaultMix: (mode: 'fade' | 'sync') => send('PUT', '/mix/default', { mode }),
 }
 
