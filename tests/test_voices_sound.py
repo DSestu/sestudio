@@ -1,10 +1,14 @@
 """The sound AI makes for a video: cut into spans, made nearest first, mixed
 into segments, kept. A fake stands in for the models (``voices_fake.py``)."""
 
+import socket
 import subprocess
 import sys
+import threading
+import time
 import wave
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -13,6 +17,8 @@ from sestudio import hls_encode
 from sestudio.downloaded import ffmpeg_binary
 from sestudio.voices import engine, sound
 from sestudio.voices.sound import Ask
+from sestudio.web import voices as playing
+from sestudio.web.voices import ForTv
 
 SECONDS = 30.0
 
@@ -63,7 +69,7 @@ def tone(raw: bytes | np.ndarray) -> float:
         (",0,src,b", Ask("", 0, "src", True)),
         (",-400,", Ask("", -100)),
         (",0,", None),
-        ("fr,0,,b", Ask("fr")),  # nothing to burn in
+        ("fr,0,,b", Ask("fr", burn=True)),  # waited for
         ("de,0,", None),
         ("", None),
     ],
@@ -280,3 +286,86 @@ def test_a_vtt_file_is_read_and_written():
         [{"a": 1.5, "b": 2, "fr": "a < b --> c"}, {"a": 3, "b": 4}], "fr"
     )
     assert out.count(" --> ") == 1 and "a &lt; b → c" in out
+
+
+class Tv:
+    """What ffmpeg reads of a TV's sound, and where that TV plays."""
+
+    def __init__(self, take, ask, start=0.0):
+        self.at = start
+        self.run = ForTv(take, ask, start, lambda: self.at)
+        host, port = self.run.input[-1].removeprefix("tcp://").split(":")
+        self.sock = socket.create_connection((host, int(port)), timeout=20)
+
+    def read(self, seconds):
+        want, got = round(seconds * sound.RATE) * 4, b""
+        while len(got) < want and (more := self.sock.recv(want - len(got))):
+            got += more
+        return got
+
+
+@pytest.fixture
+def unmade(monkeypatch):
+    """Nothing is made but by the test itself."""
+    monkeypatch.setattr(sound, "want", lambda *_a, **_k: None)
+
+
+def test_a_tv_waits_for_the_dub_while_it_has_enough_to_play(take, unmade):
+    tv = Tv(take, Ask("fr"))
+    first = tv.read(9)  # it holds nothing: the video's own sound
+    assert tone(first) == pytest.approx(220, abs=1)
+    tv.sock.settimeout(1.0)
+    with pytest.raises(TimeoutError):  # 11 s sent, none played: it can wait
+        tv.read(4)
+    tv.sock.settimeout(20)
+    finish(take, Ask("fr"))
+    rest = b""
+    while piece := tv.sock.recv(1 << 16):
+        rest += piece
+    assert tone(rest[-10 * sound.RATE * 4 :]) == pytest.approx(440, abs=1)
+    assert tv.run.waited > 0.5 and not tv.run.late
+
+
+def test_a_tv_s_sound_is_as_long_as_its_video_whatever_it_is_made_of(take, unmade):
+    tv = Tv(take, Ask("fr"), 7.0)
+    tv.at = 1e9  # it runs dry: nothing is waited for
+    got = tv.read(3)
+    threading.Thread(target=finish, args=(take, Ask("fr"))).start()
+    while piece := tv.sock.recv(1 << 16):
+        got += piece
+        time.sleep(0.001)
+    assert len(got) == round((SECONDS - 7) * sound.RATE) * 4
+    assert tone(got[: sound.RATE * 4]) == pytest.approx(220, abs=1)
+
+
+def test_a_tv_s_stream_starts_again_with_the_next_lines(take, unmade):
+    ask = Ask(subs="en")
+    before = ForTv(take, ask, 0.0, lambda: 0.0)
+    assert before.input is None and before.titles is None
+    assert before.waits(0.0, 30) and not before.waits(0.0, 5)
+    assert not before.stale(0.0)
+    sound.step(take, ask, 0.0, 1)
+    assert before.stale(0.0) and not before.waits(0.0, 30)
+    after = ForTv(take, ask, 0.0, lambda: 0.0)
+    assert "line 0 (en)" in after.titles.read_text()
+    assert not after.stale(1.0) and after.until == pytest.approx(take.spans[0].b)
+    finish(take, ask)
+    whole = ForTv(take, ask, 0.0, lambda: 0.0)
+    assert whole.until == pytest.approx(SECONDS)
+    assert not whole.stale(SECONDS) and not whole.waits(SECONDS, 30)
+
+
+def test_a_segment_is_waited_for_only_when_it_is_almost_ready(take, monkeypatch):
+    naps = []
+    clock = SimpleNamespace(monotonic=time.monotonic, sleep=naps.append)
+    monkeypatch.setattr(playing, "time", clock)
+    ask = Ask("fr", burn=True)
+    playing._wait(take, ask, 0.0, 6.0)
+    assert not naps  # no telling how fast it is
+    sound.SPEED[take.media.key] = 0.5  # 12 s from now
+    playing._wait(take, ask, 0.0, 6.0)
+    assert not naps
+    sound.SPEED[take.media.key] = 2.0
+    clock.sleep = lambda _s: finish(take, ask)
+    playing._wait(take, ask, 0.0, 6.0)
+    assert take.window(0.0, 6.0, ask) is not None

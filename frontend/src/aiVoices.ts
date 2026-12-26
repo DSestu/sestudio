@@ -1,5 +1,5 @@
-import { useEffect, useSyncExternalStore } from 'react'
-import { getPreference, putPreference, type StreamSource, type VoicesState } from './api'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { getPreference, putPreference, voicesState, type StreamSource, type VoicesState } from './api'
 import { fmtTime } from './components/music/format'
 import type { PlayableEpisode } from './providers'
 import { episodeKey } from './watchState'
@@ -27,8 +27,14 @@ export function writeAsk({ dub, balance, subs }: VoicesAsk): string {
   return dub || balance || subs ? `${dub},${balance},${subs}` : ''
 }
 
+/** *ask* for a cast. A Chromecast fetches each piece once and shows only what
+ *  is in it: subtitles in the picture, and a piece almost ready is waited for. */
+export function castAsk(ask: string, mode: 'dlna' | 'chromecast'): string {
+  return ask && mode === 'chromecast' ? `${ask},b` : ask
+}
+
 export function readAsk(text: unknown): VoicesAsk {
-  const found = typeof text === 'string' && /^(|fr|en),(-?\d{1,3}),(|src|fr|en)$/.exec(text)
+  const found = typeof text === 'string' && /^(|fr|en),(-?\d{1,3}),(|src|fr|en)(?:,b)?$/.exec(text)
   return found
     ? { dub: found[1] as VoicesAsk['dub'], balance: Number(found[2]), subs: found[3] as VoicesAsk['subs'] }
     : NO_VOICES
@@ -124,6 +130,37 @@ export function setVoicesState(next: VoicesState | null): void {
 }
 export function useVoicesState(): VoicesState | null {
   return useSyncExternalStore(subscribe, () => state)
+}
+
+/** Where the AI voices are for a video that plays elsewhere, or is about to:
+ *  asked every couple of seconds, which is also what keeps them being made.
+ *  Not asked at all with '' for *url*, and once where none is switched on. */
+export function useVoicesOf(url: string, now: Omit<Parameters<typeof voicesState>[0], 'url'>): [VoicesState | null, (asked: string) => void] {
+  const [found, setFound] = useState<{ url: string; state: VoicesState } | null>(null)
+  const latest = useRef(now)
+  useEffect(() => { latest.current = now })
+  // A change being sent outranks an answer already on its way.
+  const sent = useRef(0)
+  const { ask, live } = now
+  useEffect(() => {
+    if (!url) return
+    let on = true
+    let timer = 0
+    const poll = async () => {
+      const at = Date.now()
+      const next = await voicesState({ ...latest.current, url, ask, live })
+      if (!on) return
+      if (next && at >= sent.current) setFound({ url, state: next })
+      if (!next || next.dub || next.subtitles || next.balance) timer = window.setTimeout(poll, 2000)
+    }
+    void poll()
+    return () => { on = false; window.clearTimeout(timer) }
+  }, [url, ask, live])
+  const sending = (asked: string) => {
+    sent.current = Date.now() + 1000
+    setFound(f => f && { ...f, state: { ...f.state, asked, clash: false } })
+  }
+  return [found?.url === url ? found.state : null, sending]
 }
 
 /** The one line under the rows: what is on its way, or in the way. */

@@ -324,8 +324,8 @@ def test_a_tv_s_live_stream_changes_in_place_and_stays_in_step(source, tmp_path,
     """At the source's rate, then with AI frames, then lighter: one stream."""
     source.apart = apart
     live = _live(source)
-    settings = [(360, 0, 0, None)]
-    changes = {5.0: (360, 60, 0, None), 9.0: (240, 60, 0, None)}
+    settings = [(360, 0, 0, None, "")]
+    changes = {5.0: (360, 60, 0, None, ""), 9.0: (240, 60, 0, None, "")}
     run_from = tv.tv_live_from(live, live.probe)
 
     def publish():
@@ -365,12 +365,12 @@ def test_a_tv_goes_on_at_the_source_s_rate_when_drawing_is_too_slow(
     )
     live = _live(source)
     source.published, source.ended = COUNT, True
-    settings = [(240, 60, 0, None)]
+    settings = [(240, 60, 0, None, "")]
     fallen: list[float] = []
 
     def fall_back():
         fallen.append(tv.tv_sent[0])
-        settings[0] = (240, 0, 0, None)
+        settings[0] = (240, 0, 0, None, "")
 
     async def collect() -> list[int]:
         run_from = tv.tv_live_from(live, live.probe)
@@ -404,9 +404,9 @@ def test_a_repicked_rate_is_tried_again(monkeypatch):
     request = type("R", (), {"app": app})()
     app.state.live["dlna"] = {"rung": 720, "fps": 60, "fallen": True}
     now = tv.live_settings(request, "dlna", 0, 0)
-    assert now() == (720, 0, 0, None)
+    assert now() == (720, 0, 0, None, "")
     app.state.live["dlna"].pop("fallen")
-    assert now() == (720, 60, 0, None)
+    assert now() == (720, 60, 0, None, "")
 
 
 def _piece(seq: int, clock: float | None = None) -> live_hls.Piece:

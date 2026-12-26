@@ -100,6 +100,8 @@ class DlnaPlayRequest(BaseModel):
     quality: int = 0
     #: A frame rate (see ``hls_encode.FRAME_RATES``); 0 for the source's own.
     fps: int = 0
+    #: What is asked of AI voices (see ``sestudio.voices.sound.Ask``).
+    ai: str = ""
 
 
 class CastPlan(BaseModel):
@@ -136,6 +138,7 @@ async def plan_cast(
             quality=body.quality,
             fps=body.fps,
             lang=body.subtitle_lang,
+            ai=body.ai,
         ),
         request,
         private,
@@ -504,7 +507,8 @@ async def cast_live(body: CastLiveRequest, request: Request) -> dict[str, Any]:
     last: DlnaPlayRequest | None = getattr(request.app.state, "dlna_play", None)
     if last is None:
         raise HTTPException(status_code=409, detail="No active DLNA session")
-    wanted = last.model_copy(update={"quality": body.quality, "fps": fps})
+    ai = last.ai if body.ai is None else body.ai
+    wanted = last.model_copy(update={"quality": body.quality, "fps": fps, "ai": ai})
     token = urllib.parse.parse_qs(urllib.parse.urlparse(last.proxy_url).query).get(
         "token", [""]
     )[0]
@@ -519,7 +523,7 @@ async def cast_live(body: CastLiveRequest, request: Request) -> dict[str, Any]:
     found = await variants_for(request, last.proxy_url, True)
     rung = offered_rung(found[0], body.quality) if found and body.quality else 0
     live = request.app.state.live.setdefault("dlna", {})
-    live.update(rung=rung, fps=fps)
+    live.update(rung=rung, fps=fps, ai=ai)
     live.pop("fallen", None)
     request.app.state.dlna_play = wanted
     return {"restarted": False}

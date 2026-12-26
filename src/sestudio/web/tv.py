@@ -18,8 +18,10 @@ from fastapi.responses import StreamingResponse
 from sestudio import downloaded
 from sestudio import tv_encode
 from sestudio.config import load_config
+from sestudio.voices.sound import Media
 from sestudio.web.live_hls import Live
 from sestudio.web.streaming import ClosingStreamingResponse
+from sestudio.web.voices import ForTv, for_tv
 
 logger = logging.getLogger(__name__)
 
@@ -103,12 +105,15 @@ class _TvRun:
         source_fps: float = 0.0,
         fps: int = 0,
         hold: int = 0,
+        voices: ForTv | None = None,
     ) -> None:
+        #: The AI voices it is sent with, for as long as it runs.
+        self.voices = voices
         self._fps = fps
         self._hold = hold
         #: Whether it draws, and the seconds that waited for frames to draw.
         self.draws = decode is not None
-        self.starved = 0.0
+        self._starved = 0.0
         self._dec: subprocess.Popen[bytes] | None = None
         if decode is None:
             self._enc = subprocess.Popen(
@@ -150,10 +155,14 @@ class _TvRun:
         while True:
             asked = time.monotonic()
             frame = next(frames, None)
-            self.starved += time.monotonic() - asked
+            self._starved += time.monotonic() - asked
             if frame is None:
                 return
             yield frame
+
+    @property
+    def starved(self) -> float:
+        return self._starved + (self.voices.waited if self.voices else 0.0)
 
     def read(self, size: int) -> bytes:
         from sestudio import interpolate
@@ -163,6 +172,8 @@ class _TvRun:
             return self._enc.stdout.read(size)
 
     def stop(self) -> None:
+        if self.voices:
+            self.voices.stop()
         for proc in (self._enc, self._dec):
             if proc is not None:
                 proc.kill()
@@ -171,6 +182,8 @@ class _TvRun:
 
 #: How far into the film the TV stream has been sent, in seconds.
 tv_sent = [0.0]
+#: Where the TV plays, as far as can be told from here (see :class:`_Pace`).
+tv_played: list[Callable[[], float]] = [lambda: 0.0]
 #: Whether what it is sent now has frames drawn by AI.
 tv_draws = [False]
 
@@ -231,18 +244,27 @@ async def _live_piped(
     """
     current = settings()
     tv_sent[0] = start
+    pace = _Pace()
+    # Since when it waits for the encode, the TV playing on meanwhile.
+    asked: float | None = None
+
+    def played() -> float:
+        gone = 0.0 if asked is None else time.monotonic() - asked
+        return tv_sent[0] - max(0.0, pace.held - gone)
+
+    tv_played[0] = played
     run = await asyncio.to_thread(run_from, start, current)
     # Bytes from the frame being held on; this run's first frame's timestamp,
     # which is *start*; and the held frame's.
     held = b""
     first: int | None = None
     holding: int | None = None
-    pace = _Pace()
     tv_draws[0] = run.draws
     asked = time.monotonic()
     try:
         while chunk := await asyncio.to_thread(run.read, 64 * 1024):
             worked = 0.0 if first is None else time.monotonic() - asked
+            asked = None
             held += chunk
             before = tv_sent[0]
             starts = frame_starts(held)
@@ -258,8 +280,14 @@ async def _live_piped(
             if late and run.draws and fall_back is not None:
                 logger.info("AI frames fall behind the TV: the source's rate instead")
                 fall_back()
+            # The subtitles made by AI come a few at a time, and are read once
+            # a run: at the end of those it has, it waits for more, then starts
+            # again with them.
+            while run.voices and run.voices.waits(tv_sent[0], pace.held):
+                await asyncio.sleep(0.5)
+                pace.held = max(0.0, pace.held - 0.5)
             wanted = settings()
-            if wanted != current:
+            if wanted != current or (run.voices and run.voices.stale(tv_sent[0])):
                 if first is not None and holding is not None:
                     start += (holding - first) / 90_000
                 await asyncio.to_thread(run.stop)
@@ -274,9 +302,9 @@ async def _live_piped(
         await asyncio.to_thread(run.stop)
 
 
-#: What a TV is sent at: rung, frame rate, audio track, and the language of
-#: the captions burnt in (None for none).
-TvSettings = tuple[int, int, int, str | None]
+#: What a TV is sent at: rung, frame rate, audio track, the language of the
+#: captions burnt in (None for none), and what is asked of AI voices.
+TvSettings = tuple[int, int, int, str | None, str]
 
 
 def live_settings(
@@ -286,6 +314,7 @@ def live_settings(
     fps: int,
     audio: int = 0,
     lang: str | None = None,
+    ai: str = "",
 ) -> Callable[[], TvSettings]:
     """What a cast with live id *live* is to be sent at now: its settings if
     they were changed while it played, else those it was asked for."""
@@ -293,13 +322,14 @@ def live_settings(
     def now() -> TvSettings:
         changed = request.app.state.live.get(live) if live else None
         if not changed:
-            return rung, fps, audio, lang
+            return rung, fps, audio, lang, ai
         return (
             rung if changed.get("rung") is None else changed["rung"],
             # Fallen back from AI frames, until a rate is picked again.
             0 if changed.get("fallen") else changed.get("fps", fps),
             changed.get("audio", audio),
             changed["lang"] if "lang" in changed else lang,
+            changed.get("ai", ai),
         )
 
     return now
@@ -311,18 +341,28 @@ def tv_run_from(
     source_fps: float,
     stream: downloaded.StreamProbe | None = None,
     subtitle_of: Callable[[str], downloaded.Track | Path | None] | None = None,
+    media_of: Callable[[int], Media | None] | None = None,
 ) -> Callable[[float, TvSettings], _TvRun]:
     """How to start a TV run of *file* from a point, at given settings: the
-    captions burnt in are *subtitle_of* their language."""
+    captions burnt in are *subtitle_of* their language, and AI voices are made
+    of *media_of* its audio track."""
 
     def run_from(start: float, settings: TvSettings) -> _TvRun:
-        rung, asked, audio, lang = settings
+        rung, asked, audio, lang, ai = settings
         subtitle = subtitle_of(lang) if lang and subtitle_of else None
+        voices = (
+            for_tv(ai, lambda: media_of(audio), start, tv_played[0])
+            if media_of
+            else None
+        )
+        if voices and voices.titles:
+            subtitle = voices.titles
+        sound = voices.input if voices else None
         fps, drawn = tv_encode.tv_fps(asked, source_fps, rung)
         if drawn:
             return _TvRun(
                 tv_encode.tv_drawn_encode(
-                    file, start, audio, rung, fps, source_fps, stream
+                    file, start, audio, rung, fps, source_fps, stream, sound=sound
                 ),
                 tv_encode.tv_stream_command(
                     file, start, audio, subtitle, hdr, rung, stream, raw=True
@@ -331,13 +371,15 @@ def tv_run_from(
                 source_fps,
                 fps,
                 load_config().ai_max_hold,
+                voices,
             )
         # Below the source's rate, frames are dropped; at it, nothing to do.
         drop = fps if fps and source_fps and fps < source_fps - 0.5 else 0
         return _TvRun(
             tv_encode.tv_stream_command(
-                file, start, audio, subtitle, hdr, rung, stream, fps=drop
-            )
+                file, start, audio, subtitle, hdr, rung, stream, fps=drop, sound=sound
+            ),
+            voices=voices,
         )
 
     return run_from

@@ -145,7 +145,8 @@ async def plan_media(
 def voiced(body: PlanRequest) -> bool:
     """Whether AI voices change what is sent, so it cannot go untouched."""
     ask = voices.allowed(Ask.read(body.ai))
-    return ask is not None and ask.remade
+    # A TV shows no subtitles itself.
+    return ask is not None and (ask.remade or body.screen == "dlna")
 
 
 def _mode(fps: int, source_fps: float) -> Literal["reencoded", "ai"]:
@@ -211,6 +212,7 @@ async def _plan_stored(
             url += f"&lang={urllib.parse.quote(body.lang)}"
         url += f"&rung={rung}" if rung else ""
         url += f"&fps={rate}" if rate else ""
+        url += f"&ai={urllib.parse.quote(body.ai)}" if voiced(body) else ""
         # Its settings can then change without the TV reconnecting.
         url += "&live=dlna"
     else:
@@ -295,6 +297,7 @@ async def _plan_stream(body: PlanRequest, request: Request) -> MediaPlan:
         url += f"&rung={rung}" if rung else ""
         url += f"&fps={rate}" if rate else ""
         url += f"&height={height}" if height else ""
+        url += f"&ai={urllib.parse.quote(body.ai)}" if ai else ""
         url += "&live=dlna"
     else:
         url = f"/api/stream/hls?{base}"

@@ -20,6 +20,7 @@ export default function VoicePickers({ ask: written, state, position, audio, cap
   position: number
   /** The video's own tracks; empty where it has one, or they are not known. */
   audio: Row[]
+  /** Its own subtitles, to choose from here even without AI. */
   captions: Row[]
   disabled?: boolean
   /** The classes of a row, and of its control. */
@@ -52,7 +53,7 @@ export default function VoicePickers({ ask: written, state, position, audio, cap
               const picked = e.target.value
               if (picked === 'fr' || picked === 'en') return onAsk({ dub: picked })
               if (ask.dub) onAsk({ dub: '' })
-              if (audio.length > 1) onAudio(Number(picked))
+              if (audio.length > 1 && !audio[Number(picked)].on) onAudio(Number(picked))
             }}
           >
             <optgroup label="In this video">
@@ -69,13 +70,13 @@ export default function VoicePickers({ ask: written, state, position, audio, cap
           </select>
         </label>
       )}
-      {state?.subtitles && (
+      {(state?.subtitles || captions.length > 0) && (
         <label className={row.line}>
           <span>Subtitles</span>
           <select
             className={row.control}
             disabled={disabled}
-            value={ask.subs || (caption < 0 ? 'off' : caption)}
+            value={(state?.subtitles && ask.subs) || (caption < 0 ? 'off' : caption)}
             onChange={e => {
               const picked = e.target.value
               if (picked === 'src' || picked === 'fr' || picked === 'en') return onAsk({ subs: picked })
@@ -89,11 +90,13 @@ export default function VoicePickers({ ask: written, state, position, audio, cap
                 {captions.map((c, i) => <option key={i} value={i}>{c.label}</option>)}
               </optgroup>
             )}
-            <optgroup label="Made by AI">
-              <option value="src">As spoken (AI)</option>
-              <option value="fr">French (AI)</option>
-              <option value="en">English (AI)</option>
-            </optgroup>
+            {state?.subtitles && (
+              <optgroup label="Made by AI">
+                <option value="src">As spoken (AI)</option>
+                <option value="fr">French (AI)</option>
+                <option value="en">English (AI)</option>
+              </optgroup>
+            )}
           </select>
         </label>
       )}

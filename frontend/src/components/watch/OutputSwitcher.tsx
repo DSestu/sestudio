@@ -14,7 +14,10 @@ import { castMediaBase } from '../../serverLan'
 import { loadPlayerPrefs, savePlayerPrefs, type PlayerPrefs } from '../../playerPrefs'
 import type { PlayableEpisode } from '../../providers'
 import { fmtTime } from '../music/format'
+import { castAsk, pickVoices, readAsk, useVoicesAsk, useVoicesOf, voicesAsk } from '../../aiVoices'
+import { setTvFps } from '../../browserFps'
 import PlaybackPickers from '../PlaybackPickers'
+import VoicePickers from '../VoicePickers'
 import BottomSheet from './BottomSheet'
 
 const CAST_ICON =
@@ -67,6 +70,8 @@ function TvTile({ icon, name, sub, selected, disabled, spinning, onClick, classN
   )
 }
 
+const NO_ROWS: { label: string; on: boolean }[] = []
+
 interface Props {
   episodes: PlayableEpisode[]
   index: number
@@ -91,6 +96,15 @@ async function seekTv(mode: 'dlna' | 'chromecast', at: number) {
   } else {
     castSeek(at)
   }
+}
+
+/** Which of *subtitles* shows on a TV: the one picked last, on this device or
+ *  another. A Chromecast shows one until they are turned off. */
+function captionShown(subtitles: NonNullable<StreamSource['subtitles']>, mode?: 'dlna' | 'chromecast'): number {
+  const { subtitleLang } = loadPlayerPrefs()
+  const picked = subtitles.findIndex(s => s.lang === subtitleLang)
+  if (picked !== -1 || subtitleLang === null || mode !== 'chromecast' || !subtitles.length) return picked
+  return Math.max(0, subtitles.findIndex(s => s.default))
 }
 
 /** A step that runs past this gets a hint that something may be wrong. */
@@ -127,6 +141,16 @@ export default function OutputSwitcher({
   const [failed, setFailed] = useState(false)
   // Each scan's id, so an older scan finishing late can't overwrite a newer one.
   const scanId = useRef(0)
+
+  // The AI voices it would be sent with, being made while the sheet is open.
+  const ai = useVoicesAsk(ep ?? null, source)
+  const captions = source?.subtitles ?? []
+  const [voices] = useVoicesOf(picking && source ? source.url : '', {
+    ask: ai, position: handoffAt, playing: false,
+    captions: captions.map(s => ({ url: s.proxy_url, lang: s.lang, label: s.label })),
+  })
+  // Kept with the player's choices, which are not React's to watch.
+  const [, setCaptionPicked] = useState(0)
 
   const cast = useCastState()
   const dlna = useDlnaState()
@@ -186,16 +210,19 @@ export default function OutputSwitcher({
     src: Pick<StreamSource, 'url' | 'kind' | 'subtitles'>,
     title: string,
     mode: 'dlna' | 'chromecast',
-    udn?: string,
+    udn: string | undefined,
+    /** The AI voices, as `writeAsk` writes them. */
+    asked: string,
     onStep: (text: string) => void = () => {},
   ) {
+    const ai = castAsk(asked, mode)
     const prefs = loadPlayerPrefs()
     const quality = prefs.tvQuality ?? 0
     const fps = prefs.tvFps ?? 0
     if (mode === 'dlna' && udn) {
       onStep('Asking the TV to play the video — it connects back to the server to fetch it…')
       // The captions picked in the browser player; the server burns them in.
-      await dlnaPlay(udn, src.url, title, src.kind, prefs.subtitleLang, quality, fps)
+      await dlnaPlay(udn, src.url, title, src.kind, prefs.subtitleLang, quality, fps, ai)
       dlnaStarted()
     } else {
       // On a LAN address the app's cert is self-signed and Chromecast can't
@@ -208,22 +235,25 @@ export default function OutputSwitcher({
       // rewrite has nothing to point at: keep the media on this origin, whose
       // cert the receiver can verify.
       const base = await castMediaBase()
-      const plan = await mediaPlan({ url: src.url, screen: 'chromecast', quality, fps })
+      const shown = captionShown(src.subtitles ?? [], mode)
+      const plan = await mediaPlan({ url: src.url, screen: 'chromecast', quality, fps, ai })
       await castToChromecast(
         `${base}${await castPath(plan, quality)}`,
         castMime(plan.kind),
         title,
-        (src.subtitles ?? []).map(sub => ({
+        (src.subtitles ?? []).map((sub, i) => ({
           // A private file has no cookie on the receiver: its token rides on every URL.
           url: `${base}${withPt(sub.proxy_url, plan.pt)}`,
           lang: sub.lang,
           label: sub.label,
-          default: sub.default,
+          default: i === shown,
         })),
         onStep,
         undefined,
         undefined,
         plan.untouched && { url: `${base}${plan.untouched.url}`, mime: castMime(plan.untouched.kind) },
+        // AI subtitles come in the picture.
+        shown !== -1 && !readAsk(ai).subs,
       )
     }
   }
@@ -235,7 +265,7 @@ export default function OutputSwitcher({
     setDlnaWait(null)
     step(`Sending to ${label}…`)
     try {
-      await sendTo(source, ep.title, mode, udn, step)
+      await sendTo(source, ep.title, mode, udn, ai, step)
       startCastSession(ep, mode, label)
       // Handoff: continue on the TV from where the browser player was.
       if (handoffAt > 5) {
@@ -255,11 +285,11 @@ export default function OutputSwitcher({
             ? { path: next.disk_path }
             : fileFor(downloadedSnapshot(), next.series_name, next.season, next.number, next.lang, version)
           if (local) {
-            await sendTo({ url: downloadedFileUrl(local.path), kind: 'mp4' }, next.title, mode, udn)
+            await sendTo({ url: downloadedFileUrl(local.path), kind: 'mp4' }, next.title, mode, udn, voicesAsk(next, null))
             return
           }
           const src = await resolveStream(next.embed_urls, undefined, undefined, next.source)
-          await sendTo(src, next.title, mode, udn)
+          await sendTo(src, next.title, mode, udn, voicesAsk(next, src))
         },
       })
       setMsg(null)
@@ -407,6 +437,27 @@ export default function OutputSwitcher({
           {/* Stacked label over control, two to a row. */}
           <div className="grid grid-cols-2 gap-2 [&>*]:flex-col [&>*]:items-start [&>*]:gap-1 [&>*>span]:text-xs [&_select]:w-full">
             <PlaybackPickers screen="tv" url={source?.url} enabled={source !== null} disabled={busy} />
+            {ep && (
+              <VoicePickers
+                ask={ai}
+                state={voices}
+                position={handoffAt}
+                audio={NO_ROWS}
+                captions={captions.map((c, i) => ({ label: c.label, on: i === captionShown(captions, chosen?.mode) }))}
+                disabled={busy}
+                row={{
+                  line: 'flex items-center gap-2 text-sm [&>span:first-child]:text-base-content/60',
+                  control: 'select select-sm select-bordered',
+                }}
+                onAsk={next => pickVoices(ep, next)}
+                onAudio={() => {}}
+                onCaption={i => {
+                  savePlayerPrefs({ subtitleLang: i === null ? null : captions[i].lang })
+                  setCaptionPicked(n => n + 1)
+                }}
+                onDropFrames={() => setTvFps(0)}
+              />
+            )}
           </div>
 
           <button

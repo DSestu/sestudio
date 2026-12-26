@@ -976,6 +976,7 @@ async def stream_tv(
     fps: int = 0,
     live: str | None = None,
     height: int = Query(0, ge=0),
+    ai: str = "",
 ) -> Response:
     """A provider's stream re-encoded for a DLNA TV, as ``/downloaded/tv`` is a
     stored file. For HLS, which few TVs follow, and for a lighter quality or
@@ -989,7 +990,9 @@ async def stream_tv(
     if probe.hls and not probe.duration:
         run_from = tv_live_from(live_hls.follow(url, probe), probe)
     else:
-        run_from = tv_run_from(url, probe.hdr, probe.fps, stream=probe)
-    return tv_stream(
-        request, start, live_settings(request, live, rung, fps), run_from, headers, live
-    )
+        run_from = tv_run_from(
+            url, probe.hdr, probe.fps, stream=probe,
+            media_of=lambda _track: voices.streamed(url, probe.hls, "", []),
+        )  # fmt: skip
+    settings = live_settings(request, live, rung, fps, ai=ai)
+    return tv_stream(request, start, settings, run_from, headers, live)

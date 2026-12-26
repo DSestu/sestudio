@@ -1208,7 +1208,8 @@ export default function WatchView({
       state={voicesNow}
       position={position}
       audio={active === DOWNLOADED_PROVIDER ? downloadedAudio.map(track => ({ label: track.label, on: track.index === audioTrack })) : NO_ROWS}
-      captions={controls?.captions.map(c => ({ label: c.label, on: c.showing })) ?? NO_ROWS}
+      // Without AI, the player's own menu has them.
+      captions={(voicesNow?.subtitles && controls?.captions.map(c => ({ label: c.label, on: c.showing }))) || NO_ROWS}
       row={{
         line: 'mt-2.5 flex items-center justify-between gap-2.5 text-base-content/75',
         control: 'select select-sm select-bordered w-auto max-w-54 max-lg:h-11 text-base-content',

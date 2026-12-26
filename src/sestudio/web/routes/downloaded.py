@@ -624,6 +624,7 @@ async def get_downloaded_tv(
     rung: int = Query(0, ge=0),
     fps: int = 0,
     live: str | None = None,
+    ai: str = "",
     private: bool = Depends(media_gate),
 ) -> Response:
     """A stored file re-encoded for a TV as it is watched, from where it is asked.
@@ -636,7 +637,7 @@ async def get_downloaded_tv(
     Seeking is by time only. The TV asks with ``TimeSeekRange.dlna.org`` and a
     fresh encode starts there, which is why this answers in npt and not bytes.
 
-    With *live*, the rung, frame rate, audio track and captions follow that
+    With *live*, the rung, frame rate, audio track, captions and AI voices follow that
     cast's settings as they are changed, without the TV reconnecting (see
     ``_live_piped``).
     """
@@ -653,8 +654,11 @@ async def get_downloaded_tv(
         tracks.video_hdr,
         tracks.base_fps,
         subtitle_of=lambda wanted: tv_encode.tv_subtitle(target, wanted),
+        media_of=lambda track: voices.stored(
+            target, media_key(storage_id, path), track
+        ),
     )
-    settings = live_settings(request, live, rung, fps, audio, lang)
+    settings = live_settings(request, live, rung, fps, audio, lang, ai)
     return tv_stream(request, start, settings, run_from, headers, live)
 
 

@@ -6,6 +6,7 @@ import sys
 import time
 from pathlib import Path
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
@@ -120,3 +121,42 @@ def test_the_most_complete_subtitles_in_a_dubbed_language_are_its_lines():
     cues, lang = voices._best(tracks, 600)
     assert lang == "fr" and len(cues) == 40
     assert voices._best(tracks[1:4], 600) is None
+
+
+def test_a_cast_s_voices_are_said_and_change_in_place(client):
+    on("ai_dubbing", "ai_subtitles")
+    url = URL + "&live=cc-1&ai=fr,0,,b"
+    assert state(client, url=url, ask=None, live="cc-1")["asked"] == "fr,0,,b"
+    client.post("/api/cast/live", json={"id": "cc-1", "ai": "en,0,,b"})
+    assert state(client, url=url, ask=None, live="cc-1")["asked"] == "en,0,,b"
+    client.post("/api/cast/live", json={"id": "cc-1", "ai": ""})
+    found = state(client, url=url, ask=None, live="cc-1")
+    assert found["asked"] == "" and "starts" not in found
+
+
+def test_a_tv_is_sent_the_dub_and_the_subtitles_in_its_stream(client, tmp_path):
+    on("ai_dubbing", "ai_subtitles")
+    body = {"url": URL, "screen": "dlna", "ai": "fr,0,en"}
+    plan = client.post("/api/media/plan", json=body).json()
+    assert plan["mode"] == "reencoded" and "ai=fr%2C0%2Cen" in plan["url"]
+    until = time.monotonic() + 30
+    while not state(client, ask="fr,0,en")["done"]:
+        assert time.monotonic() < until
+        time.sleep(0.2)
+    plain, dubbed = (
+        client.get(url).content for url in (plan["url"].split("&ai=")[0], plan["url"])
+    )
+    assert _loudest(tmp_path, plain) == pytest.approx(300, abs=2)
+    assert _loudest(tmp_path, dubbed) == pytest.approx(440, abs=2)
+
+
+def _loudest(tmp_path, ts: bytes) -> float:
+    file = tmp_path / "tv.ts"
+    file.write_bytes(ts)
+    pcm = subprocess.run(
+        [ffmpeg_binary(), "-v", "error", "-ss", "4", "-i", str(file), "-t", "6"]
+        + ["-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", "-"],
+        check=True, capture_output=True,
+    ).stdout  # fmt: skip
+    y = np.frombuffer(pcm, "<i2").astype(float)
+    return float(np.argmax(np.abs(np.fft.rfft(y))) * 8000 / len(y))
