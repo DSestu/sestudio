@@ -94,9 +94,10 @@ def test_a_download_goes_on_from_where_it_stopped(tmp_path, monkeypatch):
 
 def test_the_worker_leaves_with_the_server_even_in_the_middle_of_a_job():
     busy = (
-        "import sys, time; sys.path.insert(0, sys.argv.pop(1)); import worker as w;"
+        "import os, stat, sys, time; sys.path.insert(0, sys.argv.pop(1));"
+        "import worker as w; piped = lambda: stat.S_ISFIFO(os.fstat(0).st_mode);"
         "w.free_memory = lambda: 0;"
-        "w.OPS['warm'] = lambda: (print('busy', file=sys.stderr), time.sleep(60));"
+        "w.OPS['warm'] = lambda: (print('busy', piped(), file=sys.stderr), time.sleep(60));"
         "w.main()"
     )
     proc = subprocess.Popen(
@@ -110,7 +111,9 @@ def test_the_worker_leaves_with_the_server_even_in_the_middle_of_a_job():
         assert proc.stdin and proc.stderr
         proc.stdin.write(b'{"op": "warm"}\n')
         proc.stdin.flush()
-        assert any(b"busy" in line for line in proc.stderr)
+        said = next(line for line in proc.stderr if b"busy" in line)
+        # Its stdin is not what it listens to, or loading a model hangs on Windows.
+        assert said.split() == [b"busy", b"False"]
         proc.stdin.close()
         assert proc.wait(10) == 0
     finally:

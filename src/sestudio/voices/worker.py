@@ -933,9 +933,13 @@ def requests() -> Iterator[bytes]:
     """What the server asks, until it is gone: a span takes long enough that
     the GPU cannot wait for its end to be free."""
     asked: queue.SimpleQueue[bytes] = queue.SimpleQueue()
+    # Not left as stdin: Windows holds up whatever looks at a pipe being read, as
+    # the libraries of the models do when they load, and neither would ever end.
+    server = os.fdopen(os.dup(0), "rb")
+    os.dup2(os.open(os.devnull, os.O_RDONLY), 0)
 
     def listen() -> None:
-        for raw in sys.stdin.buffer:
+        for raw in server:
             asked.put(raw)
         if "llama" in _models:
             _models["llama"].kill()
