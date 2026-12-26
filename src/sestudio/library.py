@@ -286,6 +286,16 @@ CREATE TABLE IF NOT EXISTS media_lengths (
 ) WITHOUT ROWID;
 """
 
+# What TMDB says each public title on disk is (sestudio.identify); "null" when it
+# does not know it.
+_MIGRATION_10_MEDIA_TITLES = """
+CREATE TABLE IF NOT EXISTS media_titles (
+    key   TEXT PRIMARY KEY,
+    asked REAL NOT NULL,
+    meta  TEXT NOT NULL
+) WITHOUT ROWID;
+"""
+
 
 # A migration is SQL (run as a script) or a function of the connection.
 _MIGRATIONS: tuple[str | Callable[[sqlite3.Connection], None], ...] = (
@@ -298,6 +308,7 @@ _MIGRATIONS: tuple[str | Callable[[sqlite3.Connection], None], ...] = (
     _MIGRATION_7_FLOWS_AND_MIXES,
     _MIGRATION_8_SOURCE_INTERVALS,
     _MIGRATION_9_MEDIA_LENGTHS,
+    _MIGRATION_10_MEDIA_TITLES,
 )
 
 _conn: sqlite3.Connection | None = None

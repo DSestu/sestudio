@@ -409,7 +409,7 @@ def remove(storage_id: str, private: bool = False) -> dict[str, Any]:
 def make_private(storage_id: str) -> dict[str, Any]:
     """Move a storage's record, secrets, listing and file records into the private
     store, then wipe the plain copies (SPEC-private-mode §3.2, trap 4)."""
-    from sestudio import library
+    from sestudio import identify, library, media_names
 
     s = dict(get(storage_id))
     if storage_id == LOCAL or s.get("download") or s.get("temporary"):
@@ -420,6 +420,7 @@ def make_private(storage_id: str) -> dict[str, Any]:
         raise Invalid("Only a video-only storage can be private")
     files = _kept(storage_id)
     _drop_stills(storage_id, files)  # made in the clear: made again, sealed
+    identify.forget({said.name for said in media_names.arrange(files)})
     listing = [dataclasses.asdict(f) for f in files]
     secret = vault.get(storage_id)
     rows = library.take_downloaded_files(storage_id)

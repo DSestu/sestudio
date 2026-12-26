@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { onOpen } from './privateMode'
-import { getDownloadedLibrary, type DownloadedFile, type DownloadedTitle, type EpisodeDetail } from './api'
+import { setRenamed, watchKey, type Renamed } from './watchState'
+import { downloadedPageUrl, getDownloadedLibrary, type DownloadedFile, type DownloadedTitle, type EpisodeDetail } from './api'
 
 // What has been downloaded, held once for the whole app: the watch view reads it
 // to prefer a local copy, and the library surfaces render it. A shared store
@@ -22,12 +23,26 @@ function askAgain(ms: number) {
   if (listeners.size) again = setTimeout(() => { void refreshDownloadedLibrary() }, ms)
 }
 
+/** The episodes that were listed under another key before (see `Renamed`). */
+export function renamedIn(all: DownloadedTitle[]): Renamed[] {
+  return all.flatMap(t => t.files.flatMap(f => (f.was ? [{
+    was: f.was,
+    key: watchKey(t.series, t.season, f.number),
+    now: {
+      series: t.series, season: t.season, number: f.number,
+      page_url: downloadedPageUrl(t.series, t.season),
+      seasonEpisodes: Math.max(...t.files.map(x => x.number)),
+    },
+  }] : [])))
+}
+
 /** Refetch the listing. Concurrent callers share the one request in flight. */
 export function refreshDownloadedLibrary(): Promise<void> {
   if (inflight) return inflight
   inflight = getDownloadedLibrary()
     .then(next => {
       titles = next.titles
+      setRenamed(renamedIn(titles))
       checking = next.checking
       // An empty list means nothing until the disk has been read once.
       loaded = !checking || titles.length > 0
