@@ -519,10 +519,12 @@ def sample_of(media: Media, at: float, line: dict[str, Any]) -> np.ndarray:
     return joined[-12 * 16000 :]
 
 
-def translate(text: str, before: list[str], to: str, names: dict[str, str]) -> str:
+def translate(
+    text: str, before: list[str], language: str, names: dict[str, str]
+) -> str:
+    """*text* in *language*, named as a person would: "French as in France"."""
     glossary = "".join(f"{a} 翻译成 {b}\n" for a, b in names.items() if a in text)
     context = "\n".join(before)
-    language = LANGUAGES[to]
     ask = f"参考下面的翻译：\n{glossary}\n" if glossary else ""
     if context:
         ask += (
@@ -550,17 +552,18 @@ def translate(text: str, before: list[str], to: str, names: dict[str, str]) -> s
 
 
 class Speaker:
-    """Says lines in a language with cloned voices."""
+    """Says lines in a language with cloned voices, *how* in a few words."""
 
-    def __init__(self, language: str, work: Path) -> None:
+    def __init__(self, language: str, work: Path, how: str = "") -> None:
         self.language = language
+        self.how = f"({how})" if how else ""
         self.model = voice()
         self.rate = self.model.tts_model.sample_rate
         self.sample = work / f"sample-{os.getpid()}.wav"
 
     def say(self, text: str) -> np.ndarray:
         made = self.model.generate(
-            text=text, reference_wav_path=str(self.sample),
+            text=self.how + text, reference_wav_path=str(self.sample),
             cfg_value=2.0, inference_timesteps=10,
         )  # fmt: skip
         return np.asarray(made, np.float32).reshape(-1)
@@ -666,7 +669,7 @@ class Speaker:
 
 def dubbed(
     media: Media, at: float, lines: list[dict[str, Any]], language: str,
-    voices: np.ndarray, background: np.ndarray, tries: int, work: Path,
+    voices: np.ndarray, background: np.ndarray, tries: int, work: Path, how: str,
 ) -> np.ndarray:  # fmt: skip
     """The voices of a span, its lines said in *language*, and everything that
     is not a line (a sigh, a cry) kept."""
@@ -676,7 +679,7 @@ def dubbed(
     left = media.tails.pop(language, None)
     if left and abs(left[0] - at) < 0.05:
         out[:, : len(left[1])] += left[1][: out.shape[1]]
-    who = Speaker(language, work)
+    who = Speaker(language, work, how)
     for i, line in enumerate(lines):
         a, b = int(line["a"] * SR), int(line["b"] * SR)
         own = voices[:, a:b].mean(0)
@@ -728,13 +731,15 @@ def span(
     media: str, work: str, src: str, at: float, pre: float = 0.0, last: bool = False,
     cues: list | None = None, cues_in: str | None = None, names: dict | None = None,
     to: list[str] | None = None, text: bool = True, sung: bool = False,
+    into: dict[str, str] | None = None,
 ) -> dict[str, Any]:  # fmt: skip
     """Take a span of *media* apart: its voices, the rest, and with *text* its
     lines, translated into each language of *to*.
 
     *src* is its sound, from *pre* seconds before *at* on. *cues*: subtitles that
     exist, [start, end, text] on the video's clock, in the language *cues_in*.
-    *sung*: it is a whole song, whose lines are kept as they are sung.
+    *sung*: it is a whole song, whose lines are kept as they are sung. *into*:
+    how to name each language of *to* to the translator.
     Says where the span ends, which is where the next one is to start: the end of
     *src* when it is the *last*, or runs into one that is done.
     """
@@ -769,7 +774,12 @@ def span(
                 line[g] = (
                     line["src"]
                     if same
-                    else translate(line["src"], known.said[-5:], g, names)
+                    else translate(
+                        line["src"],
+                        known.said[-5:],
+                        (into or {}).get(g) or LANGUAGES[g],
+                        names,
+                    )
                 )
             known.said.append(line["src"])
         del known.said[:-5]
@@ -792,9 +802,10 @@ def span(
 
 def say(
     media: str, work: str, at: float, lines: list[dict[str, Any]], to: str,
-    tries: int = 1,
+    tries: int = 1, how: str = "",
 ) -> dict[str, Any]:  # fmt: skip
-    """The *lines* of a span already taken apart, said in the language *to*."""
+    """The *lines* of a span already taken apart, said in the language *to*:
+    *how*, in a few words, or as each voice comes."""
     known = MEDIA.setdefault(media, Media())
     stem = f"{round(at * 1000):09d}"
     voices = _sound(Path(work) / f"{stem}-voices.wav")
@@ -812,20 +823,22 @@ def say(
         for x in own
         if round(at + x["a"], 1) not in heard_at
     ]
-    made = dubbed(known, at, own, to, voices, background, tries, Path(work))
+    made = dubbed(known, at, own, to, voices, background, tries, Path(work), how)
     _write(work, at, to, made)
     return {}
 
 
 def translate_lines(
-    lines: list[dict[str, Any]], to: str, language: str | None = None
+    lines: list[dict[str, Any]], to: str, language: str | None = None, into: str = ""
 ) -> dict[str, Any]:
     """*lines* written down already, in one more language."""
     said, before = [], []
     for line in lines:
         same = language in (to, LANGUAGES[to])
         said.append(
-            line["src"] if same else translate(line["src"], before[-5:], to, {})
+            line["src"]
+            if same
+            else translate(line["src"], before[-5:], into or LANGUAGES[to], {})
         )
         before.append(line["src"])
     return {"said": said}

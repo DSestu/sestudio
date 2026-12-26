@@ -30,7 +30,7 @@ from typing import Any
 import numpy as np
 
 from sestudio import hls_encode
-from sestudio.config import config_dir
+from sestudio.config import AI_PROMPTS, config_dir, load_config
 from sestudio.downloaded import ffmpeg_binary
 from sestudio.voices import engine
 
@@ -615,6 +615,39 @@ def _prune_songs(folder: Path) -> None:
             drop(key)
 
 
+def _prompt(kind: str, language: str) -> str:
+    """What the models are told, by the settings: see ``config.AI_PROMPTS``."""
+    key = f"{kind}-{language}"
+    return load_config().ai_prompts.get(key, AI_PROMPTS[key])
+
+
+def reword(changed: set[str]) -> None:
+    """Have made again what the prompts *changed* made. What is kept beside a
+    video stays as it is."""
+
+    def forget(spans: list[Span]) -> None:
+        for key, span in ((k, s) for k in changed for s in spans):
+            kind, _, language = key.partition("-")
+            span.said.pop(language, None)
+            if kind == "into" and language in span.to:
+                span.to.remove(language)
+
+    with _takes_lock:
+        for path in (config_dir() / "voices" / "cache").glob("*/spans.json"):
+            if path.parent.name not in TAKES:
+                with contextlib.suppress(OSError, ValueError, TypeError, KeyError):
+                    kept = json.loads(path.read_text(encoding="utf-8"))
+                    spans = [Span(**s) for s in kept["spans"]]
+                    forget(spans)
+                    kept["spans"] = [asdict(s) for s in spans]
+                    _replace(path, json.dumps(kept, ensure_ascii=False).encode())
+        takes = [t for t in TAKES.values() if not t.recalled and t.spans]
+    for found in takes:
+        with found.lock:
+            forget(found.spans)
+            found.save()
+
+
 def _tries(ahead: float) -> int:
     return 1 if ahead < 45 else 2 if ahead < 100 else 5
 
@@ -635,12 +668,14 @@ def _take_apart(found: Take, ask: Ask, at: float) -> None:
     ):  # fmt: skip
         # Its lines are there, but not in a language now asked.
         for g in set(ask.to) - set(here.to):
+            into = _prompt("into", g)
             said = engine.ENGINE.ask(
-                "translate", lines=here.lines, to=g, language=found.language
+                "translate", lines=here.lines, to=g, language=found.language, into=into
             )["said"]
             for line, text in zip(here.lines, said):
                 line[g] = text
-            here.to.append(g)
+            if into == _prompt("into", g):  # or it was changed meanwhile
+                here.to.append(g)
         found.save()
         return
     if here is not None:
@@ -662,6 +697,7 @@ def _take_apart(found: Take, ask: Ask, at: float) -> None:
     source = found.folder / "source.wav"
     media.extract(at - pre, length + pre, source)
     cues = found.cues() if ask.text and ask.subs != "src" else None
+    into = {g: _prompt("into", g) for g in ask.to}
     answer = engine.ENGINE.ask(
         "span",
         media=media.key,
@@ -677,20 +713,24 @@ def _take_apart(found: Take, ask: Ask, at: float) -> None:
         to=ask.to,
         text=ask.text,
         sung=media.whole,
+        into=into,
     )
     source.unlink(missing_ok=True)
     found.language = answer["language"] or found.language
-    found.put(Span(at, answer["to"], ask.text, bool(cues), ask.to, answer["lines"]))
+    to = [g for g in ask.to if into[g] == _prompt("into", g)]
+    found.put(Span(at, answer["to"], ask.text, bool(cues), to, answer["lines"]))
     if not ask.voice:
         _paced(found, answer["to"] - at, began)
 
 
 def _say(found: Take, span: Span, language: str, tries: int) -> None:
-    began = time.monotonic()
+    began, how = time.monotonic(), _prompt("voice", language)
     engine.ENGINE.ask(
         "say", media=found.media.key, work=str(found.folder), at=span.a,
-        lines=span.lines, to=language, tries=tries,
+        lines=span.lines, to=language, tries=tries, how=how,
     )  # fmt: skip
+    if how != _prompt("voice", language) or language not in span.to:
+        return  # changed meanwhile: said again
     took = time.monotonic() - began
     spoken = sum(x["b"] - x["a"] for x in span.lines)
     if tries == 1 and spoken > 3:
@@ -812,7 +852,7 @@ def segment(
     if sound is None and not lines:
         return plain
     tag = hashlib.sha1(
-        f"2|{ask.voice}|{ask.balance}|{[(x['a'], x[burn]) for x in lines]}"
+        f"2|{ask.voice}|{ask.voice and _prompt('voice', ask.voice)}|{ask.balance}|{[(x['a'], x[burn]) for x in lines]}"
         f"|{[s.said for s in found.spans if s.b > start and s.a < start + seconds]}".encode()
     ).hexdigest()[:12]
     out = plain.with_name(f"{plain.stem}-v{tag}.ts")

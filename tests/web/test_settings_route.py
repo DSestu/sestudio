@@ -142,6 +142,35 @@ def test_ai_voices_are_opt_in_and_set_up_by_the_first(client, monkeypatch, name)
     assert started == [False, True]
 
 
+def test_ai_prompts_change_one_by_one_and_go_back_to_the_default(client, monkeypatch):
+    from sestudio.config import AI_PROMPTS, load_config
+    from sestudio.voices import sound
+
+    remade = []
+    monkeypatch.setattr(sound, "reword", remade.append)
+
+    def put(**prompts):
+        body = {"ai_prompts": {k.replace("_", "-"): v for k, v in prompts.items()}}
+        return client.put("/api/settings", json=body).json()["ai_prompts"]
+
+    assert client.get("/api/settings").json()["ai_prompts"] == AI_PROMPTS
+    now = put(voice_fr="  (warm,\n slow)  ", nothing="x")
+    assert now == {**AI_PROMPTS, "voice-fr": "warm, slow"}
+    assert put(voice_fr="")["voice-fr"] == ""  # told nothing is a choice
+    put(into_fr="Belgian French")
+    assert put(into_fr=" ") == {**AI_PROMPTS, "voice-fr": ""}
+    assert put(voice_fr=AI_PROMPTS["voice-fr"]) == AI_PROMPTS
+    assert load_config().ai_prompts == {}
+    put(voice_fr=AI_PROMPTS["voice-fr"])
+    assert remade == [
+        {"voice-fr"},
+        {"voice-fr"},
+        {"into-fr"},
+        {"into-fr"},
+        {"voice-fr"},
+    ]
+
+
 @pytest.mark.parametrize(("env", "started"), [("1", 1), ("0", 0)])
 def test_ai_frames_are_prepared_at_startup_only_when_asked(
     tmp_path, monkeypatch, env, started

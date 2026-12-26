@@ -108,6 +108,11 @@ export interface AppSettings {
   ai_subtitles?: boolean
   ai_balance?: boolean
   ai_prepare_new?: boolean
+  /** What the models are told, by "voice-fr", "into-fr"…: how each dub speaks,
+   *  and what is translated into. Sent back with the ones that change. */
+  ai_prompts?: Record<string, string>
+  /** What each is when nobody changed it, restored by "Reset". Read-only. */
+  default_ai_prompts?: Record<string, string>
   /** Server started with SESTUDIO_LAB=1: unfinished pages under #/lab are reachable. */
   lab?: boolean
   /** CallMeBot number, international form without the leading '+'. Not secret. */
