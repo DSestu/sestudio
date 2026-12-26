@@ -189,7 +189,7 @@ export default function WatchMode({ onPlay, onPlayFile, onPlayFolder, canDelete,
           : `No video file sits in ${here.path ?? 'this storage'}.`}
         action={{ label: 'Show all storages', onClick: () => setStorageChoice(ALL_STORAGES) }}
       />
-    ) : !loaded ? (
+    ) : !loaded || !storages.length ? (
       <p role="status" className="py-16 text-center text-sm text-base-content/60">
         <span className="loading loading-spinner loading-sm mr-2 align-middle" />
         Reading your files
