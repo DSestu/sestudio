@@ -4,12 +4,12 @@ import { browseFile, joinPath } from '../../../browsePath'
 import { fmtSize, useDownloadedLibrary, useDownloadedLoaded } from '../../../downloadedLibrary'
 import { buildFolders, folderAt } from '../../../downloadedFolders'
 import {
-  copiesIn, flatRows, rowsFound, rowsIn, sortRows, unknownRows, type FileRow, type FileSort, type Reading,
+  copiesIn, extraRows, flatRows, rowsFound, rowsIn, sortRows, unknownRows, type FileRow, type FileSort, type Reading,
 } from '../../../mediaFiles'
 import { count, fileProgressIn, itemsOf, type Copy } from '../../../mediaItems'
 import { privateOpenNow } from '../../../privateMode'
 import { ALL_STORAGES, offlineIds, onStorage, setStorageChoice, useStorageChoice, useStorages, videoStorages } from '../../../storageChoice'
-import { canSendFrom, folderEntries, parentOf, pickedEntries, relOf, titleEntries, type TransferEntry, type TransferRequest } from '../../../transfers'
+import { canSendFrom, deletable, folderEntries, parentOf, pickedEntries, relOf, titleEntries, type TransferEntry, type TransferRequest } from '../../../transfers'
 import type { DownloadJobsApi } from '../../../useDownloadJobs'
 import { useFolder } from '../../../useFolder'
 import { useLengths } from '../../../useLengths'
@@ -19,6 +19,7 @@ import EmptyState from '../../EmptyState'
 import TransferMenu, { type FolderPlay } from '../../storage/TransferMenu'
 import TransferPicker from '../../storage/TransferPicker'
 import AwayBanner from '../AwayBanner'
+import DeleteFiles from '../DeleteFiles'
 import Downloads from './Downloads'
 import FileList from './FileList'
 import { FilesBar, PickedBar, Space, ViewList, type FilesView } from './FilesControls'
@@ -26,6 +27,7 @@ import { FilesBar, PickedBar, Space, ViewList, type FilesView } from './FilesCon
 const VIEWS: FilesView[] = [
   { id: 'folders', label: 'Folders', icon: 'M4 7v10a2 2 0 002 2h12a2 2 0 002-2V9a2 2 0 00-2-2h-6L10 5H6a2 2 0 00-2 2z' },
   { id: 'largest', label: 'Largest', icon: 'M6 20V10M12 20V4M18 20v-7' },
+  { id: 'extra', label: 'Extra versions', icon: 'M8 8h12v12H8zM16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2' },
   { id: 'watched', label: 'Watched', icon: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5z' },
   { id: 'unknown', label: 'Not identified', icon: 'M12 3a9 9 0 100 18 9 9 0 000-18zM9.5 9.5a2.5 2.5 0 114 2c-1 .7-1.5 1.2-1.5 2.200M12 17h.01' },
   { id: 'downloads', label: 'Downloads', icon: 'M12 4v11m0 0l-4.5-4.500M12 15l4.5-4.500M5 20h14' },
@@ -46,6 +48,7 @@ const NO_TITLE = { key: '', series: '', season: 0, is_film: true, langs: [], fil
 const EMPTY: Record<string, [string, string]> = {
   folders: ['Nothing here yet', 'The files you download or keep on this storage are listed here.'],
   largest: ['Nothing here yet', 'The files you download or keep on this storage are listed here, the largest first.'],
+  extra: ['Nothing is here twice', 'An episode or a film you keep in several files is listed here, once how long they run is known.'],
   watched: ['Nothing watched yet', 'What you finish is listed here, so you can make room.'],
   unknown: ['Everything has a name', 'Files nobody could name are listed here.'],
 }
@@ -68,6 +71,8 @@ interface Props {
   downloads: DownloadJobsApi
   /** The page was opened for the downloads. */
   forDownloads: boolean
+  /** The setting that allows deleting files is on. */
+  canDelete: boolean
   onSearch: () => void
   onPlay: (title: DownloadedTitle, file: DownloadedFile) => void
   /** Play a file in its folder, as one season. */
@@ -76,7 +81,7 @@ interface Props {
 }
 
 /** Media's Files mode (docs/SPEC-media.md §7): what is on the disk, and what to do with it. */
-export default function FilesMode({ downloads, forDownloads, onSearch, onPlay, onPlayFile, onPlayFolder }: Props) {
+export default function FilesMode({ downloads, forDownloads, canDelete, onSearch, onPlay, onPlayFile, onPlayFolder }: Props) {
   const everything = useDownloadedLibrary()
   const loaded = useDownloadedLoaded()
   const watched = useWatchState()
@@ -100,7 +105,8 @@ export default function FilesMode({ downloads, forDownloads, onSearch, onPlay, o
   }
 
   // A storage never scanned is listed one folder at a time; the others are known whole.
-  const folder = useFolder(unscanned ? here : undefined)
+  const [reloadKey, reload] = useState(0)
+  const folder = useFolder(unscanned ? here : undefined, { reloadKey })
   const listed = useMemo(() => onStorage(everything, choice), [everything, choice])
   const items = useMemo(() => itemsOf(listed), [listed])
   const itemOf = useMemo(() => new Map(items.flatMap(i => i.files.map(f => [f.path, i] as const))), [items])
@@ -138,16 +144,18 @@ export default function FilesMode({ downloads, forDownloads, onSearch, onPlay, o
   const unread = (): { storage: string; path: string }[] => {
     if (view === 'downloads') return []
     if (unscanned) return here && !folder.away && folder.shown?.files.length ? [{ storage: here.id, path: at }] : []
-    if (!node || (!at && sort.by !== 'length')) return []
+    if (!node || (!at && sort.by !== 'length' && view !== 'extra')) return []
     const missing = new Set<string>()
-    for (const { file } of flat) {
+    // For the extra versions, only what is there more than once has to be told apart.
+    const asked = view === 'extra' ? items.flatMap(i => i.episodes.flatMap(e => (e.copies.length > 1 ? e.copies : []))) : flat
+    for (const { file } of asked) {
       const id = file.storage ?? 'local'
       if (file.duration === undefined && !away.has(id)) missing.add(id)
     }
     return [...missing].sort().map(id => ({ storage: id, path: at ? inside(at)[1] : '' }))
   }
   const lengths = useLengths(unread())
-  const waiting = lengths.reading && sort.by === 'length'
+  const waiting = lengths.reading && (sort.by === 'length' || view === 'extra')
   const reading: Reading = {
     itemOf,
     watched,
@@ -174,13 +182,14 @@ export default function FilesMode({ downloads, forDownloads, onSearch, onPlay, o
         ...video.filter(s => s.browse_only).map(s => closed(`storage|${s.id}`, s.label, '', s.state === 'offline' ? 'Offline' : 'Opened folder by folder')),
       ]
     }
-    const all = view === 'unknown'
+    const all = view === 'extra' ? extraRows(items, reading, sort, id => storages.find(s => s.id === id)?.label ?? id).rows : view === 'unknown'
       ? unknownRows(items, reading, f => joinPath(everywhere ? f.storage ?? 'local' : '', parentOf(relOf(f))))
       : flatRows(view === 'watched' ? flat.filter(c => fileProgressIn(c, watched)?.watched) : flat, reading)
     const want = find.trim() && new Set(rowsFound(root, reading, find).flatMap(r => r.copies.map(c => c.file.path)))
     return want ? all.filter(r => r.copies.some(c => want.has(c.file.path))) : all
   })()
-  const sorted = sortRows(rows, sort)
+  // The versions of one thing stay together, in the order of the things.
+  const sorted = view === 'extra' ? rows : sortRows(rows, sort)
 
   const [selection, setSelection] = useState<{ choice: string; files: Map<string, DownloadedFile>; on: boolean }>({ choice, files: new Map(), on: false })
   const mine = selection.choice === choice ? selection : { choice, files: new Map<string, DownloadedFile>(), on: false }
@@ -192,6 +201,8 @@ export default function FilesMode({ downloads, forDownloads, onSearch, onPlay, o
     return { choice, files, on: prev.on }
   })
   const [sending, setSending] = useState<TransferRequest | null>(null)
+  const [deleting, setDeleting] = useState<DownloadedFile[] | null>(null)
+  const canGo = (files: DownloadedFile[]) => canDelete && files.length > 0 && files.every(f => deletable(storages.find(s => s.id === (f.storage ?? 'local'))))
   const sendable = (f: DownloadedFile) => canSendFrom(storages, f.storage ?? 'local')
   // Only what is still there: a file moved or deleted meanwhile is no longer picked.
   const inHand: { names: string[]; entries: TransferEntry[] } = !picked.size ? { names: [], entries: [] } : unscanned
@@ -230,9 +241,11 @@ export default function FilesMode({ downloads, forDownloads, onSearch, onPlay, o
     : at && node ? `${count(node.count, 'file')} · ${fmtSize(node.size)}`
       : at && folder.shown ? count(browsed.length, 'file')
       : view !== 'folders' ? count(rows.length, 'file') : ''
+  const { extra } = extraRows(items, reading, LARGEST)
   const noted = views.map(v => ({
     ...v,
     note: v.id === 'folders' && !unscanned ? String(everywhere ? [...root.folders.values()].reduce((n, s) => n + s.folders.size, 0) : root.folders.size)
+      : v.id === 'extra' && extra ? fmtSize(extra).replace(/(\d{3})\.\d/, '$1')
       : v.id === 'downloads' && downloads.activeCount ? String(downloads.activeCount) : undefined,
   }))
   const space = <Space video={root.size} usage={usageOf(here ? [here] : video)} />
@@ -285,6 +298,7 @@ export default function FilesMode({ downloads, forDownloads, onSearch, onPlay, o
             play={playOf(at)}
             onPick={node && node.count && flat.every(c => sendable(c.file))
               ? mode => setSending({ mode, name: crumbs.at(-1)!, entries: folderEntries(node, everywhere) }) : undefined}
+            onDelete={canGo(flat.map(c => c.file)) ? () => setDeleting(flat.map(c => c.file)) : undefined}
             className="max-sm:ml-auto [&>summary]:max-lg:size-11"
           />
         )}
@@ -325,6 +339,7 @@ export default function FilesMode({ downloads, forDownloads, onSearch, onPlay, o
           canSend: row => row.copies.length > 0 && row.copies.every(c => sendable(c.file)),
           onSend: (mode, row) => setSending({ mode, name: row.name, entries: entriesOf(row) }),
           playOf: row => (row.key.startsWith('folder|') ? playOf(row.folder!) : undefined),
+          deleteOf: row => (canGo(row.copies.map(c => c.file)) ? () => setDeleting(row.copies.map(c => c.file)) : undefined),
           onOpen: row => {
             if (row.folder === undefined) play(row.copies[0])
             else if (row.key.startsWith('storage|')) setStorageChoice(row.key.slice('storage|'.length))
@@ -354,10 +369,12 @@ export default function FilesMode({ downloads, forDownloads, onSearch, onPlay, o
           size={inHand.entries.reduce((n, e) => n + e.file.size, 0)}
           canSend={storages.some(s => canSendFrom(storages, s.id)) && inHand.entries.every(e => sendable(e.file))}
           onSend={mode => setSending({ mode, name: inHand.names.length === 1 ? inHand.names[0] : count(inHand.entries.length, 'file'), entries: inHand.entries })}
+          onDelete={canDelete && (!inHand.entries.length || canGo(inHand.entries.map(e => e.file))) ? () => setDeleting(inHand.entries.map(e => e.file)) : undefined}
           onClear={clear}
         />
       )}
       {sending && <TransferPicker request={sending} onClose={() => setSending(null)} />}
+      {deleting && <DeleteFiles files={deleting} onClose={() => setDeleting(null)} onDeleted={() => { clear(); reload(n => n + 1) }} />}
     </div>
   )
 }

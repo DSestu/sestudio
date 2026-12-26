@@ -400,6 +400,22 @@ def test_cast_plan_mints_a_token_that_works_without_a_cookie(c, folder, monkeypa
     ).status_code in (403, 404)
 
 
+def test_deleting_several_files_needs_a_session_for_a_private_one(c, folder):
+    s = _make_private(c, folder)
+    c.put("/api/settings", json={"allow_file_deletion": True})
+    ask = {"items": [{"storage": s["id"], "path": f"Zebra Heist/{FILE}"}]}
+    unknown = {"items": [{"storage": _unknown(s)["id"], "path": f"Zebra Heist/{FILE}"}]}
+
+    said = c.post("/api/downloaded/delete", json=ask).json()[0]["error"]
+    # Nor does the answer say that there is such a storage.
+    assert said == c.post("/api/downloaded/delete", json=unknown).json()[0]["error"]
+    assert said and (folder / "Zebra Heist" / FILE).exists()
+
+    _session(c)
+    assert c.post("/api/downloaded/delete", json=ask).json()[0]["error"] is None
+    assert not (folder / "Zebra Heist" / FILE).exists()
+
+
 def test_token_expiry_and_binding():
     secret = b"s" * 32
     tok = ptoken.mint(secret, "a:b.mp4", now=1000)

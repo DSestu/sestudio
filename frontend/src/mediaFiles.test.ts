@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DownloadedFile, DownloadedTitle } from './api'
 import { buildFolders, folderAt } from './downloadedFolders'
-import { chooseSort, fileRow, rowsFound, rowsIn, sortRows, unknownRows, type FileSort, type Reading, type SortBy } from './mediaFiles'
+import { chooseSort, extraRows, fileRow, rowsFound, rowsIn, sortRows, unknownRows, whatGoes, type FileSort, type Reading, type SortBy } from './mediaFiles'
 import { itemsOf } from './mediaItems'
 import type { WatchEntry } from './watchState'
 
@@ -84,4 +84,56 @@ it('names a file by its film, or its episode', () => {
   const copy = { title: show, file: show.files[0] }
   expect(fileRow(copy, read([show]), false).name).toBe('S2 E3 · The End')
   expect(fileRow(copy, read([show]), true).name).toBe('Saga · S2 E3')
+})
+
+describe('extra versions', () => {
+  const twice = [
+    title('Saga', 1, [
+      file('Saga/1.small.mkv', { number: 1, size: 20, duration: 1440 }),
+      file('Saga/1.large.mkv', { number: 1, size: 90, duration: 1450 }),
+      // Numbered alike by mistake: another length, so another thing.
+      file('Saga/1.other.mkv', { number: 1, size: 70, duration: 5000 }),
+      file('Saga/2.a.mkv', { number: 2, size: 200, duration: 1440 }),
+      file('Saga/2.b.mkv', { number: 2, size: 100 }),
+    ]),
+    title('Alpha', 0, [file('alpha.fr.mkv', { size: 300, duration: 6000 }), file('alpha.en.mkv', { size: 250, duration: 6010 })]),
+  ]
+  const { rows, extra } = extraRows(itemsOf(twice), read(twice), { by: 'size', flip: false })
+  it('keeps the versions of one thing together, the most room first', () => {
+    expect(rows.map(r => r.copies[0].file.path)).toEqual(['alpha.fr.mkv', 'alpha.en.mkv', 'Saga/1.large.mkv', 'Saga/1.small.mkv'])
+  })
+  it('says where they are when their files are called the same', () => {
+    const same = [title('Alpha', 0, [file('A/x.mkv', { duration: 60 }), file('B/x.mkv', { duration: 60, storage: 'nas' })])]
+    expect(extraRows(itemsOf(same), read(same), { by: 'name', flip: false }, id => id.toUpperCase()).rows.map(r => r.detail))
+      .toEqual(['LOCAL · A · x.mkv', 'NAS · B · x.mkv'])
+  })
+  it('counts what is past the largest of each, and leaves out a length nobody knows', () => {
+    expect(extra).toBe(250 + 20)
+  })
+})
+
+describe('what deleting takes away', () => {
+  const lib = [
+    title('Saga', 1, [
+      file('Saga/1.a.mkv', { number: 1, size: 5 }), file('Saga/1.b.mkv', { number: 1, size: 6 }), file('Saga/2.mkv', { number: 2, size: 7 }),
+    ]),
+    title('Alpha', 0, [file('alpha.fr.mkv', { size: 300 }), file('alpha.en.mkv', { size: 250 })]),
+  ]
+  const items = itemsOf(lib)
+  const files = lib.flatMap(t => t.files)
+  const going = (paths: string[], seenFiles = {}) => whatGoes(files.filter(f => paths.includes(f.path)), items, seenFiles)
+  it('says a line per title, the largest first, with what is not watched yet', () => {
+    const lines = going(['Saga/1.a.mkv', 'Saga/2.mkv', 'alpha.fr.mkv'], seen('Saga/2.mkv', 5))
+    expect(lines.map(l => [l.name, l.says, l.size])).toEqual([['Alpha', 'alpha.fr.mkv · Not watched yet', 300], ['Saga', '2 files · 1 of 2 watched', 12]])
+    expect(lines.every(l => !l.warns)).toBe(true)
+  })
+  it('warns when no version of an episode or a film is left', () => {
+    expect(going(['Saga/1.a.mkv', 'Saga/1.b.mkv'])[0].warns).toBe('No version is left of 1 episode')
+    expect(going(['alpha.fr.mkv', 'alpha.en.mkv'])[0].warns).toBe('No version of it is left')
+    // A show that goes as a whole is what was asked.
+    expect(going(['Saga/1.a.mkv', 'Saga/1.b.mkv', 'Saga/2.mkv'])[0].warns).toBeUndefined()
+  })
+  it('names a file of a folder that is never scanned', () => {
+    expect(whatGoes([file('x/clip.mp4')], [], {})).toMatchObject([{ name: 'clip', says: 'Not watched yet' }])
+  })
 })

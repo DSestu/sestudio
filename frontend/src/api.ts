@@ -1767,6 +1767,17 @@ export function downloadedThumbUrl(path: string): string {
   return `${BASE}/downloaded/thumb?v=2&path=${encodeURIComponent(path)}`
 }
 
+/** Delete several files; one answer each, *error* null once it is gone. */
+export async function deleteDownloadedFiles(items: { storage: string; path: string }[]): Promise<{ error: string | null }[]> {
+  const res = await fetch(`${BASE}/downloaded/delete`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ items }),
+  })
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail ?? `Delete failed (${res.status})`)
+  return res.json()
+}
+
 export async function deleteDownloadedFile(path: string): Promise<void> {
   const res = await fetch(`${BASE}/downloaded/file?path=${encodeURIComponent(path)}`, {
     method: 'DELETE',

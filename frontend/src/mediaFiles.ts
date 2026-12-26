@@ -1,9 +1,10 @@
 import type { DownloadedFile } from './api'
+import { UNKNOWN_LANG, versionName } from './downloadedLibrary'
 import type { FolderNode } from './downloadedFolders'
-import { count, fileProgressIn, type Copy, type MediaItem } from './mediaItems'
+import { count, fileProgressIn, progressOf, type Copy, type MediaItem } from './mediaItems'
 import { matchKey } from './topMatch'
 import { parentOf, relOf } from './transfers'
-import type { WatchEntry } from './watchState'
+import { fileKey, type WatchEntry } from './watchState'
 
 // Media's Files mode, as rules (docs/SPEC-media.md §7): what a row says of a file
 // or a folder, which rows a view holds, and the five orders they can be in.
@@ -32,6 +33,8 @@ export const downwards = ({ by, flip }: FileSort): boolean => (by === 'name' || 
 export interface FileRow {
   key: string
   name: string
+  /** One of several versions: only its file's name tells it from the others. */
+  version?: boolean
   /** Under the name: the file's own name, or what the folder holds. */
   detail: string
   /** Where it opens; undefined for a file. */
@@ -178,6 +181,105 @@ export function unknownRows(items: MediaItem[], reading: Reading, folderOf = (f:
       const node: FolderNode = { name: item.name, path: '', folders: new Map(), files: copies, count: copies.length, size: item.size }
       return { ...folderRow(node, reading), key: `item|${item.key}`, item, folder: folderOf(copies[0].file) }
     })
+}
+
+/** Two files are versions of one another when their lengths are this close: files
+ *  numbered wrongly share a number, not a length. */
+const SAME_LENGTH = 1.05
+
+/** The files of one episode or film that are versions of one another, the largest
+ *  first. One whose length nobody knows is in none. */
+function versionsIn(copies: Copy[], secondsOf: Reading['secondsOf']): Copy[][] {
+  const timed = copies.flatMap(c => {
+    const s = secondsOf(c.file)
+    return s ? [{ c, s }] : []
+  }).sort((a, b) => a.s - b.s)
+  const groups: (typeof timed)[] = []
+  for (const one of timed) {
+    const group = groups.at(-1)
+    if (group && one.s <= group[0].s * SAME_LENGTH) group.push(one)
+    else groups.push([one])
+  }
+  return groups.filter(g => g.length > 1).map(g => g.map(t => t.c).sort((a, b) => b.file.size - a.file.size))
+}
+
+/** What is there in more than one version: a row per file, those of one thing together,
+ *  ordered as a whole, and where they are when it is not in one place. *extra* is the
+ *  room taken past the largest of each. */
+export function extraRows(items: MediaItem[], reading: Reading, sort: FileSort, placeOf = (id: string) => id): { rows: FileRow[]; extra: number } {
+  const rowsOf = new Map<string, FileRow[]>()
+  const groups: FileRow[] = []
+  let extra = 0
+  for (const item of items) {
+    for (const ep of item.episodes) {
+      if (ep.copies.length < 2) continue
+      versionsIn(ep.copies, reading.secondsOf).forEach((copies, i) => {
+        const apart = new Set(copies.map(c => c.file.storage ?? 'local')).size > 1
+        const alike = new Set(copies.map(c => fileName(c.file))).size < copies.length
+        const rows = copies.map(c => {
+          const row = fileRow(c, reading, true)
+          const lang = c.file.lang && c.file.lang !== UNKNOWN_LANG && c.file.lang.toUpperCase()
+          return {
+            ...row,
+            version: true,
+            name: [row.name, lang, versionName(c.file)].filter(Boolean).join(' · '),
+            detail: [apart && placeOf(c.file.storage ?? 'local'), alike && parentOf(relOf(c.file)), row.detail].filter(Boolean).join(' · '),
+          }
+        })
+        const key = `${item.key}|${ep.key}|${i}`
+        const past = copies.slice(1).reduce((n, c) => n + c.file.size, 0)
+        extra += past
+        rowsOf.set(key, rows)
+        groups.push({
+          ...rows[0], key, name: nameOfFile(copies[0], item, true), copies, size: past,
+          mtime: Math.max(...rows.map(r => r.mtime)),
+          watchedAt: rows.reduce<number | undefined>((at, r) => (r.watchedAt ? Math.max(at ?? 0, r.watchedAt) : at), undefined),
+        })
+      })
+    }
+  }
+  return { rows: sortRows(groups, sort).flatMap(g => rowsOf.get(g.key)!), extra }
+}
+
+/** One thing some files are of, in the summary before they are deleted. */
+export interface Going {
+  key: string
+  name: string
+  poster: string
+  /** A file of it, for its still. */
+  first: DownloadedFile
+  size: number
+  says: string
+  warns?: string
+}
+
+/** What deleting *files* takes away, the largest first: a line per title, with what is not watched yet. */
+export function whatGoes(files: DownloadedFile[], items: MediaItem[], watched: Record<string, WatchEntry>): Going[] {
+  const going = new Set(files.map(f => f.path))
+  const named = new Set<string>()
+  const lines: Going[] = []
+  for (const item of items) {
+    const episodes = item.episodes.filter(e => e.copies.some(c => going.has(c.file.path)))
+    if (!episodes.length) continue
+    const its = episodes.flatMap(e => e.copies.map(c => c.file)).filter(f => going.has(f.path))
+    its.forEach(f => named.add(f.path))
+    const seen = episodes.filter(e => progressOf(e, watched)?.watched).length
+    const whole = episodes.filter(e => e.copies.length > 1 && e.copies.every(c => going.has(c.file.path))).length
+    lines.push({
+      key: item.key, name: item.name, poster: item.poster, first: its[0], size: its.reduce((n, f) => n + f.size, 0),
+      says: `${its.length > 1 ? count(its.length, 'file') : fileName(its[0])} · ${episodes.length > 1 ? `${seen} of ${episodes.length} watched` : seen ? 'Watched' : 'Not watched yet'}`,
+      // Clearing out versions is meant to leave one; a show that goes as a whole is no surprise.
+      warns: !whole ? undefined : item.kind === 'film' ? 'No version of it is left'
+        : its.length < item.files.length ? `No version is left of ${count(whole, 'episode')}` : undefined,
+    })
+  }
+  // A folder that is never scanned has no titles: each file says for itself.
+  for (const f of files) {
+    if (named.has(f.path)) continue
+    const entry = watched[fileKey(f.storage ?? 'local', relOf(f))]
+    lines.push({ key: f.path, name: f.title, poster: '', first: f, size: f.size, says: entry?.watched ? 'Watched' : 'Not watched yet' })
+  }
+  return lines.sort((a, b) => b.size - a.size)
 }
 
 /** The rows in an order. Folders stay above files; what has no value is last, both ways round. */

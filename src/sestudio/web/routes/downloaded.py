@@ -20,6 +20,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
 
 from sestudio import downloaded, library
 from sestudio import private as pstore
@@ -1192,21 +1193,71 @@ async def delete_downloaded_file(
     private: bool = Depends(session_gate),
 ) -> dict[str, str]:
     """Delete one downloaded file, and forget what was recorded about it."""
+    _deletion_allowed()
+    storage_id, path = _split(path, storage_id, private)
+    await asyncio.to_thread(_delete, storage_id, path, private)
+    await asyncio.to_thread(storages.changed, storage_id, path)
+    return {"status": "ok"}
+
+
+def _deletion_allowed() -> None:
     # Checked here and not only by hiding the button: anything that can reach
     # the API could otherwise delete from the collection.
     if not load_config().allow_file_deletion:
         raise HTTPException(
             status_code=403, detail="Deleting files is turned off in Settings"
         )
-    target = await asyncio.to_thread(_resolved, path, storage_id, private)
+
+
+def _delete(storage_id: str, path: str, private: bool) -> None:
+    """Delete one stored file and what was recorded about it, or 4xx."""
+    target = _resolved(path, storage_id, private)
     if isinstance(target, remotefs.ServerFile):
         raise HTTPException(
             status_code=403, detail="Files on another sestudio are read only here"
         )
-    await asyncio.to_thread(target.unlink)
-    await asyncio.to_thread(library.delete_downloaded_file, media_key(storage_id, path))
-    await asyncio.to_thread(storages.changed, *_split(path, storage_id, private))
-    return {"status": "ok"}
+    target.unlink()
+    library.delete_downloaded_file(_key(storage_id, path))
+
+
+class StoredFile(BaseModel):
+    storage: str = storages.LOCAL
+    path: str
+
+
+class DeleteFiles(BaseModel):
+    items: list[StoredFile] = Field(max_length=500)
+
+
+@router.post("/downloaded/delete")
+async def delete_downloaded_files(
+    body: DeleteFiles, private: bool = Depends(session_gate)
+) -> list[dict[str, Any]]:
+    """Delete several files, and say of each what kept it (``error``, null once
+    gone): one that fails does not stop the others (SPEC-media §7)."""
+    _deletion_allowed()
+
+    def run() -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        gone: dict[str, list[str]] = {}
+        for item in body.items:
+            error = None
+            try:
+                where, path = _split(item.path, item.storage, private)
+                _delete(where, path, private)
+                gone.setdefault(where, []).append(path)
+            except HTTPException as exc:
+                error = str(exc.detail)
+            except OSError as exc:
+                error = exc.strerror or "It could not be deleted"
+            except Exception:  # noqa: BLE001 - a server's own errors, by protocol
+                error = "The storage refused it"
+            out.append({"storage": item.storage, "path": item.path, "error": error})
+        for where, paths in gone.items():
+            storages.changed(where, *paths)
+        return out
+
+    return await asyncio.to_thread(run)
 
 
 # --- this server's video, as another sestudio reads it (SPEC-storage §9, X3) ----
