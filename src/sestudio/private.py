@@ -131,20 +131,31 @@ def _path() -> Path:
     return config_dir() / "private.bin"
 
 
-def _seal(store: dict[str, Any]) -> bytes:
-    body = json.dumps(store, separators=(",", ":")).encode()
-    plain = len(body).to_bytes(4, "big") + body
-    plain += b"\0" * (-len(plain) % _BUCKET)
+def seal_bytes(plain: bytes) -> bytes:
+    """*plain* encrypted with the store's key, for a file kept outside the store."""
     nonce = secrets.token_bytes(_NONCE)
     return nonce + AESGCM(_data_key()).encrypt(nonce, plain, None)
 
 
-def _open(blob: bytes) -> dict[str, Any]:
+def open_bytes(blob: bytes) -> bytes:
     try:
-        plain = AESGCM(_data_key()).decrypt(blob[:_NONCE], blob[_NONCE:], None)
-        size = int.from_bytes(plain[:4], "big")
-        return json.loads(plain[4 : 4 + size])
+        return AESGCM(_data_key()).decrypt(blob[:_NONCE], blob[_NONCE:], None)
     except (InvalidTag, ValueError) as exc:
+        raise Unreadable("The private store cannot be read") from exc
+
+
+def _seal(store: dict[str, Any]) -> bytes:
+    body = json.dumps(store, separators=(",", ":")).encode()
+    plain = len(body).to_bytes(4, "big") + body
+    return seal_bytes(plain + b"\0" * (-len(plain) % _BUCKET))
+
+
+def _open(blob: bytes) -> dict[str, Any]:
+    plain = open_bytes(blob)
+    size = int.from_bytes(plain[:4], "big")
+    try:
+        return json.loads(plain[4 : 4 + size])
+    except ValueError as exc:
         raise Unreadable("The private store cannot be read") from exc
 
 
@@ -214,11 +225,16 @@ def short(storage_id: str) -> str:
     return "private:" + hashlib.sha256(storage_id.encode()).hexdigest()[:6]
 
 
+def holds(media_key: str) -> bool:
+    """Whether *media_key* names a file on a private storage."""
+    return media_key.partition(":")[0] in ids()
+
+
 def cache_key(media_key: str) -> str:
     """What a cache file name (still, subtitle, audio, HLS segment) hashes for
     *media_key*: the key itself, or for a private storage an HMAC of it, so the
     file names on disk say nothing about the path (SPEC-private-mode §5, trap 3)."""
-    if media_key.partition(":")[0] not in ids():
+    if not holds(media_key):
         return media_key
     return hmac.new(_data_key(), media_key.encode(), hashlib.sha256).hexdigest()
 

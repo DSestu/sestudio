@@ -304,8 +304,10 @@ export default function WatchView({
     if (pendingNumber !== null) setPendingNumber(null)
   }
 
-  // A channel name is no film title: TMDB would only find a namesake.
-  const meta = useTmdb(seriesName, 0, !!detail?.is_film, !!settings.tmdb_configured && !isVideo && !isFolder)
+  // A channel name is no film title: TMDB would only find a namesake. A title on
+  // disk waits for the listing: only it says whether its name may be asked about.
+  const named = !isVideo && !isFolder && (!!detail || sourceId !== DOWNLOADED_SOURCE)
+  const meta = useTmdb(seriesName, 0, !!detail?.is_film, !!settings.tmdb_configured && named)
 
   // A film or a video is one item: no playlist, and a right column only when
   // there is something real for it (docs/SPEC-watch-page.md, A).
@@ -350,7 +352,7 @@ export default function WatchView({
   // every season past the first showing its own site alone.
   // A video (YouTube, Twitch, a pasted link) is on no other site: no lookup to spend.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!isVideo && !isFolder) loadSiteSources() }, [seriesName, sourceId, sourceUrl, season, detail, isVideo, isFolder])
+  useEffect(() => { if (named) loadSiteSources() }, [seriesName, sourceId, sourceUrl, season, detail, named])
   // The copy on disk is not a site, and it already has its own row in the
   // sources panel. It reaches this list because a title opened from the
   // downloaded library *is* the open source, and the open source is always
