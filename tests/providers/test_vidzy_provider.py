@@ -369,6 +369,20 @@ def test_jsdecode_contains_hostile_bodies(hostile_body: str, monkeypatch):
     assert jsdecode.run_inline_decoder(hostile_body, "aGVsbG8=") is None
 
 
+@pytest.mark.skipif(jsdecode.ENGINE_NAME != "mini_racer", reason="needs MiniRacer")
+@pytest.mark.parametrize(
+    "call",
+    [
+        'j.run_inline_decoder("while(true){}", "")',
+        'j.call_script_function("function f(){while(true){}}", "f", [])',
+    ],
+)
+def test_the_process_still_exits_after_a_runaway_body(call: str):
+    """An engine that ran out of time and stayed open kept the server from quitting."""
+    code = f"from sestudio.providers import jsdecode as j\nj._TIME_LIMIT_SECONDS = 0.2\n{call}"
+    subprocess.run([sys.executable, "-c", code], check=True, timeout=20)
+
+
 @requires_js
 def test_jsdecode_payload_cannot_inject_code():
     """The payload is bound, not interpolated, so quotes cannot break out."""
@@ -451,6 +465,12 @@ def test_mini_racer_engines_are_created_one_at_a_time(monkeypatch):
                 return
             time.sleep(0.02)
             building.release()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_exc):
+            pass
 
         def eval(self, code, **limits):
             return "ok"
