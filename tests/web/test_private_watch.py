@@ -8,6 +8,7 @@ import sqlite3
 import time
 from pathlib import Path
 
+import pytest
 from pytest_httpx import HTTPXMock
 
 from sestudio import lengths, library, private, tmdb, tv_encode
@@ -180,14 +181,17 @@ def test_cache_key_hides_a_private_path_and_keeps_a_public_one(c, folder, tmp_pa
     assert still.suffix == ".bin"  # sealed: see the test below
 
 
-def test_a_private_still_is_sealed_and_never_kept_by_the_browser(c, folder, tmp_path):
+@pytest.mark.parametrize("picture", ["thumb", "frames"])
+def test_a_private_still_is_sealed_and_never_kept_by_the_browser(
+    c, folder, tmp_path, picture
+):
     clip = folder / "Zebra Heist" / "clip.mp4"
     clip.parent.mkdir(parents=True, exist_ok=True)
     make_clip(clip)
     s = _private_storage_open(c, folder)
     ask = {"path": f"{s['id']}:Zebra Heist/clip.mp4"}
     for _ in range(200):
-        r = c.get("/api/downloaded/thumb", params=ask)
+        r = c.get(f"/api/downloaded/{picture}", params=ask)
         if r.status_code == 200:
             break
         time.sleep(0.05)
@@ -203,7 +207,7 @@ def test_a_private_still_is_sealed_and_never_kept_by_the_browser(c, folder, tmp_
     r = c.post("/api/private/lock")
     assert r.headers["clear-site-data"] == '"cache"'
     c.cookies.clear()
-    assert c.get("/api/downloaded/thumb", params=ask).status_code == 404
+    assert c.get(f"/api/downloaded/{picture}", params=ask).status_code == 404
 
 
 def test_the_listing_marks_what_only_a_private_storage_holds(c, folder, tmp_path):

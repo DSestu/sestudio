@@ -191,6 +191,7 @@ def _parity_calls(s: dict) -> list[tuple[str, str, dict]]:
         ("GET", "/api/downloaded/tracks", {"params": {"path": key}}),
         ("GET", "/api/downloaded/subtitle", {"params": {"path": key, "index": 0}}),
         ("GET", "/api/downloaded/thumb", {"params": {"path": key}}),
+        ("GET", "/api/downloaded/frames", {"params": {"path": key}}),
         ("DELETE", "/api/downloaded/file", {"params": {"path": key}}),
         (
             "GET",

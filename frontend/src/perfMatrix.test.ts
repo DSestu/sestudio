@@ -107,3 +107,22 @@ describe('verdictOf', () => {
     expect(verdictOf(base(1080, 24, { ...blind, dropped: { lately: 1, minute: 1 } })).fix).toBeUndefined()
   })
 })
+
+describe('the voices in the verdict', () => {
+  const voices = (over: Partial<NonNullable<Situation['voices']>>) => ({ voices: { clash: false, say: null, dub: null, ...over } })
+  const behind = { tone: 'warn' as const, title: 'French voices fell behind', line: 'Original voices until they catch up.', behind: true }
+  it('asks which to keep, only while AI draws frames', () => {
+    expect(verdictOf(base(720, 60, voices({ clash: true }))).kind).toBe('clash')
+    expect(verdictOf(base(720, 24, voices({ clash: true }))).kind).toBe('smooth')
+  })
+  it('gives the graphics card back to voices that fell behind', () => {
+    expect(verdictOf(base(720, 60, voices({ say: behind })))).toMatchObject({ kind: 'voices-warn', fix: { to: 'rate', rate: 24 } })
+    expect(verdictOf(base(720, 24, voices({ say: behind }))).fix).toBeUndefined()
+  })
+  it('says what matters more first', () => {
+    expect(verdictOf(base(2160, 24, { link: 10e6, ...voices({ say: behind }) })).kind).toBe('link')
+  })
+  it('names them once they play', () => {
+    expect(verdictOf(base(720, 60, voices({ dub: 'French voices' }))).line).toBe('720p at 60 fps, with AI frames and French voices')
+  })
+})
