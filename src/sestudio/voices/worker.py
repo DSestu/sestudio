@@ -232,6 +232,35 @@ def speech(
     return [(x["start"] / 16000, x["end"] / 16000) for x in found]
 
 
+def sung_parts(v16: np.ndarray) -> list[tuple[float, float]]:
+    """Where somebody sings: what tells speech from the rest misses much of it.
+    The voices stand alone here, so where they are loud enough, in pieces of
+    12 s or so, cut where they are quietest."""
+    hop = 1600  # a tenth of a second
+    n = len(v16) // hop
+    if not n:
+        return []
+    level = 20 * np.log10(np.sqrt((v16[: n * hop].reshape(n, hop) ** 2).mean(1)) + 1e-6)
+    loud = level > max(np.percentile(level, 95) - 30, -50)
+    found: list[tuple[int, int]] = []
+    for i in np.flatnonzero(loud):
+        if found and i - found[-1][1] < 8:
+            found[-1] = (found[-1][0], int(i) + 1)
+        else:
+            found.append((int(i), int(i) + 1))
+    parts = []
+    for a, b in found:
+        while b - a > 150:
+            cut = a + 80 + int(np.argmin(level[a + 80 : a + 150]))
+            parts.append((a, cut))
+            a = cut
+        if b - a >= 4:
+            parts.append((a, b))
+    return [
+        (max(0.0, a / 10 - 0.1), min(len(v16) / 16000, b / 10 + 0.1)) for a, b in parts
+    ]
+
+
 def cut_point(
     talk: list[tuple[float, float]], cues: list | None, length: float
 ) -> float:
@@ -282,14 +311,18 @@ def from_cues(cues: list, talk: list[tuple[float, float]], end: float) -> list[l
     return units
 
 
-def heard(media: Media, v16: np.ndarray, names: list[str]) -> list[list]:
-    """Lines from listening: one a sentence, timed by its words."""
+def heard(
+    media: Media, v16: np.ndarray, names: list[str], sung: bool = False
+) -> list[list]:
+    """Lines from listening: one a sentence, timed by its words. Of a song, one
+    ends where the singer breathes too, and before it is too long to read."""
     asr = listener()
-    spans = speech(v16, 500, 12)
+    spans = sung_parts(v16) if sung else speech(v16, 500, 12)
     if not spans:
         return []
     clips = [v16[int(a * 16000) : int(b * 16000)] for a, b in spans]
-    if media.language is None:
+    best = None
+    if media.language is None and not sung:
         # Locked for the whole video by its longest clips: guessed for each, a
         # shout is now Korean, now Chinese.
         votes = [
@@ -301,7 +334,8 @@ def heard(media: Media, v16: np.ndarray, names: list[str]) -> list[list]:
         best = max(set(votes), key=votes.count)
         if sum(map(len, clips)) > 6 * 16000:
             media.language = best
-    language = media.language or best
+    # Told a language, it makes up words in it where a singer only hums.
+    language = None if sung else media.language or best
     found: list[Any] = []
     for i in range(0, len(clips), 8):
         found += asr.transcribe(
@@ -317,6 +351,9 @@ def heard(media: Media, v16: np.ndarray, names: list[str]) -> list[list]:
                 audio=(clips[i], 16000), language=language, return_time_stamps=True
             )[0]
         marks = [(bare(k.text), k.start_time, k.end_time) for k in r.time_stamps or []]
+        if sung:
+            units += verses(r.text, marks, a, b)
+            continue
         j = 0
         for x in re.split(r"(?<=[。！？])|(?<=[a-z,]{2}[.!?])\s+", r.text):
             if not x or not bare(x):
@@ -331,7 +368,72 @@ def heard(media: Media, v16: np.ndarray, names: list[str]) -> list[list]:
                 units.append([start, max(start + 0.35, stop), x.strip()])
             elif units:
                 units[-1][2] += " " + x.strip()
+    if sung:
+        media.language = sung_in(units, [r.language for r in found if r.text])
     return units
+
+
+# Words no song goes without, that the languages near it do not share.
+COMMON = {
+    "English": "the and you to of my i we it that for with your me when what this be",
+    "French": "je et les des une est pas dans pour mon nous vous sur avec moi toi du",
+}
+
+
+def sung_in(units: list[list], guesses: list[str]) -> str | None:
+    """The language of a song's lines. *guesses* are what it sounded like, which
+    is English for most of what is sung: only the words tell."""
+    said = [w for _, _, text in units for w in words(text)]
+    for language, common in COMMON.items():
+        if sum(w in common.split() for w in said) > 0.12 * len(said):
+            return language
+    others = [g for g in guesses if g not in COMMON]
+    return max(others, key=others.count) if others else None
+
+
+def verses(text: str, marks: list, a: float, b: float) -> list[list]:
+    """The lines of *text*, sung from *a* to *b*, its words timed by *marks*."""
+    # Japanese and Chinese have no spaces: each character is a piece.
+    alone = "\u3040-\u30ff\u3400-\u9fff"
+    word = f"[^\\W_{alone}]"
+    pieces = re.findall(rf"[{alone}]|{word}+(?:['’-]{word}+)*|[^\s\w]+|\s+|_", text)
+    lines: list[list] = []
+    left, j = "", 0
+    for piece in pieces:
+        if not bare(piece):
+            left += piece
+            continue
+        need, first = len(bare(piece)), j
+        while j < len(marks) and need > 0:
+            need -= len(marks[j][0])
+            j += 1
+        start, stop = (
+            (a + marks[first][1], min(b, a + marks[j - 1][2]))
+            if j > first
+            else (lines[-1][1], lines[-1][1]) if lines else (a, a)
+        )  # fmt: skip
+        line = lines[-1] if lines else None
+        size = len(line[2]) if line else 0
+        # A word or two held before the rest of a line are not a line.
+        full = size > (4 if re.search(f"[{alone}]", text) else 12)
+        breath = 0.6 if full or re.search(r"[,.!?。！？]\s*$", left) else 3.5
+        if (
+            line is None
+            or start - line[1] > breath
+            or (size > 12 and re.search(r"[,.!?;:、。！？]\s*$", left))
+            or size > (22 if re.search(f"[{alone}]", text) else 60)
+        ):
+            if line and (tail := left.strip()):
+                line[2] += tail
+            lines.append([start, stop, piece])
+        else:
+            line[1], line[2] = max(line[1], stop), line[2] + left + piece
+        left = ""
+    if lines:
+        lines[-1][2] += left.rstrip()
+    for line, after in zip(lines, [*lines[1:], [b]]):
+        line[1] = min(max(line[1], line[0] + 0.5), max(after[0], line[0] + 0.1))
+    return lines
 
 
 def told_apart(
@@ -625,13 +727,14 @@ def _write(work: str, at: float, what: str, y: np.ndarray) -> None:
 def span(
     media: str, work: str, src: str, at: float, pre: float = 0.0, last: bool = False,
     cues: list | None = None, cues_in: str | None = None, names: dict | None = None,
-    to: list[str] | None = None, text: bool = True,
+    to: list[str] | None = None, text: bool = True, sung: bool = False,
 ) -> dict[str, Any]:  # fmt: skip
     """Take a span of *media* apart: its voices, the rest, and with *text* its
     lines, translated into each language of *to*.
 
     *src* is its sound, from *pre* seconds before *at* on. *cues*: subtitles that
     exist, [start, end, text] on the video's clock, in the language *cues_in*.
+    *sung*: it is a whole song, whose lines are kept as they are sung.
     Says where the span ends, which is where the next one is to start: the end of
     *src* when it is the *last*, or runs into one that is done.
     """
@@ -643,7 +746,7 @@ def span(
     voices, background = voices[:, skip:], background[:, skip:]
     v16 = resample(voices.mean(0), SR, 16000)
     length = voices.shape[1] / SR
-    talk = speech(v16, 150)
+    talk = [] if sung else speech(v16, 150)
     mine = None if cues is None else [[a - at, b - at, t] for a, b, t in cues]
     n = int((length if last else cut_point(talk, mine, length)) * SR)
     end = n / SR
@@ -653,8 +756,12 @@ def span(
         if mine is not None:
             units = from_cues([c for c in mine if c[0] < end - 0.1], talk, end)
         else:
-            units = heard(known, v16, list(names))
-        lines = told_apart(known, at, units, v16)
+            units = heard(known, v16, list(names), sung)
+        lines = (
+            [{"a": a, "b": b, "who": 0, "src": t} for a, b, t in units]
+            if sung
+            else told_apart(known, at, units, v16)
+        )
         spoken = cues_in or known.language or ""
         for line in lines:
             for g in to:

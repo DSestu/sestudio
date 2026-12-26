@@ -18,6 +18,7 @@ import logging
 import math
 import subprocess
 import threading
+import time
 from collections import OrderedDict, deque
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -209,6 +210,8 @@ def incoming(full: np.ndarray, p: mixplan.Plan | None) -> Voice:
 class Loaded:
     full: np.ndarray
     track: mixplan.Track
+    #: The AI voices asked of it (``queue.ask_of``), put in *full* as they are made.
+    ask: str = ""
 
 
 @dataclass
@@ -241,10 +244,13 @@ class Mixer:
         port: Port | None = None,
         sources: Sources | None = None,
         ahead: float = AHEAD,
+        voiced: Callable[..., None] | None = None,
     ) -> None:
         self.port = port or QueuePort()
         self.sources = sources or LibrarySources()
         self.ahead = ahead
+        #: Puts what AI makes of an item in its sound (``web/voices.py`` `fill_track`).
+        self.voiced = voiced
         self._lock = threading.Lock()
         self._buf: deque[np.ndarray] = deque()
         self._buffered = 0
@@ -375,6 +381,13 @@ class Mixer:
                 and ev.get("action") == "seek"
             ):
                 position = float(ev["position"])
+            elif (
+                op == "voices"
+                and (on := self.blend.loaded if self.blend else self.cur_loaded)
+                and item["item_id"] == self._where()[0]
+                and on.ask != self._ask(item)
+            ):
+                position = self._where()[1]
             elif op in ("go", "set") or op == "ins" and ev.get("play"):
                 position = float(st["position"])
                 accepted = set()  # a restart of the same track too
@@ -392,19 +405,52 @@ class Mixer:
     # --- loading and planning (worker thread) ------------------------------------------
 
     def _load(self, item: dict[str, Any]) -> Loaded:
-        tid = item["track_id"]
+        ask = self._ask(item)
+        tid = item["track_id"] + ask
         with self._cache_lock:
             if tid in self._cache:
                 self._cache.move_to_end(tid)
                 return self._cache[tid]
         src, analysis = self.sources.audio(item)
         full = decode(src, (analysis or {}).get("gain", 0.0))
-        got = Loaded(full, mixplan.prep_track(len(full) / SR, analysis))
+        got = Loaded(full, mixplan.prep_track(len(full) / SR, analysis), ask)
+        if ask and self.voiced:
+            if not full.flags.writeable:
+                got.full = full = full.copy()
+            args = (item, ask, full, (analysis or {}).get("gain", 0.0))
+            threading.Thread(
+                target=self._voice, args=(got, args), name="mixer-voices", daemon=True
+            ).start()
         with self._cache_lock:
             self._cache[tid] = got
             while len(self._cache) > 4:
                 self._cache.popitem(last=False)
         return got
+
+    def _ask(self, item: dict[str, Any]) -> str:
+        """The AI voices to hear *item* with; "" for its own sound."""
+        voice, balance, _ = queue.ask_of(self._state, item).split(",")
+        return f"{voice},{balance}," if voice or int(balance) else ""
+
+    def _voice(self, loaded: Loaded, args: tuple[Any, ...]) -> None:
+        unused = [0.0]
+
+        def place() -> float | None:
+            if loaded is self.cur_loaded:
+                unused[0] = 0.0
+                return self._where()[1]
+            ready, blend = self._ready, self.blend
+            if (ready and loaded is ready.loaded) or (blend and loaded is blend.loaded):
+                unused[0] = 0.0
+                return 0.0
+            # Not placed yet, or no longer played.
+            unused[0] = unused[0] or time.monotonic()
+            return 0.0 if time.monotonic() - unused[0] < 15 else None
+
+        try:
+            self.voiced(*args, place)  # type: ignore[misc]
+        except Exception:  # its own sound plays on
+            log.exception("no AI voices for a track")
 
     def _jump_to(self, item: dict[str, Any], position: float) -> None:
         self._jump_n += 1
@@ -444,7 +490,8 @@ class Mixer:
             self._prep = self._ready = None
             return
         s = self._settings(cur, nxt)
-        key = (cur["item_id"], nxt["item_id"], id(self.cur), tuple(sorted(s.items())))
+        key = (cur["item_id"], nxt["item_id"], id(self.cur), self._ask(nxt))
+        key += (tuple(sorted(s.items())),)
         if self._prep and self._prep[0] == key:
             return
         self._ready = None

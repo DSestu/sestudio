@@ -7,21 +7,25 @@ import asyncio
 import contextlib
 import hashlib
 import logging
+import math
 import re
 import socket
+import struct
 import subprocess
 import threading
 import time
 import wave
-from collections.abc import Callable, Iterable
+from collections.abc import AsyncIterator, Callable, Iterable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import httpx
+import numpy as np
 
 from sestudio import downloaded, hls_encode, tv_encode
-from sestudio.config import load_config
+from sestudio.config import config_dir, load_config
+from sestudio.music import libraries, online
 from sestudio.remotefs import media_input
 from sestudio.voices import engine, kept, sound
 from sestudio.voices.sound import Ask, Media
@@ -143,6 +147,126 @@ def streamed(
 
     key = hashlib.sha1(url.encode()).hexdigest()
     return Media(key, duration, extract, cues, captioned=bool(captions))
+
+
+#: The longest a song is, in seconds: past that it is a show, or an hour of mix.
+_SONG = 900.0
+
+
+def track(library: str, track_id: str, spoken: bool) -> Media | None:
+    """The track of a music library, or streamed. *spoken*: it is to be dubbed,
+    as speech is, a piece at a time; a song is made whole."""
+    if (vid := online.video_id(track_id)) is not None:
+        length = online.resolve(vid)["info"].get("duration")
+        if not length:
+            return None
+
+        def extract(at: float, seconds: float, to: Path) -> None:
+            seek = ["-ss", f"{at:.3f}"] if at else []
+            # Asked each time: its address is good for a few hours.
+            sound.write_sound(seek, online.resolve(vid)["url"], [], seconds, to)
+
+        name = hashlib.sha1(track_id.encode()).hexdigest()
+        found = Media(name, float(length), extract)
+    else:
+        file = libraries.file_for(track_id, library)
+        kept_as = stored(file, f"{library}:{track_id}", 0) if file else None
+        if kept_as is None:
+            return None
+        found = replace(kept_as, beside=None)
+    if spoken or found.duration > _SONG:
+        return replace(found, key=f"{found.key}-s")
+    songs = config_dir() / "voices" / "songs"
+    return replace(found, whole=True, beside=songs / f"{found.key}.x")
+
+
+def track_media(library: str, track_id: str, ask: Ask) -> Media | None:
+    """:func:`track`, as *ask* needs it."""
+    spoken = bool(ask.voice)
+    return media_once(
+        ("track", library, track_id, spoken), lambda: track(library, track_id, spoken)
+    )
+
+
+def wav_head(seconds: float) -> bytes:
+    """The start of a WAV file of *seconds*."""
+    size = round(seconds * sound.RATE) * 4
+    # shortcut: a length over 4 GB, six hours, does not fit; use RF64 then.
+    return struct.pack(
+        "<4sI4s4sIHHIIHH4sI", b"RIFF", min(size + 36, 2**32 - 1), b"WAVE", b"fmt ", 16,
+        1, 2, sound.RATE, sound.RATE * 4, 4, 16, b"data", min(size, 2**32 - 1),
+    )  # fmt: skip
+
+
+async def track_sound(
+    media: Media, ask: Ask, start: int, end: int
+) -> AsyncIterator[bytes]:
+    """The bytes from *start* to *end* of the WAV file of a track, with the sound
+    *ask* wants: its own where that is not made yet, once it is to play."""
+    take, own = sound.take(media), _Own(sound.take(media))
+    head = wav_head(media.duration)
+    if start < len(head):
+        yield head[start : min(len(head), end)]
+    at = max(0, start - len(head))
+    skip, left = at % 4, end - max(start, len(head))
+    t = (at - skip) / 4 / sound.RATE
+    try:
+        while left > 0:
+            whole = all(take.whole(w) for w in sound._sounds(ask))
+            seconds = min(5.0 if whole else 1.0, media.duration - t)
+            if seconds < 1 / sound.RATE:
+                yield bytes(left)
+                return
+            piece = await asyncio.to_thread(take.window, t, seconds, ask)
+            while piece is None:
+                heard = sound.WANTS.get(media.key)
+                if heard is None or t - heard.now() < 4:
+                    piece = await asyncio.to_thread(own.read, t, seconds)
+                else:  # what a browser reads far ahead may yet be made
+                    await asyncio.sleep(0.3)
+                    piece = await asyncio.to_thread(take.window, t, seconds, ask)
+            yield piece[skip : skip + left]
+            left -= len(piece) - skip
+            t, skip = t + seconds, 0
+    finally:
+        own.close()
+
+
+#: Seconds put at once in what the station plays.
+_FILLED = 5.0
+
+
+def fill_track(
+    item: dict[str, Any], ask: str, full: np.ndarray, gain: float,
+    place: Callable[[], float | None],
+) -> None:  # fmt: skip
+    """Put in *full*, the sound of a queue's *item* as the station plays it, what
+    *ask* wants of it as it is made. *place* says where in it the station is;
+    None once it plays something else."""
+    asked = allowed(Ask.read(ask))
+    media = track_media(item["library"], item["track_id"], asked) if asked else None
+    if asked is None or media is None or not asked.sounds:
+        return
+    take, louder, told = sound.take(media), 10 ** (gain / 20), float("-inf")
+    end = min(media.duration, len(full) / sound.RATE)
+    left = list(range(math.ceil(end / _FILLED)))
+    while left and (at := place()) is not None:
+        if time.monotonic() - told > 2:
+            told = time.monotonic()
+            sound.want(take, asked, at)
+        # What plays next first, then what was played, to go back to.
+        near = [n for n in left if (n + 1) * _FILLED > at]
+        for n in (near + left)[: None if media.whole else 40]:
+            a = n * _FILLED
+            piece = take.window(a, min(_FILLED, end - a), asked)
+            if piece is not None:
+                made = np.frombuffer(piece, "<i2").reshape(-1, 2) * louder
+                first = round(a * sound.RATE)
+                full[first : first + len(made)] = np.clip(made, -32768, 32767)
+                left.remove(n)
+                break
+        else:
+            time.sleep(0.3)
 
 
 #: Media asked for lately: their segments come every few seconds.
@@ -362,6 +486,8 @@ class _Own:
     def __init__(self, take: sound.Take) -> None:
         self._take = take
         self._from, self._pcm = 0.0, b""
+        # Two may read the same: two pages on a song.
+        self._file = take.folder / f"own-{id(self)}.wav"
 
     def read(self, at: float, seconds: float) -> bytes:
         size = round(seconds * sound.RATE) * 4
@@ -369,7 +495,7 @@ class _Own:
         if skip < 0 or skip + size > len(self._pcm):
             warm = min(at, sound.WARM)
             self._take.folder.mkdir(parents=True, exist_ok=True)
-            file = self._take.folder / "own.wav"
+            file = self._file
             there = self._take.media.duration - at if self._take.media.live else 1e9
             piece = max(min(self.PIECE, there), seconds)
             self._take.media.extract(at - warm, warm + piece, file)
@@ -382,7 +508,7 @@ class _Own:
 
     def close(self) -> None:
         with contextlib.suppress(OSError):
-            (self._take.folder / "own.wav").unlink(missing_ok=True)
+            self._file.unlink(missing_ok=True)
 
 
 def for_tv(

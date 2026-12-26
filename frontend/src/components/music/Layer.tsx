@@ -14,6 +14,8 @@ import ToastBar from './ToastBar'
 import Background from './background/Background'
 import { useLook } from './background/settings'
 import Queue from './Queue'
+import LyricsPanel from './LyricsPanel'
+import { songAsk, useLyricsShown } from './songVoices'
 import { scrubbing } from './scrub'
 import { crateHeight, isPhone, isShort, libRect, libShift, PHONE_LIFT, rects, setStageLift, setStageShift } from './timeline/mapping'
 import { tlook } from './timeline/render'
@@ -106,6 +108,11 @@ export default function Layer({ tv = false }: { tv?: boolean }) {
   // The desktop's expanded view opens the library as a column beside the queue; phones get a Library page.
   const column = expanded && !small && (adding || peek)
   const tabs = expanded && small
+  // The lyrics take the queue's place; on an upright phone, the stage's, down to the play buttons.
+  const shown = useLyricsShown()
+  const lyrics = tv ? !!songAsk(q, item).subs : shown && !!item
+  const upright = isPhone(vw.W) && !isShort(vw.W, vw.H)
+  const words = lyrics && <LyricsPanel q={q} info={info} duration={track?.duration ?? 0} tv={tv} small={small} />
   const [colMounted, setColMounted] = useState(false)
   if (column && !colMounted) setColMounted(true)
   const closeAdding = useCallback(() => { setReveal('off'); setPeek(false); setAim(null) }, [])
@@ -113,7 +120,7 @@ export default function Layer({ tv = false }: { tv?: boolean }) {
   useEffect(() => () => window.clearTimeout(peekTimer.current), [])
   // A mouse resting on the queue (or the column) for 250 ms opens it; leaving both for 350 ms closes it, unless locked or a drag is under way.
   const hoverIn = (e: ReactPointerEvent) => {
-    if (e.pointerType !== 'mouse' || !expanded || small) return
+    if (e.pointerType !== 'mouse' || !expanded || small || lyrics) return
     window.clearTimeout(peekTimer.current)
     if (!peek) peekTimer.current = window.setTimeout(() => setPeek(true), 250)
   }
@@ -535,7 +542,7 @@ export default function Layer({ tv = false }: { tv?: boolean }) {
     const down = (e: PointerEvent) => {
       // shortcut: mouse and pen only, as a touch swipe down already closes the layer; give touch screens their own gesture if wanted.
       if (isPhone(innerWidth) || e.pointerType === 'touch' || e.button !== 0 || m.moving(performance.now())) return
-      if ((e.target as Element).closest('button, input, a, textarea, [role=slider], [data-queue], [data-addp], [data-mix-popover]')) return
+      if ((e.target as Element).closest('button, input, a, textarea, [role=slider], [data-queue], [data-addp], [data-lyrics], [data-mix-popover]')) return
       const from = getMode() === 'expanded' ? 1 : 0
       if (from) {
         const { e: s } = rects(el.clientWidth, el.clientHeight)
@@ -697,7 +704,7 @@ export default function Layer({ tv = false }: { tv?: boolean }) {
       // or the crate; a sideways drag is a scrub (SPEC-music-player-motion §4).
       onTouchStart={e => {
         const c = e.touches[0]
-        touch.current = (e.target as HTMLElement).closest('[data-queue], [data-addp]') ? null : { x: c.clientX, y: c.clientY, mode: 'wait', top: 0, samples: [] }
+        touch.current = (e.target as HTMLElement).closest('[data-queue], [data-addp], [data-lyrics]') ? null : { x: c.clientX, y: c.clientY, mode: 'wait', top: 0, samples: [] }
       }}
       onTouchMove={e => {
         const t = touch.current
@@ -773,7 +780,11 @@ export default function Layer({ tv = false }: { tv?: boolean }) {
           onAim={(at, more) => { setAim(at); if (more) { askFits(); setReveal('pinned') } }}
           library={tabs ? <LibraryList q={q} aim={aimObj} aimTitle={aimTitle} /> : undefined}
         />
+        {!upright && words && <div className="absolute z-10 inset-0 rounded-[inherit] overflow-hidden">{words}</div>}
       </div>
+      {upright && !expanded && !adding && words && (
+        <div className="absolute z-10 inset-x-3.5 top-16 h-[calc(56dvh-58px)] rounded-2xl overflow-hidden">{words}</div>
+      )}
       {!tv && colMounted && (
         <div ref={libEl} data-addp aria-label="Add to queue" onPointerEnter={hoverIn} onPointerLeave={hoverOut} className="absolute flex flex-col overflow-hidden rounded-lg bg-base-200 pt-2 invisible" style={{ ['--rowbg' as string]: 'var(--color-base-200)' }}>
           <LibraryList q={q} aim={aimObj} aimTitle={aimTitle} head={<h3 className="shrink-0 text-[13px] font-semibold">Add from</h3>} onClose={closeAdding} rail />

@@ -234,7 +234,7 @@ export default function Timeline({ q, info, progress = () => 0, palette = TIMELI
     // A press on a label opens its transition (a double tap jumps to the track, scrub.ts).
     const root = cv.closest<HTMLElement>('[role=dialog]') ?? document.body
     const labelAt = (e: PointerEvent) => {
-      if ((e.target as HTMLElement).closest('button, input, [role=slider], [data-queue], [data-mix-popover]')) return null
+      if ((e.target as HTMLElement).closest('button, input, [role=slider], [data-queue], [data-lyrics], [data-mix-popover]')) return null
       const b = cv.getBoundingClientRect()
       const h = r.labelAt(e.clientX - b.left, e.clientY - b.top)
       return h ? { ...h, left: b.left, top: b.top } : null
@@ -242,7 +242,7 @@ export default function Timeline({ q, info, progress = () => 0, palette = TIMELI
     const down = (e: PointerEvent) => {
       if ((e.target as HTMLElement).closest('[data-mix-popover]')) return
       // A tap on a join's diamond opens (or closes) what the two keys share.
-      if (!(e.target as HTMLElement).closest('button, input, [role=slider], [data-queue]')) {
+      if (!(e.target as HTMLElement).closest('button, input, [role=slider], [data-queue], [data-lyrics]')) {
         const b = cv.getBoundingClientRect()
         const j = r.joinAt(e.clientX - b.left, e.clientY - b.top)
         const id = j === null ? undefined : live.current.model.ids[j]

@@ -4,10 +4,11 @@ import { engine } from './engine'
 import { fmtTime } from './format'
 import { wake } from './idle'
 import { rawOf, useAnalyses } from './mix/analysis'
-import { bar as hold } from './scrub'
+import { bar as hold, seekTo as goTo } from './scrub'
 import { togglePlay, usePosition } from './player'
 import CastStrip from './CastStrip'
 import SendToTv from './SendToTv'
+import LyricsButton from './LyricsButton'
 import { drawThread, rangeOf, useCanvas } from './thread'
 
 const SEEK_KEYS: Record<string, number> = { ArrowRight: 5, ArrowLeft: -5, PageUp: 30, PageDown: -30 }
@@ -61,13 +62,7 @@ function Seek({ q, position, duration, readOnly = false }: { q: QueueState; posi
     hold.t0 = 0
     wake()
   }
-  const seekTo = (s: number) => {
-    const t = Math.max(0, Math.min(duration, s))
-    hold.pos = t
-    hold.t0 = performance.now()
-    engine.seek(t)
-    void queueActions.transport('seek', { position: t })
-  }
+  const seekTo = (s: number) => goTo(Math.max(0, Math.min(duration, s)))
   return (
     // Room under the bar for the next-track peek when the seek thread previews into the following track.
     <div className={`flex items-center gap-3 text-xs text-base-content/45 tabular-nums ${frac < 1 && !readOnly ? 'pb-3.5' : ''}`}>
@@ -181,6 +176,7 @@ export default function Transport({ q, duration, tv = false, compact = false }: 
         <Seek q={q} position={position} duration={duration} />
       </div>
       <div className="flex items-center justify-center gap-3.5 short:contents">
+        <LyricsButton q={q} className="size-12 short:size-10 short:order-2 rounded-xl" />
         <button className={stepBtn} aria-label="Previous" disabled={idle} onClick={() => void queueActions.transport('prev')}>
           {prevIcon}
         </button>

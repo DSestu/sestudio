@@ -72,6 +72,13 @@ class MixBody(BaseModel):
     nudge: int = 0
 
 
+class VoicesBody(BaseModel):
+    voices: str = ""
+    dub: str = ""
+    #: The items *dub* is for.
+    item_ids: list[str] = []
+
+
 class DefaultMixBody(BaseModel):
     mode: str
 
@@ -209,6 +216,20 @@ def transport(
     return _run(
         lambda: queue.transport(
             body.action, body.position, body.repeat, _rev(if_match, rev)
+        )
+    )
+
+
+@router.put("/voices")
+def put_voices(
+    body: VoicesBody,
+    if_match: str | None = Header(default=None),
+    rev: int | None = Query(default=None),
+) -> Any:
+    """What AI makes of the tracks: lyrics, their translation, the balance."""
+    return _run(
+        lambda: queue.set_voices(
+            body.voices, body.dub, body.item_ids, _rev(if_match, rev)
         )
     )
 
