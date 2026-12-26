@@ -26,6 +26,9 @@
   /* A new verdict in the Playback panel (docs/SPEC-playback-panel.md). */
   --animate-verdict: verdict 120ms ease-out;
   @keyframes verdict { from { opacity: .25; } }
+  /* The next frame of a card's slideshow (docs/SPEC-media.md §7). */
+  --animate-frame: frame 180ms ease-out;
+  @keyframes frame { from { opacity: 0; } }
   /* Live now's on-air light: its ring swells and fades every 2 s. */
   --animate-tally: tally 2s ease-in-out infinite;
   @keyframes tally {
