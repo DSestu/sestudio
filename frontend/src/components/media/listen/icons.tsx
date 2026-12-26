@@ -4,6 +4,7 @@ const PATHS = {
   next: 'M6 10l6 6 6-6',
   again: 'M5 12a7 7 0 107-7H7M10 2L7 5l3 3',
   heard: 'M5 12.5l4.500 4.500L19 7.500',
+  send: 'M3 5a2 2 0 012-2h14a2 2 0 012 2v14a2 2 0 01-2 2h-5M3 11a6 6 0 016 6M3 15a2 2 0 012 2M3 19h.01',
   voices: 'M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4',
 }
 export const Icon = ({ name, className = 'size-5' }: { name: keyof typeof PATHS; className?: string }) => (

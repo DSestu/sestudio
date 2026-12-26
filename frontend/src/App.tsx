@@ -505,9 +505,10 @@ export default function App() {
         />
       )}
 
-      {/* One persistent Now-Casting surface, on every view. Renders nothing
-          unless a cast (Chromecast or DLNA) is active. */}
-      <NowCastingBar navigate={navigate} />
+      {/* One persistent Now-Casting surface. Renders nothing
+          unless a cast (Chromecast or DLNA) is active. The page of an audio
+          file covers it, and drives its TV itself. */}
+      {route.view !== 'listen' && <NowCastingBar navigate={navigate} />}
 
       <MusicPlayer onMusicPage={route.view === 'music'} />
       <HarmonyBasics />
@@ -516,7 +517,7 @@ export default function App() {
       {/* Minimised browser player — shown whenever the playing title is not the
           one on screen, which includes browsing a *different* title in the
           watch view ("play on open" off). */}
-      {heard && !heard.away && route.view !== 'listen' && !heardHere && <ListenBar file={heard} onOpen={() => listen(heard.storage, heard.path)} />}
+      {heard && !heard.away && !heard.screen && route.view !== 'listen' && !heardHere && <ListenBar file={heard} onOpen={() => listen(heard.storage, heard.path)} />}
       {playingWatch && !pipWindow && !(heard && !heard.away) && !(route.view === 'watch' && browsingPlaying) && (
         <MiniPlayer
           node={playerNode}

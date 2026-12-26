@@ -10,7 +10,7 @@
 // to ORIGIN_SCOPED auto-join, that session is picked up again after a reload.
 
 import { useSyncExternalStore } from 'react'
-import { castLive, type MediaPlan } from './api'
+import { castLive, type MediaPlan, type Playable } from './api'
 import { castEnded, clearCastQueue } from './castQueue'
 import { withFps } from './frameRates'
 import { endCastSession, getCastSession } from './playbackSession'
@@ -80,6 +80,9 @@ function subscribe(cb: () => void): () => void {
   listeners.add(cb)
   return () => { listeners.delete(cb) }
 }
+
+export const getCastState = (): CastState => snapshot
+export const onCastState = subscribe
 
 /** React hook: subscribe to the live Cast session state. */
 export function useCastState(): CastState {
@@ -237,7 +240,7 @@ export function describeCastError(err: unknown): string {
     case 'timeout': return 'The Chromecast did not answer in time. Check it is on and on the same network, then try again.'
     case 'receiver_unavailable': return 'No Chromecast is reachable from this browser.'
     case 'session_error': return 'Could not connect to the Chromecast. Try again; if it keeps failing, restart the Chromecast.'
-    case 'load_media_failed': return 'The Chromecast connected but could not open the video — it may not reach the server, or not support this format.'
+    case 'load_media_failed': return 'The Chromecast connected but could not open it — it may not reach the server, or not support this format.'
     case 'channel_error': return 'Lost the connection to the Chromecast.'
     default: return code ? `Cast failed (${code}).` : 'Cast failed.'
   }
@@ -274,6 +277,8 @@ export async function castToChromecast(
   plain: { url: string; mime: string } | null = null,
   /** Whether its subtitles show from the start. */
   captions = true,
+  /** Seconds in, to start from. */
+  at = 0,
 ): Promise<void> {
   onStep('Loading the Chromecast library…')
   const ok = await loadCast()
@@ -291,7 +296,7 @@ export async function castToChromecast(
   if (!session) throw new Error('No Chromecast session')
   const device = session.getCastDevice?.()?.friendlyName || 'the Chromecast'
   await beforeLoad()
-  onStep(`${device} is loading the video from the server…`)
+  onStep(`${device} is loading it from the server…`)
   const mediaInfo = new w.chrome.cast.media.MediaInfo(url, contentType)
   mediaInfo.metadata = new w.chrome.cast.media.GenericMediaMetadata()
   mediaInfo.metadata.title = title
@@ -306,6 +311,7 @@ export async function castToChromecast(
     const wanted = subtitles.findIndex(s => s.default)
     request.activeTrackIds = captions ? [(wanted === -1 ? 0 : wanted) + 1] : []
   }
+  if (at) request.currentTime = at
   const before = castPt
   await loadOrPlain(session, request, plain)
   castPass(ptOf(url), before)
@@ -323,13 +329,14 @@ export async function castToChromecast(
  *  server holds its quality and frame rate by it, so either changes later
  *  without a reload (see `castLive`). 0 leaves the quality to the receiver. */
 export async function castPath(plan: MediaPlan, quality: number): Promise<string> {
-  if (plan.mode === 'untouched') return plan.url
+  if (plan.mode === 'untouched' || plan.kind === 'audio') return plan.url
   const id = Math.random().toString(36).slice(2)
   await castLive(id, quality, plan.fps)
   return `${withFps(plan.url, plan.fps)}&live=${id}`
 }
 
-export const castMime = (kind: string) => (kind === 'hls' ? 'application/x-mpegurl' : 'video/mp4')
+export const castMime = ({ kind, mime }: Playable) =>
+  kind === 'audio' ? mime : kind === 'hls' ? 'application/x-mpegurl' : 'video/mp4'
 
 /** Load *plan* in place of what the Chromecast plays, from the same point,
  *  keeping its title and captions. */
@@ -340,7 +347,7 @@ export async function castReplaceMedia(plan: MediaPlan, quality: number): Promis
   if (!playing) throw new Error('Nothing is casting')
   // On the address it already reads the server at.
   const url = new URL(await castPath(plan, quality), playing.media.contentId).href
-  const info = new w.chrome.cast.media.MediaInfo(url, castMime(plan.kind))
+  const info = new w.chrome.cast.media.MediaInfo(url, castMime(plan))
   info.metadata = playing.media.metadata
   info.tracks = playing.media.tracks
   const request = new w.chrome.cast.media.LoadRequest(info)
@@ -348,7 +355,7 @@ export async function castReplaceMedia(plan: MediaPlan, quality: number): Promis
   request.activeTrackIds = playing.activeTrackIds
   await loadOrPlain(session, request, plan.untouched && {
     url: new URL(plan.untouched.url, playing.media.contentId).href,
-    mime: castMime(plan.untouched.kind),
+    mime: castMime(plan.untouched),
   })
 }
 

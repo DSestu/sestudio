@@ -13,6 +13,8 @@ export interface DlnaState {
   connected: boolean
   title: string
   isPaused: boolean
+  /** It has nothing more to play. */
+  stopped: boolean
   position: number
   duration: number
   volume: number
@@ -23,7 +25,7 @@ export interface DlnaState {
   mode: PlayMode | null
 }
 
-const EMPTY: DlnaState = { connected: false, title: '', isPaused: false, position: 0, duration: 0, volume: 1, muted: false, mediaUrl: '', mode: null }
+const EMPTY: DlnaState = { connected: false, title: '', isPaused: false, stopped: false, position: 0, duration: 0, volume: 1, muted: false, mediaUrl: '', mode: null }
 let snapshot: DlnaState = EMPTY
 const listeners = new Set<() => void>()
 
@@ -36,6 +38,9 @@ function subscribe(cb: () => void): () => void {
   listeners.add(cb)
   return () => { listeners.delete(cb) }
 }
+
+export const getDlnaState = (): DlnaState => snapshot
+export const onDlnaState = subscribe
 
 /** React hook: subscribe to the live DLNA session state. */
 export function useDlnaState(): DlnaState {
@@ -69,6 +74,7 @@ export async function refreshDlna(): Promise<void> {
       connected: true,
       title: d.title ?? '',
       isPaused: state.includes('PAUSED'),
+      stopped: state.includes('STOPPED') || state.includes('NO_MEDIA'),
       position: Number(d.position) || 0,
       duration: Number(d.duration) || 0,
       volume: typeof d.volume === 'number' ? d.volume : 1,

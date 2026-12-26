@@ -569,7 +569,8 @@ export function withPt(url: string, pt: string): string {
 /** One way to play a video. */
 export interface Playable {
   url: string
-  kind: 'hls' | 'mp4' | 'ts'
+  kind: 'hls' | 'mp4' | 'ts' | 'audio'
+  mime: string
 }
 
 /** How a video is played: as it is, re-encoded by the server, or re-encoded

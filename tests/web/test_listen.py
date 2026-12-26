@@ -7,13 +7,17 @@ import wave
 
 import numpy as np
 import pytest
+from fastapi.testclient import TestClient
 
 from sestudio import downloaded, storage
 from sestudio.voices import engine, sound
 from sestudio.web import listen
+from sestudio.web.routes import cast
 from tests.conftest import encode
+from tests.fake_dlna_tv import FakeTv
 
 from .test_private_storages import (  # noqa: F401  (fixtures)
+    PASS,
     _add_public,
     _session,
     c,
@@ -250,3 +254,77 @@ def test_nothing_is_said_of_a_private_file_while_locked(c, tmp_path):
     # The same as a storage that never was.
     r = c.get("/api/voices/ribbons", params={"storage": "nope", "path": ""})
     assert r.status_code == 404
+
+
+def test_a_screen_is_sent_the_file_or_its_dub_never_a_picture(talks):
+    def plan(screen, path="Talks/One.mp3", ask=""):
+        body = {"url": url(path), "screen": screen, "ai": ask}
+        r = talks.post("/api/media/plan", json=body)
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    for screen in ("chromecast", "dlna"):
+        found = plan(screen)
+        assert found["url"] == url("Talks/One.mp3")
+        assert (found["kind"], found["mime"]) == ("audio", "audio/mpeg")
+        assert (found["mode"], found["untouched"]) == ("untouched", None)
+        assert found["duration"] == pytest.approx(SECONDS, abs=0.2)
+        # Subtitles alone change nothing of what is heard.
+        assert plan(screen, ask=",0,fr")["url"] == found["url"]
+        dub = plan(screen, ask="fr,0,")
+        assert dub["mime"] == "audio/wav" and dub["untouched"]["url"] == found["url"]
+        assert talks.head(dub["url"]).headers["content-type"] == "audio/wav"
+        assert int(talks.head(dub["url"]).headers["content-length"]) > 3_000_000
+
+
+def test_a_sound_a_tv_may_not_know_is_sent_as_wav(talks, tmp_path):
+    _talk(tmp_path / "library" / "Talks" / "Four.opus", 2)
+    downloaded.invalidate()
+    body = {"url": url("Talks/Four.opus")}
+    at = {
+        screen: talks.post("/api/media/plan", json=body | {"screen": screen}).json()
+        for screen in ("chromecast", "dlna")
+    }
+    assert at["chromecast"]["mime"] == "audio/ogg"
+    assert at["dlna"]["mime"] == "audio/wav" and at["dlna"]["untouched"] is None
+
+
+def test_a_tv_is_told_it_is_sound_and_its_dub_changes_in_place(talks, monkeypatch):
+    tv = FakeTv("127.0.0.1", port=0, ssdp=False)
+    try:
+        talks.app.state.dlna_renderers = {"tv": tv.location}
+        monkeypatch.setattr(cast, "_local_ip_for", lambda host: "127.0.0.1")
+        body = {"renderer_udn": "tv", "proxy_url": url("Talks/One.mp3"), "title": "One"}
+        r = talks.post("/api/cast/dlna/play", json=body)
+        assert r.status_code == 200, r.text
+        assert "object.item.audioItem.musicTrack" in tv.metadata
+        assert "audio/mpeg" in tv.metadata and 'duration="0:00:20' in tv.metadata
+        status = talks.get("/api/cast/dlna/status").json()
+        assert status["media"] == url("Talks/One.mp3")
+        change = {"id": "dlna", "ai": "fr,0,"}
+        assert talks.post("/api/cast/live", json=change).json()["restarted"] is True
+        assert "voiced.wav" in tv.uri and "ask=fr%2C0%2C" in tv.uri
+        assert "audio/wav" in tv.metadata
+    finally:
+        tv.close()
+
+
+def test_a_private_sound_goes_to_a_tv_only_with_its_pass(c, tmp_path):
+    root = tmp_path / "zebra_secret_folder"
+    _talk(root / "Zebra Talk.mp3", 2)
+    _session(c)
+    s = _add_public(c, root)
+    assert c.post(f"/api/storages/{s['id']}/private").status_code == 200
+    file = url(f"{s['id']}:Zebra Talk.mp3")
+    body = {"url": file, "screen": "chromecast"}
+    assert c.post("/api/media/plan", json=body).status_code == 403
+    r = c.post("/api/private/cast", json={"url": file, "passphrase": PASS})
+    pt = r.json()["pt"]
+    found = c.post("/api/media/plan", json=body | {"url": f"{file}&pt={pt}"}).json()
+    tv = TestClient(c.app)  # it has no session
+    assert tv.get(found["url"]).status_code == 200
+    c.post("/api/private/lock")
+    # A TV that began goes on reading it, dubbed or not.
+    assert tv.get(found["url"]).status_code == 200
+    assert tv.head(found["url"].replace("/file?", "/voiced.wav?")).status_code == 200
+    assert c.get(file).status_code == 404

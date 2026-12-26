@@ -24,6 +24,8 @@ import { playNext, useLockedNext } from '../../castQueue'
 import { Glyph } from '../private/glyphs'
 import { sameEpisode, useBrowserSession, useCastSession } from '../../playbackSession'
 import { pullBackEpisode } from '../../pullback'
+import { LISTEN_SOURCE } from '../../listen'
+import { bringBack, listening } from '../../listenPlayer'
 import { usePhoneStrip } from '../../phoneStrip'
 import { pullBackFromTv, useMusicCasting } from '../../musicCast'
 import { queueActions, useMusicQueue, useTrackInfo } from '../../musicQueue'
@@ -96,7 +98,9 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
   const target: 'dlna' | 'chromecast' | null =
     dlna.connected ? 'dlna' : cast.connected ? 'chromecast' : null
   // Any video of this server's can be sent at another quality or rate.
-  const ours = target === 'dlna' || /\/api\/(downloaded|stream)\//.test(cast.mediaUrl)
+  // A file of Media listened to: its page is where it is read and changed.
+  const sound = session?.episode.source === LISTEN_SOURCE
+  const ours = !sound && (target === 'dlna' || /\/api\/(downloaded|stream)\//.test(cast.mediaUrl))
   usePhoneStrip(!!target && !desktop)
 
   // The light round these controls: on while the TV plays AI frames, out for a
@@ -215,6 +219,8 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
   function openSeries() {
     if (!ep) return
     setOpen(false)
+    const file = sound && listening()
+    if (file) return navigate('listen', file.private ? {} : { s: file.storage, p: file.path })
     navigate('watch', { u: ep.page_url, t: ep.series_name, p: ep.poster_url, lang: ep.lang, ep: ep.number, src: ep.source })
   }
 
@@ -278,6 +284,7 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
   /** Pull playback back to this browser, resuming where the TV left off. */
   function watchHere() {
     if (music) return void pullBackFromTv(music)
+    if (sound) return bringBack()
     if (!ep) return
     pullBackEpisode(ep, live.position, live.duration, live.stop)
   }
@@ -298,7 +305,7 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
       }`}
     >
       <CastAura
-        lit={{ on: aiOnTv && !music && !jumps, jumped: jumps > 0, behind, paused: live.isPaused, full: false }}
+        lit={{ on: aiOnTv && ours && !music && !jumps, jumped: jumps > 0, behind, paused: live.isPaused, full: false }}
         bar={barRef}
         panel={panelRef}
         poster={ep?.poster_url}
@@ -328,7 +335,7 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3" />
                   </svg>
-                  Back to episode
+                  {sound ? 'Back to the words' : 'Back to episode'}
                 </button>
               )}
 
@@ -466,7 +473,7 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
 
               {/* Voice and captions. A Chromecast switches its own captions
                   without reloading; the rest change in place, as quality does. */}
-              {!music && (
+              {!music && !sound && (
                 <CastTracks
                   target={target}
                   position={live.position}
@@ -517,7 +524,7 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
             </button>
           )}
           {(ep || music) && (
-            <button onClick={e => { e.stopPropagation(); watchHere() }} aria-label="Watch here" title="Watch here" className="btn btn-ghost btn-sm btn-square shrink-0">
+            <button onClick={e => { e.stopPropagation(); watchHere() }} aria-label={sound ? 'Listen here' : 'Watch here'} title={sound ? 'Listen here' : 'Watch here'} className="btn btn-ghost btn-sm btn-square shrink-0">
               {/* Monitor with a play mark — "play on this screen", not a download */}
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <rect x="3" y="4.5" width="18" height="12" rx="2" strokeLinejoin="round" />

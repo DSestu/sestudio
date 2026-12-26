@@ -158,7 +158,9 @@ async def play_on_renderer(
         media_url,
         title,
         override_mime_type=mime_type,
-        override_upnp_class="object.item.videoItem",
+        override_upnp_class="object.item.audioItem.musicTrack"
+        if mime_type.startswith("audio/")
+        else "object.item.videoItem",
         override_dlna_features=(
             # Any single file is byte-seekable; an HLS playlist is not, and the
             # re-encoded TV stream seeks by time alone.

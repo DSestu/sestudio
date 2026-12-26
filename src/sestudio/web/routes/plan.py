@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import urllib.parse
-from typing import Literal
+from typing import Any, Literal
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
@@ -166,6 +166,8 @@ async def _plan_stored(body: PlanRequest, request: Request) -> MediaPlan:
         key, pt = stored_in(body.url)
         if not pstore.pass_ok(pt, key):
             raise HTTPException(403, "Casting a private video asks for the passphrase")
+    if downloaded.media_type_for(stored).startswith("audio/"):
+        return await _plan_sound(body, target, stored, on, pt)
     audio = int(query.get("audio", ["0"])[0]) if body.audio is None else body.audio
     tv = body.screen == "dlna"
 
@@ -226,6 +228,47 @@ async def _plan_stored(body: PlanRequest, request: Request) -> MediaPlan:
         saved_fps=tracks.ai_fps,
         pt=pt,
         untouched=plain if plays and not voice else None,
+    )
+
+
+#: Sound every screen plays as it is; a TV knows fewer.
+_TV_SOUNDS = ("mp3", "aac", "flac", "pcm_")
+_SOUNDS = (*_TV_SOUNDS, "opus", "vorbis")
+
+
+async def _plan_sound(
+    body: PlanRequest, target: Any, stored: str, on: str, pt: str
+) -> MediaPlan:
+    """An audio file (docs/SPEC-media-listen.md §7): as it is, or as the WAV this
+    server makes of it when it is dubbed or balanced, or in a format the screen
+    may not know."""
+
+    def look() -> tuple[bool, float | None]:
+        heard = downloaded.tracks_of(target).audio
+        known = _TV_SOUNDS if body.screen == "dlna" else _SOUNDS
+        plays = not heard or heard[0].codec.startswith(known)
+        return plays, downloaded.duration_of(target)
+
+    plays, duration = await asyncio.to_thread(look)
+    ask = voices.allowed(Ask.read(body.ai))
+    made = ask is not None and ask.sounds
+    of = f"path={urllib.parse.quote(stored)}{_on(on)}{f'&pt={pt}' if pt else ''}"
+    plain = Playable(
+        url=f"/api/downloaded/file?{of}",
+        kind="audio",
+        mime=downloaded.media_type_for(stored),
+    )
+    if plays and not made:
+        return MediaPlan(**plain.model_dump(), duration=duration, pt=pt)
+    said = f"&ask={urllib.parse.quote(body.ai)}" if made else ""
+    return MediaPlan(
+        url=f"/api/downloaded/voiced.wav?{of}{said}",
+        kind="audio",
+        mime="audio/wav",
+        mode="reencoded",
+        duration=duration,
+        pt=pt,
+        untouched=plain if plays else None,
     )
 
 
