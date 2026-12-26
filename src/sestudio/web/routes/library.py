@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from sestudio import library, private
+from sestudio import lengths, library, private
 
 router = APIRouter()
 
@@ -54,6 +54,7 @@ async def get_library(request: Request) -> dict[str, Any]:
 @router.put("/library/watch/{key:path}")
 async def put_watch(key: str, entry: dict[str, Any]) -> dict[str, str]:
     """Upsert one watch entry (stored verbatim; last-write-wins by updatedAt)."""
+    lengths.playing()
     await asyncio.to_thread(library.upsert_watch, key, entry)
     return {"status": "ok"}
 

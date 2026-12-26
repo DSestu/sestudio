@@ -10,7 +10,7 @@ from pathlib import Path
 
 from pytest_httpx import HTTPXMock
 
-from sestudio import library, private, tmdb, tv_encode
+from sestudio import lengths, library, private, tmdb, tv_encode
 from sestudio.web.routes import home
 
 from tests.conftest import make_clip
@@ -197,6 +197,8 @@ def test_a_private_still_is_sealed_and_never_kept_by_the_browser(c, folder, tmp_
     assert len(kept) == 1
     assert b"JFIF" not in kept[0].read_bytes()
     assert not kept[0].read_bytes().startswith(b"\xff\xd8\xff")
+    # Its length was read for it, and is kept without its name.
+    assert lengths.known() and b"Zebra" not in _db_bytes(tmp_path)
     # Locked, the picture is nobody's; and the browser drops what it kept.
     r = c.post("/api/private/lock")
     assert r.headers["clear-site-data"] == '"cache"'

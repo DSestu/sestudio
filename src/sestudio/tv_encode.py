@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import hashlib
 import subprocess
 from pathlib import Path
 
-from sestudio import downloaded, hls_encode, interpolate, private
+from sestudio import downloaded, hls_encode, interpolate, lengths, private
 from sestudio.config import config_dir
 from sestudio.downloaded import StreamProbe, Track
 from sestudio.media import ffmpeg_binary
@@ -309,9 +308,8 @@ def _still_path(relative: str, mtime: float, size: int) -> Path:
     still and nothing has to be invalidated by hand. One of a private file is a
     picture of it: it is kept sealed (SPEC-media §8).
     """
-    key = f"{private.cache_key(relative)}|{int(mtime)}|{size}"
     ending = "bin" if private.holds(relative) else "jpg"
-    name = hashlib.sha1(key.encode()).hexdigest()
+    name = lengths.key_of(private.cache_key(relative), mtime, size)
     return _thumb_dir() / f"{name}.{_STILL_RULE}.{ending}"
 
 
@@ -357,7 +355,7 @@ def thumbnail(file: Path, relative: str) -> bytes | None:
 
     # One third in: past the logos and the cold open, before the end is told.
     # A length nobody can read falls back to two minutes, then five seconds.
-    length = downloaded.duration_of(file)
+    length = lengths.of(file, relative)
     for offset in [length / 3] if length else [120, 5]:
         try:
             # Read from a pipe: a private frame never touches the disk in the clear.
