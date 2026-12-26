@@ -23,7 +23,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from sestudio import downloaded, errors, library, private, remotefs, storage
+from sestudio import downloaded, errors, library, media_names
+from sestudio import private, remotefs, storage
 
 logger = logging.getLogger(__name__)
 
@@ -575,7 +576,12 @@ def _run_items(job: Transfer, touched: list[tuple[str, str]]) -> bool:
             new_path = _relative(dest, target)
             new_key = _key(job.to, new_path)
             touched.append((job.to, new_path))
-            meta = library.downloaded_files(True).get(item.source)
+            rows = library.downloaded_files(True)
+            meta = rows.get(item.source, {})
+            # What the user said its folder is goes with it.
+            fix = media_names.fix_of(library.title_fixes(rows), item.source)
+            if fix and fix["as"] != "auto":
+                meta = {**meta, "fix": fix}
             if meta:
                 library.set_downloaded_file(new_key, meta)
             if job.mode == "move":

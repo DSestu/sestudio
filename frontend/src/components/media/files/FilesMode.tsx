@@ -20,6 +20,7 @@ import TransferMenu, { type FolderPlay } from '../../storage/TransferMenu'
 import TransferPicker from '../../storage/TransferPicker'
 import AwayBanner from '../AwayBanner'
 import DeleteFiles from '../DeleteFiles'
+import FixTitle from '../FixTitle'
 import Downloads from './Downloads'
 import FileList from './FileList'
 import { FilesBar, PickedBar, Space, ViewList, type FilesView } from './FilesControls'
@@ -202,6 +203,7 @@ export default function FilesMode({ downloads, forDownloads, canDelete, onSearch
   })
   const [sending, setSending] = useState<TransferRequest | null>(null)
   const [deleting, setDeleting] = useState<DownloadedFile[] | null>(null)
+  const [fixing, setFixing] = useState<{ files: DownloadedFile[]; folder?: string } | null>(null)
   const canGo = (files: DownloadedFile[]) => canDelete && files.length > 0 && files.every(f => deletable(storages.find(s => s.id === (f.storage ?? 'local'))))
   const sendable = (f: DownloadedFile) => canSendFrom(storages, f.storage ?? 'local')
   // Only what is still there: a file moved or deleted meanwhile is no longer picked.
@@ -298,6 +300,7 @@ export default function FilesMode({ downloads, forDownloads, canDelete, onSearch
             play={playOf(at)}
             onPick={node && node.count && flat.every(c => sendable(c.file))
               ? mode => setSending({ mode, name: crumbs.at(-1)!, entries: folderEntries(node, everywhere) }) : undefined}
+            onFix={!unscanned && node?.count ? () => setFixing({ files: flat.map(c => c.file), folder: crumbs.at(-1) }) : undefined}
             onDelete={canGo(flat.map(c => c.file)) ? () => setDeleting(flat.map(c => c.file)) : undefined}
             className="max-sm:ml-auto [&>summary]:max-lg:size-11"
           />
@@ -339,6 +342,9 @@ export default function FilesMode({ downloads, forDownloads, canDelete, onSearch
           canSend: row => row.copies.length > 0 && row.copies.every(c => sendable(c.file)),
           onSend: (mode, row) => setSending({ mode, name: row.name, entries: entriesOf(row) }),
           playOf: row => (row.key.startsWith('folder|') ? playOf(row.folder!) : undefined),
+          // An episode's file says it for its show; a folder, for what is in it.
+          fixOf: row => (unscanned || !row.copies.length || row.key.startsWith('storage|') ? undefined
+            : () => setFixing(row.folder === undefined ? { files: row.item?.files ?? [row.copies[0].file] } : { files: row.copies.map(c => c.file), folder: row.name })),
           deleteOf: row => (canGo(row.copies.map(c => c.file)) ? () => setDeleting(row.copies.map(c => c.file)) : undefined),
           onOpen: row => {
             if (row.folder === undefined) play(row.copies[0])
@@ -374,6 +380,7 @@ export default function FilesMode({ downloads, forDownloads, canDelete, onSearch
         />
       )}
       {sending && <TransferPicker request={sending} onClose={() => setSending(null)} />}
+      {fixing && <FixTitle {...fixing} onClose={() => setFixing(null)} />}
       {deleting && <DeleteFiles files={deleting} onClose={() => setDeleting(null)} onDeleted={() => { clear(); reload(n => n + 1) }} />}
     </div>
   )

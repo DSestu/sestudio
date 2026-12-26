@@ -16,12 +16,8 @@ import { putPreference } from './api'
 
 const STORAGE_KEY = 'sestudio.libraryLayout.v1'
 
-/** `folders` and `tree` show the download folder as it really is — as cards to
- *  walk through, and as an outline — so both are offered only by the downloaded
- *  shelf, the one surface whose items are files rather than listings. `grid` and
- *  `detail` there show the mixed shelf: matched titles, then the rest by folder. */
-export type Layout = 'grid' | 'detail' | 'folders' | 'tree'
-export type LayoutTab = 'watching' | 'watchlist' | 'favourites' | 'downloaded'
+export type Layout = 'grid' | 'detail'
+export type LayoutTab = 'watching' | 'watchlist' | 'favourites'
 /** Every list that has a layout choice — the library's tabs, plus search. */
 export type LayoutSurface = LayoutTab | 'search' | 'browse'
 export type LayoutPrefs = Record<LayoutSurface, Layout>
@@ -30,16 +26,13 @@ const DEFAULTS: LayoutPrefs = {
   watching: 'detail',
   watchlist: 'grid',
   favourites: 'grid',
-  // Downloaded titles read better as rows: what matters is which episodes and
-  // languages are on disk, which a poster cannot show.
-  downloaded: 'detail',
   // Search and browse stay poster walls by default: they are scanned, not read.
   search: 'grid',
   browse: 'grid',
 }
 
 const SURFACES: LayoutSurface[] = [
-  'watching', 'watchlist', 'favourites', 'downloaded', 'search', 'browse',
+  'watching', 'watchlist', 'favourites', 'search', 'browse',
 ]
 
 function coerce(raw: unknown): LayoutPrefs {
@@ -48,7 +41,6 @@ function coerce(raw: unknown): LayoutPrefs {
   // A blob written before a surface existed simply falls back to its default.
   const pick = (surface: LayoutSurface): Layout =>
     value[surface] === 'grid' || value[surface] === 'detail'
-    || value[surface] === 'folders' || value[surface] === 'tree'
       ? value[surface]
       : DEFAULTS[surface]
   return Object.fromEntries(SURFACES.map(s => [s, pick(s)])) as LayoutPrefs

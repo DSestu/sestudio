@@ -189,9 +189,6 @@ export function videosOf(title: DownloadedTitle): DownloadedFile[] {
 export const versionName = (f: Version): string =>
   [f.ai_fps && `${f.ai_fps} fps`, f.height && `${f.height}p`].filter(Boolean).join(', ')
 
-/** Whether AI frames are saved in one of its files, for the badge. */
-export const hasAi = (title: DownloadedTitle): boolean => title.files.some(f => f.ai_fps)
-
 /** The version a link opens at, and back; undefined for a title with only originals. */
 export const versionParam = (title: DownloadedTitle, file: DownloadedFile): string | undefined =>
   title.files.some(changed) ? `${file.ai_fps ?? 0}x${file.height ?? 0}` : undefined

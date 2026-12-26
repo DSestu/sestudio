@@ -206,11 +206,14 @@ export function lastLang(item: MediaItem, watched: Watched): string | undefined 
   return last?.lang
 }
 
+/** A version whose language its name does not say. */
+export const UNKNOWN = 'Unknown'
+
 /** What each version of an episode is called: "VF", "VF · 120 fps", "Unknown". Two
  *  that would read the same say where they are, then which they are. */
 export function versionLabels(ep: MediaEpisode, storage: (id: string) => string): string[] {
   const plain = ep.copies.map(({ file }) =>
-    [file.lang && file.lang !== UNKNOWN_LANG ? file.lang.toUpperCase() : 'Unknown', versionName(file)].filter(Boolean).join(' · '))
+    [file.lang && file.lang !== UNKNOWN_LANG ? file.lang.toUpperCase() : UNKNOWN, versionName(file)].filter(Boolean).join(' · '))
   const twice = (all: string[], one: string) => all.filter(x => x === one).length > 1
   const placed = plain.map((l, i) => {
     const where = ep.copies[i].file.storage ?? 'local'
