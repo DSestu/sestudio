@@ -276,6 +276,17 @@ UPDATE watchers SET interval_seconds = 0 WHERE
 """
 
 
+# How long each video runs (sestudio.lengths), by a hash that names no file; 0 when
+# the file does not say.
+# shortcut: rows of files long gone stay, 50 bytes each; sweep them if it ever shows.
+_MIGRATION_9_MEDIA_LENGTHS = """
+CREATE TABLE IF NOT EXISTS media_lengths (
+    key     TEXT PRIMARY KEY,
+    seconds REAL NOT NULL
+) WITHOUT ROWID;
+"""
+
+
 # A migration is SQL (run as a script) or a function of the connection.
 _MIGRATIONS: tuple[str | Callable[[sqlite3.Connection], None], ...] = (
     _MIGRATION_1_WATCHERS,
@@ -286,6 +297,7 @@ _MIGRATIONS: tuple[str | Callable[[sqlite3.Connection], None], ...] = (
     _migration_6_flows_to_playlists,
     _MIGRATION_7_FLOWS_AND_MIXES,
     _MIGRATION_8_SOURCE_INTERVALS,
+    _MIGRATION_9_MEDIA_LENGTHS,
 )
 
 _conn: sqlite3.Connection | None = None

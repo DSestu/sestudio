@@ -979,6 +979,7 @@ def _peer_files(s: dict[str, Any]) -> list[Any]:
             mtime=float(f.get("mtime") or 0),
             ai_fps=int(f.get("ai_fps") or 0),
             height=int(f.get("height") or 0),
+            duration=f.get("duration"),
         )  # fmt: skip
         for t in r.json()
         if t.get("kind") != "audio"
