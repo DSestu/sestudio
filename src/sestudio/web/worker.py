@@ -42,6 +42,17 @@ class Improve:
 
 
 @dataclass
+class Prepare:
+    """What AI is to make of the video's sound ahead (docs/SPEC-ai-voices.md, D6)."""
+
+    asks: list[Any]
+    #: The video as `sestudio.voices.sound` reads it, once it is here.
+    media: Callable[[], Any]
+    #: Whether it is: nothing of it is then removed, whatever becomes of the job.
+    here: bool = False
+
+
+@dataclass
 class DownloadJob:
     id: str
     episode_name: str
@@ -83,6 +94,8 @@ class DownloadJob:
     storage_id: str | None = None
     # Improved once it is here, rather than kept as it is.
     improve: Improve | None = None
+    # Its AI voices and subtitles are made once it is here.
+    prepare: Prepare | None = None
     # What was asked for, to ask again when it failed (a DownloadSpec).
     spec: Any = None
     # The folder it is kept in, as the listing's keys begin: "", "Show/S01/" or
@@ -149,6 +162,7 @@ class JobStore:
         move_to: str = "",
         storage_id: str | None = None,
         improve: Improve | None = None,
+        prepare: Prepare | None = None,
     ) -> DownloadJob:
         job = DownloadJob(
             id=str(uuid.uuid4()),
@@ -166,12 +180,15 @@ class JobStore:
             move_to=move_to,
             storage_id=storage_id,
             improve=improve,
+            prepare=prepare,
         )
         cancel_event = threading.Event()
         with self._lock:
             self._jobs[job.id] = job
             self._cancel_events[job.id] = cancel_event
         if improve and improve.original is not None:
+            self._queue_improving(job)
+        elif prepare and prepare.here:
             self._queue_improving(job)
         elif lane == "user":
             self._pool.submit(self._run, job.id)
@@ -227,10 +244,14 @@ class JobStore:
         if event:
             event.set()
         if job:
-            if not job.improve:
+            if job.improve:
+                if (waiting := self._improving.get(job_id)) and waiting.cancel():
+                    self._drop_fetched(job)  # else the thread at work on it does
+            elif job.prepare and job.prepare.here:
+                if waiting := self._improving.get(job_id):
+                    waiting.cancel()
+            else:
                 _cleanup(job.output_path)
-            elif (waiting := self._improving.get(job_id)) and waiting.cancel():
-                self._drop_fetched(job)  # else the thread at work on it does
             logger.info("Cancelled job %s (%s)", job_id, job.log_name)
         return True
 
@@ -280,7 +301,8 @@ class JobStore:
     def _run(self, job_id: str) -> None:
         job = self.get(job_id)
         if job is None or not job.improve:
-            self._fetch(job_id)
+            if self._fetch(job_id) and job and job.prepare:
+                self._queue_improving(job)
             return
         handed_over = False
         try:
@@ -299,7 +321,8 @@ class JobStore:
             job.status = "downloading"  # non-terminal: what every reader knows
             job.phase, job.detail = "waiting", ""
             job.progress, job.speed, job.eta, job.fragment = 0.0, "", "", ""
-            self._improving[job.id] = self._improver.submit(self._improve, job)
+            work = self._improve if job.improve else self._prepare
+            self._improving[job.id] = self._improver.submit(work, job)
 
     @staticmethod
     def _drop_fetched(job: DownloadJob) -> None:
@@ -332,6 +355,74 @@ class JobStore:
             self._set_status(job.id, "failed", error=str(exc))
         finally:
             self._drop_fetched(job)
+
+    def _prepare(self, job: DownloadJob) -> None:
+        """Make the AI voices and subtitles of a job's video, kept beside it."""
+        from sestudio.voices import sound
+
+        cancel = self._cancel_events.get(job.id)
+        assert job.prepare is not None and cancel is not None
+        try:
+            if cancel.is_set():
+                return
+            media = job.prepare.media()
+            if media is None:
+                raise ValueError("This video has no sound to work from")
+            step = self._voices_stepper(job, cancel)
+            # A dub is most of the work, and the rest is made of what it leaves.
+            sizes = [4 if ask.voice else 1 for ask in job.prepare.asks]
+            before = 0
+            for ask, size in zip(job.prepare.asks, sizes):
+                share = (before / sum(sizes), size / sum(sizes))
+                if not sound.prepare(
+                    sound.take(media), ask, lambda d, s=share: step(s[0] + s[1] * d)
+                ):
+                    return
+                before += size
+            with self._lock:
+                job.phase = job.eta = job.detail = ""
+            sound.drop(media.key)
+            self._set_status(job.id, "done", progress=100.0)
+            if job.move_to:
+                self._move(job)
+        except Exception as exc:
+            logger.warning("Preparing %s failed: %s", job.log_name, exc)
+            self._set_status(job.id, "failed", error=str(exc)[-300:])
+
+    def _voices_stepper(
+        self, job: DownloadJob, cancel: threading.Event
+    ) -> Callable[[float], bool]:
+        """What is told how far it is between two pieces: it gives way to whoever
+        watches with AI and to other programs on the card, and is False once
+        cancelled."""
+        from sestudio import interpolate
+        from sestudio.voices import sound
+        from sestudio.web.voices import Room
+
+        room = Room()
+        began, first = time.monotonic(), None
+
+        def step(done: float) -> bool:
+            nonlocal began, first
+            held = time.monotonic()
+            while (watched := sound.watched() or interpolate.watched()) or not room():
+                with self._lock:
+                    job.phase = "paused"
+                    job.detail = "" if watched else "Waiting for the graphics card"
+                if cancel.wait(1):
+                    return False
+            began += time.monotonic() - held
+            first = done if first is None else first
+            with self._lock:
+                job.phase, job.detail = "preparing", ""
+                job.progress = round(100 * done, 1)
+                # Its first pieces load the models, and say little of the rest.
+                if done - first > 0.03:
+                    spent = time.monotonic() - began
+                    job.eta = _about(spent * (1 - done) / (done - first))
+            return not cancel.is_set()
+
+        return step
 
     def _make(self, job: DownloadJob, cancel: threading.Event) -> list[str] | None:
         """Write a job's improved file. What to tell of it, or None once cancelled."""
@@ -496,6 +587,10 @@ class JobStore:
                 return False
 
             if ok and job.improve:
+                return True
+            if ok and job.prepare:
+                storage.wrote(job.output_path)  # it can be watched meanwhile
+                job.prepare.here = True
                 return True
             if ok:
                 with self._lock:

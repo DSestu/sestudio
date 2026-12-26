@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react'
-import { checkDownloads, type DownloadDestination, type DownloadItem } from './api'
+import { checkDownloads, type DownloadDestination, type DownloadItem, type PreparePart } from './api'
 import { firstImprove, improvesOf, improveTime, playerImprove, totalLength, type Improve } from './improve'
 import { splitPrivate } from './privateLists'
 import { usePrivateOpen } from './privateMode'
 import { useStorages, videoStorages } from './storageChoice'
 import { writable } from './transfers'
+import { useVoicesSetup } from './useAiSetup'
 import { useMediaOptions } from './useMediaOptions'
+
+/** What is made of each item, as sent with it; null for the original alone. */
+export type Make = Pick<DownloadItem, 'improve' | 'prepare'>
 
 /** The video on screen, for what it can be improved to. */
 export interface OnScreen {
@@ -31,7 +35,7 @@ export function useDownloadChoices({ destination, playing, live = false, audio =
   /** Offer "Audio only" when every item is a YouTube video. */
   audio?: boolean
   enabled?: boolean
-  /** What to download; *copies*: what is on disk is wanted too, to improve it or save it here. */
+  /** What to download; *copies*: what is on disk is wanted too, to improve or prepare it, or save it here. */
   itemsFor: (copies: boolean) => DownloadItem[]
 }) {
   // Where server downloads land: a storage (SPEC-storage §8.2).
@@ -47,11 +51,17 @@ export function useDownloadChoices({ destination, playing, live = false, audio =
   const options = useMediaOptions(playing?.url, enabled && !!playing?.url, playing?.quality)
   const lists = improvesOf(options)
   const inPlayer = playing ? playerImprove(options, playing.quality, playing.fps) : null
-  const [kind, setKind] = useState<'original' | 'improved' | null>(null)
+  const [kind, setKind] = useState<'original' | 'improved' | 'prepare' | null>(null)
   const [picked, setPicked] = useState<Improve | null>(null)
   const wantsImproved = (kind ?? (inPlayer ? 'improved' : 'original')) === 'improved'
 
-  const items = itemsFor(wantedDest === 'device' || (wantsImproved && !live))
+  // Or its AI voices and subtitles made ahead, where these are switched on and ready.
+  const [setup] = useVoicesSetup()
+  const parts = setup?.parts ?? []
+  const [pickedParts, setPrepare] = useState<PreparePart[] | null>(null)
+  const wantsPrepared = kind === 'prepare' && wantedDest === 'server' && !live && parts.length > 0
+
+  const items = itemsFor(wantedDest === 'device' || wantsPrepared || (wantsImproved && !live))
   // Only on a storage nothing can be written to: a new file has to go to this device.
   const onlyDisk = items.length > 0 && items.every(i => !i.embed_url)
   const readOnly = onlyDisk ? storages.find(s => !writable(s) && items.some(i => i.original?.startsWith(`${s.id}:`))) : undefined
@@ -61,27 +71,30 @@ export function useDownloadChoices({ destination, playing, live = false, audio =
   // On the server already, its original has nowhere to go.
   const originalHere = !(onlyDisk && dest === 'server')
   const canImprove = !live && !audioOnly
-  const improved = canImprove && (!originalHere || wantsImproved)
+  const canPrepare = canImprove && dest === 'server' && parts.length > 0
+  const prepare = canPrepare && wantsPrepared ? pickedParts ?? parts.slice(0, 1) : undefined
+  const improved = canImprove && !prepare && (!originalHere || wantsImproved)
   const { fps, height } = picked ?? inPlayer ?? firstImprove(options)
   const improve = improved ? { fps, height } : undefined
+  const make: Make | null = prepare ? { prepare } : improve ? { improve } : null
   const work = improve && playing && improveTime(options, improve, totalLength(items, playing.secondsOf, playing.seconds || options?.length || 0))
 
   return {
     items, target, dest, setDest, readOnly, priv, saveTo, setSaveTo,
     canAudio, audioOnly, setAudioOnly,
     canImprove, originalHere, improve, setKind, setPicked, options, lists, work, quality: playing?.quality,
-    onlyDisk,
-    /** False for an "improved" file that would be the original. */
-    changes: !improve || improve.fps > 0 || improve.height > 0,
+    onlyDisk, canPrepare, parts, prepare, setPrepare, make,
+    /** False for an "improved" file that would be the original, or nothing to prepare. */
+    changes: prepare ? prepare.length > 0 : !improve || improve.fps > 0 || improve.height > 0,
   }
 }
 export type DownloadChoices = ReturnType<typeof useDownloadChoices>
 
 /** Which of *items* the server has already where they would go, by the name of
- *  the file about to be made; null until it says, or while off. */
-export function useMadeAlready(items: DownloadItem[], improve: Improve | undefined, on: boolean): Set<string> | null {
+ *  the file about to be made, or prepared as asked; null until it says, or while off. */
+export function useMadeAlready(items: DownloadItem[], make: Make | null, on: boolean): Set<string> | null {
   // By content: the items are built again on every render.
-  const key = on && items.length ? JSON.stringify(improve ? items.map(i => ({ ...i, improve })) : items) : ''
+  const key = on && items.length ? JSON.stringify(items.map(i => ({ ...i, ...make }))) : ''
   const [found, setFound] = useState<{ key: string; names: Set<string> } | null>(null)
   useEffect(() => {
     if (!key) return

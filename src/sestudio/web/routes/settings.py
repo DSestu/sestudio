@@ -15,6 +15,7 @@ from sestudio import interpolate, restart
 from sestudio.watchers import store as watcher_store
 from sestudio import hls_encode
 from sestudio.web import hls as hls_builds
+from sestudio.web import voices
 from sestudio.config import (
     DEFAULT_DOWNLOAD_ORDER,
     DEFAULT_SITE_ORDER,
@@ -239,17 +240,22 @@ def _apply_settings(cfg, body: SettingsBody, request: Request, pulls: list) -> N
             hls_builds.DRAWN.call_off(media)
 
 
+def _voices() -> dict[str, Any]:
+    return {**voices_engine.info(), "parts": voices.named(voices.preparable())}
+
+
 @router.get("/settings/voices")
 async def get_voices() -> dict[str, Any]:
-    """AI voices: whether this machine can, the setup's progress, its size."""
-    return await asyncio.to_thread(voices_engine.info)
+    """AI voices: whether this machine can, the setup's progress, its size, and
+    what they can prepare ahead."""
+    return await asyncio.to_thread(_voices)
 
 
 @router.post("/settings/voices/setup")
 async def post_voices_setup() -> dict[str, Any]:
     """Install AI voices again; the models already here are kept."""
     await asyncio.to_thread(voices_engine.setup, True)
-    return await asyncio.to_thread(voices_engine.info)
+    return await asyncio.to_thread(_voices)
 
 
 @router.get("/settings/ai")

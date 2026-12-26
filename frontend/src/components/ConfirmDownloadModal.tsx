@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { whereOf } from '../storageChoice'
 import type { DownloadDestination, DownloadItem } from '../api'
-import { improvedName, type Improve } from '../improve'
-import { useDownloadChoices, useMadeAlready } from '../useDownloadChoices'
+import { improvedName } from '../improve'
+import { useDownloadChoices, useMadeAlready, type Make } from '../useDownloadChoices'
 import { useModalBack } from '../useModalBack'
 import ResponsiveModal from './ResponsiveModal'
 import AiBadge from './AiBadge'
 import ImproveChoices from './download/ImproveChoices'
+import PrepareChoices from './download/PrepareChoices'
 import SaveTo from './download/SaveTo'
 import SourceOrder, { type SourceOrderProps } from './download/SourceOrder'
 
@@ -16,7 +17,7 @@ interface Props extends SourceOrderProps {
   existingFiles: Set<string>
   /** Default destination from settings. */
   destination: DownloadDestination
-  onConfirm: (destination: DownloadDestination, storage?: string, improve?: Improve) => Promise<void>
+  onConfirm: (destination: DownloadDestination, storage: string | undefined, make: Make | null) => Promise<void>
   onCancel: () => void
 }
 
@@ -53,11 +54,11 @@ export default function ConfirmDownloadModal({
   useModalBack(true, onCancel)
   const [confirming, setConfirming] = useState(false)
   const choices = useDownloadChoices({ destination, itemsFor: () => items })
-  const { target, dest, setDest, readOnly, saveTo, canImprove, originalHere, improve, setKind, lists, onlyDisk, changes } = choices
+  const { target, dest, setDest, readOnly, saveTo, canImprove, originalHere, improve, canPrepare, prepare, make, setKind, lists, onlyDisk, changes } = choices
 
   // What is there already goes by the name of the file about to be made.
-  const made = useMadeAlready(items, improve, !!improve && changes && dest === 'server')
-  const there = (i: DownloadItem) => (improve
+  const made = useMadeAlready(items, make, !!make && changes && dest === 'server')
+  const there = (i: DownloadItem) => (make
     ? !!made?.has(i.episode_name)
     : existingFiles.has(i.episode_name) || (dest === 'server' && !i.embed_url))
   const exists = new Set(items.filter(there).map(i => i.episode_name))
@@ -90,7 +91,7 @@ export default function ConfirmDownloadModal({
     const parts: string[] = []
     if (newFilms > 0) parts.push(`${newFilms} film${newFilms !== 1 ? 's' : ''}`)
     if (newEps > 0) parts.push(`${newEps} episode${newEps !== 1 ? 's' : ''}`)
-    return `Download ${parts.join(' + ')}`
+    return `${prepare ? 'Prepare' : 'Download'} ${parts.join(' + ')}`
   }
 
   return (
@@ -106,7 +107,7 @@ export default function ConfirmDownloadModal({
             {episodeOnlyCount > 0 && ` across ${seasonCount} season${seasonCount !== 1 ? 's' : ''}`}
             {seriesCount > 1 && episodeOnlyCount > 0 ? ` in ${seriesCount - (filmCount > 0 ? 1 : 0)} series` : ''}
             {skippedCount > 0 && (
-              <span className="ml-2 text-warning">· {skippedCount} already downloaded</span>
+              <span className="ml-2 text-warning">· {skippedCount} already {prepare ? 'prepared' : 'downloaded'}</span>
             )}
           </p>
         </div>
@@ -162,12 +163,13 @@ export default function ConfirmDownloadModal({
 
         {canImprove && (
           <div className="px-6 py-3.5 border-b border-base-300">
-            <div role="radiogroup" aria-label="Version" className="grid grid-cols-2 gap-2">
+            <div role="radiogroup" aria-label="Version" className={`grid gap-2 ${canPrepare ? 'sm:grid-cols-3' : 'grid-cols-2'}`}>
               {([
                 ['original', 'Original', originalHere ? 'As it is' : 'Already on the server'],
                 ['improved', 'Improved', improve?.fps ? 'A new, smoother file' : 'A new, smaller file'],
+                ...(canPrepare ? [['prepare', 'Prepare', 'Dubs and subtitles made ahead'] as const] : []),
               ] as const).map(([id, name, line]) => {
-                const on = (id === 'improved') === !!improve, off = id === 'original' && !originalHere
+                const on = id === (prepare ? 'prepare' : improve ? 'improved' : 'original'), off = id === 'original' && !originalHere
                 return (
                   <button
                     key={id}
@@ -178,13 +180,14 @@ export default function ConfirmDownloadModal({
                     onClick={() => setKind(id)}
                     className={`rounded-box border px-3 py-2.5 text-left transition-colors ${on ? 'border-primary bg-primary/10' : `border-base-300 ${off ? 'opacity-60' : 'hover:border-primary/50'}`}`}
                   >
-                    <span className="flex items-center gap-1.5 text-sm font-semibold">{name}{id === 'improved' && lists.rates.length > 0 && <AiBadge />}</span>
+                    <span className="flex items-center gap-1.5 text-sm font-semibold">{name}{(id === 'prepare' || (id === 'improved' && lists.rates.length > 0)) && <AiBadge />}</span>
                     <span className="block text-xs text-base-content/75">{line}</span>
                   </button>
                 )
               })}
             </div>
             {improve && <div className="mt-3"><ImproveChoices choices={choices} what={summaryLabel()} className="sm:grid-cols-2" /></div>}
+            {prepare && <div className="mt-3"><PrepareChoices choices={choices} /></div>}
           </div>
         )}
 
@@ -228,7 +231,7 @@ export default function ConfirmDownloadModal({
                             {improve ? improvedName(f, improve) : f}
                           </span>
                           {isThere && (
-                            <span className="badge badge-warning badge-xs shrink-0">exists</span>
+                            <span className="badge badge-warning badge-xs shrink-0">{prepare ? 'prepared' : 'exists'}</span>
                           )}
                         </div>
                       )
@@ -247,7 +250,7 @@ export default function ConfirmDownloadModal({
             Cancel
           </button>
           <button
-            onClick={async () => { setConfirming(true); try { await onConfirm(dest, saveTo || undefined, improve) } finally { setConfirming(false) } }}
+            onClick={async () => { setConfirming(true); try { await onConfirm(dest, saveTo || undefined, make) } finally { setConfirming(false) } }}
             disabled={newCount === 0 || !changes || confirming}
             className="btn btn-primary btn-sm"
           >

@@ -25,6 +25,7 @@ from typing import Any
 
 from sestudio import downloaded, errors, library, media_names
 from sestudio import private, remotefs, storage
+from sestudio.voices import kept
 
 logger = logging.getLogger(__name__)
 
@@ -550,6 +551,7 @@ def _run_items(job: Transfer, touched: list[tuple[str, str]]) -> bool:
             src = storage.get(sid, True)
             source = _opener(src, rel)
             target = _opener(dest, item.dest)
+            voiced = kept.places(source, item.source)
             if _exists(target):
                 if job.on_conflict == "skip":
                     item.status, item.error = "skipped", "already there"
@@ -576,6 +578,7 @@ def _run_items(job: Transfer, touched: list[tuple[str, str]]) -> bool:
             new_path = _relative(dest, target)
             new_key = _key(job.to, new_path)
             touched.append((job.to, new_path))
+            kept.follow(voiced, target, new_key, job.mode == "move")
             rows = library.downloaded_files(True)
             meta = rows.get(item.source, {})
             # What the user said its folder is goes with it.

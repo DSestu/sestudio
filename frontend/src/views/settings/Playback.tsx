@@ -224,6 +224,13 @@ function VoicesSection({ settings, onUpdate }: SettingsProps) {
         disabled={locked && !settings.ai_balance}
         onChange={ai_balance => flip({ ai_balance })}
       />
+      <ToggleRow
+        label="Prepare new episodes"
+        help="Of the series you follow and watch with an AI dub: downloaded, then dubbed while nobody is watching"
+        checked={settings.ai_prepare_new === true}
+        disabled={!settings.ai_dubbing && !settings.ai_prepare_new}
+        onChange={ai_prepare_new => flip({ ai_prepare_new })}
+      />
       {setup && (
         <SettingRow
           label="Engine"

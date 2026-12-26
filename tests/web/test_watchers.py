@@ -13,6 +13,7 @@ from sestudio.sites import ContentSite, PageResult
 from sestudio.sites.base import SiteError
 from sestudio.watchers import poller
 from sestudio.watchers.autodownload import auto_download
+from sestudio.web import voices
 from sestudio.web.worker import JobStore
 from sestudio.watchers.engine import TransientEmptyResult, UnsupportedKind, poll_once
 from sestudio.watchers.models import Watcher
@@ -654,6 +655,36 @@ def test_auto_download_queues_new_episodes_in_the_watcher_lane(
         "S01E02 - Ep 2.mp4",
         "S01E03 - Ep 3.mp4",
     ]
+
+
+@pytest.mark.parametrize("auto", [False, True])
+def test_new_episodes_of_a_series_watched_dubbed_are_prepared(
+    site, sites, store, tmp_path, monkeypatch, auto
+):
+    monkeypatch.setattr(voices, "allowed", lambda ask: ask)
+    monkeypatch.setattr(store, "_prepare", lambda job: None)
+    watcher = _make_watcher()
+    watcher_store.watcher_update(watcher.id, auto_download=auto)
+    watcher = _reload(watcher)
+    site.set_episodes({1: ["vostfr"]})
+    poll_once(watcher, sites)
+    site.set_episodes({1: ["vostfr"], 2: ["vostfr"], 3: ["vostfr", "vf"]})
+    events = poll_once(watcher, sites)
+    cfg = _cfg(tmp_path)
+
+    def run() -> list[tuple[str, bool]]:
+        asyncio.run(auto_download(watcher, events, store=store, sites=sites, cfg=cfg))
+        return sorted((j.episode_name, bool(j.prepare)) for j in store.all_jobs())
+
+    if not auto:
+        assert run() == []  # neither asked for in the settings nor watched dubbed
+        cfg.ai_prepare_new = True
+        assert run() == []
+    cfg.ai_prepare_new = True
+    library.set_pref("ai_voices:naruto", "fr,0,")
+    # The third came in French itself: nothing of it is to be dubbed.
+    third = [("S01E03 - Ep 3.mp4", False)] * 2 if auto else []
+    assert run() == [("S01E02 - Ep 2.mp4", True), *third]
 
 
 def test_auto_download_records_the_job_on_the_event(site, sites, store, tmp_path):

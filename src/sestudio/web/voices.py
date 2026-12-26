@@ -13,16 +13,16 @@ import subprocess
 import threading
 import time
 import wave
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
 import httpx
 
-from sestudio import downloaded, hls_encode, private, tv_encode
-from sestudio.config import config_dir, load_config
-from sestudio.remotefs import RemoteFile, media_input
-from sestudio.voices import engine, sound
+from sestudio import downloaded, hls_encode, tv_encode
+from sestudio.config import load_config
+from sestudio.remotefs import media_input
+from sestudio.voices import engine, kept, sound
 from sestudio.voices.sound import Ask, Media
 
 logger = logging.getLogger(__name__)
@@ -50,6 +50,12 @@ def allowed(ask: Ask | None) -> Ask | None:
     return left if left.sounds or left.subs else None
 
 
+def preference(series: str) -> str:
+    """The preference a series' choice of AI voices is kept under: the same as
+    the page makes (``voicesPreference``)."""
+    return "ai_voices:" + re.sub(r"[\W_]+", "-", series.lower()).strip("-")
+
+
 def _short(lang: str) -> str:
     """A track's language as the worker knows those it translates into."""
     return next((g for g in sound.DUBS if tv_encode._same_lang(g, lang)), lang)
@@ -71,20 +77,13 @@ def _best(
     return None
 
 
-def _made_by_ai(name: str) -> bool:
-    return name.startswith("ai-")
-
-
 def stored(file: Path, key: str, audio: int) -> Media | None:
     """The stored file *file*, known as *key*, with its sound track *audio*."""
     duration = downloaded.duration_of(file)
     tracks = downloaded.tracks_of(file)
     if not duration or not tracks.audio:
         return None
-    stat = file.stat()
-    name = hashlib.sha1(
-        f"{private.cache_key(key)}|{int(stat.st_mtime)}|{stat.st_size}|a{audio}".encode()
-    ).hexdigest()
+    name = kept.name_of(file, key, audio)
 
     def extract(at: float, seconds: float, to: Path) -> None:
         seek = ["-ss", f"{at:.3f}"] if at else []
@@ -104,15 +103,10 @@ def stored(file: Path, key: str, audio: int) -> Media | None:
         found += [
             (lang, "", lambda p=path: p.read_bytes().decode("utf-8", "replace"))
             for lang, path in downloaded.sidecar_subtitles(file)
-            if not _made_by_ai(lang)
         ]
         return _best(found, duration)
 
-    # Beside a file on a server, or an only track of several, it cannot go by name.
-    beside = file
-    if isinstance(file, RemoteFile) or audio:
-        beside = config_dir() / "voices" / "prepared" / f"{name}{file.suffix}"
-    return Media(name, duration, extract, cues, beside)
+    return Media(name, duration, extract, cues, kept.beside(file, key, audio))
 
 
 def streamed(
@@ -367,3 +361,60 @@ def for_tv(
     ask = allowed(Ask.read(ai))
     found = media() if ask else None
     return ForTv(sound.take(found), ask, start, played) if ask and found else None
+
+
+# --- prepared ahead ----------------------------------------------------------------
+
+#: What may be prepared of a video, by the names a client gives them.
+PARTS: dict[str, Ask] = {
+    "fr": Ask("fr"),
+    "en": Ask("en"),
+    "subs_fr": Ask(subs="fr"),
+    "subs_en": Ask(subs="en"),
+    "apart": Ask(balance=100),
+}
+#: GB of the card the voices hold: less left, and Windows makes all of it crawl.
+_ROOM = 13.5
+
+
+def preparable(parts: Iterable[str] = tuple(PARTS)) -> list[Ask]:
+    """What *parts* ask for, of what is switched on in the settings."""
+    return [
+        ask for part, ask in PARTS.items() if part in parts and allowed(ask) is not None
+    ]
+
+
+def named(asks: list[Ask]) -> list[str]:
+    """The names *asks* go by in :data:`PARTS`."""
+    return [part for part, ask in PARTS.items() if ask in asks]
+
+
+class Room:
+    """Whether the card has the memory the voices need: not while a game, or any
+    other program, wants it. Asked of its driver every few seconds at most."""
+
+    #: Seconds between two questions to the driver.
+    EVERY = 15
+
+    def __init__(self) -> None:
+        self._asked = float("-inf")
+        self._left: float | None = None
+        self._ok = True
+
+    def __call__(self) -> bool:
+        now = time.monotonic()
+        if now - self._asked < self.EVERY:
+            return self._ok
+        self._asked = now
+        free = engine.free()
+        if free is None:
+            return True
+        if not engine.ENGINE.running():
+            self._left, self._ok = None, free >= _ROOM
+        elif self._left is None:
+            self._left = free  # with all of it loaded
+        elif free < self._left - 1.5:
+            # Another program came for it, and has it as soon as this lets go.
+            engine.ENGINE.stop()
+            self._left, self._ok = None, False
+        return self._ok

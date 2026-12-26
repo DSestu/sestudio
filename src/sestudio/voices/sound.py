@@ -10,7 +10,9 @@ time, whole or not at all: a segment that is not ready plays as it is.
 from __future__ import annotations
 
 import contextlib
+import glob
 import hashlib
+import html
 import json
 import logging
 import os
@@ -155,8 +157,9 @@ def write_sound(
     subprocess.run(
         [ffmpeg_binary(), "-nostdin", "-v", "error", *options, "-i", source, *cut]
         + ["-t", f"{seconds:.3f}", "-vn", "-sn"]
-        # Silence where the source has none, or all after it would be early.
-        + ["-af", "aresample=async=1:first_pts=0", "-ac", "2", "-ar", str(RATE)]
+        # Silence where the source has none, or all after it would be early, and
+        # past its end: a video's sound often ends before its picture.
+        + ["-af", "aresample=async=1:first_pts=0,apad", "-ac", "2", "-ar", str(RATE)]
         + ["-c:a", "pcm_s16le", "-y", str(to)],
         check=True, timeout=180, stdin=subprocess.DEVNULL, capture_output=True,
     )  # fmt: skip
@@ -203,6 +206,19 @@ def beside_name(stem: str, which: str) -> str:
     return f"{stem}.ai-{which}.mka"
 
 
+def kept_files(beside: Path) -> list[Path]:
+    """The sounds and subtitles AI made of the whole of a video, kept by it."""
+    found = beside.parent.glob(f"{glob.escape(beside.stem)}.ai-*")
+    return sorted(f for f in found if f.suffix in (".mka", ".vtt"))
+
+
+def is_kept(beside: Path, ask: Ask) -> bool:
+    """Whether all *ask* wants of a video is kept by it."""
+    names = [beside_name(beside.stem, w) for w in _sounds(ask)] if ask.sounds else []
+    names += [f"{beside.stem}.ai-{g}.vtt" for g in ask.to]
+    return all(beside.with_name(name).is_file() for name in names)
+
+
 class Take:
     """What is made of one video so far."""
 
@@ -221,6 +237,37 @@ class Take:
             kept = json.loads((self.folder / "spans.json").read_text(encoding="utf-8"))
             self.language = kept["language"]
             self.spans = [Span(**s) for s in kept["spans"]]
+        #: Whether its lines are those kept beside the video, their sounds whole.
+        self.recalled = not self.spans and self._recall()
+
+    def _recall(self) -> bool:
+        """Read back the lines kept beside the video: the rest of what they were
+        made with is dropped once it is prepared (see :func:`keep`)."""
+        beside = self.media.beside
+        if beside is None:
+            return False
+        lines: dict[tuple[float, float], dict[str, Any]] = {}
+        languages = []
+        for path in kept_files(beside):
+            if path.suffix != ".vtt":
+                continue
+            language = path.stem.rpartition(".ai-")[2]
+            text = path.read_text("utf-8", "replace")
+            if spoken := re.search(r"^NOTE spoken: (.+)$", text, re.M):
+                self.language = spoken[1].strip()
+            for a, b, said in vtt_cues(text):
+                line = lines.setdefault((a, b), {"a": a, "b": b, "who": 0, "src": ""})
+                line[language] = html.unescape(said)
+                if spoken:
+                    line["src"] = line[language]
+            languages.append(language)
+        if not lines:
+            return False
+        said = {g: 5 for g in DUBS if self.whole(g)}
+        to = [g for g in DUBS if g in languages]
+        ordered = [lines[k] for k in sorted(lines)]
+        self.spans = [Span(0.0, self.media.duration, True, False, to, ordered, said)]
+        return True
 
     def save(self) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
@@ -426,9 +473,9 @@ def want(found: Take, ask: Ask | None, position: float, playing: bool = True) ->
 
 
 def watched() -> bool:
-    """Whether a player is asking for any of it: a video being prepared waits."""
+    """Whether somebody plays a video with any of it: one being prepared waits."""
     now = time.monotonic()
-    return any(now - w.at < GONE for w in list(WANTS.values()))
+    return any(w.playing and now - w.at < GONE for w in list(WANTS.values()))
 
 
 def _run() -> None:
@@ -463,6 +510,9 @@ def step(
     *tries* is how often a line is said again until it is right; 0 for as many
     as the time before it plays allows, less being heard on the first try."""
     media = found.media
+    if found.recalled and ask.voice and not found.whole(ask.voice):
+        # A dub it does not have is made of sounds no longer there.
+        found.recalled, found.spans = False, []
     written = found.reaches(position, lambda s: s.has(ask))
     if ask.voice:
         with found.lock:
@@ -586,6 +636,13 @@ def prepare(
     """Make all of *found* as asked, and keep it beside the video. *tell* is told
     how far it is, 0..1, between two pieces: it may wait, and False stops it."""
     whole = found.media.duration
+    if found.media.beside and is_kept(found.media.beside, ask):
+        return tell(1.0)
+    with found.lock:
+        # What was made in a hurry, for a player, is made again.
+        for span in found.spans:
+            if span.said.get(ask.voice, tries) < tries:
+                del span.said[ask.voice]
     while True:
         # From the start each time: a player may have made some meanwhile.
         done = found.reaches(0.0, found.made(ask))
@@ -603,13 +660,13 @@ def keep(found: Take, ask: Ask) -> None:
     if beside is None:
         return
     beside.parent.mkdir(parents=True, exist_ok=True)
-    for subs in ["src", *ask.to] if ask.text else []:
-        name = (found.language or "src")[:2].lower() if subs == "src" else subs
-        _replace(
-            beside.with_name(f"{beside.stem}.ai-{name}.vtt"),
-            as_vtt(found.lines(), subs).encode(),
-        )
-    if not ask.sounds:
+    spoken = (found.language or "src")[:2].lower()
+    for name in dict.fromkeys([spoken, *ask.to]) if ask.text else []:
+        text = as_vtt(found.lines(), name if name in ask.to else "src")
+        if name == spoken:
+            text = text.replace("\n", f"\n\nNOTE spoken: {found.language}\n", 1)
+        _replace(beside.with_name(f"{beside.stem}.ai-{name}.vtt"), text.encode())
+    if not ask.sounds or all(found.whole(w) for w in _sounds(ask)):
         return
     for which in dict.fromkeys(("voices", *_sounds(ask))):
         out = beside.with_name(beside_name(beside.stem, which))
@@ -629,6 +686,14 @@ def keep(found: Take, ask: Ask) -> None:
             part.replace(out)
         finally:
             part.unlink(missing_ok=True)
+
+
+def drop(key: str) -> None:
+    """Remove what a video's sounds were made with, unless one plays it."""
+    if key not in WANTS:
+        with _takes_lock:
+            TAKES.pop(key, None)
+        shutil.rmtree(config_dir() / "voices" / "cache" / key, ignore_errors=True)
 
 
 def _replace(path: Path, body: bytes) -> None:

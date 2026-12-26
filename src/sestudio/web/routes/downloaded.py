@@ -34,6 +34,7 @@ from sestudio import tv_encode
 from sestudio import remotefs
 from sestudio import transfers
 from sestudio import storage as storages
+from sestudio.voices import kept
 from sestudio.voices.sound import Ask
 from sestudio.web import ptoken, voices
 from sestudio.web.ranged import ranged
@@ -1253,8 +1254,12 @@ def _delete(storage_id: str, path: str, private: bool) -> None:
         raise HTTPException(
             status_code=403, detail="Files on another sestudio are read only here"
         )
+    key = _key(storage_id, path)
+    made = kept.places(target, key)
+    names = [kept.name_of(target, key, i) for i in range(len(made))]
     target.unlink()
-    library.delete_downloaded_file(_key(storage_id, path))
+    kept.forget(made, names)
+    library.delete_downloaded_file(key)
 
 
 class StoredFile(BaseModel):

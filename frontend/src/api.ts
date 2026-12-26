@@ -462,6 +462,9 @@ export async function checkSources(title: string, year: number, film: boolean): 
   return res.json()
 }
 
+/** What AI can make of a video ahead: a dub, subtitles, or its voices apart from the rest. */
+export type PreparePart = 'fr' | 'en' | 'subs_fr' | 'subs_en' | 'apart'
+
 export interface DownloadItem {
   embed_url: string
   provider: string
@@ -484,6 +487,8 @@ export interface DownloadItem {
   storage?: string
   /** Make a new file of it: AI frames up to `fps`, scaled down to `height`; 0 for its own. */
   improve?: { fps: number; height: number }
+  /** Make its AI voices and subtitles ahead, once it is on the server. */
+  prepare?: PreparePart[]
   /** The copy on disk to improve, as `DownloadedFile.path`. */
   original?: string
 }
@@ -497,11 +502,13 @@ export interface DownloadJob {
   eta: string
   error: string | null
   /** What the job is doing beyond the percentage. */
-  phase?: string        // downloading | processing | retrying | waiting | improving | paused
+  phase?: string        // downloading | processing | retrying | waiting | improving | preparing | paused
   detail?: string       // human-readable note for the current phase
   total_size?: string   // e.g. "412.53MiB"
   fragment?: string     // HLS fragment counter, e.g. "42/318"
   provider?: string     // host currently being downloaded from
+  /** What AI makes of it ahead, when that is what it is for. */
+  prepare?: PreparePart[]
   /** Staged on the server for this browser to collect once done. */
   to_device?: boolean
   /** When it finished or failed, epoch seconds; null while it runs. */
@@ -1311,6 +1318,8 @@ export interface VoicesSetup {
   size_gb: number
   /** The graphics card has no room for all of it, so it is slower. */
   crowded: boolean
+  /** What can be prepared ahead: switched on, and ready. */
+  parts: PreparePart[]
 }
 
 export async function getVoicesSetup(): Promise<VoicesSetup> {

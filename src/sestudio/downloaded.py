@@ -910,13 +910,14 @@ def sidecar_subtitles(file: Path) -> list[tuple[str, Path]]:
     ``download_subtitles`` and yt-dlp's ``--write-subs`` both write
     ``<stem>.<lang>.vtt`` here, so the language is read back off the name. These
     are why the scan can ignore subtitle files and still find them: they are
-    found from the video they belong to, not by walking for them.
+    found from the video they belong to, not by walking for them. Those made by
+    AI (``ai-<lang>``) are not among them: a player asks for these apart.
     """
     found: list[tuple[str, Path]] = []
     for candidate in sorted(file.parent.glob(f"{glob.escape(file.stem)}.*.vtt")):
         # `<stem>.<lang>.vtt` — whatever sits between the stem and the suffix.
         middle = candidate.name[len(file.stem) + 1 : -len(".vtt")]
-        if middle:
+        if middle and not middle.startswith("ai-"):
             found.append((middle, candidate))
     return found
 

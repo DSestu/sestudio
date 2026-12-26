@@ -157,6 +157,12 @@ def test_what_is_made_survives_a_restart(take):
     assert again is not take and again.window(0.0, 6.0, Ask("fr")) is not None
 
 
+def test_a_video_whose_sound_ends_before_its_picture_is_prepared_to_its_end(take):
+    take.media.duration = SECONDS + 0.7
+    assert sound.prepare(take, Ask("fr"), lambda _done: True)
+    assert take.reaches(0.0, take.made(Ask("fr"))) >= SECONDS + 0.6
+
+
 def test_a_video_prepared_is_kept_beside_it(take):
     seen = []
     ask = Ask("fr", subs="fr")
@@ -171,6 +177,44 @@ def test_a_video_prepared_is_kept_beside_it(take):
     take.spans.clear()  # its cache dropped
     assert take.ready(3.0, ask) == (3.0, SECONDS)
     assert tone(take.window(12.0, 6.0, ask)) == pytest.approx(440, abs=1)
+
+
+def test_a_video_prepared_plays_from_what_is_kept_alone(take, monkeypatch):
+    ask = Ask("fr", subs="fr")
+    beside = take.media.beside
+    assert not sound.is_kept(beside, ask)
+    assert sound.prepare(take, ask, lambda done: True)
+    assert sound.is_kept(beside, ask) and not sound.is_kept(beside, Ask("en"))
+    lines = take.lines()
+    sound.drop("k")
+    assert not (sound.config_dir() / "voices" / "cache" / "k").exists()
+    engine.ENGINE.stop()
+    again = sound.take(take.media)
+    with monkeypatch.context() as m:
+        m.setattr(engine.ENGINE, "ask", lambda *a, **k: pytest.fail("made again"))
+        assert again.ready(0.0, ask) == (0.0, SECONDS)
+        assert tone(again.window(12.0, 6.0, ask)) == pytest.approx(440, abs=1)
+        assert not sound.step(again, ask, 0.0)
+        assert sound.prepare(again, ask, lambda done: True)
+    assert again.language == "Japanese"
+    assert [(x["a"], x["src"], x["fr"]) for x in again.lines()] == [
+        (x["a"], x["src"], x["fr"]) for x in lines
+    ]
+    # A dub it was not prepared in is made as for any video.
+    finish(again, Ask("en"))
+    assert tone(again.window(12.0, 6.0, Ask("en"))) == pytest.approx(880, abs=1)
+
+
+def test_what_a_player_had_in_a_hurry_is_made_better(take, monkeypatch):
+    finish(take, Ask("fr"))
+    asked = []
+    real = engine.ENGINE.ask
+    monkeypatch.setattr(
+        engine.ENGINE, "ask", lambda op, **k: asked.append((op, k)) or real(op, **k)
+    )
+    assert sound.prepare(take, Ask("fr"), lambda done: True)
+    assert {op for op, _ in asked} == {"say"}  # nothing is heard again
+    assert min(k["tries"] for _, k in asked) > 1
 
 
 def test_a_preparation_told_to_stop_stops(take):
@@ -308,8 +352,9 @@ class Tv:
 
 @pytest.fixture
 def unmade(monkeypatch):
-    """Nothing is made but by the test itself."""
-    monkeypatch.setattr(sound, "want", lambda *_a, **_k: None)
+    """Nothing is made but by the test itself, and no TV goes on asking after it:
+    a video being prepared would wait for whoever watches."""
+    monkeypatch.setattr(ForTv, "_ask_on", lambda self: None)
 
 
 def test_a_tv_waits_for_the_dub_while_it_has_enough_to_play(take, unmade):

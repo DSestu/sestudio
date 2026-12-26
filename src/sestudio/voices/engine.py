@@ -135,6 +135,18 @@ def card() -> tuple[str, float] | None:
     return _card[0] if _card else None
 
 
+def free() -> float | None:
+    """The card's memory nothing holds now, in GB; None when it does not say."""
+    if smi := nvidia_smi():
+        with contextlib.suppress(OSError, subprocess.SubprocessError, ValueError):
+            out = subprocess.run(
+                [smi, "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+                capture_output=True, text=True, timeout=10, check=True,
+            ).stdout  # fmt: skip
+            return int(out.splitlines()[0]) / 1024
+    return None
+
+
 def refused() -> str | None:
     """Why this machine cannot run it, in words for the settings; None if it can."""
     if sys.platform not in _LLAMA_FILES:

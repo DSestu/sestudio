@@ -55,4 +55,8 @@ it('says what a job is doing', () => {
   expect(job('improving', '18 min')).toBe('Improving 12%, 18 min left')
   expect(job('paused')).toBe('Paused while someone is watching')
   expect(job('processing')).toBeNull()
+  const voices = (phase: string, detail = '') => improveStep({ phase, detail, eta: '7 min', progress: 46, prepare: ['fr', 'subs_fr'] } as DownloadJob)
+  expect(voices('preparing')).toBe('French voices, French subtitles 46%, 7 min left')
+  expect(voices('waiting')).toBe('French voices, French subtitles: waiting for its turn')
+  expect(voices('paused', 'Waiting for the graphics card')).toBe('Waiting for the graphics card')
 })
