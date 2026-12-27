@@ -12,7 +12,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from sestudio import interpolate, restart
+from sestudio import interpolate, restart, warp
 from sestudio.watchers import store as watcher_store
 from sestudio import hls_encode
 from sestudio.web import hls as hls_builds
@@ -354,13 +354,17 @@ async def restart_server(request: Request) -> dict[str, str]:
         raise HTTPException(status_code=409, detail="Not started by `sestudio`")
     how = await asyncio.to_thread(restart.spawn)
 
+    def leave() -> None:
+        warp.stop()
+        os._exit(0)
+
     def stop() -> None:
         request.app.state.restarting = True
         for server in servers:
             server.should_exit = True
         # A TV's stream never ends and a segment being drawn can take minutes:
         # past a few seconds, out regardless, so the next one can start.
-        threading.Timer(10, os._exit, (0,)).start()
+        threading.Timer(10, leave).start()
 
     # After this answer has gone out.
     asyncio.get_running_loop().call_later(0.5, stop)
