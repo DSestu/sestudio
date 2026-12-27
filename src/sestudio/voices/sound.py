@@ -542,7 +542,7 @@ _thread: list[threading.Thread] = []
 #: Seconds of work a second of speech takes to say, as last measured.
 _rate = [0.6]
 #: The same, of what is said without being listened to again.
-_quick = [0.4]
+_quick = [0.3]
 #: How many times faster than playback spans were last made, by media.
 SPEED: dict[str, float] = {}
 

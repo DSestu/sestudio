@@ -423,12 +423,15 @@ def test_the_words_of_subtitles_are_put_where_they_are_said(monkeypatch):
         [-3.0, 1.0, "Avant."],  # most of it is in the span before
         [2.0, 4.0, "[Musique] - Tu &amp; moi.\n>> <i>Oui</i>"],
         [4.0, 5.0, "(rires)"],
-        [5.0, 6.0, "Et puis non."],
+        [5.0, 6.0, "Et puis je"],
+        [6.0, 7.0, "ne sais\nplus."],
         [9.0, 12.0, "Après."],
     ]
+    # A sentence cut in lines to be read is one again.
+    lines = ["Tu & moi.", "Oui", "Et puis je ne sais plus."]
     found = w.timed(media, cues, np.zeros(16000 * 20, np.float32), 10.0)
-    assert asked == [(pytest.approx(4.6), "Tu & moi.\nOui\nEt puis non.", "French")]
-    assert [x[2] for x in found] == ["Tu & moi.", "Oui", "Et puis non."]
+    assert asked == [(pytest.approx(5.6), "\n".join(lines), "French")]
+    assert [x[2] for x in found] == lines
 
 
 def test_a_voice_says_its_first_line_once_and_goes_on_from_it(tmp_path, monkeypatch):

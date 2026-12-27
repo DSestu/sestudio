@@ -678,20 +678,31 @@ def verbatim(media: Media, v16: np.ndarray, units: list[list]) -> bool:
 def timed(media: Media, cues: list, v16: np.ndarray, end: float) -> list[list]:
     """Lines from subtitles that are the words spoken, each word put where it is
     said: nothing is left to listen to."""
-    # One across an end of the span goes with the side that has most of it.
-    here = [c for c in cues if 0 < c[0] + c[1] <= 2 * end]
-    said = []
-    for a, b, text in here:
-        # Tags, and what is not spoken: "[Music]", "(laughs)", a dash or two arrows
-        # where somebody else goes on.
-        text = re.sub(r"<[^>]*>|\{[^}]*\}|\[[^\]]*\]|\([^)]*\)", "", text)
-        text = re.sub(r"^\s*(?:[-–]|>>)\s*", "", html.unescape(text), flags=re.M)
-        if bare(text):
-            said.append((a, b, text.strip()))
-    if not said:
+    text, first, last, since = "", None, 0.0, 0.0
+    for a, b, cue in cues:
+        # One across an end of the span goes with the side that has most of it.
+        if not 0 < a + b <= 2 * end:
+            continue
+        # Tags, and what is not spoken: "[Music]", "(laughs)".
+        cue = re.sub(r"<[^>]*>|\{[^}]*\}|\[[^\]]*\]|\([^)]*\)", "", cue)
+        for line in html.unescape(cue).split("\n"):
+            # A dash or two arrows are where somebody else goes on.
+            turn = re.match(r"\s*(?:[-–]|>>)\s*", line)
+            line = line[turn.end() if turn else 0 :].strip()
+            if not bare(line):
+                continue
+            # Cut in lines to be read, a sentence is one to say and to translate.
+            apart = turn or a - last > 0.6 or b - since > 9
+            if not text or apart or re.search(r"[.!?…。！？]\W*$", text):
+                text, since = text + "\n", a
+            else:
+                text += " "
+            text += line
+            first, last = a if first is None else first, b
+    if first is None:
         return []
-    a, b = max(0.0, said[0][0] - 0.3), min(end, max(c[1] for c in said) + 0.3)
-    text = "\n".join(t for _, _, t in said)
+    text = text.strip()
+    a, b = max(0.0, first - 0.3), min(end, last + 0.3)
     clip = (v16[int(a * 16000) : int(b * 16000)], 16000)
     found = listener().forced_aligner.align(
         audio=clip, text=text, language=media.language
@@ -1047,7 +1058,7 @@ class Speaker:
         *said* in it, which is how it gets the actor's voice and tone. When that
         comes out wrong *tries* times or so, it goes on from the *first* line of
         that voice, said only then; without either, from nothing. *quick*: there is
-        no time to listen, so only its length and its voice tell it went wrong."""
+        no time to listen, so only its length tells it went wrong."""
         short = len(words(text)) <= 3
         acted = own is not None and bool(bare(said))
         # In the voice of that very line, then of all the actor says.
@@ -1056,7 +1067,7 @@ class Speaker:
             plan = [own, sample] * ((tries + 1) // 2)
         plain = len(plan)
         plan += [None] * (2 if acted else tries + 1)
-        checked = acted or tries > 1
+        checked = (acted or tries > 1) and not quick
         target = print_of(sample) if checked else None
         # The language of a word or two is anybody's guess.
         guess = own is not None and len(own) >= 1.5 * 16000
@@ -1080,7 +1091,7 @@ class Speaker:
                     room if checked else 0.0,
                 )  # fmt: skip
                 y = self.trim(y)
-                if checked and len(y) and not quick:
+                if checked and len(y):
                     ok = self.right(y, text, guess)
             if y is None or len(y) < 0.12 * self.rate:
                 continue
@@ -1093,10 +1104,9 @@ class Speaker:
             score = ok + 0.8 * same - 0.5 * long
             if best is None or score > best[0]:
                 best = (score, y)
-            # In a hurry, clear is good enough.
-            fine = (tries == 1 and not quick) or (
-                same > (0.3 if short else 0.35) and not long
-            )
+            # In a hurry, clear is good enough; not heard, one that runs on is not.
+            hurried = tries == 1 and (not quick or long < 0.3)
+            fine = hurried or (same > (0.3 if short else 0.35) and not long)
             if ok > 0.85 and fine:
                 return y
         return None if best is None else best[1]
