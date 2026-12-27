@@ -2,22 +2,34 @@ import { useEffect, useRef, useState } from 'react'
 import type { LogLine, RestartWay } from '../../api'
 import { clearVideoCache, getServerLog, getVideoCache, restartServer, serverRestartWay } from '../../api'
 import { fmtSize } from '../../downloadedLibrary'
-import { SettingRow, SettingsGroup, ToggleRow } from './rows'
+import { LinkRow, SettingRow, SettingsGroup, ToggleRow } from './rows'
+import { useSettingsSearch } from './settingsSearch'
 import { uptime } from './useSettingsStatus'
 import type { SettingsProps } from './SettingsView'
 
 /** Settings › Server: whether it runs, its log, restarting it, and Nightly in the Android app. */
 export default function Server({ settings }: Pick<SettingsProps, 'settings'>) {
+  const searching = useSettingsSearch() !== null
   return (
     <>
-      {settings.js_runtime === '' && (
+      {!searching && settings.js_runtime === '' && (
         <p role="alert" className="rounded-[14px] bg-warning/12 p-3 text-sm leading-snug">
           <span className="font-semibold text-warning">YouTube can't play.</span> The server needs Node.js
           or Deno and found neither. Install one (nodejs.org), then restart the server.
         </p>
       )}
 
-      <ServerLog />
+      {/* The log polls: in a search it is only a way to its page. */}
+      {searching ? (
+        <SettingsGroup>
+          <LinkRow
+            href="#/settings?s=server"
+            label="Server log"
+            help="Whether it runs, for how long, and what it prints"
+            keywords="status uptime errors debug stop"
+          />
+        </SettingsGroup>
+      ) : <ServerLog />}
 
       <SettingsGroup title="Storage">
         <VideoCache />
@@ -84,6 +96,7 @@ function NightlyToggle() {
   return (
     <ToggleRow
       label="Nightly"
+      keywords="beta update version"
       help={state === 'failed'
         ? 'Not back yet: the first start on new code can take a few minutes. Reload the page later.'
         : 'The newest code on GitHub instead of the latest release: new features first, and new bugs. Posters need your own TMDB key'}
@@ -116,6 +129,7 @@ function VideoCache() {
   return (
     <SettingRow
       label={`Video cache${bytes === null ? '' : `: ${fmtSize(bytes)}`}`}
+      keywords="disk space clear"
       help={state === 'failed'
         ? 'Could not empty it. Try again.'
         : 'Videos already played, kept so a re-watch or a seek back is instant. Oldest go first past 4 GB (2 GB on a phone)'}
@@ -141,6 +155,7 @@ function RestartServer() {
   return (
     <SettingRow
       label="Restart server"
+      keywords="reboot update"
       help={state === 'failed'
         ? 'It did not come back. Start it again from where it was launched.'
         : <>

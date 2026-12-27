@@ -1,10 +1,12 @@
-import { useId, useState, type ReactNode, type SelectHTMLAttributes } from 'react'
+import { Fragment, useId, useState, type ReactNode, type SelectHTMLAttributes } from 'react'
+import { useSettingMatch, useSettingsSearch, wordRanges } from './settingsSearch'
 
 /**
  * The pieces every Settings category is built from (docs/SPEC-settings.md §2):
  * a group is a flat rounded panel of rows, an optional title above it and an
  * optional footnote below; a row puts its label (and one line of help) on the
- * left and its control on the right.
+ * left and its control on the right. In a Settings search, a row that does not
+ * match is not there, and a group left without rows hides.
  */
 export function SettingsGroup({ title, footnote, children }: {
   title?: string
@@ -12,9 +14,20 @@ export function SettingsGroup({ title, footnote, children }: {
   children: ReactNode
 }) {
   const id = useId()
+  const search = useSettingsSearch()
   return (
-    <section aria-labelledby={title ? id : undefined} className="flex flex-col">
-      {title && <h3 id={id} className="text-xs font-semibold text-base-content/50 px-1.5 pb-1.5">{title}</h3>}
+    <section aria-labelledby={title || search ? id : undefined} className={`flex flex-col ${search ? 'not-has-data-setting:hidden' : ''}`}>
+      {search ? (
+        // Out of its page, a group says which one it is on, and opens it.
+        <h3 id={id} className="px-1.5 pb-1.5 text-xs font-semibold">
+          <a href={`#/settings?s=${search.category.id}`} className="inline-flex items-center gap-1 rounded text-base-content/70 hover:text-primary transition-colors">
+            {search.category.name}{title && ` › ${title}`}
+            <svg className="size-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M9 6l6 6-6 6" />
+            </svg>
+          </a>
+        </h3>
+      ) : title && <h3 id={id} className="text-xs font-semibold text-base-content/50 px-1.5 pb-1.5">{title}</h3>}
       <div className="rounded-[14px] bg-base-200">{children}</div>
       {footnote && <div className="text-xs leading-relaxed text-base-content/50 px-2 pt-1.5">{footnote}</div>}
     </section>
@@ -24,33 +37,55 @@ export function SettingsGroup({ title, footnote, children }: {
 /** Rows share an inset hairline between them, as in a native list. */
 const ROW = 'mx-3 min-h-14 py-2.5 border-base-300 not-first:border-t'
 
-export function SettingRow({ label, help, htmlFor, children, stacked = false }: {
+/** The searched words, marked in a label or a line of help. */
+function Marked({ children }: { children: ReactNode }) {
+  const search = useSettingsSearch()
+  if (!search || typeof children !== 'string') return children
+  const ranges = wordRanges(children, search.words).filter(([start, end]) => end > start)
+  return (
+    <>
+      {ranges.map(([start, end], i) => (
+        <Fragment key={start}>
+          {children.slice(i ? ranges[i - 1][1] : 0, start)}
+          <mark className="rounded-[3px] bg-primary/28 text-inherit">{children.slice(start, end)}</mark>
+        </Fragment>
+      ))}
+      {children.slice(ranges.at(-1)?.[1] ?? 0)}
+    </>
+  )
+}
+
+export function SettingRow({ label, help, keywords, htmlFor, children, stacked = false }: {
   label: ReactNode
   help?: ReactNode
+  /** Other words people search this setting by. */
+  keywords?: string
   /** The id of the control, so a click on the label reaches it. */
   htmlFor?: string
   children?: ReactNode
   /** The control under the label instead of beside it (sliders, chips). */
   stacked?: boolean
 }) {
+  if (!useSettingMatch(label, help, keywords)) return null
   const text = (
     <div className="flex-1 min-w-0">
-      {htmlFor ? <label htmlFor={htmlFor} className="block text-[15px] font-medium leading-snug">{label}</label>
-        : <div className="text-[15px] font-medium leading-snug">{label}</div>}
-      {help && <div className="text-xs text-base-content/50 mt-0.5 leading-snug">{help}</div>}
+      {htmlFor ? <label htmlFor={htmlFor} className="block text-[15px] font-medium leading-snug"><Marked>{label}</Marked></label>
+        : <div className="text-[15px] font-medium leading-snug"><Marked>{label}</Marked></div>}
+      {help && <div className="text-xs text-base-content/50 mt-0.5 leading-snug"><Marked>{help}</Marked></div>}
     </div>
   )
   return stacked ? (
-    <div className={`${ROW} flex flex-col gap-2.5 justify-center`}>{text}{children}</div>
+    <div data-setting className={`${ROW} flex flex-col gap-2.5 justify-center`}>{text}{children}</div>
   ) : (
-    <div className={`${ROW} flex items-center gap-3`}>{text}{children}</div>
+    <div data-setting className={`${ROW} flex items-center gap-3`}>{text}{children}</div>
   )
 }
 
 /** A switch row: the whole row is the label, so it is one large tap target. */
-export function ToggleRow({ label, help, checked, onChange, danger = false, disabled = false, busy = false }: {
+export function ToggleRow({ label, help, keywords, checked, onChange, danger = false, disabled = false, busy = false }: {
   label: ReactNode
   help?: ReactNode
+  keywords?: string
   checked: boolean
   onChange: (on: boolean) => void
   /** Red, for a switch whose effect cannot be undone. */
@@ -58,11 +93,12 @@ export function ToggleRow({ label, help, checked, onChange, danger = false, disa
   disabled?: boolean
   busy?: boolean
 }) {
+  if (!useSettingMatch(label, help, keywords)) return null
   return (
-    <label className={`${ROW} flex items-center gap-3 cursor-pointer`}>
+    <label data-setting className={`${ROW} flex items-center gap-3 cursor-pointer`}>
       <div className="flex-1 min-w-0">
-        <div className="text-[15px] font-medium leading-snug">{label}</div>
-        {help && <div className={`text-xs mt-0.5 leading-snug ${danger ? 'text-error/85' : 'text-base-content/50'}`}>{help}</div>}
+        <div className="text-[15px] font-medium leading-snug"><Marked>{label}</Marked></div>
+        {help && <div className={`text-xs mt-0.5 leading-snug ${danger ? 'text-error/85' : 'text-base-content/50'}`}><Marked>{help}</Marked></div>}
       </div>
       {busy && <span className="loading loading-spinner loading-xs" />}
       <input
@@ -110,12 +146,13 @@ export function RowSelect(props: SelectHTMLAttributes<HTMLSelectElement>) {
 }
 
 /** A row that opens another page: the whole row is the link, with a chevron. */
-export function LinkRow({ href, label, help }: { href: string; label: ReactNode; help?: ReactNode }) {
+export function LinkRow({ href, label, help, keywords }: { href: string; label: ReactNode; help?: ReactNode; keywords?: string }) {
+  if (!useSettingMatch(label, help, keywords)) return null
   return (
-    <a href={href} className={`${ROW} flex items-center gap-3 group`}>
+    <a data-setting href={href} className={`${ROW} flex items-center gap-3 group`}>
       <div className="flex-1 min-w-0">
-        <div className="text-[15px] font-medium leading-snug group-hover:text-primary transition-colors">{label}</div>
-        {help && <div className="text-xs text-base-content/50 mt-0.5 leading-snug">{help}</div>}
+        <div className="text-[15px] font-medium leading-snug group-hover:text-primary transition-colors"><Marked>{label}</Marked></div>
+        {help && <div className="text-xs text-base-content/50 mt-0.5 leading-snug"><Marked>{help}</Marked></div>}
       </div>
       <svg className="size-4 text-base-content/35" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M9 6l6 6-6 6" />

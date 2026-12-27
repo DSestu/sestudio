@@ -3,7 +3,8 @@ import { addServer, checkServer, getServers, removeServer, setServerBridge, trus
 import BottomSheet from '../../components/watch/BottomSheet'
 import { timeAgo } from '../../notifications'
 import { switchServer, thisMachine } from '../../servers'
-import { CopyButton, SettingRow, SettingsGroup } from './rows'
+import { CopyButton, LinkRow, SettingRow, SettingsGroup } from './rows'
+import { useSettingsSearch } from './settingsSearch'
 
 /** A centred dialog on desktop, a sheet from the bottom on phones. */
 const DIALOG = 'md:inset-x-auto md:bottom-auto md:left-1/2 md:top-[18vh] md:w-[26rem] md:-translate-x-1/2 md:rounded-[20px]'
@@ -14,16 +15,17 @@ const DIALOG = 'md:inset-x-auto md:bottom-auto md:left-1/2 md:top-[18vh] md:w-[2
  * switch; and this machine's own addresses for the other side to add.
  */
 export default function Servers() {
+  const searching = useSettingsSearch() !== null
   const [list, setList] = useState<ServersList | null>(null)
   const [error, setError] = useState('')
   const [adding, setAdding] = useState(false)
   const [trusting, setTrusting] = useState<ServerRow | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
 
-  // Opening the page checks every server, so the rows say how they are now.
+  // Opening the page checks every server, so the rows say how they are now; a search only lists them.
   useEffect(() => {
-    void getServers(true).then(setList).catch(e => setError(e.message))
-  }, [])
+    void getServers(!searching).then(setList).catch(e => setError(e.message))
+  }, [searching])
 
   function replace(row: ServerRow) {
     setList(l => l && { ...l, servers: l.servers.map(s => (s.id === row.id ? row : s)) })
@@ -51,7 +53,7 @@ export default function Servers() {
         title="Using"
         footnote={`Checked when this page opens. Pick one and every page shows its library, downloads and music; casts go to the TV next to ${self.toLowerCase()}.`}
       >
-        <SettingRow label={self} help="Its own library and downloads">
+        <SettingRow label={self} help="Its own library and downloads" keywords="use switch">
           {local
             ? <InUse />
             : <button className="btn btn-sm btn-primary" disabled={busy !== null} onClick={() => act('self', () => switchServer(null))}>Use</button>}
@@ -68,6 +70,7 @@ export default function Servers() {
           >
           <SettingRow
             label={s.name}
+            keywords="use switch tailscale"
             help={
               <>
                 <span className="font-mono">{s.url}</span>
@@ -92,18 +95,24 @@ export default function Servers() {
         ))}
       </SettingsGroup>
 
-      <div>
-        <button className="btn btn-sm" onClick={() => setAdding(true)}>+ Add server</button>
-      </div>
+      {searching ? (
+        <SettingsGroup>
+          <LinkRow href="#/settings?s=servers" label="Add server" help="Another sestudio, at home or over Tailscale" />
+        </SettingsGroup>
+      ) : (
+        <div>
+          <button className="btn btn-sm" onClick={() => setAdding(true)}>+ Add server</button>
+        </div>
+      )}
 
       <SettingsGroup title={self} footnote="What another sestudio needs to add this one. Compare the fingerprint when it asks to trust this one.">
-        <SettingRow label="Address" help={list ? <span className="font-mono break-all">{list.self.addresses.join(' · ') || 'Not on a network'}</span> : '…'}>
+        <SettingRow label="Address" keywords="ip url lan tailscale" help={list ? <span className="font-mono break-all">{list.self.addresses.join(' · ') || 'Not on a network'}</span> : '…'}>
           {list && list.self.addresses.length > 0 && navigator.clipboard && (
             <CopyButton text={list.self.addresses[0]} />
           )}
         </SettingRow>
         {list?.self.fingerprint && (
-          <SettingRow label="Certificate" help={<span className="font-mono break-all">SHA-256 {fingerprint(list.self.fingerprint)}</span>} />
+          <SettingRow label="Certificate" keywords="https fingerprint trust" help={<span className="font-mono break-all">SHA-256 {fingerprint(list.self.fingerprint)}</span>} />
         )}
       </SettingsGroup>
 

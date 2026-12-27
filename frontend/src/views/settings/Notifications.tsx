@@ -47,6 +47,7 @@ export default function Notifications({ settings, onUpdate }: SettingsProps) {
       <SettingsGroup>
         <ToggleRow
           label="Message me on WhatsApp"
+          keywords="alerts phone push callmebot"
           help="One message per watcher per check; Activity keeps everything either way"
           checked={settings.notifications_enabled === true}
           onChange={on => onUpdate({ notifications_enabled: on })}
@@ -58,7 +59,7 @@ export default function Notifications({ settings, onUpdate }: SettingsProps) {
         footnote="For watchers set to Default. A watcher’s own frequency, in Activity, overrides it."
       >
         {SOURCES.map(s => (
-          <SettingRow key={s.key} label={s.label} htmlFor={`set-${s.key}`}>
+          <SettingRow key={s.key} label={s.label} keywords="how often watchers check interval frequency" htmlFor={`set-${s.key}`}>
             <RowSelect
               id={`set-${s.key}`}
               value={settings[s.key] ?? s.fallback}
@@ -84,7 +85,7 @@ export default function Notifications({ settings, onUpdate }: SettingsProps) {
           </div>
         }
       >
-        <SettingRow label="WhatsApp number" htmlFor="set-cmb-phone" help="International format, without the “+”" stacked>
+        <SettingRow label="WhatsApp number" keywords="phone callmebot" htmlFor="set-cmb-phone" help="International format, without the “+”" stacked>
           <input
             id="set-cmb-phone"
             type="tel"
@@ -95,7 +96,7 @@ export default function Notifications({ settings, onUpdate }: SettingsProps) {
             onChange={e => setPhone(e.target.value)}
           />
         </SettingRow>
-        <SettingRow label="API key" htmlFor="set-cmb-key" stacked>
+        <SettingRow label="API key" keywords="whatsapp callmebot token" htmlFor="set-cmb-key" stacked>
           <div className="flex gap-2">
             <input
               id="set-cmb-key"
