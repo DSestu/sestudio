@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.41.0](https://github.com/DSestu/sestudio/compare/v1.40.0...v1.41.0) (2026-12-27)
+
+
+### New features
+
+* **player:** AI subtitles, magnet tabs, AI during a pause, a smaller timeline and a new audio player ([#893](https://github.com/DSestu/sestudio/issues/893)) ([e4023e1](https://github.com/DSestu/sestudio/commit/e4023e119798d120d981ee18ffbe5613fee33e7e))
+* **settings:** smooth repeated frames, Off, 4 or 8, in Settings only ([#898](https://github.com/DSestu/sestudio/issues/898)) ([c42bb07](https://github.com/DSestu/sestudio/commit/c42bb079a542f13335d7e5df713993b2179288c9))
+* **settings:** Video and Music storage drag like every other tab row ([#894](https://github.com/DSestu/sestudio/issues/894)) ([850829a](https://github.com/DSestu/sestudio/commit/850829a3f5c8807f8c531e6b9201fbd6b5071a3d))
+
+
+### Bug fixes
+
+* **media:** Back returns to where the page was left, and a button goes to the top ([#890](https://github.com/DSestu/sestudio/issues/890)) ([8c06003](https://github.com/DSestu/sestudio/commit/8c060030079ba01ddf5c327cb71516ac4503c02b))
+* **phone:** the playing strip and panels stop below the top bar ([#892](https://github.com/DSestu/sestudio/issues/892)) ([203016f](https://github.com/DSestu/sestudio/commit/203016fb2a7af21de9d026d23132925a6fcf8e91))
+* **player:** fullscreen turns with the phone instead of locking to landscape ([#895](https://github.com/DSestu/sestudio/issues/895)) ([4c5c433](https://github.com/DSestu/sestudio/commit/4c5c433b0da6ca27632a590816e731eebdb176a3))
+* **player:** the AI light's ring plays in full when AI frames come on in a pause ([#896](https://github.com/DSestu/sestudio/issues/896)) ([b96afd5](https://github.com/DSestu/sestudio/commit/b96afd5ed4750daf760e3076b2b4604444ab8c75))
+
+
+### Performance improvements
+
+* **voices:** a dub keeps up better, and YouTube's own captions give its words ([#897](https://github.com/DSestu/sestudio/issues/897)) ([f1df1f5](https://github.com/DSestu/sestudio/commit/f1df1f592859f6c8cfb5408ff230012296346f8f))
+
 ## [1.40.0](https://github.com/DSestu/sestudio/compare/v1.39.0...v1.40.0) (2026-12-27)
 
 
