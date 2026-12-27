@@ -5,7 +5,7 @@ import { MINI_PLAYER_FONT_SIZE } from '../../subtitleStyle'
 import { sameEpisode, useBrowserSession, useCastSession } from '../../playbackSession'
 import { OutPortal } from '../../reversePortal'
 import { useBarsHidden } from '../../barsHidden'
-import { useMusicBarShown, usePhoneStrip } from '../../phoneStrip'
+import { phoneStripRef, useMusicBarShown, usePhoneStrip } from '../../phoneStrip'
 import type { PortalNode } from '../../portalNode'
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -137,7 +137,7 @@ export default function MiniPlayer({ node, onOpen, onClose }: Props) {
     // Sits on the dock's top edge (one glass object with it), under it in
     // stacking so it can rise out from behind it.
     // While the dock is away (scrolling down) it drops into the dock's place.
-    <div className={`fixed inset-x-3 z-[39] ${joined ? 'bottom-[calc(var(--dock-top)+4rem)]' : 'bottom-(--dock-top)'} transition-transform duration-300 ease-out motion-reduce:transition-none ${
+    <div ref={phoneStripRef} className={`fixed inset-x-3 z-[39] ${joined ? 'bottom-[calc(var(--dock-top)+4rem)]' : 'bottom-(--dock-top)'} transition-transform duration-300 ease-out motion-reduce:transition-none ${
       away ? 'translate-y-[4.125rem]' : 'translate-y-[calc(-1*var(--discover-lift,0px))]'
     }`}>
       <div data-mini-player style={seam} className={`relative glass transition-[border-radius] duration-300 ${away && !joined ? 'rounded-2xl' : 'rounded-t-2xl'} flex items-center gap-3 pl-2.5 pr-3 py-2.5 animate-dock-rise motion-reduce:animate-none`}>

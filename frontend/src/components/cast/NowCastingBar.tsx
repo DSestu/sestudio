@@ -7,7 +7,7 @@ import { listening, bringBack } from '../../listenPlayer'
 import { pullBackFromTv } from '../../musicCast'
 import { queueActions } from '../../musicQueue'
 import type { Navigate } from '../../nav'
-import { usePhoneStrip } from '../../phoneStrip'
+import { phoneStripRef, usePhoneStrip } from '../../phoneStrip'
 import { sameEpisode, useBrowserSession } from '../../playbackSession'
 import { pullBackEpisode } from '../../pullback'
 import { useCastPlayback, type CastPlayback } from '../../useCastPlayback'
@@ -57,7 +57,7 @@ const PLACE = 'fixed inset-x-0 z-40 max-md:inset-x-3 max-md:z-[39] md:bottom-4 m
 function Locked({ play, name }: { play: CastPlayback; name: string }) {
   const away = useBarsHidden()
   return (
-    <div className={`${PLACE} ${away ? 'max-md:bottom-3' : 'bottom-(--dock-top)'}`}>
+    <div ref={phoneStripRef} className={`${PLACE} ${away ? 'max-md:bottom-3' : 'bottom-(--dock-top)'}`}>
       <div className="glass rounded-2xl border-[1.5px] border-error/80 md:mx-auto md:max-w-200 flex items-center gap-3 px-3 md:px-6 py-2">
         <span className="size-8 rounded-full bg-error text-error-content grid place-items-center shrink-0"><Glyph d="lock" className="size-4" /></span>
         <div className="min-w-0 flex-1" role="status">
@@ -140,7 +140,7 @@ function Casting({ play, open, setOpen, wide, navigate }: {
   )
   return (
     <>
-      <div className={`${PLACE} bottom-(--dock-top) max-md:transition-transform max-md:duration-300 max-md:ease-out motion-reduce:transition-none ${
+      <div ref={phoneStripRef} className={`${PLACE} bottom-(--dock-top) max-md:transition-transform max-md:duration-300 max-md:ease-out motion-reduce:transition-none ${
         away ? 'max-md:translate-y-[4.125rem]' : 'max-md:translate-y-[calc(-1*var(--discover-lift,0px))]'}`}
       >
         <CastBar

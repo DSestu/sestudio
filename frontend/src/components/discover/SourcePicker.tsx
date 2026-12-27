@@ -21,11 +21,9 @@ const TMDB = 'tmdb'
 const FULL_HEIGHT =
   'min-h-[calc(100dvh_-_var(--dock-top)_-_0.75rem_-_env(safe-area-inset-top))] max-h-[calc(100dvh_-_var(--dock-top)_-_0.75rem_-_env(safe-area-inset-top))]'
 // Folded to the list it stops under the page's top card, however many rows that
-// has; the second leaves room for the 4rem playing strip riding on the menu.
+// has, with room for the playing strips riding on the menu.
 const LIST_HEIGHT =
-  'min-h-0 max-h-[min(70dvh,calc(100dvh_-_var(--dock-top)_-_var(--top-card-h,4.25rem)_-_1.125rem_-_env(safe-area-inset-top)))]'
-const LIST_HEIGHT_JOINED =
-  'min-h-0 max-h-[min(70dvh,calc(100dvh_-_var(--dock-top)_-_var(--top-card-h,4.25rem)_-_5.125rem_-_env(safe-area-inset-top)))]'
+  'min-h-0 max-h-[min(70dvh,calc(100dvh_-_var(--dock-top)_-_var(--top-card-h,4.25rem)_-_var(--phone-strip-h,0px)_-_1.125rem_-_env(safe-area-inset-top)))]'
 
 /**
  * The Discover heading: names the open catalogue and what it holds. On a phone
@@ -130,7 +128,8 @@ export function DiscoverMenu({
     const root = document.documentElement
     const el = panel.current
     if (!open || !el) { root.style.setProperty('--discover-lift', '0px'); return }
-    const lift = () => root.style.setProperty('--discover-lift', `${el.offsetHeight}px`)
+    // The exact height: rounded, a line of the page shows between the menu and the bar.
+    const lift = () => root.style.setProperty('--discover-lift', `${el.getBoundingClientRect().height}px`)
     lift()
     const watch = new ResizeObserver(lift)
     watch.observe(el)
@@ -221,7 +220,7 @@ export function DiscoverMenu({
             open
               ? `duration-[420ms] ${joinedTop ? '[clip-path:inset(0)]' : '[clip-path:inset(0_round_16px_16px_0_0)]'} [filter:none] after:opacity-0 *:translate-y-0`
               : 'duration-300 motion-reduce:opacity-0 [clip-path:inset(100%_calc(50%_-_1.625rem)_0_calc(50%_-_1.625rem)_round_16px)] [filter:blur(12px)] after:opacity-100 *:translate-y-3.5'
-          } ${expanded ? FULL_HEIGHT : joinedTop ? LIST_HEIGHT_JOINED : LIST_HEIGHT}`}
+          } ${expanded ? FULL_HEIGHT : LIST_HEIGHT}`}
         >
           {/* Results preview as you type; Enter (the keyboard's Search key)
               goes to the full results page. */}
