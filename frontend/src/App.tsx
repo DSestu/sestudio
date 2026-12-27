@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { reducedMotion } from './motion'
 import { flushSync } from 'react-dom'
 import type { DownloadJob, DownloadedFile, DownloadedTitle, SeasonCard, WatcherEvent } from './api'
 import { DOWNLOADED_SOURCE, FOLDER_SOURCE, downloadedPageUrl, downloadedThumbUrl, folderPageUrl } from './api'
@@ -104,7 +105,7 @@ export default function App() {
     const startVT = (document as Document & {
       startViewTransition?: (cb: () => void) => unknown
     }).startViewTransition
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const reduce = reducedMotion()
     if (crosses && playingWatch && startVT && !reduce) {
       startVT.call(document, () => flushSync(() => rawNavigate(view, params, asked)))
     } else {
@@ -494,7 +495,7 @@ export default function App() {
           file covers it, and drives its TV itself. */}
       {route.view !== 'listen' && <NowCastingBar navigate={navigate} />}
 
-      <MusicPlayer onMusicPage={route.view === 'music'} />
+      <MusicPlayer onMusicPage={route.view === 'music'} under={route.view === 'listen'} />
       <HarmonyBasics />
       <KeyCard />
 

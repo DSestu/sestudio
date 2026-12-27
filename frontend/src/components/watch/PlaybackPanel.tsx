@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { aiStartsIn, WINDOW } from '../../aiHill'
+import { aiStartsIn, secondsOf } from '../../aiHill'
 import { voicesAhead } from '../../aiPhrases'
 import { LANGUAGE, readAsk, soundPicked, tracksOf, voicesPhase, voicesSay, type PanelVoices } from '../../aiVoices'
 import { mediaMetrics, type AiPiece, type MediaMetrics, type StreamSource } from '../../api'
@@ -8,13 +8,14 @@ import { useBrowserPlayerControls, type BrowserPlayerControls } from '../../brow
 import { lastMediaFetch } from '../../mediaFetches'
 import { mb, speedText, verdictOf, type Fix, type Verdict } from '../../perfMatrix'
 import { useAiSetup } from '../../useAiSetup'
+import { useGone } from '../../useGone'
 import { useMediaOptions } from '../../useMediaOptions'
 import { fmtTime } from '../music/format'
 import AiHeldFrames from '../AiHeldFrames'
 import AiHill from './AiHill'
 import AiPhrases from './AiPhrases'
 import Faces from './Faces'
-import { Key, Metric, METRICS, REAL_TIME } from './panelParts'
+import { Metric, METRICS, REAL_TIME } from './panelParts'
 import PictureChoices from './PictureChoices'
 import SoundChoices, { Label, Own } from './SoundChoices'
 import { usePictureChoices } from './usePictureChoices'
@@ -57,14 +58,6 @@ function useFrames(controls: BrowserPlayerControls | null) {
     return () => window.clearInterval(timer)
   }, [])
   return frames
-}
-
-/** How far a wait of *left* seconds has gone, 0..1, against the longest told
- *  since *key* changed; null while there is no telling. */
-function useGone(key: string, left: number | null): number {
-  const [wait, setWait] = useState({ key: '', from: 0 })
-  if (left !== null && (wait.key !== key || left > wait.from)) setWait({ key, from: left })
-  return left !== null && wait.key === key && wait.from > 0 ? 1 - left / wait.from : 0
 }
 
 /**
@@ -184,6 +177,22 @@ export default function PlaybackPanel({ source, failed, hold, onHold, onChooseSo
   const ahead = voicesAhead(state, at, now?.client ?? 0)
   const length = options?.length ?? 0
   const until = state?.done ? length : Math.min(state?.until ?? 0, length || Infinity)
+
+  // The timeline's rows: what comes in the next 30 s, and how much of it is there.
+  const own = { own: true, text: 'Original', words: 'original' }
+  const lanes = [
+    {
+      id: 'frames', name: 'Frames', own: false,
+      ...(pieces ? secondsOf('drawn', m?.ai_ahead, m?.client_ai ?? null)
+        // A live stream's frames have no place on it: what is buffered, then.
+        : c.drawn || !options ? secondsOf('loaded', now?.client)
+          : options.saved_fps ? { text: `${options.saved_fps} fps`, words: `${options.saved_fps} fps, AI frames saved in this file` } : own),
+    },
+    ...(faced ? [{
+      id: 'voices', name: ask.dub || !asked ? 'Voices' : ask.balance ? 'Balance' : 'Subtitles', own: false,
+      ...(asked ? secondsOf('made', told ? ahead.made : null, told && heard ? (playsThem ? ahead.held : 0) : undefined) : own),
+    }] : []),
+  ]
 
   const metrics = {
     source: (
@@ -314,47 +323,28 @@ export default function PlaybackPanel({ source, failed, hold, onHold, onChooseSo
       {!dead && (
         <>
           {(measured || !options || faced) && controls && (
-            <div className="relative mt-2">
-              <AiHill pieces={pieces ?? NO_PIECES} speed={cur?.speed ?? 0} controls={controls} bad={verdict.kind === 'link'} />
-              {(measured || (faced && options)) && !c.drawn && (
-                <p className="absolute inset-x-0 top-3.5 text-center text-xs text-base-content/75">
-                  {options?.saved_fps ? `${options.saved_fps} fps, AI frames saved in this file` : faced ? 'Original frames' : 'Original frames only'}
-                </p>
-              )}
-              {faced && (
-                <div className="relative h-8">
-                  {told ? (
-                    <>
-                      <AiPhrases lane="dub" state={state} asked={heard} controls={controls} className="top-1.5 h-3.5" />
-                      {written && <AiPhrases lane="sub" state={state} asked={ask.subs !== ''} controls={controls} className="top-6.5 h-[3px]" />}
-                    </>
-                  ) : <p className="pt-2 text-center text-xs text-base-content/75">Original voices</p>}
-                  <s aria-hidden="true" className="absolute inset-y-0 left-0 z-1 w-0.5 bg-base-content" />
+            <div className="mt-2 grid grid-cols-[3.25rem_minmax(0,1fr)_4rem] gap-x-2 text-xs/4.5 text-base-content/75 whitespace-nowrap">
+              <div>{lanes.map(l => <p key={l.id}>{l.name}<span className="sr-only">: {l.words}</span></p>)}</div>
+              <div aria-hidden="true" className="relative">
+                <s className="absolute inset-y-0 left-1/3 w-px bg-base-content/22" />
+                <s className="absolute inset-y-0 left-2/3 w-px bg-base-content/22" />
+                <div className="h-4.5 pt-1">
+                  <AiHill pieces={pieces ?? NO_PIECES} speed={cur?.speed ?? 0} controls={controls} bad={verdict.kind === 'link'} className="h-2.5" />
                 </div>
-              )}
-              <div aria-hidden="true" className="relative h-4.5 pt-0.5 text-xs text-base-content/75 tabular-nums">
-                <span className="absolute left-0 text-base-content">Now</span>
-                <span className="absolute left-1/3 -translate-x-1/2">10 s</span>
-                <span className="absolute left-2/3 -translate-x-1/2">20 s</span>
-                <span className="absolute right-0">{WINDOW} s</span>
-              </div>
-              {/* With voices, always the two lines it takes with everything on. */}
-              <div className={`mt-1.5 flex flex-wrap content-start gap-x-3.5 gap-y-0.5 text-xs text-base-content/75 ${faced ? 'min-h-8.5' : ''}`}>
-                <Key swatch="h-1 rounded-full bg-base-content/72" name="Video" secs={now?.client} />
-                {pieces && (faced
-                  ? <Key swatch="h-2.5 rounded-t-[5px] bg-linear-to-br from-[#7c3aed] to-[#db2777]" name="Frames" secs={m?.client_ai} loaded made={{ secs: m?.ai_ahead, how: 'drawn' }} />
-                  : (
-                    <>
-                      <Key swatch="h-2.5 rounded-t-[5px] bg-linear-to-br from-[#7c3aed] to-[#db2777]" name="AI loaded" secs={m?.client_ai} />
-                      <Key swatch="h-2.5 rounded-t-[5px] border-[1.5px] border-[#d946ef] bg-[#d946ef]/13" name="AI drawn" secs={m?.ai_ahead} />
-                    </>
-                  ))}
-                {faced && asked && (
-                  <Key
-                    swatch="h-2.5 rounded-full bg-linear-to-br from-[#7c3aed] to-[#db2777]" name={ask.dub ? 'Voices' : ask.balance ? 'Balance' : 'Subtitles'}
-                    secs={heard && playsThem ? ahead.held : undefined} loaded={heard && playsThem} made={{ secs: ahead.made, how: 'made' }}
-                  />
+                {faced && (
+                  <div className="relative h-4.5">
+                    {told ? (
+                      <>
+                        <AiPhrases lane="dub" state={state} asked={heard} controls={controls} className={`h-2 ${written ? 'top-[3px]' : 'top-[5px]'}`} />
+                        {written && <AiPhrases lane="sub" state={state} asked={ask.subs !== ''} controls={controls} className="top-[13px] h-0.5" />}
+                      </>
+                    ) : <i className="absolute inset-x-0 top-[7.5px] h-[3px] rounded-full bg-base-content/14" />}
+                  </div>
                 )}
+                <s className="absolute inset-y-0 left-0 z-1 w-0.5 rounded-sm bg-base-content" />
+              </div>
+              <div aria-hidden="true" className="text-right font-semibold tabular-nums text-base-content">
+                {lanes.map(l => <p key={l.id} title={l.words} className={l.own ? 'font-normal text-base-content/75' : ''}>{l.text}</p>)}
               </div>
             </div>
           )}

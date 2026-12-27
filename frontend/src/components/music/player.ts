@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { reducedMotion } from '../../motion'
 import type { MusicTrack } from '../../musicLibrary'
 import { addPayload, type AddPayload, onQueueEvent, post, positionNow, queueActions, clockSkew, useMusicQueue, type QueueState, useTrackInfo } from '../../musicQueue'
 import { BLEND, claimSound, engine, isSoundTab } from './engine'
@@ -27,7 +28,6 @@ const notify = () => listeners.forEach(l => l())
 // The mounted layer's frame loop; every change to the presence wakes it.
 let kickLayer = () => {}
 export const setLayerKick = (f: () => void) => { kickLayer = f }
-export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 /** The player bar while it shows: where the layer grows from and lands. */
 export const playerBar = () => document.querySelector<HTMLElement>('[aria-label="Open the player"]')
 

@@ -1,4 +1,6 @@
 import { Component, createRef, useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
+import TabPill from '../../components/TabPill'
+import { EASE, reducedMotion } from '../../motion'
 import { storagesApi, type StorageInfo } from '../../api'
 import { OpenLock } from '../../components/private/LockButton'
 import AddStorage, { type Kind } from '../../components/storage/AddStorage'
@@ -23,14 +25,13 @@ const KIND_LINE: Record<string, string> = {
    in 140 ms, and a card that stays slides to its new box. Nothing waits. */
 let pageShown = false
 const EXIT_MS = 110
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
-const wait = (ms: number) => new Promise(r => setTimeout(r, still() ? 0 : ms))
+const wait = (ms: number) => new Promise(r => setTimeout(r, reducedMotion() ? 0 : ms))
 
 /** Arrives when mounted after the page was shown; key it by its text so a change remounts it. */
 function Arrive({ as = 'div', className = '', ...rest }: { as?: 'div' | 'span' } & HTMLAttributes<HTMLElement>) {
   const [on] = useState(() => pageShown)
   const Tag = as as 'div'
-  return <Tag className={`${on ? 'st-in ' : ''}${className}`} {...rest} />
+  return <Tag className={`${on ? 'arrive ' : ''}${className}`} {...rest} />
 }
 
 /** FLIP for the cards (`data-flip`): measured just before React commits and just after, so a
@@ -44,7 +45,7 @@ class Flip extends Component<{ children: ReactNode }> {
   }
   getSnapshotBeforeUpdate() { return this.rects() }
   componentDidUpdate(_: unknown, __: unknown, before: Map<string, DOMRect>) {
-    if (still()) return
+    if (reducedMotion()) return
     this.box.current?.querySelectorAll<HTMLElement>('[data-flip]').forEach(el => {
       const o = before.get(el.dataset.flip!)
       if (!o) return
@@ -54,7 +55,7 @@ class Flip extends Component<{ children: ReactNode }> {
       if (Math.abs(dx) + Math.abs(dy) + Math.abs(o.height - r.height) < 1) return
       el.animate(
         [{ translate: `${dx}px ${dy}px`, height: `${o.height}px`, overflow: 'hidden' }, { translate: '0 0', height: `${r.height}px`, overflow: 'hidden' }],
-        { duration: 180, easing: 'cubic-bezier(.2, .8, .2, 1)', id: 'flip' },
+        { duration: 180, easing: EASE, id: 'flip' },
       )
     })
   }
@@ -180,7 +181,7 @@ function DiskCard({ s, side, titles, tracks, lib, onLookAround, onSide, opened =
     : (s.browse_only ? 'Not scanned' : holdsFiles(s) ? plural(titles, 'title') : '')
 
   return (
-    <div data-flip={s.id} className={`rounded-[14px] bg-base-200 p-4 flex flex-col gap-2.5 border-[1.5px] transition-[border-color] duration-160 ease-smooth ${video && s.download ? 'border-success/60' : 'border-transparent'} ${away ? 'opacity-80' : ''} ${arrive ? 'st-in' : ''} ${leaving ? 'st-out' : ''}`}>
+    <div data-flip={s.id} className={`rounded-[14px] bg-base-200 p-4 flex flex-col gap-2.5 border-[1.5px] transition-[border-color] duration-160 ease-smooth ${video && s.download ? 'border-success/60' : 'border-transparent'} ${away ? 'opacity-80' : ''} ${arrive ? 'arrive' : ''} ${leaving ? 'st-out' : ''}`}>
       <div className="flex items-center gap-2.5 min-h-8">
         <StorageGlyph storage={s} className="w-5 h-5 text-base-content/70" />
         {renaming ? (
@@ -481,7 +482,7 @@ function OpenedRow({ o, titles, bridge, onError }: { o: StorageInfo; titles: num
   const closed = o.state === 'closed'
   const away = o.state === 'offline'
   return (
-    <div className={`rounded-[10px] border border-base-300 bg-base-100 px-3 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 transition-opacity duration-160 ${closed ? 'opacity-75' : ''} ${arrive ? 'st-in' : ''} ${leaving ? 'st-out' : ''}`}>
+    <div className={`rounded-[10px] border border-base-300 bg-base-100 px-3 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 transition-opacity duration-160 ${closed ? 'opacity-75' : ''} ${arrive ? 'arrive' : ''} ${leaving ? 'st-out' : ''}`}>
       <StorageGlyph storage={o} className="w-5 h-5 text-base-content/60" />
       <div className="min-w-0 flex-1 basis-40">
         <p className="text-sm font-semibold truncate">{o.label}</p>
@@ -640,11 +641,7 @@ function StoragePage() {
   return (
     <Flip>
       <div role="tablist" aria-label="Storage for" className="relative flex gap-1 p-1 rounded-xl bg-base-200">
-        {/* One pill that glides under the side shown (180 ms). */}
-        <span
-          aria-hidden="true"
-          className={`st-pill absolute inset-y-1 left-1 w-[calc(50%-6px)] rounded-[9px] bg-base-300 ${side === 'music' ? 'translate-x-[calc(100%+4px)]' : ''}`}
-        />
+        <TabPill at={side === 'music' ? 1 : 0} of={2} className="rounded-[9px] bg-base-300 [--pad:4px] [--gap:4px]" />
         {(['video', 'music'] as const).map(x => (
           <button
             key={x}

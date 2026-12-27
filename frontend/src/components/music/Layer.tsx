@@ -1,9 +1,10 @@
 import VolumePill from './VolumePill'
+import { reducedMotion } from '../../motion'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { useAnalysis, useMusicQueue, useTrackInfo } from '../../musicQueue'
 import { DEFAULT_HUE, sky } from './format'
 import { frameAt, getMode, titleWidth, MODE_MS, ModeMotion, pull, setMode, useMode } from './mode'
-import { closePlayer, closeThen, dragPlayer, isLayerOpen, playerBar, presence, reducedMotion, releasePlayer, setLayerKick, settled, useLayerOpen, useTvSound } from './player'
+import { closePlayer, closeThen, dragPlayer, isLayerOpen, playerBar, presence, releasePlayer, setLayerKick, settled, useLayerOpen, useTvSound } from './player'
 import { speed } from './presence'
 import PlayerSearch from './PlayerSearch'
 import Crate, { LibraryList } from './Crate'
@@ -385,7 +386,7 @@ export default function Layer({ tv = false }: { tv?: boolean }) {
     if (tv) return
     const r = rise.current
     r.go(expanded ? 0 : RISE[reveal], performance.now())
-    r.ms = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : RISE_MS[reveal]
+    r.ms = reducedMotion() ? 0 : RISE_MS[reveal]
     kick()
     if (reveal !== 'off' && !expanded) return
     const id = window.setTimeout(() => setCrateMounted(false), RISE_MS.off + 20)
@@ -454,7 +455,7 @@ export default function Layer({ tv = false }: { tv?: boolean }) {
   useEffect(() => {
     if (first.current) { first.current = false; return }
     const m = motion.current
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const still = reducedMotion()
     m.ms = still ? 0 : MODE_MS
     m.go(expanded ? 1 : 0, performance.now())
     if (still) root.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150 })

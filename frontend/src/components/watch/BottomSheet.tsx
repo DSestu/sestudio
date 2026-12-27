@@ -2,6 +2,7 @@ import { memo, useEffect, useEffectEvent, useLayoutEffect, useRef, type ReactNod
 import { createPortal } from 'react-dom'
 import { animate, EASE_IN } from '../../motion'
 import { settle, speed } from '../music/presence'
+import { swipeIntent } from '../music/swipe'
 import { useDialog } from './useDialog'
 
 const OPEN_MS = 180
@@ -95,6 +96,8 @@ export default function BottomSheet({ title, open, onClose, children, className 
       const { clientX: x, clientY: y } = e.touches[0]
       // The first move says what the touch is: down is the sheet's, the rest is a scroll or a control's.
       if (samples.length < 2 && (y <= from.y || y - from.y < Math.abs(x - from.x))) { from = null; return }
+      // A finger that dips, then goes sideways: the tabs under it have it (useSwipeTabs).
+      if (swipeIntent(x - from.x, y - from.y) === 'swipe') return back()
       e.preventDefault()
       samples.push([e.timeStamp, y])
       pull(Math.max(0, y - from.y))

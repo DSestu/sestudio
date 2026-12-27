@@ -1,4 +1,5 @@
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react'
+import { reducedMotion } from '../../motion'
 import { downloadedThumbUrl } from '../../api'
 import { type DiskCopy, type DiskEpisode, type DiskResume, type DiskSeason, type DiskShow, plainCopy } from '../../diskShows'
 import { matchKey } from '../../topMatch'
@@ -17,7 +18,7 @@ interface Props {
 function centre(row: HTMLElement | null, child: Element | null | undefined, smooth: boolean) {
   if (!row || !(child instanceof HTMLElement)) return
   const left = child.offsetLeft - (row.clientWidth - child.offsetWidth) / 2
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const reduce = reducedMotion()
   row.scrollTo({ left, behavior: smooth && !reduce ? 'smooth' : 'auto' })
 }
 

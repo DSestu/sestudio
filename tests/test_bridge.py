@@ -6,16 +6,15 @@ from __future__ import annotations
 import json
 import socket
 import threading
-import time
 
 import pytest
-import uvicorn
 from fastapi.testclient import TestClient
 
 from sestudio import bridge, library, storage
 from sestudio import config
 from sestudio.config import config_dir
 from sestudio.web.app import create_app
+from tests.conftest import serving, wait_for
 
 
 def test_wifi_names_from_the_os():
@@ -65,22 +64,24 @@ def phone(tmp_path, monkeypatch):
     c = TestClient(app)
     (tmp_path / "out").mkdir()
     c.put("/api/settings", json={"output_root": str(tmp_path / "out")})
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-    server = uvicorn.Server(
-        uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error")
-    )
-    threading.Thread(target=server.run, daemon=True).start()
-    for _ in range(100):
-        if server.started:
-            break
-        time.sleep(0.05)
-    token = c.post("/api/music/share-tokens", json={"label": "home"}).json()["token"]
-    yield c, f"http://127.0.0.1:{port}", token
-    server.should_exit = True
+    with serving(app) as url:
+        label = {"label": "home"}
+        token = c.post("/api/music/share-tokens", json=label).json()["token"]
+        yield c, url, token
     bridge.forget()
     library.reset_connection()
+
+
+def _listed(c, sid):
+    """The files of the storage *sid*, once the library shows them."""
+    return wait_for(
+        lambda: [
+            f
+            for t in c.get("/api/downloaded").json()
+            for f in t["files"]
+            if f.get("storage") == sid
+        ]
+    )
 
 
 def test_a_bridge_says_its_wifi_only_with_the_token(phone):
@@ -229,13 +230,9 @@ def test_a_share_opens_through_the_bridge_and_its_films_play(freebox, tmp_path):
         x.get("temporary") for x in listed
     )  # the bridge's own copy is not listed
     # listed at home under its own name, with clean paths, once
-    for _ in range(100):
-        titles = c.get("/api/downloaded").json()
-        files = [f for t in titles for f in t["files"] if f.get("storage") == s["id"]]
-        if files:
-            break
-        time.sleep(0.05)
+    files = _listed(c, s["id"])
     assert [f["rel"] for f in files] == ["Films/Heat (1995).mkv"]
+    titles = c.get("/api/downloaded").json()
     others = [f for t in titles for f in t["files"] if f.get("storage") == b["id"]]
     assert others == []  # not again under the phone itself
     got = c.get(
@@ -296,12 +293,11 @@ def test_the_phone_serves_a_held_share_itself_while_switched_to_home(freebox):
 def _done(job_id):
     from sestudio import transfers
 
-    for _ in range(300):
+    def ended():
         job = next(j for j in transfers.all_jobs() if j["id"] == job_id)
-        if job["status"] in ("done", "failed", "cancelled"):
-            return job
-        time.sleep(0.02)
-    raise AssertionError("the transfer never finished")
+        return job if job["status"] in ("done", "failed", "cancelled") else None
+
+    return wait_for(ended)
 
 
 def test_copy_both_ways_and_move_home_through_the_bridge(freebox, tmp_path):
@@ -403,11 +399,12 @@ def test_a_copy_waits_for_the_phone_and_goes_on(freebox, tmp_path):
     storage.close_temporary("t" + s["id"])
     _wifi("Other-Wifi")
     transfers.control(job.id, "resume")
-    for _ in range(300):
-        now = next(j for j in transfers.all_jobs() if j["id"] == job.id)
-        if now["waiting"]:
-            break
-        time.sleep(0.02)
+    now = wait_for(
+        lambda: next(
+            (j for j in transfers.all_jobs() if j["id"] == job.id and j["waiting"]),
+            None,
+        )
+    )
     assert now["status"] == "paused" and now["waiting"] == "Pixel 7 on Freebox-1A2B3C"
     assert now["items"][0]["status"] == "waiting"
     _wifi("Freebox-1A2B3C")  # back: it opens again, and the copy goes on
@@ -653,17 +650,7 @@ def test_a_media_server_lists_its_files_plays_copies_and_is_never_written(
         s = c.post("/api/storages", json={"kind": "upnp", "url": location, "roles": ["video"],
                    "label": "Freebox Server"}).json()  # fmt: skip
         assert s["kind"] == "upnp" and s["state"] == "online"
-        files = []
-        for _ in range(100):
-            files = [
-                f
-                for t in c.get("/api/downloaded").json()
-                for f in t["files"]
-                if f.get("storage") == s["id"]
-            ]
-            if files:
-                break
-            time.sleep(0.05)
+        files = _listed(c, s["id"])
         assert [f["rel"] for f in files] == [
             "Fichiers/Heat (1995).mkv"
         ]  # the live channel is not a file
@@ -710,17 +697,7 @@ def test_a_media_server_opens_through_the_bridge(phone):
         s = c.post("/api/storages", json={"kind": "bridged", "via": b["id"], "proto": "upnp",
                    "url": location, "label": "Freebox Server", "roles": ["video"]}).json()  # fmt: skip
         assert s["kind"] == "bridged" and s["proto"] == "upnp", s
-        files = []
-        for _ in range(100):
-            files = [
-                f
-                for t in c.get("/api/downloaded").json()
-                for f in t["files"]
-                if f.get("storage") == s["id"]
-            ]
-            if files:
-                break
-            time.sleep(0.05)
+        files = _listed(c, s["id"])
         assert [f["rel"] for f in files] == ["Fichiers/Heat (1995).mkv"]
         got = c.get(
             "/api/downloaded/file",
@@ -902,8 +879,5 @@ def test_the_folder_of_a_share_opened_through_a_bridge_can_be_changed(freebox):
     refused = c.patch(f"/api/storages/{s['id']}", json={"path": "Nope"})
     assert refused.status_code == 400
     assert storage.get(s["id"])["path"] == storage._temporary[held]["path"] == "/Films"
-    for _ in range(100):
-        if files := storage.files_of(storage.get(s["id"])):
-            break
-        time.sleep(0.05)
+    files = wait_for(lambda: storage.files_of(storage.get(s["id"])))
     assert [f.path for f in files] == ["Heat (1995).mkv"]

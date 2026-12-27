@@ -1,4 +1,4 @@
-// The pull between two tabs (SwipeTabs): a page holds at first, comes free and
+// The pull between two tabs (useSwipeTabs): a page holds at first, comes free and
 // catches up with the finger, then clicks onto the next tab before the finger is there.
 
 export interface Grip { free: boolean; latched: boolean }

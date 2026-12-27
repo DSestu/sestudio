@@ -71,14 +71,14 @@ function draw2d(ctx: CanvasRenderingContext2D, w: number, h: number, pieces: Flo
 /** The Playback panel's frame buffer (docs/SPEC-playback-panel.md): flat at
  *  the source's frame rate, a hill where the frames are AI's. Outlined: ready
  *  on the server; filled: in the browser. The left edge is what plays now. */
-export default function AiHill({ pieces, speed, controls, bad, className = 'h-13' }: {
+export default function AiHill({ pieces, speed, controls, bad, className }: {
   pieces: AiPiece[]
   /** How many times faster than playback the GPU draws. */
   speed: number
   controls: Pick<BrowserPlayerControls, 'position' | 'bufferedAhead'>
   bad: boolean
   /** Its height. */
-  className?: string
+  className: string
 }) {
   const box = useRef<HTMLDivElement>(null)
   const base = useRef<HTMLElement>(null)
@@ -115,7 +115,7 @@ export default function AiHill({ pieces, speed, controls, bad, className = 'h-13
 
   return (
     <div ref={box} aria-hidden="true" className={`relative ${className}`}>
-      <div className="absolute inset-x-0 bottom-0 h-1 overflow-hidden rounded-full bg-base-content/14">
+      <div className="absolute inset-x-0 bottom-0 h-1 max-h-[30%] overflow-hidden rounded-full bg-base-content/14">
         <i ref={base} className={`absolute inset-0 origin-left rounded-full ${bad ? 'bg-error' : 'bg-base-content/72'}`} />
       </div>
       <s className="absolute inset-y-0 left-0 z-1 w-0.5 rounded-sm bg-base-content" />

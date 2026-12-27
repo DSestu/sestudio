@@ -1,3 +1,5 @@
+import Hls from 'hls.js'
+import hlsWorker from 'hls.js/dist/hls.worker.js?url'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type VideoHTMLAttributes } from 'react'
 import {
   isHLSProvider, MediaPlayer, MediaProvider, TextTrack, Track, useMediaState, type MediaPlayerInstance, type VideoQuality,
@@ -14,13 +16,14 @@ import type { PlayableEpisode } from '../../providers'
 import { episodeKey, getProgress, saveProgress, setWatched } from '../../watchState'
 import { endBrowserPlayback, sameEpisode, startBrowserPlayback, updateBrowserPlayback, useCastSession } from '../../playbackSession'
 import { savedLight } from '../../aiAura'
-import { swapDue } from '../../aiSwap'
+import { holdPieces, PAUSE_SETTLES_MS, piecesFrom, replaceHere, swapDue, type Hls as SwapHls, type Remade } from '../../aiSwap'
 import { keepsUp } from '../../keepsUp'
 import { LANGUAGE, pickVoices, readAsk, setVoicesState, useVoicesAsk } from '../../aiVoices'
 import { dropStreamCaptions } from '../../streamCaptions'
 import { setBrowserPlayerControls, type BrowserPlayerControls } from '../../browserPlayerControls'
 import { loadPlayerPrefs, savePlayerPrefs } from '../../playerPrefs'
 import { applySubtitleStyle } from '../../subtitleStyle'
+import { addLine, AI_TRACK, fillNative, isAi, LATE_TRACK, lateLines } from '../../aiTrack'
 import { usePiPWindow } from '../../pipSession'
 import { usePrivateUrl } from '../../privateMode'
 import { useActiveServer } from '../../servers'
@@ -109,9 +112,6 @@ function pickQuality(player: MediaPlayerInstance, height: number): void {
  *  falling behind: less than a segment. */
 const BEHIND_S = 6
 type Light = BrowserPlayerControls['light']
-/** The track the AI subtitles go in, apart from the video's own. */
-const AI_TRACK = 'ai-subtitles'
-const isAi = (track: { id: string } | null | undefined) => track?.id === AI_TRACK
 const UNLIT: Light = { on: false, jumped: false, behind: false }
 
 /** Drop what hls.js buffered past the next segment and fetch it again: the
@@ -291,6 +291,32 @@ export default function VideoPane({
     swapped.current = { when: performance.now(), at }
     refetchAhead(p)
   }
+  // When it was last paused, null while it plays: a pause that lasts is time to
+  // make the piece it stopped in as asked too, which was sent before it could be.
+  const pausedAt = useRef<number | null>(0)
+  const stopped = (p: MediaPlayerInstance) =>
+    p.paused && performance.now() - (pausedAt.current ?? 0) >= PAUSE_SETTLES_MS
+  const remade = useRef<Remade | null>(null)
+  const remaking = useRef(false)
+  // Fetched first, then put in place of what is buffered, so that playing on
+  // never waits for it. Played on meanwhile, only what follows is swapped.
+  const remake = async (p: MediaPlayerInstance, at: number, what: 'frames' | 'voices') => {
+    const provider = p.provider
+    const last = remade.current?.at === at ? remade.current : { at, frames: false, voices: false }
+    if (remaking.current || last[what] || !isHLSProvider(provider) || !provider.instance) return
+    remaking.current = true
+    remade.current = { ...last, [what]: true }
+    const hls = provider.instance as unknown as SwapHls
+    const urls = piecesFrom(hls, at)
+    const held = urls.length > 0 && await holdPieces(hls, urls, AbortSignal.timeout(20_000))
+    remaking.current = false
+    if (playerRef.current !== p || provider.instance as unknown !== hls) return
+    swapped.current = { when: performance.now(), at }
+    if (held && p.paused && Math.abs(p.currentTime - at) < 0.1) replaceHere(hls)
+    else refetchAhead(p)
+  }
+  // Has the server told at once, not at the next of its rounds.
+  const tellNow = useRef<{ frames?: () => void; voices?: () => void }>({})
   useEffect(() => {
     if (!drawing) {
       setBrowserAiShown(false)
@@ -302,7 +328,7 @@ export default function VideoPane({
       const p = playerRef.current
       if (!p || !p.state.canPlay) return
       const at = p.currentTime
-      const { swap, ready, shown } = await mediaPlayhead(playUrl, at)
+      const { swap, ready, shown, remade: whole } = await mediaPlayhead(playUrl, at, stopped(p))
       if (!live) return
       setBrowserAiShown(shown)
       if (!p.state.seeking && Math.abs(p.currentTime - at) < 3) {
@@ -314,8 +340,10 @@ export default function VideoPane({
       }
       made.current.frames = ready
       readMade()
-      if (swap) swapNow(p, at)
+      if (whole && p.paused) void remake(p, at, 'frames')
+      else if (swap && !remaking.current) swapNow(p, at)
     }
+    tellNow.current.frames = () => { void tell() }
     // Each second: LIVE follows within one of a segment's start.
     const timer = window.setInterval(() => { void tell() }, 1000)
     return () => { live = false; window.clearInterval(timer) }
@@ -324,7 +352,7 @@ export default function VideoPane({
   // The AI voices: said every couple of seconds where it plays, which keeps the
   // server working past there; it answers how far it is, when to fetch again
   // what was sent without them, and the lines of the AI subtitles, which go in
-  // a track of their own beside the video's.
+  // a track of their own beside the video's. So do those of a dub that is late.
   const asked = readAsk(ai)
   const voicing = encoded && Boolean(asked.dub || asked.balance)
   const voicesUrl = encoded ? playUrl : displaySource?.url ?? ''
@@ -337,7 +365,7 @@ export default function VideoPane({
     made.current.voices = Infinity
     if (!voicesUrl) return
     const p = playerRef.current
-    const { subs } = readAsk(ai)
+    const { dub, subs } = readAsk(ai)
     const track = subs && p ? new TextTrack({
       id: AI_TRACK, kind: 'subtitles', language: subs === 'src' ? '' : subs,
       label: `${subs === 'src' ? 'As spoken' : LANGUAGE[subs]} (AI)`,
@@ -346,6 +374,8 @@ export default function VideoPane({
       p!.textTracks.add(track)
       track.setMode('showing')
     }
+    const showLate = voicing && dub && !subs
+      ? lateLines(dub, `${LANGUAGE[dub]} (until the voices are ready)`) : null
     const held = new Set<string>()
     let live = true
     let have = ''
@@ -366,7 +396,7 @@ export default function VideoPane({
     const tell = async () => {
       const p = playerRef.current
       const at = p?.currentTime ?? 0
-      const state = await voicesState({ url: voicesUrl, position: at, ask: ai, playing: !(p?.paused ?? true), captions, have })
+      const state = await voicesState({ url: voicesUrl, position: at, ask: ai, playing: p ? !stopped(p) : false, captions, have })
       if (!live) return
       if (state) setVoicesState(giveBack ? { ...state, plain: true } : state)
       // A live stream makes none until it is played with them.
@@ -375,7 +405,8 @@ export default function VideoPane({
       if (p && state && 'until' in state) {
         made.current.voices = voicing ? Math.max(0, (state.until ?? 0) - at) : Infinity
         if (voicing) readMade()
-        if (voicing && state.swap) swapNow(p, at)
+        if (voicing && state.remade && p.paused) void remake(p, at, 'voices')
+        else if (voicing && state.swap && !remaking.current) swapNow(p, at)
       }
       if (track && state?.lines) {
         have = state.lines_at ?? ''
@@ -383,14 +414,18 @@ export default function VideoPane({
           const id = `${a} ${text}`
           if (held.has(id)) continue
           held.add(id)
-          track.addCue(new VTTCue(a, b, text))
+          addLine(track, { a, b, text })
         }
       }
+      if (p && track) fillNative(p, track)
+      if (p?.state.started) showLate?.(p, state?.speech ?? [])
       // Nothing asked, or nothing that can be: once is enough to know what may be.
       // Each second until the voices are on: they show from the next segment.
       const late = voicing && state && 'until' in state && state.starts !== 0
-      if (ai && (!state || 'until' in state || state.setup)) timer = window.setTimeout(() => { void tell() }, late ? 1000 : 2000)
+      window.clearTimeout(timer)
+      if (ai && (!state || 'until' in state || state.setup)) timer = window.setTimeout(() => { void tell() }, late || p?.paused ? 1000 : 2000)
     }
+    tellNow.current.voices = () => { window.clearTimeout(timer); void tell() }
     void tell()
     return () => {
       live = false
@@ -398,6 +433,7 @@ export default function VideoPane({
       window.clearTimeout(timer)
       setVoicesState(null)
       if (track) p!.textTracks.remove(track)
+      if (p) showLate?.(p, [])
     }
   }, [ai, voicing, voicesUrl, displaySource, giveBack])
 
@@ -639,6 +675,7 @@ export default function VideoPane({
   function handleCanPlay() {
     const p = playerRef.current
     if (!p) return
+    if (p.paused) pausedAt.current = performance.now()
     // Restore persisted preferences on every (re)loaded source.
     const prefs = loadPlayerPrefs()
     p.volume = prefs.volume
@@ -713,7 +750,9 @@ export default function VideoPane({
           // tracks' own `mode-change` also fires as a source's are removed,
           // which would be remembered as captions turned off.
           onMediaTextTrackChangeRequest={({ index, mode }) => {
-            const picked = mode === 'showing' ? playerRef.current?.textTracks[index] : null
+            const asked = playerRef.current?.textTracks[index]
+            if ((asked?.id as string) === LATE_TRACK) return
+            const picked = mode === 'showing' ? asked : null
             if (isAi(picked)) return
             // Another picked in the player's own menu, or none: not the AI ones any more.
             if (readAsk(ai).subs) pickVoices(ep, { subs: '' })
@@ -724,8 +763,14 @@ export default function VideoPane({
           onSourceChange={() => dropStreamCaptions(playerRef.current?.textTracks)}
           onProviderChange={provider => {
             if (isHLSProvider(provider)) {
+              // Here already, not fetched from a CDN: a browser that plays HLS
+              // itself (Chromium does) would start first, and vidstack then
+              // never shows its controls, its captions or the qualities.
+              provider.library = Hls
               provider.config = {
                 ...provider.config,
+                // Without it, the bundled hls.js unpacks the video on the page's own thread.
+                workerPath: hlsWorker,
                 ...readAheadLimits(readAheadRef.current),
                 // hls.js otherwise starts on the manifest's first (best) rendition
                 // even in Auto; -1 starts from its bandwidth estimate and climbs.
@@ -762,8 +807,15 @@ export default function VideoPane({
           keyTarget="document"
           onQualitiesChange={handleQualitiesChange}
           onCanPlay={handleCanPlay}
-          onPlay={() => { playedKey.current = epKey; setStill(false); setPaused(false) }}
-          onPause={() => setPaused(true)}
+          onPlay={() => {
+            playedKey.current = epKey
+            setStill(false)
+            setPaused(false)
+            pausedAt.current = null
+            if (drawing) tellNow.current.frames?.()
+            if (ai) tellNow.current.voices?.()
+          }}
+          onPause={() => { setPaused(true); pausedAt.current = performance.now() }}
           onSeeking={() => setLight(was => (was.on ? { on: false, jumped: true, behind: false } : was))}
           onTimeUpdate={handleTimeUpdate}
           onVolumeChange={() => {

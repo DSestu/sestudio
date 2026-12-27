@@ -14,10 +14,12 @@ export const Icon = ({ name, className = 'size-5' }: { name: keyof typeof PATHS;
 )
 
 /** An icon alone, 44 px, with its name said and shown. */
-export const IconButton = ({ name, label, onClick, className = '' }: {
+export const IconButton = ({ name, label, keys, onClick, className = '' }: {
   name: keyof typeof PATHS; label: string; onClick: () => void; className?: string
+  /** The key that does the same, as it is written on it. */
+  keys?: string
 }) => (
-  <button type="button" aria-label={label} title={label} onClick={onClick} className={`grid size-11 shrink-0 place-items-center rounded-xl hover:bg-white/8 ${className}`}>
+  <button type="button" aria-label={label} title={keys ? `${label} (${keys})` : label} onClick={onClick} className={`grid size-11 shrink-0 place-items-center rounded-xl hover:bg-white/8 ${className}`}>
     <Icon name={name} />
   </button>
 )

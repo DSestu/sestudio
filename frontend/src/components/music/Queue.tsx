@@ -2,6 +2,8 @@ import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { metaLine, useSummary } from '../../musicMeta'
 import { useTheory } from '../../musicTheory'
 import { getQueue, queueActions, type QueueItem, type QueueState, type TrackInfo } from '../../musicQueue'
+import { EASE } from '../../motion'
+import TabPill from '../TabPill'
 import { removeItem } from './adding'
 import { useAutopilot } from './autopilot'
 import JoinChip from './crates/JoinChip'
@@ -23,7 +25,6 @@ import { ComingUp, GapBox, GapMark, GapRail } from './QueueGap'
 import { useQueueGaps, type Gap } from './queueGaps'
 import { BlendMark } from './BlendMark'
 
-const EASE = 'cubic-bezier(.2,.7,.2,1)'
 /** More changes than this at once (a replaced queue, a playlist) just appear. */
 const MAX_ANIMATED = 3
 // The rendered window: rows past the view on each side, its edges moved in steps so a scroll re-renders rarely.
@@ -316,11 +317,12 @@ export default function Queue({ q, info, adding, onAdd, expanded, onPin, library
       {library && editable && <ComingUp q={q} info={info} rough={gaps.rough} onFix={at => { if (adding) onAdd(); onAim!(at) }} />}
       <header className="relative flex items-center gap-2 px-3 pt-3 pb-2 text-[13px] font-semibold max-md:pt-0">
         {library ? (
-          <div role="tablist" className="flex flex-1 gap-0.5 rounded-xl bg-white/7 p-[3px] data-[over=1]:ring-2 data-[over=1]:ring-primary">
-            <button role="tab" aria-selected={!adding} className="h-9 flex-1 rounded-[9px] text-[13px] font-semibold aria-selected:bg-primary/22 aria-selected:text-primary text-base-content/65" onClick={() => { if (adding) onAdd() }}>
+          <div role="tablist" className="relative flex flex-1 gap-0.5 rounded-xl bg-white/7 p-[3px] data-[over=1]:ring-2 data-[over=1]:ring-primary">
+            <TabPill at={adding ? 1 : 0} of={2} className="rounded-[9px] bg-primary/22 [--gap:2px]" />
+            <button role="tab" aria-selected={!adding} className="relative h-9 flex-1 rounded-[9px] text-[13px] font-semibold aria-selected:text-primary text-base-content/65" onClick={() => { if (adding) onAdd() }}>
               Queue · {left.length}
             </button>
-            <button role="tab" aria-selected={adding} data-droptab className="h-9 flex-1 rounded-[9px] text-[13px] font-semibold aria-selected:bg-primary/22 aria-selected:text-primary text-base-content/65" onClick={() => { if (!adding) onAdd() }}>
+            <button role="tab" aria-selected={adding} data-droptab className="relative h-9 flex-1 rounded-[9px] text-[13px] font-semibold aria-selected:text-primary text-base-content/65" onClick={() => { if (!adding) onAdd() }}>
               Library
             </button>
           </div>

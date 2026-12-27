@@ -1353,13 +1353,16 @@ export default function WatchView({
     setSourcesOpen(o => !o)
   }
 
-  // The start of the line: the episode (or the title), then the switch.
+  // The start of the line: the episode (or the title), then the switch. On a
+  // phone each fills a row, so Download sits beside the title, playing or not:
+  // before playing it would have a row to itself.
   const lineLead = (
     <div className="order-first basis-full lg:basis-auto lg:flex-1 min-w-0 flex flex-wrap lg:flex-nowrap items-center gap-x-3 gap-y-2.5">
-      <h3 className="basis-full lg:basis-auto min-w-0 truncate font-semibold tracking-tight text-base lg:text-lg">
+      <h3 className="flex-1 lg:flex-initial min-w-0 truncate font-semibold tracking-tight text-base lg:text-lg">
         {episodeLabel}
       </h3>
-      <div className="relative flex-1 lg:flex-initial min-w-0 lg:min-w-min" ref={pillBox}>
+      {!wide && downloadButton()}
+      <div className="relative basis-full lg:basis-auto lg:flex-initial min-w-0 lg:min-w-min" ref={pillBox}>
         <WhereSwitch
           onDisk={onDisk}
           disk={diskSide}
@@ -1645,12 +1648,12 @@ export default function WatchView({
                     </svg>
                     Playback
                   </button>
-                  {downloadButton()}
+                  {wide && downloadButton()}
                 </OutputSwitcher>
               ) : (
-                <div className="flex items-center gap-2 flex-wrap">
+                <div className="flex items-center gap-2">
                   {lineLead}
-                  {downloadButton('ml-auto')}
+                  {wide && downloadButton('ml-auto')}
                 </div>
               )}
 

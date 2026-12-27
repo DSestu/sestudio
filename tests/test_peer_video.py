@@ -3,16 +3,12 @@ HTTP server shares its video, and the same app reads it back as a storage."""
 
 from __future__ import annotations
 
-import socket
-import threading
-import time
-
 import pytest
-import uvicorn
 from fastapi.testclient import TestClient
 
 from sestudio import downloaded, library, storage
 from sestudio.web.app import create_app
+from tests.conftest import serving, wait_for
 
 REL = "My Show/Season 01/VF/S01E01 - Pilot.mp4"
 
@@ -32,30 +28,18 @@ def peer(tmp_path, monkeypatch):
     app = create_app()
     c = TestClient(app)
     c.put("/api/settings", json={"output_root": str(out)})
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-    server = uvicorn.Server(
-        uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error")
-    )
-    threading.Thread(target=server.run, daemon=True).start()
-    for _ in range(100):
-        if server.started:
-            break
-        time.sleep(0.05)
-    token = c.post("/api/music/share-tokens", json={"label": "me"}).json()["token"]
-    yield c, f"http://127.0.0.1:{port}", token
-    server.should_exit = True
+    with serving(app) as url:
+        token = c.post("/api/music/share-tokens", json={"label": "me"}).json()["token"]
+        yield c, url, token
     library.reset_connection()
 
 
 def _wait_listed(c, rid):
-    for _ in range(100):
-        titles = c.get("/api/downloaded").json()
-        if any(rid in t["storages"] for t in titles):
-            return titles
-        time.sleep(0.05)
-    raise AssertionError("the other server's films never showed")
+    def titles():
+        found = c.get("/api/downloaded").json()
+        return found if any(rid in t["storages"] for t in found) else None
+
+    return wait_for(titles)
 
 
 def test_the_share_needs_a_token(peer):

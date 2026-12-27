@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { EASE } from '../../motion'
 import { Term } from './Term'
 import type { MusicTrack } from '../../musicLibrary'
 import { useLibraryPool } from './libraryPool'
@@ -516,7 +517,7 @@ export default function Crate({ q, aim, aimTitle, onClose }: { q: QueueState; ai
     const el = document.querySelector<HTMLElement>('[data-addp]')
     el?.animate(
       [{ opacity: 0, transform: 'translateY(24px)' }, { opacity: 1, transform: 'none' }],
-      { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' },
+      { duration: 260, easing: EASE },
     )
   }, [short])
   // A phone on its side has no room for the list: Fits next is only in the other layouts.

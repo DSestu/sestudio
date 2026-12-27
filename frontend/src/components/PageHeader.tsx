@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { GLASS_BUTTON, pageHeaderMounted, useBell, useDeskSlots } from '../pageHeader'
 import { AWAY, useBarsHidden } from '../barsHidden'
 import LockButton from './private/LockButton'
+import TabPill from './TabPill'
 import { useDiscoverTall } from '../discoverMenu'
 import { useActiveServer } from '../servers'
 
@@ -49,11 +50,12 @@ export function ActivityBell({ dot = false }: { dot?: boolean }) {
  * The floating glass card itself, phones only. Publishes its height as
  * --top-card-h so the page below starts clear of it.
  */
-export function TopCard({ children, inPage = false }: {
+export function TopCard({ children, inPage = false, inert }: {
   children: ReactNode
   /** Leaves and comes back with the page's own scrolling, as on the player page,
    *  which pins its video there: neither over the video nor leaving a hole above it. */
   inPage?: boolean
+  inert?: boolean
 }) {
   const card = useRef<HTMLElement>(null)
   const hidden = useBarsHidden()
@@ -72,6 +74,7 @@ export function TopCard({ children, inPage = false }: {
   return (
     <header
       ref={card}
+      inert={inert}
       className={`md:hidden ${inPage ? 'absolute' : 'fixed'} inset-x-3 top-[calc(0.625rem+env(safe-area-inset-top))] z-40 glass rounded-2xl pl-5 pr-2.5 py-2.5 transition-[translate,opacity] ${AWAY(away, "-translate-y-[calc(100%+1.5rem)]")}`}
     >
       {children}
@@ -138,6 +141,8 @@ interface Props<T extends string> {
   tabs?: HeaderTab<T>[]
   tab?: T
   onTab?: (id: T) => void
+  /** For useSwipeTabs, whose finger moves the tabs' pill. */
+  pillRef?: React.Ref<HTMLElement>
   /** Let the phone card scroll off with the page (a page that pins its own content). */
   inPage?: boolean
   /** Let a long title take two lines instead of ending in an ellipsis. */
@@ -151,7 +156,7 @@ interface Props<T extends string> {
   bellDot?: boolean
 }
 
-export default function PageHeader<T extends string>({ title, status, onBack, menu, actions, action, tabs, tab, onTab, inPage, wrapTitle, scope, as, bellDot }: Props<T>) {
+export default function PageHeader<T extends string>({ title, status, onBack, menu, actions, action, tabs, tab, onTab, pillRef, inPage, wrapTitle, scope, as, bellDot }: Props<T>) {
   useEffect(() => { pageHeaderMounted(1); return () => pageHeaderMounted(-1) }, [])
   const desk = useDeskSlots()
   const back = onBack && (
@@ -162,7 +167,7 @@ export default function PageHeader<T extends string>({ title, status, onBack, me
     </button>
   )
   const plus = <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true"><path strokeLinecap="round" d="M12 5v14M5 12h14" /></svg>
-  const segmented = tabs && onTab && <Segmented tabs={tabs} tab={tab} onTab={onTab} />
+  const segmented = tabs && onTab && <Segmented tabs={tabs} tab={tab} onTab={onTab} pillRef={pillRef} />
   return (
     <>
       <TopCard inPage={inPage}>
@@ -238,7 +243,7 @@ export function Segmented<T extends string>({ tabs, tab, onTab, pillRef }: {
   tab?: T
   onTab: (id: T) => void
   /** For SwipeTabs, whose pill moves with the finger. */
-  pillRef?: React.Ref<HTMLSpanElement>
+  pillRef?: React.Ref<HTMLElement>
 }) {
   const index = Math.max(0, tabs.findIndex(t => t.id === tab))
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
@@ -258,12 +263,7 @@ export function Segmented<T extends string>({ tabs, tab, onTab, pillRef }: {
       className="relative grid rounded-xl bg-black/22 p-0.75"
       style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
     >
-      <span
-        ref={pillRef}
-        aria-hidden="true"
-        className="absolute inset-y-0.75 left-0.75 rounded-[9px] bg-primary/24 transition-transform duration-[180ms] ease-smooth motion-reduce:transition-none"
-        style={{ width: `calc((100% - 0.375rem) / ${tabs.length})`, transform: `translateX(${index * 100}%)` }}
-      />
+      <TabPill ref={pillRef} at={index} of={tabs.length} />
       {tabs.map((t, i) => (
         <button
           key={t.id}

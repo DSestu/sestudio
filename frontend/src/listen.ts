@@ -1,5 +1,5 @@
 import { folderPageUrl, type DownloadedFile, type DownloadedTitle, type RibbonFile, type Said, type Span, type VoicesState } from './api'
-import { LANGUAGE, voicesPhase, writeAsk, type Dub, type VoicesAsk } from './aiVoices'
+import { LANGUAGE, voicesPhase, voicesSay, whatOf, writeAsk, type Dub, type VoicesAsk, type VoicesPhase } from './aiVoices'
 import { clock, segments } from './browsePath'
 import { fileKey, type WatchEntry, type WatchingItem } from './watchState'
 
@@ -12,6 +12,8 @@ export const LISTEN_SOURCE = 'listen'
 export const SILENCE = 5
 /** Seconds the arrows move by where no line is known. */
 export const STEP = 15
+/** And those the keys to the left and right do, here and on the seek bar. */
+export const NUDGE = 5
 /** Voices with a colour of their own; the others share the one after them. */
 export const VOICES = 6
 /** Points of a ribbon, along the whole of a file: the server's `POINTS`. */
@@ -74,6 +76,31 @@ export function pageAsk(choice: Choice, language: string | null, can: Can | null
   return { dub, balance: can?.balance ? choice.balance : 0, subs: dub ? '' : choice.both ? other : 'src' }
 }
 
+/** What is heard of a line, and what is read beside it: a dub that is asked for
+ *  and not in what plays leaves the original. *dubbed*: see `dubbedOf`. */
+export function tonguesOf({ choice, language, dubbed }: { choice: Choice; language: string | null; dubbed: Dubbed | null }, line: Said): { hear: Tongue; other: Tongue } {
+  const asked = tongues(choice, language)
+  return asked.hear === 'src' || !dubbed || dubbed.get(line.a) ? asked : { hear: 'src', other: asked.hear }
+}
+
+/** By the second each line starts at: whether the dub says it, or did. */
+export type Dubbed = ReadonlyMap<number, boolean>
+/** Which of *lines* are heard dubbed, as the server tells at *at*. What it no
+ *  longer speaks of stays as it *was*. */
+export function dubbedOf(lines: Said[], dub: '' | Dub, state: VoicesState, at: number, was: Dubbed): Dubbed {
+  const out = new Map<number, boolean>()
+  if (dub) {
+    const phase = voicesPhase({ dub, balance: 0, subs: '' }, state, at)
+    const plays = phase === 'on' || phase === 'done'
+    const from = plays ? at : phase === 'wait' ? at + state.starts! : Infinity
+    for (const { a } of lines) {
+      const told = state.speech?.find(p => Math.abs(p.a - a) < 0.06)
+      out.set(a, told?.dub ? !told.late : a > at ? a >= from - 0.05 : !told && (was.get(a) ?? plays))
+    }
+  }
+  return out.size === was.size && [...out].every(([a, on]) => was.get(a) === on) ? was : out
+}
+
 /** The line being said at *t*, or the last one said while nobody speaks; -1 before any. */
 export const lineAt = (lines: Said[], t: number): number => lines.findLastIndex(l => l.a <= t + 0.05)
 
@@ -103,11 +130,12 @@ export function againFrom(lines: Said[], read: Span[], t: number): number {
 }
 
 export type Row =
-  | { kind: 'line'; a: number; b: number; line: Said }
+  | { kind: 'line'; a: number; b: number; line: Said; hear: Tongue; other: Tongue }
   | { kind: 'silence' | 'unread'; a: number; b: number }
 
-/** The lines, with the silences between them and the parts not read yet. */
-export function rowsOf(lines: Said[], read: Span[], duration: number): Row[] {
+/** The lines, with the silences between them and the parts not read yet. *of*:
+ *  what is heard of a line, and read beside it. */
+export function rowsOf(lines: Said[], read: Span[], duration: number, of: (line: Said) => { hear: Tongue; other: Tongue }): Row[] {
   const rows: Row[] = []
   const between = (a: number, b: number) => {
     if (b - a < SILENCE) return
@@ -117,7 +145,7 @@ export function rowsOf(lines: Said[], read: Span[], duration: number): Row[] {
   let end = 0
   for (const line of lines) {
     between(end, line.a)
-    rows.push({ kind: 'line', a: line.a, b: line.b, line })
+    rows.push({ kind: 'line', a: line.a, b: line.b, line, ...of(line) })
     end = Math.max(end, line.b)
   }
   if (duration) between(end, duration)
@@ -166,21 +194,48 @@ export function shownOf({ state, lines, read, duration }: {
   return read.length && (state.done || heardIn(read, 0, duration || Infinity) > 0) ? 'silent' : 'first'
 }
 
-/** How far the words or the voices are, in one line. */
+/** *state* a little later: heard *moved* seconds ago, at *speed*. Its wait is
+ *  counted down between two answers, and only the server ends it. */
+export const sooner = (state: VoicesState, moved: number, speed: number): VoicesState =>
+  state.starts == null || state.starts <= 1 ? state
+    // Further than two answers apart, it is another place.
+    : { ...state, starts: Math.max(1.01, (state.starts - (moved > 0 && moved < 8 ? moved : 0)) / speed) }
+
+export interface AiSay {
+  /** `next`: made, but the line being said went out without. */
+  kind: VoicesPhase | 'next'
+  tone: 'ai' | 'made' | 'warn'
+  title: string
+  line: string
+  /** What the one button does. */
+  fix: 'slower' | 'retry' | null
+}
+/** What the page says of the voices AI makes, null while none are asked for
+ *  (docs/SPEC-listen-ai-state.md). *heard*: whether they say the line at *at*. */
+export function aiSay({ choice, language, screen }: { choice: Choice; language: string | null; screen: unknown }, state: VoicesState | null, at: number, heard: boolean): AiSay | null {
+  const ask = { ...pageAsk(choice, language, state), subs: '' as const }
+  const kind = voicesPhase(ask, state, at)
+  if (!state || kind === 'none' || kind === 'refused') return null
+  const said = voicesSay(ask, state, at)
+  if (kind === 'broken' || kind === 'error') return { kind, tone: 'warn', title: said!.title, line: 'You hear the original.', fix: 'retry' }
+  if (said) return { kind, tone: said.tone, title: said.title, line: said.line, fix: kind === 'behind' && choice.speed > 1 && !screen ? 'slower' : null }
+  if (ask.dub && !heard) return { kind: 'next', tone: 'ai', title: `${whatOf(ask)} from the next line`, line: 'Original voices until then.', fix: null }
+  const ahead = Math.round(state.until! - at)
+  return { kind, tone: 'made', title: whatOf(ask), line: kind === 'done' ? 'Ready to the end.' : ahead < 100 ? `Made ${ahead} s ahead.` : `Made up to ${clock(state.until!)}.`, fix: null }
+}
+
+/** How far the words are, in one line. */
 export function readyLine(choice: Choice, language: string | null, state: VoicesState | null, at: number): string {
-  if (!state || (!state.dub && !state.subtitles && !state.balance)) return ''
-  const ask = pageAsk(choice, language, state)
-  const heard = ask.dub !== '' || ask.balance !== 0
-  const what = ask.dub ? LANGUAGE[ask.dub] : ask.balance ? 'The balance' : ''
-  switch (voicesPhase(ask, state, at)) {
+  if (!state || (!state.dub && !state.subtitles)) return ''
+  switch (voicesPhase(pageAsk(choice, language, state), state, at)) {
     case 'broken': return 'AI voices could not be installed'
     case 'setup': return `AI voices are being installed${state.setup!.progress != null ? `, ${Math.round(state.setup!.progress * 100)}%` : ''}`
-    case 'error': return `${heard ? `${what} stopped` : 'Reading stopped'}: the original plays`
-    case 'done': return heard ? `${what} ready to the end` : 'Read to the end'
-    case 'coming': return heard ? `${what} is on its way` : 'The words are on their way'
-    case 'wait': return `${heard ? what : 'The words'} in about ${Math.ceil(state.starts!)} s`
-    case 'behind': return heard ? `${what} fell behind: the original plays until it is ready` : 'The words fell behind'
-    case 'on': return `${heard ? `${what} ready` : 'Read'} up to ${clock(state.until!)}`
+    case 'error': return 'Reading stopped: the original plays'
+    case 'done': return 'Read to the end'
+    case 'coming': return 'The words are on their way'
+    case 'wait': return `The words in about ${Math.ceil(state.starts!)} s`
+    case 'behind': return 'The words fell behind'
+    case 'on': return `Read up to ${clock(state.until!)}`
     default: return ''
   }
 }

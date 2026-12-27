@@ -4,7 +4,9 @@ import { useStorages } from '../../storageChoice'
 import Nearby from './Nearby'
 import { fmtSize } from '../../downloadedLibrary'
 import FolderPicker from '../music/crates/FolderPicker'
+import { Segmented } from '../PageHeader'
 import ResponsiveModal from '../ResponsiveModal'
+import { FORM_PAGE, useSwipeTabs } from '../useSwipeTabs'
 
 const KINDS = [
   { id: 'folder', label: 'Folder' },
@@ -178,27 +180,14 @@ export default function AddStorage({ onClose, onAdded, initial, priv }: {
   }
 
   const field = 'input input-bordered w-full'
-  return (
-    <ResponsiveModal onClose={onClose} boxClassName="sm:max-w-xl">
-      <h3 className="font-semibold text-lg">{priv ? 'Add a private storage' : 'Add a storage'}</h3>
-      <div role="tablist" className="tabs tabs-box my-3 flex-nowrap overflow-x-auto">
-        {KINDS.filter(k => !priv || k.id === 'folder' || k.id === 'server').map(k => (
-          <button
-            key={k.id}
-            role="tab"
-            aria-selected={kind === k.id}
-            onClick={() => { setKind(k.id); setThrough(''); setMedia(null) }}
-            // The row scrolls on a phone: the open tab stays in sight.
-            ref={el => { if (el && kind === k.id) el.scrollIntoView({ inline: 'nearest', block: 'nearest' }) }}
-            className={`tab flex-1 whitespace-nowrap ${kind === k.id ? 'tab-active' : ''}`}
-          >
-            {k.label}
-          </button>
-        ))}
-      </div>
-      {/* Nearby has no submit: Enter in one of its fields must not add anything. */}
-      <form onSubmit={e => { e.preventDefault(); if (kind !== 'nearby' && ready && !busy) void submit() }} className="flex flex-col gap-3">
-        {kind === 'folder' && (
+  const kinds = KINDS.filter(k => !priv || k.id === 'folder' || k.id === 'server')
+  const turn = (id: Kind) => { setKind(id); setThrough(''); setMedia(null) }
+  const { pager, pick, pill } = useSwipeTabs<Kind>({
+    tabs: kinds, tab: kind, keep: false, className: FORM_PAGE,
+    onTab: turn,
+    page: id => (
+      <div className="flex flex-col gap-3">
+        {id === 'folder' && (
           <>
             <p className="text-sm text-base-content/60">
               Any folder this server can open: a disk, a network share, an rclone mount.
@@ -259,7 +248,7 @@ export default function AddStorage({ onClose, onAdded, initial, priv }: {
             </p>
           </>
         )}
-        {kind === 'server' && media && (
+        {id === 'server' && media && (
           <>
             <div className="flex items-start gap-2.5 rounded-box bg-base-200 px-3 py-2.5 text-sm">
               <svg className="w-4 h-4 mt-0.5 shrink-0 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 5h18v12H3zM10 9l4 2-4 2zM8 21h8" /></svg>
@@ -278,7 +267,7 @@ export default function AddStorage({ onClose, onAdded, initial, priv }: {
             </label>
           </>
         )}
-        {kind === 'server' && through && !media && (() => {
+        {id === 'server' && through && !media && (() => {
           const bridge = bridges.find(b => b.id === through)
           const wifi = bridge?.network?.wifi
           return (
@@ -331,7 +320,7 @@ export default function AddStorage({ onClose, onAdded, initial, priv }: {
             </>
           )
         })()}
-        {kind === 'server' && !through && !media && (
+        {id === 'server' && !through && !media && (
           <>
             <div className="join w-full" role="group" aria-label="Protocol">
               {PROTOCOLS.map(p => (
@@ -410,7 +399,7 @@ export default function AddStorage({ onClose, onAdded, initial, priv }: {
             </fieldset>
           </>
         )}
-        {kind === 'remote_sestudio' && (
+        {id === 'remote_sestudio' && (
           <>
             <p className="text-sm text-base-content/60">Its music, and its films once Video is turned on on its card.</p>
             <label className="block">
@@ -435,7 +424,7 @@ export default function AddStorage({ onClose, onAdded, initial, priv }: {
             </label>
           </>
         )}
-        {kind === 'nearby' && (
+        {id === 'nearby' && (
           <Nearby
             from={from}
             onFrom={setFrom}
@@ -443,13 +432,27 @@ export default function AddStorage({ onClose, onAdded, initial, priv }: {
             onOpen={(row, via) => { setError(''); openFound(row, via) }}
           />
         )}
-        {kind === 'ytmusic_account' && (
+        {id === 'ytmusic_account' && (
           <label className="block">
             <span className="text-sm text-base-content/60">Cookies file of a signed-in YouTube session (optional here)</span>
             <input value={cookies} onChange={e => setCookies(e.target.value)} className={`${field} font-mono`} placeholder="C:\path\to\cookies.txt" />
             <span className="text-xs text-base-content/50">Lists your liked songs. Without the file, it waits for a sign-in; it can be set later in Settings › Music.</span>
           </label>
         )}
+      </div>
+    ),
+  })
+
+  return (
+    <ResponsiveModal onClose={onClose} boxClassName="sm:max-w-xl">
+      <h3 className="font-semibold text-lg">{priv ? 'Add a private storage' : 'Add a storage'}</h3>
+      {/* The row scrolls on a phone: the open tab stays in sight. */}
+      <div ref={el => { el?.querySelector('[aria-selected=true]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }) }} className="my-3 overflow-x-auto rounded-xl no-scrollbar">
+        <div className="w-max min-w-full"><Segmented tabs={kinds} tab={kind} onTab={id => { if (id === kind) turn(id); else pick(id) }} pillRef={pill} /></div>
+      </div>
+      {/* Nearby has no submit: Enter in one of its fields must not add anything. */}
+      <form onSubmit={e => { e.preventDefault(); if (kind !== 'nearby' && ready && !busy) void submit() }} className="flex flex-col gap-3">
+        {pager}
         {browsable && (
           <div>
             <label className="flex items-center gap-2 text-sm">

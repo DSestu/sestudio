@@ -1,4 +1,5 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { EASE } from '../../motion'
 import { getQueue, type QueueItem, type QueueState, type TrackInfo } from '../../musicQueue'
 import { useSummaries, useSummary } from '../../musicMeta'
 import type { MusicTrack } from '../../musicLibrary'
@@ -93,7 +94,7 @@ export function GapBox({ q, at, gap, info, onClose, onMore, onKeep }: {
     const box = el.current
     if (!box) return
     const h = box.offsetHeight
-    box.animate([{ height: '0px', opacity: 0 }, { height: `${h}px`, opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' })
+    box.animate([{ height: '0px', opacity: 0 }, { height: `${h}px`, opacity: 1 }], { duration: 240, easing: EASE })
   }, [])
   const ta = info(a.track_id)?.title ?? 'the track'
   const tb = info(b.track_id)?.title ?? 'the next one'

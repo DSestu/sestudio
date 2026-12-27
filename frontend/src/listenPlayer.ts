@@ -1,12 +1,13 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import {
-  downloadedFileUrl, folderPageUrl, getPreference, heardIn, putPreference, ribbonsOf, shapeOf, voicedUrl, voicesState, withPt,
+  downloadedFileUrl, folderPageUrl, getPreference, heardIn, putPreference, ribbonsOf, runVoicesSetup, shapeOf, voicedUrl, voicesState, withPt,
   type Said, type Span, type VoicesState,
 } from './api'
 import { LANGUAGE, writeAsk, type Dub } from './aiVoices'
 import { folderOf, mediaKey, segments } from './browsePath'
 import {
-  LISTEN_SOURCE, PLAIN, againFrom, choiceKey, inOrder, pageAsk, readChoice, soundAsk, stepFrom, titleOf, tongues, type Choice,
+  LISTEN_SOURCE, PLAIN, SPEEDS, againFrom, aiSay, choiceKey, dubbedOf, inOrder, pageAsk, readChoice, sooner, soundAsk, stepFrom,
+  lineAt, titleOf, tonguesOf, type AiSay, type Choice, type Dubbed,
 } from './listen'
 import { askCast } from './castLock'
 import { startCastQueue } from './castQueue'
@@ -45,13 +46,17 @@ export interface Listening {
   language: string | null
   /** What the server says of its AI voices, null until it did. */
   state: VoicesState | null
+  /** Where it was when the server said so. */
+  asked: number
+  /** Which lines are heard dubbed, null until the server says. */
+  dubbed: Dubbed | null
   choice: Choice
   /** How loud it is all along, for a file nobody speaks in; null until asked. */
   shape: string | null
   /** Why it cannot be played at all. */
   error: string | null
   /** The line being said once in the other language, and whether it is still being made. */
-  aside: { at: number; waiting: boolean } | null
+  aside: { at: number; waiting: boolean; dub: Dub | null } | null
   /** Something else took the sound: its bar is put away. */
   away: boolean
   /** The TV or speaker that plays it instead of this device. */
@@ -101,6 +106,25 @@ function onTv(patch: { playing?: boolean }, at = position()) { place(at); set(pa
 export const position = (): number => {
   if (!now?.screen) return el?.currentTime ?? 0
   return Math.min(there.at + (now.playing ? (performance.now() - there.since) / 1000 : 0), now.duration || Infinity)
+}
+
+/** Seconds of the sound asked for that are here already. */
+function bufferedAhead(): number {
+  if (!now || now.screen || !el || from === '' || from === OWN) return 0
+  const t = el.currentTime
+  for (let i = 0; i < el.buffered.length; i++) if (el.buffered.start(i) <= t + 0.1 && el.buffered.end(i) > t) return el.buffered.end(i) - t
+  return 0
+}
+/** What the pills of the next seconds are drawn from. */
+export const SOUND = { position, bufferedAhead }
+
+/** What the server last said, its wait counted down to *at*. */
+export const stateAt = (l: Listening, at: number): VoicesState | null => l.state && sooner(l.state, at - l.asked, l.screen ? 1 : l.choice.speed)
+
+/** What there is to say at *at* of the voices AI makes of *l*. */
+export function sayOf(l: Listening, at: number): AiSay | null {
+  const line = l.lines[lineAt(l.lines, at)]
+  return aiSay(l, stateAt(l, at), at, !line || tonguesOf(l, line).hear !== 'src')
 }
 
 /** The place, read again a few times a second while it plays. */
@@ -246,21 +270,25 @@ async function ask() {
   window.clearTimeout(poll)
   const at = opened
   if (!now) return
+  const { choice } = now
   // Unseen and paused, nobody waits for its words.
   if (!document.hidden || now.playing) {
     const t = now.aside?.waiting ? now.lines[now.aside.at].a : position()
     const asked = pageAsk(now.choice, now.language, can)
     const found = await voicesState({
       url: downloadedFileUrl(key()), position: t, playing: now.playing, reading: true, have,
-      ask: writeAsk(now.aside?.waiting ? { dub: otherDub(now)!, balance: asked.balance, subs: '' } : asked),
+      ask: writeAsk(now.aside?.waiting ? { dub: now.aside.dub!, balance: asked.balance, subs: '' } : asked),
     })
     if (at !== opened || !now) return
     if (found) {
       const { lines, read, ...state } = found
       can = { dub: found.dub, subtitles: found.subtitles, balance: found.balance }
       if (found.lines_at) have = found.lines_at
-      if (!now.aside?.waiting) set({ state })
       set({ ...(lines && { lines }), ...(read && { read }), ...(found.language && { language: found.language }) })
+      // Not what was said of another choice.
+      if (!now.aside?.waiting && now.choice === choice) {
+        set({ state, asked: t, dubbed: dubbedOf(now.lines, pageAsk(now.choice, now.language, can).dub, state, t, now.dubbed ?? new Map()) })
+      }
       follow()
       // Nothing is switched on: there is nothing more to ask.
       if (!found.dub && !found.subtitles && !found.balance) return
@@ -296,7 +324,7 @@ export async function listenTo(storage: string, path: string, opts: { at?: numbe
   const at = opts.at ?? (done && !done.watched ? done.position : 0)
   now = {
     storage, path, folder, private: opts.private ?? same?.private ?? false, title: titleOf(path), files: same?.files ?? [path],
-    playing: false, duration: done?.duration ?? 0, lines: [], read: [], language: null, state: null, shape: null, error: null, aside: null,
+    playing: false, duration: done?.duration ?? 0, lines: [], read: [], language: null, state: null, asked: at, dubbed: null, shape: null, error: null, aside: null,
     choice: same?.choice ?? PLAIN, away: false, screen,
   }
   // Within the tap that asked for it, or a phone refuses to play.
@@ -326,6 +354,11 @@ export async function listenTo(storage: string, path: string, opts: { at?: numbe
   if (mine()) void ask()
 }
 
+/** The AI voices are tried again, installed first where that is what failed. */
+export function retryVoices() {
+  if (now?.state?.setup?.error) void runVoicesSetup().catch(() => {}).then(retry)
+  else retry()
+}
 /** Asked again after something failed. */
 export function retry() {
   if (!now || !el) return
@@ -342,7 +375,7 @@ export function choose(next: Partial<Choice>, keep = true) {
   const choice = { ...now.choice, ...next }
   if (next.dub) choice.other = next.dub
   refused = null
-  set({ choice })
+  set({ choice, ...(keep && next.dub !== undefined && { dubbed: new Map() }) })
   if (el) { el.playbackRate = choice.speed; el.defaultPlaybackRate = choice.speed }
   if (keep && !now.private) void putPreference(choiceKey(now.storage, now.folder), choice).catch(() => {})
   follow()
@@ -367,6 +400,12 @@ export function seek(t: number) {
   void ask()
 }
 export const step = (by: 1 | -1) => { if (now) seek(stepFrom(now.lines, now.read, position(), by)) }
+export const nudge = (seconds: number) => { if (now) seek(position() + seconds) }
+/** The next speed up or down; a TV plays at its own. */
+export function faster(by: 1 | -1) {
+  const speed = now && !now.screen && SPEEDS[SPEEDS.indexOf(now.choice.speed) + by]
+  if (speed) choose({ speed })
+}
 export const again = () => { if (now) { seek(againFrom(now.lines, now.read, position())); if (now.screen ? !now.playing : el?.paused) goOn() } }
 
 export function next() {
@@ -375,23 +414,20 @@ export function next() {
   if (after) void listenTo(now.storage, after)
 }
 
-/** The language a line can be said in once, null where there is none but the one heard. */
-export function otherDub(l: Listening): Dub | null {
-  const { hear, other } = tongues(l.choice, l.language)
-  return hear === 'src' && other !== 'src' && l.state?.dub ? other : null
-}
-
 /** Say line *i* in the other language, then go on after it in the one heard. */
 export async function sayOnce(i: number) {
   if (!now || !el) return
   const line = now.lines[i]
-  const dub = otherDub(now)
-  if (!line || (!dub && tongues(now.choice, now.language).hear === 'src')) { if (line) seek(line.a); return }
+  if (!line) return
+  const { hear, other } = tonguesOf(now, line)
+  const dub = hear === 'src' && other !== 'src' && now.state?.dub ? other : null
+  // The original is what is heard, and there is no voice for the other.
+  if (!dub && hear === 'src') { seek(line.a); return }
   seek(line.a)
   hold()
   const turn = opened
   const mine = () => turn === opened && now?.aside?.at === i
-  set({ aside: { at: i, waiting: !!dub } })
+  set({ aside: { at: i, waiting: !!dub, dub } })
   if (dub) {
     // Made for it if it is not: the server is asked at that line until it is there.
     const until = Date.now() + ASIDE_S * 1000
@@ -407,7 +443,7 @@ export async function sayOnce(i: number) {
       await new Promise(r => window.setTimeout(r, 400))
       if (!mine()) return
     }
-    set({ aside: { at: i, waiting: false } })
+    set({ aside: { at: i, waiting: false, dub } })
   }
   const a = new Audio(dub ? voicedUrl(key(), writeAsk({ dub, balance: 0, subs: '' })) : downloadedFileUrl(key()))
   once = a
