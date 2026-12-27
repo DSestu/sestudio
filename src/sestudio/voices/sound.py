@@ -47,8 +47,9 @@ TEXT_FIRST = 14.0
 #: Seconds a player is from where it would have played to by now, to have jumped.
 JUMP = 5.0
 #: Seconds made ahead of what plays, and no more: a film left after ten minutes
-#: is not dubbed to its end, and the GPU rests.
-LEAD = 240.0
+#: is not dubbed to its end, and the GPU rests. Under 100, lines are said again
+#: less often until they are right (see ``_tries``).
+LEAD = 120.0
 #: Seconds a player needs to fetch a segment again before it plays.
 SETTLED = 2.0
 #: Seconds past what plays within which a piece is said a segment at a time.
@@ -556,14 +557,29 @@ def want(found: Take, ask: Ask | None, position: float, playing: bool = True) ->
             _thread[0].start()
         _wake.notify()
     if (
-        was is None or was.ask.voice != ask.voice or abs(position - was.now()) > JUMP
+        was is None
+        or was.ask.voice != ask.voice
+        or was.playing != playing
+        or abs(position - was.now()) > JUMP
     ) and _next(found, ask, position, playing=playing) is not None:
-        engine.ENGINE.interrupt(lambda said: _needed(found, ask, position, said))
+        engine.ENGINE.interrupt(
+            lambda said: _needed(found, ask, position, said, playing)
+        )
 
 
-def _needed(found: Take, ask: Ask, position: float, said: dict[str, Any]) -> bool:
+def _segment(position: float) -> float:
+    """Where the segment that plays at *position* starts."""
+    return position - position % hls_encode.HLS_SEGMENT_SECONDS
+
+
+def _needed(
+    found: Take, ask: Ask, position: float, said: dict[str, Any], playing: bool = True
+) -> bool:
     """Whether the lines being *said* are still what a player who jumped to
-    *position* waits for, and in no more tries than there is time for."""
+    *position*, paused or played on waits for, and in no more tries than there
+    is time for."""
+    if not playing:
+        position = _segment(position)
     a = said["at"]
     if (said["media"], said["to"]) != (found.media.key, ask.voice):
         return False
@@ -571,7 +587,7 @@ def _needed(found: Take, ask: Ask, position: float, said: dict[str, Any]) -> boo
         span = next((s for s in found.spans if s.a == a), None)
     return (
         span is not None
-        and position < span.b - hls_encode.HLS_SEGMENT_SECONDS
+        and position < span.b - (hls_encode.HLS_SEGMENT_SECONDS if playing else 0.0)
         and said["tries"] <= _tries(a - position)
         and (a - position < 30 or found.reaches(position, found.made(ask)) > a - 0.01)
     )
@@ -619,7 +635,8 @@ def step(
 
     *tries* is how often a line is said again until it is right; 0 for as many
     as the time before it plays allows, less being heard on the first try. Not
-    *playing*, the player waits there: nothing past it is too late."""
+    *playing*, the player waits there: nothing past it is too late, nor is all of
+    the segment it stopped in, which it fetches again (see ``state``)."""
     if found.recalled and ask.voice and not found.whole(ask.voice):
         # A dub it does not have is made of sounds no longer there.
         found.recalled, found.spans = False, []
@@ -642,6 +659,9 @@ def _next(
     media = found.media
     if media.beside and is_kept(media.beside, ask):
         return None
+    paused = not playing and not media.live and not media.whole
+    if paused:
+        position = _segment(position)
     written = found.reaches(position, lambda s: s.has(ask))
     if ask.voice:
         with found.lock:
@@ -649,6 +669,11 @@ def _next(
                 s for s in found.spans if s.has(ask) and ask.voice not in s.said
                 and s.b > position and s.a < position + lead
             ]  # fmt: skip
+        if paused:
+            # What playback goes on with first; then the segment it stopped in.
+            after = position + hls_encode.HLS_SEGMENT_SECONDS
+            then = after + 2 * hls_encode.HLS_SEGMENT_SECONDS
+            todo.sort(key=lambda s: 1 if s.b <= after else 0 if s.a < then else 2)
         # Its last segment, at least, is to be ready when it plays.
         last = 2.0 if media.live else hls_encode.HLS_SEGMENT_SECONDS
         for span in todo:
@@ -1046,7 +1071,9 @@ def _escaped(path: Path) -> str:
     return _filter_value(str(path).replace("\\", "/"))
 
 
-def state(found: Take, ask: Ask, position: float) -> dict[str, Any]:
+def state(
+    found: Take, ask: Ask, position: float, playing: bool = True
+) -> dict[str, Any]:
     """How far it is, for the player to show and act on."""
     whole, step_ = found.media.duration, hls_encode.HLS_SEGMENT_SECONDS
     ready = found.ready(position, ask)
@@ -1064,6 +1091,14 @@ def state(found: Take, ask: Ask, position: float) -> dict[str, Any]:
             & MISSED.get(found.media.key, set())
         )
     )
+    here = _segment(position)
+    remade = (
+        not playing
+        and int(here // step_) in MISSED.get(found.media.key, set())
+        and (now := found.ready(here, ask)) is not None
+        and now[0] <= here + 0.05
+        and now[1] >= min(here + 3 * step_, whole) - 0.05
+    )
     return {
         #: Seconds until it starts; None while that is not known.
         "starts": None if ready is None else round(ready[0] - position, 1),
@@ -1075,6 +1110,8 @@ def state(found: Take, ask: Ask, position: float) -> dict[str, Any]:
         and ready[1] >= whole - 0.1,
         # A live stream's player has no time to fetch again.
         "swap": swap and not found.media.live,
+        #: Paused, the segment it stopped in is ready too, that was sent without.
+        "remade": remade and not found.media.live,
         "speed": SPEED.get(found.media.key),
         "language": found.language,
         "error": found.failed,

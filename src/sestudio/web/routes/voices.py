@@ -190,7 +190,7 @@ async def voices_state(body: StateRequest, request: Request) -> dict[str, Any]:
             raise HTTPException(status_code=422, detail="AI voices cannot read that")
         take = sound.take(media)
         sound.want(take, ask, body.position, body.playing)
-        state = sound.state(take, ask, body.position)
+        state = sound.state(take, ask, body.position, body.playing)
         #: Other programs hold the graphics card's memory: slower.
         state["crowded"] = engine.ENGINE.crowded
         state["loading"] = engine.ENGINE.loading

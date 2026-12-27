@@ -146,8 +146,8 @@ def test_voices_do_not_wait_for_lines_nobody_needs_yet(take, monkeypatch):
     # The segment playing is too near to be said in time; a third is not awaited.
     assert not take.spans[0].said and take.spans[-1].b < 24
     # Paused, nothing is too late.
-    sound.step(take, Ask("fr"), 0.0, playing=False)
-    assert take.spans[0].said
+    while not take.spans[0].said:
+        assert sound.step(take, Ask("fr"), 0.0, playing=False)
 
 
 def test_what_is_near_is_said_a_segment_at_a_time(take):
@@ -195,6 +195,57 @@ def test_a_jump_stops_what_is_said_unless_it_is_what_is_waited_for(take, monkeyp
         span.said["fr"] = 1
     sound.want(take, ask, 0.0)  # nothing left to make: others may go on
     assert len(asked) == 4
+
+
+def test_paused_the_segment_it_stopped_in_is_made_once_what_follows_is(take):
+    """Playback goes on with what follows, so that is said first; then the one it
+    stopped in, whole, which the player is to fetch again with it."""
+    ask, said = Ask("fr"), []
+    take.media.duration = 120.0
+    take.spans = [sound.Span(a, a + 6.0, True, to=["fr"]) for a in range(0, 60, 6)]
+    sound.MISSED["k"] = {2}
+    while len(said) < 5:
+        # Paused at 16 s, in the segment from 12 to 18 s.
+        span = sound._next(take, ask, 16.0, playing=False)
+        remade = sound.state(take, ask, 16.0, playing=False)["remade"]
+        assert remade is (len(said) >= 3)
+        span.said["fr"] = 1
+        said.append(span.a)
+    assert said == [18.0, 24.0, 12.0, 30.0, 36.0]
+    # Playing, it is too late for that one; and sent with it, there is no need.
+    assert not sound.state(take, ask, 16.0)["remade"]
+    sound.MISSED["k"] = set()
+    assert not sound.state(take, ask, 16.0, playing=False)["remade"]
+
+
+def test_a_pause_and_its_end_stop_what_is_not_waited_for(take, monkeypatch):
+    ask, asked = Ask("fr"), []
+    take.media.duration = 120.0
+    take.spans = [sound.Span(a, a + 6.0, True, to=["fr"]) for a in range(0, 120, 6)]
+    said = {"media": "k", "to": "fr", "at": 72.0, "tries": 2}
+    monkeypatch.setattr(sound, "_run", lambda: None)
+    sound.want(take, ask, 16.0)
+    monkeypatch.setattr(
+        engine.ENGINE, "interrupt", lambda needed: asked.append(needed(said))
+    )
+    sound.want(take, ask, 16.0, playing=False)  # far ahead: what is near first
+    said.update(at=12.0, tries=1)
+    sound.want(take, ask, 16.0, playing=False)  # still paused
+    assert asked == [False]
+    sound.want(take, ask, 16.0)  # plays on: too late for the one it stopped in
+    sound.want(take, ask, 16.0, playing=False)
+    assert asked == [False, False, True]
+
+
+def test_no_more_than_two_minutes_are_made_ahead(take):
+    ask = Ask("fr")
+    take.media.duration = 1200.0
+    take.spans = [
+        sound.Span(a, a + 24.0, True, to=["fr"], said={"fr": 1})
+        for a in range(0, 144, 24)
+    ]
+    assert sound._next(take, ask, 23.0) is None
+    assert sound._next(take, ask, 25.0) == 144.0
 
 
 def test_lines_left_half_way_are_said_later(take, monkeypatch):

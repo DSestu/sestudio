@@ -216,6 +216,8 @@ DRAWN = Builds(1, "hls-ai")
 
 #: The segment of each media its player asked for last.
 ASKED: dict[str, int] = {}
+#: How many segments each media has.
+COUNT: dict[str, int] = {}
 
 #: Seconds a segment that could not be built is not tried again.
 RETRY_AFTER = 10.0
@@ -335,6 +337,22 @@ def to_draw(
     return order
 
 
+def to_draw_paused(
+    playing: int, last: int, made: Iterable[int], drawing: int | None = None
+) -> list[int]:
+    """The segments to draw next, up to *last*, while *playing* is paused: none
+    can be late. The two that follow it first, for playback to go on with; then
+    *playing* itself, which was sent before it could be drawn; then the rest.
+    *drawing*, begun already, is finished first."""
+    have = set(made)
+    after = [*range(playing + 1, last + 1)]
+    order = [k for k in [*after[:2], playing, *after[2:]] if k not in have]
+    if drawing in order:
+        order.remove(drawing)
+        order.insert(0, drawing)
+    return order
+
+
 def sent_ahead(media: str, position: float) -> float:
     """Seconds past *position* the player was sent from here: it asks for one
     segment after another, so all up to the last it asked for."""
@@ -372,6 +390,11 @@ def ai_pieces(media: str, position: float) -> list[dict[str, Any]]:
 
 #: Where each video plays and when that was said: (position, monotonic time).
 PLAYHEAD: dict[str, tuple[float, float]] = {}
+#: The videos paused where their playhead says.
+PAUSED: set[str] = set()
+#: What puts in line the segments of each video to draw next: as its player asks
+#: for one, and while it is paused, when it asks for none.
+PLAN: dict[str, Callable[[], object]] = {}
 #: How long a playhead is believed for: the player says it every few seconds
 #: while it waits for AI frames, and stops once they are on screen.
 PLAYHEAD_FRESH = 5.0
@@ -385,8 +408,10 @@ def playing_segment(media: str) -> int | None:
     return int(found[0] // hls_encode.HLS_SEGMENT_SECONDS)
 
 
-def playhead(media: str, position: float) -> tuple[bool, float, bool]:
-    """Note that *media* plays at *position*.
+def playhead(
+    media: str, position: float, paused: bool = False
+) -> tuple[bool, float, bool]:
+    """Note that *media* plays at *position*, or is *paused* there.
 
     Says whether to swap: the two segments after the one playing are drawn by
     AI, and the player was sent either at the source's rate — it is to fetch
@@ -398,11 +423,17 @@ def playhead(media: str, position: float) -> tuple[bool, float, bool]:
     playing was sent drawn: whether AI frames are on screen.
     """
     PLAYHEAD[media] = (position, time.monotonic())
+    was_paused = media in PAUSED
+    (PAUSED.add if paused else PAUSED.discard)(media)
     index = int(position // hls_encode.HLS_SEGMENT_SECONDS)
     built = DRAWN.built.get(media)
     if not built:
         return False, 0.0, False
     settings, _, sent = built
+    if (paused or was_paused) and media in PLAN and not RAW.failing(media):
+        # Paused, its player asks for nothing more; and just played on, what was
+        # drawn for the pause alone gives way.
+        PLAN[media]()
     end = index + 1
     while DRAWN.ready(media, settings, end) is not None:
         end += 1
@@ -411,6 +442,20 @@ def playhead(media: str, position: float) -> tuple[bool, float, bool]:
         {index + 1, index + 2} & DRAWN.missed.get(media, set())
     )
     return swap, ready, index in sent
+
+
+def remade(media: str, position: float) -> bool:
+    """Whether the segment *position* is in was sent at the source's rate and is
+    now drawn, and the two after it: paused there, its player is to fetch them
+    all again. Not before those two, or it would play on at the source's rate."""
+    built = DRAWN.built.get(media)
+    if not built:
+        return False
+    index = int(position // hls_encode.HLS_SEGMENT_SECONDS)
+    return index in DRAWN.missed.get(media, set()) and all(
+        k >= COUNT.get(media, 0) or DRAWN.ready(media, built[0], k) is not None
+        for k in range(index, index + 3)
+    )
 
 
 def warm(
@@ -463,10 +508,15 @@ async def serve_segment(
     so playback does not flick between the two each segment when the GPU barely
     keeps up. One that does not draws only what lands in time (see ``to_draw``).
     """
-    ASKED[media] = index
+    ASKED[media], COUNT[media] = index, count
     last = min(count - 1, index + READ_AHEAD)
     # With the sources of what is drawn further ahead.
-    RAW.keep(media, index - 1, max([last, *(j + 1 for j in DRAWN.going(media))]))
+    going = DRAWN.going(media)
+    RAW.keep(
+        media,
+        min([index - 1, *(j - 1 for j in going)]),
+        max([last, *(j + 1 for j in going)]),
+    )
     # Drawn at any rate, from the same segments at the source's: switching
     # between AI rates keeps them.
     plain = (*settings[:-1], 0) if draws else settings
@@ -482,6 +532,7 @@ async def serve_segment(
         raw_build(j)
     if not draws:
         DRAWN.call_off(media)
+        PLAN.pop(media, None)
         return await RAW.wait(media, plain, index, asked)
 
     def drawn_build(j: int) -> Callable[[], Path | None]:
@@ -515,35 +566,43 @@ async def serve_segment(
 
         return build
 
-    DRAWN.mark(media, settings)
-    # From just past what plays, where the player says (see ``playhead``): it
-    # swaps what it buffered at the source's rate for these as they are ready.
-    # Else, or if it has just jumped, from just past what it asked for.
-    playing = playing_segment(media)
-    if playing is not None and playing <= index <= playing + READ_AHEAD + 1:
-        said, at = PLAYHEAD[media]
-        position = said + time.monotonic() - at
-        first = playing + 1
-    else:
-        position = index * hls_encode.HLS_SEGMENT_SECONDS - ASKED_BEFORE
-        first = index + 1
-    speed = draw_speed(media)
-    furthest = index + DRAW_AHEAD
-    if speed is not None and speed < 1:
-        furthest = first + SKIP_AHEAD
-    now = DRAWING.get(media)
-    order = to_draw(
-        position,
-        first,
-        min(count - 1, furthest),
-        count,
-        [j for j in list(DRAWN.built[media][1]) if DRAWN.ready(media, settings, j)],
-        speed,
-        (now[0], time.monotonic() - now[1]) if now else None,
-    )[:READ_AHEAD]
-    DRAWN.reorder(media, order)
-    for j in order:
-        DRAWN.queue(media, settings, j, drawn_build(j))
+    def plan() -> list[int]:
+        """Put in line what to draw next, and say what that is."""
+        # From just past what plays, where the player says (see ``playhead``): it
+        # swaps what it buffered at the source's rate for these as they are ready.
+        # Else, or if it has just jumped, from just past what it asked for.
+        DRAWN.mark(media, settings)
+        playing = playing_segment(media)
+        near = playing is not None and playing <= index <= playing + READ_AHEAD + 1
+        if playing is not None and near:
+            said, at = PLAYHEAD[media]
+            position = said + time.monotonic() - at
+            first = playing + 1
+        else:
+            position = index * hls_encode.HLS_SEGMENT_SECONDS - ASKED_BEFORE
+            first = index + 1
+        speed = draw_speed(media)
+        furthest = index + DRAW_AHEAD
+        if speed is not None and speed < 1:
+            furthest = first + SKIP_AHEAD
+        furthest = min(count - 1, furthest)
+        made = [
+            j for j in list(DRAWN.built[media][1]) if DRAWN.ready(media, settings, j)
+        ]
+        now = DRAWING.get(media)
+        if playing is not None and near and media in PAUSED:
+            order = to_draw_paused(playing, furthest, made, now[0] if now else None)
+        else:
+            drawing = (now[0], time.monotonic() - now[1]) if now else None
+            order = to_draw(position, first, furthest, count, made, speed, drawing)
+        order = order[:READ_AHEAD]
+        DRAWN.reorder(media, order)
+        for j in order:
+            DRAWN.queue(media, settings, j, drawn_build(j))
+        return order
+
+    PLAN[media] = plan
+    order, speed = plan(), draw_speed(media)
     found = DRAWN.ready(media, settings, index)
     sent = DRAWN.built[media][2]
     if found and (

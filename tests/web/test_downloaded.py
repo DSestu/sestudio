@@ -44,6 +44,8 @@ def no_segments_from_other_tests():
         builds.built.clear()
         builds.failed.clear()
     hls.PLAYHEAD.clear()
+    hls.PAUSED.clear()
+    hls.PLAN.clear()
 
 
 def _write(path, body=b"VIDEO"):
@@ -1040,6 +1042,65 @@ def test_ai_frames_are_drawn_from_the_playhead_and_swapped_in_once_ready(tmp_pat
         hls.RAW.built.clear()
         hls.DRAWN.pending.clear()
         hls.DRAWN.built.clear()
+
+
+def test_paused_the_segment_playing_is_drawn_too_once_what_follows_is(tmp_path):
+    """Paused, the player asks for nothing: saying where it is keeps the drawing
+    going, on what follows, then on the segment it stopped in."""
+    import asyncio
+
+    from sestudio.web import hls
+
+    def made(name: str) -> Path:
+        path = tmp_path / name
+        path.write_bytes(b"ts")
+        return path
+
+    drawn: list[int] = []
+
+    def draw(i: int) -> Path:
+        drawn.append(i)
+        return made(f"ai{i}")
+
+    def serve(index: int) -> str:
+        found = asyncio.run(
+            hls.serve_segment(
+                "film", 20, index, (0, 0, 60), True,
+                lambda i: made(f"raw{i}"), draw,
+            )
+        )  # fmt: skip
+        return found.name
+
+    def finish() -> None:
+        while hls.DRAWN.pending:
+            for future, _stop in list(hls.DRAWN.pending.values()):
+                future.result(timeout=10)
+
+    try:
+        assert serve(3) == "raw3"
+        finish()
+        assert drawn == [4, 5, 6]
+        hls.playhead("film", 20.0)
+        assert not hls.remade("film", 20.0)
+        hls.playhead("film", 20.0, paused=True)
+        finish()
+        assert drawn == [4, 5, 6, 3]
+        assert hls.remade("film", 20.0)
+        assert [serve(3), serve(4), serve(5)] == ["ai3", "ai4", "ai5"]
+        assert not hls.remade("film", 20.0)  # sent: not asked again
+        assert hls.playhead("film", 20.0)[2] is True
+        assert "film" not in hls.PAUSED
+    finally:
+        finish()
+
+
+def test_paused_nothing_is_skipped_and_what_is_begun_is_finished():
+    from sestudio.web import hls
+
+    assert hls.to_draw_paused(3, 8, []) == [4, 5, 3, 6, 7, 8]
+    assert hls.to_draw_paused(3, 8, [4, 5], drawing=7) == [7, 3, 6, 8]
+    assert hls.to_draw_paused(3, 8, [4, 5], drawing=9) == [3, 6, 7, 8]
+    assert hls.to_draw_paused(19, 19, []) == [19]  # its last
 
 
 def test_a_gpu_that_keeps_up_draws_in_order():

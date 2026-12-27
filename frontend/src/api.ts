@@ -787,6 +787,8 @@ export interface VoicesState {
   done?: boolean
   /** Fetch again what is buffered: it was sent without them. */
   swap?: boolean
+  /** Paused, the piece it stopped in is ready too, and was sent without. */
+  remade?: boolean
   /** Seconds of video made in a second. */
   speed?: number | null
   /** The language spoken. */
@@ -1020,16 +1022,17 @@ export async function mediaAiShown(url: string, position: number): Promise<boole
 /** Tell the server where *url* plays, so it draws AI frames from just past
  *  there. `swap` when the next ones are ready: fetch them again to show them;
  *  `ready`, seconds drawn past the segment playing, one after another;
- *  `shown`, the segment playing was sent drawn — AI frames on screen. */
+ *  `shown`, the segment playing was sent drawn — AI frames on screen;
+ *  `remade`, *paused* there, that segment is ready too, and was sent without. */
 export async function mediaPlayhead(
-  url: string, position: number,
-): Promise<{ swap: boolean; ready: number; shown: boolean }> {
+  url: string, position: number, paused: boolean,
+): Promise<{ swap: boolean; ready: number; shown: boolean; remade?: boolean }> {
   const none = { swap: false, ready: 0, shown: false }
   try {
     const res = await fetch(`${BASE}/media/playhead`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url, position }),
+      body: JSON.stringify({ url, position, paused }),
     })
     return res.ok ? await res.json() : none
   } catch {
