@@ -1,3 +1,5 @@
+import Hls from 'hls.js'
+import hlsWorker from 'hls.js/dist/hls.worker.js?url'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type VideoHTMLAttributes } from 'react'
 import {
   isHLSProvider, MediaPlayer, MediaProvider, TextTrack, Track, useMediaState, type MediaPlayerInstance, type VideoQuality,
@@ -21,6 +23,7 @@ import { dropStreamCaptions } from '../../streamCaptions'
 import { setBrowserPlayerControls, type BrowserPlayerControls } from '../../browserPlayerControls'
 import { loadPlayerPrefs, savePlayerPrefs } from '../../playerPrefs'
 import { applySubtitleStyle } from '../../subtitleStyle'
+import { addLine, AI_TRACK, fillNative, isAi, LATE_TRACK, lateLines } from '../../aiTrack'
 import { usePiPWindow } from '../../pipSession'
 import { usePrivateUrl } from '../../privateMode'
 import { useActiveServer } from '../../servers'
@@ -109,9 +112,6 @@ function pickQuality(player: MediaPlayerInstance, height: number): void {
  *  falling behind: less than a segment. */
 const BEHIND_S = 6
 type Light = BrowserPlayerControls['light']
-/** The track the AI subtitles go in, apart from the video's own. */
-const AI_TRACK = 'ai-subtitles'
-const isAi = (track: { id: string } | null | undefined) => track?.id === AI_TRACK
 const UNLIT: Light = { on: false, jumped: false, behind: false }
 
 /** Drop what hls.js buffered past the next segment and fetch it again: the
@@ -324,7 +324,7 @@ export default function VideoPane({
   // The AI voices: said every couple of seconds where it plays, which keeps the
   // server working past there; it answers how far it is, when to fetch again
   // what was sent without them, and the lines of the AI subtitles, which go in
-  // a track of their own beside the video's.
+  // a track of their own beside the video's. So do those of a dub that is late.
   const asked = readAsk(ai)
   const voicing = encoded && Boolean(asked.dub || asked.balance)
   const voicesUrl = encoded ? playUrl : displaySource?.url ?? ''
@@ -337,7 +337,7 @@ export default function VideoPane({
     made.current.voices = Infinity
     if (!voicesUrl) return
     const p = playerRef.current
-    const { subs } = readAsk(ai)
+    const { dub, subs } = readAsk(ai)
     const track = subs && p ? new TextTrack({
       id: AI_TRACK, kind: 'subtitles', language: subs === 'src' ? '' : subs,
       label: `${subs === 'src' ? 'As spoken' : LANGUAGE[subs]} (AI)`,
@@ -346,6 +346,8 @@ export default function VideoPane({
       p!.textTracks.add(track)
       track.setMode('showing')
     }
+    const showLate = voicing && dub && !subs
+      ? lateLines(dub, `${LANGUAGE[dub]} (until the voices are ready)`) : null
     const held = new Set<string>()
     let live = true
     let have = ''
@@ -383,9 +385,11 @@ export default function VideoPane({
           const id = `${a} ${text}`
           if (held.has(id)) continue
           held.add(id)
-          track.addCue(new VTTCue(a, b, text))
+          addLine(track, { a, b, text })
         }
       }
+      if (p && track) fillNative(p, track)
+      if (p?.state.started) showLate?.(p, state?.speech ?? [])
       // Nothing asked, or nothing that can be: once is enough to know what may be.
       // Each second until the voices are on: they show from the next segment.
       const late = voicing && state && 'until' in state && state.starts !== 0
@@ -398,6 +402,7 @@ export default function VideoPane({
       window.clearTimeout(timer)
       setVoicesState(null)
       if (track) p!.textTracks.remove(track)
+      if (p) showLate?.(p, [])
     }
   }, [ai, voicing, voicesUrl, displaySource, giveBack])
 
@@ -713,7 +718,9 @@ export default function VideoPane({
           // tracks' own `mode-change` also fires as a source's are removed,
           // which would be remembered as captions turned off.
           onMediaTextTrackChangeRequest={({ index, mode }) => {
-            const picked = mode === 'showing' ? playerRef.current?.textTracks[index] : null
+            const asked = playerRef.current?.textTracks[index]
+            if ((asked?.id as string) === LATE_TRACK) return
+            const picked = mode === 'showing' ? asked : null
             if (isAi(picked)) return
             // Another picked in the player's own menu, or none: not the AI ones any more.
             if (readAsk(ai).subs) pickVoices(ep, { subs: '' })
@@ -724,8 +731,14 @@ export default function VideoPane({
           onSourceChange={() => dropStreamCaptions(playerRef.current?.textTracks)}
           onProviderChange={provider => {
             if (isHLSProvider(provider)) {
+              // Here already, not fetched from a CDN: a browser that plays HLS
+              // itself (Chromium does) would start first, and vidstack then
+              // never shows its controls, its captions or the qualities.
+              provider.library = Hls
               provider.config = {
                 ...provider.config,
+                // Without it, the bundled hls.js unpacks the video on the page's own thread.
+                workerPath: hlsWorker,
                 ...readAheadLimits(readAheadRef.current),
                 // hls.js otherwise starts on the manifest's first (best) rendition
                 // even in Auto; -1 starts from its bandwidth estimate and climbs.

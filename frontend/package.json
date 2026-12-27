@@ -14,6 +14,7 @@
   "dependencies": {
     "@vidstack/react": "^1.15.6",
     "daisyui": "^5.5.19",
+    "hls.js": "^1.7.5",
     "react": "^19.2.6",
     "react-dom": "^19.2.6"
   },

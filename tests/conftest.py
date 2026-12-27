@@ -1,7 +1,12 @@
 import os
 import subprocess
 import sys
+import threading
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 # The suite runs one process per core: a pool of maths threads in each of them only
 # fights the others (100 s instead of 9 for the music tests). Before numpy is imported.
@@ -46,6 +51,34 @@ def load_fixture(name: str) -> str:
 
 
 _encoded: dict[tuple[str, ...], bytes] = {}
+
+
+@contextmanager
+def serving(app: Any) -> Iterator[str]:
+    """*app* on a real port of this machine, until the block ends: its address."""
+    import uvicorn
+
+    server = uvicorn.Server(uvicorn.Config(app, port=0, log_level="error"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    while not server.started:
+        assert thread.is_alive(), "the server did not start"
+        time.sleep(0.02)
+    try:
+        yield f"http://127.0.0.1:{server.servers[0].sockets[0].getsockname()[1]}"
+    finally:
+        server.should_exit = True
+        thread.join(10)
+
+
+def wait_for(check: Callable[[], Any], seconds: float = 60) -> Any:
+    """What *check* answers, once it is something. It is long to wait: a storage
+    found away, as a busy machine can make it, is only asked again after 15 s."""
+    until = time.monotonic() + seconds
+    while not (found := check()):
+        assert time.monotonic() < until, "it never came"
+        time.sleep(0.02)
+    return found
 
 
 def encode(path: Path, *args: str) -> None:

@@ -19,6 +19,7 @@ from sestudio import (
     vault,
 )
 from sestudio.web.app import create_app
+from tests.conftest import serving, wait_for
 
 
 @pytest.fixture()
@@ -191,12 +192,7 @@ def test_sidecar_subtitles_beside_a_file_on_a_server(served):
 
 def test_ffmpeg_reads_a_server_file_through_the_relay(served, monkeypatch, tmp_path):
     """End to end: a real ffprobe, a real HTTP server, the relay, the file on the server."""
-    import socket
     import subprocess
-    import threading
-    import time
-
-    import uvicorn
 
     from sestudio import downloaded
     from sestudio.media import ffmpeg_binary
@@ -209,35 +205,26 @@ def test_ffmpeg_reads_a_server_file_through_the_relay(served, monkeypatch, tmp_p
         check=True,
     )  # fmt: skip
     remotefs._open(s).pipe("/films/Clip.mp4", clip.read_bytes())
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-    server = uvicorn.Server(
-        uvicorn.Config(c.app, host="127.0.0.1", port=port, log_level="error")
-    )
-    threading.Thread(target=server.run, daemon=True).start()
-    for _ in range(300):  # its start looks sites up on the network
-        if server.started:
-            break
-        time.sleep(0.05)
-    monkeypatch.setattr(remotefs, "RELAY", f"http://127.0.0.1:{port}")
     try:
-        target = remotefs.top(s) / "Clip.mp4"
-        assert abs((downloaded.duration_of(target) or 0) - 2.0) < 0.3
-        # Made private, ffmpeg still reads it: it carries a token, not a session.
-        private.forget()
-        private.ensure()
-        storage.make_private(s["id"])
-        hidden = remotefs.top(storage.get(s["id"], True)) / "Clip.mp4"
-        downloaded.invalidate()
-        assert "?pt=" in hidden.url
-        assert hls_encode.hls_segment(hidden, f"{s['id']}:Clip.mp4", 0) is not None
-        # Escaped into a filter, as a caption burnt in from the file itself is.
-        track = downloaded.Track(index=0, codec="subrip", lang="fr", title="", default=False)  # fmt: skip
-        graph = " ".join(tv_encode.tv_stream_command(hidden, 0, 0, track, hdr=False))
-        assert "?pt=" in graph and "subtitles=filename=" in graph
+        with serving(c.app) as url:
+            monkeypatch.setattr(remotefs, "RELAY", url)
+            target = remotefs.top(s) / "Clip.mp4"
+            assert abs((downloaded.duration_of(target) or 0) - 2.0) < 0.3
+            # Made private, ffmpeg still reads it: it carries a token, not a session.
+            private.forget()
+            private.ensure()
+            storage.make_private(s["id"])
+            hidden = remotefs.top(storage.get(s["id"], True)) / "Clip.mp4"
+            downloaded.invalidate()
+            assert "?pt=" in hidden.url
+            assert hls_encode.hls_segment(hidden, f"{s['id']}:Clip.mp4", 0) is not None
+            # Escaped into a filter, as a caption burnt in from the file itself is.
+            track = downloaded.Track(index=0, codec="subrip", lang="fr", title="", default=False)  # fmt: skip
+            graph = " ".join(
+                tv_encode.tv_stream_command(hidden, 0, 0, track, hdr=False)
+            )
+            assert "?pt=" in graph and "subtitles=filename=" in graph
     finally:
-        server.should_exit = True
         private.forget()
 
 
@@ -285,12 +272,7 @@ def test_a_server_holding_music_is_a_music_library(served, monkeypatch):
     fs.pipe("/music/Album/01 Song.mp3", b"ID3-bytes")
     s = storage.add("ftp", ["music"], "Tunes", path="/music", network={"host": "nas"})
     storage.files_of(s)  # the background listing a page load starts
-    for _ in range(50):
-        if storage._lists[s["id"]]["files"]:
-            break
-        import time
-
-        time.sleep(0.05)
+    wait_for(lambda: storage._lists[s["id"]]["files"])
     row = next(r for r in c.get("/api/music/libraries").json() if r["id"] == s["id"])
     assert row["kind"] == "ftp" and row["count"] == 1 and row["state"] == "online"
     [track] = [t for t in libraries.other_tracks() if t["library"] == s["id"]]
