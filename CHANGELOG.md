@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.40.0](https://github.com/DSestu/sestudio/compare/v1.39.0...v1.40.0) (2026-12-27)
+
+
+### New features
+
+* **cast:** the casting panel shows the TV, its timeline and every Playback choice ([#887](https://github.com/DSestu/sestudio/issues/887)) ([9d106d2](https://github.com/DSestu/sestudio/commit/9d106d25fed050da84a0e624784b497029415ef3))
+* **settings:** search every setting and change it in the results ([#884](https://github.com/DSestu/sestudio/issues/884)) ([69f2127](https://github.com/DSestu/sestudio/commit/69f2127e1d1c4cc2d9754047d6cc8d5c7ce44978))
+* **watch:** the episode list can show pictures, in three layouts ([#879](https://github.com/DSestu/sestudio/issues/879)) ([711e0de](https://github.com/DSestu/sestudio/commit/711e0dec983f09fc2885d7f8b84183c3ee941953))
+
+
+### Bug fixes
+
+* **player:** the bundled ffmpeg no longer crashes on some videos under Ubuntu 26.04 ([#889](https://github.com/DSestu/sestudio/issues/889)) ([8960903](https://github.com/DSestu/sestudio/commit/8960903712f85dd26958e57224e5b1bee5e18106))
+* **servers:** a server can no longer lock itself out by using itself ([#882](https://github.com/DSestu/sestudio/issues/882)) ([be4e3a1](https://github.com/DSestu/sestudio/commit/be4e3a154b2e6d08a4a6580609cf5d5f0cfb717e))
+* **voices:** voices kept ready speak again instead of loading from scratch ([#886](https://github.com/DSestu/sestudio/issues/886)) ([eac1543](https://github.com/DSestu/sestudio/commit/eac15432c607652a46581d92c8083fe3efb63fc6))
+* **warp:** a restarted or killed server no longer leaves its tunnel running ([#883](https://github.com/DSestu/sestudio/issues/883)) ([08da9ab](https://github.com/DSestu/sestudio/commit/08da9ab2889c8e7c0e0d8cd12d91673a7239fa6c))
+* **youtube:** a video refused as "not a bot" is asked for by the other route ([#881](https://github.com/DSestu/sestudio/issues/881)) ([7a71ddb](https://github.com/DSestu/sestudio/commit/7a71ddb0c149ea17d44691d961afa4f410e7bc18))
+
+
+### Performance improvements
+
+* **voices:** a dub starts sooner, and is heard a segment at a time ([#885](https://github.com/DSestu/sestudio/issues/885)) ([64e7329](https://github.com/DSestu/sestudio/commit/64e7329bfb6ca0903544d6beb3616e1c4964bd8e))
+
 ## [1.39.0](https://github.com/DSestu/sestudio/compare/v1.38.0...v1.39.0) (2026-12-27)
 
 
