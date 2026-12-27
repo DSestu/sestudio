@@ -206,11 +206,11 @@ def test_ai_max_hold_persists_and_drops_segments_drawn_with_the_old_one(
     drawn = hls.DRAWN
     drawn.built["film.mkv"] = ((0, 0, 60), {3: tmp_path / "seg.ts"}, set())
 
-    resp = client.put("/api/settings", json={"ai_max_hold": 3})
+    resp = client.put("/api/settings", json={"ai_max_hold": 8})
 
-    assert resp.json()["ai_max_hold"] == 3
+    assert resp.json()["ai_max_hold"] == 8
     assert "film.mkv" not in drawn.built
-    assert client.put("/api/settings", json={"ai_max_hold": 9}).status_code == 422
+    assert client.put("/api/settings", json={"ai_max_hold": 3}).status_code == 422
 
 
 def test_harmony_settings_persist_and_reject_unknown_values(client):

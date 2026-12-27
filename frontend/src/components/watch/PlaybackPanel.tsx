@@ -11,7 +11,6 @@ import { useAiSetup } from '../../useAiSetup'
 import { useGone } from '../../useGone'
 import { useMediaOptions } from '../../useMediaOptions'
 import { fmtTime } from '../music/format'
-import AiHeldFrames from '../AiHeldFrames'
 import AiHill from './AiHill'
 import AiPhrases from './AiPhrases'
 import Faces from './Faces'
@@ -67,12 +66,10 @@ function useFrames(controls: BrowserPlayerControls | null) {
  * With AI voices the buffer shows them too, and what is under it has two faces,
  * Picture and Sound (docs/SPEC-playback-faces.md).
  */
-export default function PlaybackPanel({ source, failed, hold, onHold, onChooseSource, onClose, voices }: {
+export default function PlaybackPanel({ source, failed, onChooseSource, onClose, voices }: {
   source: StreamSource | null
   /** No source plays, and none is being looked for. */
   failed: boolean
-  hold: number
-  onHold: (hold: number) => void
   onChooseSource: () => void
   onClose: () => void
   voices: PanelVoices
@@ -251,19 +248,7 @@ export default function PlaybackPanel({ source, failed, hold, onHold, onChooseSo
   const picture = (
     <>
       <PictureChoices choices={choices} setup={setup} waiting={waiting} fill={fill} />
-      {/* In one place, so the metrics below stay put as AI goes on and off. */}
-      {offered.length > 0 || preparing ? (
-        <label className={`mt-2.5 flex min-h-8 max-lg:min-h-11 items-center justify-between gap-2.5 text-base-content/75 ${c.drawn ? '' : 'opacity-60'}`}>
-          Anime, held drawings
-          <AiHeldFrames
-            id="playback-held"
-            className="select select-sm select-bordered w-auto max-w-54 max-lg:h-11 text-base-content"
-            value={hold}
-            onChange={onHold}
-            disabled={!c.drawn}
-          />
-        </label>
-      ) : c.noAi && (
+      {offered.length === 0 && !preparing && c.noAi && (
         <p className="mt-2.5 flex min-h-8 max-lg:min-h-11 items-center text-xs text-base-content/75">{c.noAi}</p>
       )}
       {!faced && voices.audio.length > 1 && (

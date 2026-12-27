@@ -53,7 +53,7 @@ What a file gives that live playback cannot:
 4. Unlike the player, a rate the GPU cannot draw in real time stays available. It only
    takes longer.
 5. The source's own rate at its own resolution is Original: Improved cannot be started with it.
-6. The saved "Anime, held drawings" setting (`ai_max_hold`) applies, as it does live.
+6. The saved "Smooth repeated frames" setting (`ai_max_hold`) applies, as it does live.
 7. The dialog states the time it should take, for all the ticked videos together:
    video length ÷ (`interpolate.realtime` × 0.75). Episodes whose length is unknown count
    as long as the one open. With no length at all: "Time shown once it starts".
