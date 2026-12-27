@@ -123,11 +123,7 @@ def test_one_stream_with_picture_and_sound_and_a_clock_the_tv_can_follow(
     assert ts[0] == 0x47 and len(ts) % 188 == 0
     assert {0x1B, 0x0F} <= ts_stream_types(ts)  # H.264 picture and AAC sound
     run = decode(ts, "-f", "null", "-")
-    if run.returncode < 0:
-        # The bundled static ffmpeg segfaults (exit -11) on the GitHub runner while probing the
-        # capture, even single-threaded and without SIMD; it encodes it fine there, and TVs
-        # decode it themselves. The decode checks below then run on developer machines only.
-        pytest.skip(f"ffmpeg crashed reading the capture (exit {run.returncode})")
+    assert run.returncode == 0
     info = run.stderr.decode()
     assert "Video: h264" in info and "Audio: aac" in info and "640x360" in info
     # Sound and picture end together, and the tone is the first track's.
