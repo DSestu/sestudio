@@ -58,7 +58,7 @@ class SettingsBody(BaseModel):
     sources_through_warp: bool | None = None
     allow_file_deletion: bool | None = None
     frame_interpolation: bool | None = None
-    ai_max_hold: int | None = Field(default=None, ge=0, le=4)
+    ai_max_hold: Literal[0, 4, 8] | None = None
     ai_dubbing: bool | None = None
     ai_subtitles: bool | None = None
     ai_balance: bool | None = None

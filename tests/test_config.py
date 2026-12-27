@@ -203,3 +203,13 @@ def test_a_corrupt_file_is_not_served_from_the_cache(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError):
         save_config(AppConfig(lang="vo"))
     assert path.read_text() == "{not json"
+
+
+@pytest.mark.parametrize("saved, read", [(0, 0), (2, 4), (3, 4), (4, 4), (8, 8)])
+def test_a_repeated_frames_choice_no_longer_offered_reads_as_4(
+    saved, read, tmp_path, monkeypatch
+):
+    path = tmp_path / "config.json"
+    path.write_text(f'{{"ai_max_hold": {saved}}}')
+    monkeypatch.setenv("SESTUDIO_CONFIG", str(path))
+    assert load_config().ai_max_hold == read

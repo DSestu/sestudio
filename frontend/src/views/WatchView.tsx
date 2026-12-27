@@ -1275,8 +1275,6 @@ export default function WatchView({
     <PlaybackPanel
       source={source}
       failed={sourceFailed}
-      hold={settings.ai_max_hold ?? 0}
-      onHold={hold => void onUpdateSettings({ ai_max_hold: hold })}
       onChooseSource={() => {
         pillBox.current?.scrollIntoView({ block: 'center' })
         setSourcesOpen(true)

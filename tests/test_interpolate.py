@@ -123,6 +123,17 @@ def test_a_pause_longer_than_the_hold_stays_still(drawn):
     assert drawn == [(0, 10, 0.5)]
 
 
+@pytest.mark.parametrize("hold, still", [(4, True), (8, False)])
+def test_a_drawing_held_for_eight_frames_moves_only_with_a_hold_of_8(
+    drawn, hold, still
+):
+    frames = _frames([0] * 8 + [30] * 2)
+    out = list(interpolate.frames_at(iter(frames), 24, 48, 14, hold))
+
+    assert len(out) == 14
+    assert (drawn == []) is still
+
+
 def test_a_drawing_started_before_the_segment_is_drawn_from_there(drawn):
     """The segment opens on the second frame of a drawing: the in-betweens
     carry on from where the last segment left off, not from the start."""
