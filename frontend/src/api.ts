@@ -2412,6 +2412,8 @@ export interface ServerRow {
   fingerprint: string
   /** Pinned and matching (always true over http). */
   trusted: boolean
+  /** The address turned out to be this machine's own: it cannot be used. */
+  self: boolean
   error: string
   /** The storage id this machine has there as its bridge, once allowed (SPEC-storage §10, B1″). */
   bridge: string | null

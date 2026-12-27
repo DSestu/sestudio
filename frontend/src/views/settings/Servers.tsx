@@ -143,6 +143,7 @@ function State({ row }: { row: ServerRow }) {
       </span>
     )
   }
+  if (row.self) return <span className="text-warning"><Dot /> This is {thisMachine().toLowerCase()} itself</span>
   const parts = ['Reachable', row.version, row.rtt_ms !== null && `${row.rtt_ms} ms`].filter(Boolean)
   if (!row.trusted) return <span className="text-warning"><Dot /> {parts.join(' · ')} · not trusted</span>
   return <span className="text-success"><Dot /> {parts.join(' · ')}</span>
@@ -161,9 +162,11 @@ function RowAction({ row, busy, onCheck, onTrust, onUse }: {
   onTrust: () => void
   onUse: () => void
 }) {
+  if (row.self) return null
+  // Before "In use": the server in use is blocked too when its certificate changes.
+  if (row.reachable && !row.trusted) return <button className="btn btn-sm btn-primary" disabled={busy} onClick={onTrust}>Trust</button>
   if (row.in_use) return <InUse />
   if (!row.reachable) return <button className="btn btn-sm btn-ghost md:hidden" disabled={busy} onClick={onCheck}>Check</button>
-  if (!row.trusted) return <button className="btn btn-sm btn-primary" disabled={busy} onClick={onTrust}>Trust</button>
   return <button className="btn btn-sm btn-primary" disabled={busy} onClick={onUse}>Use</button>
 }
 

@@ -16,10 +16,14 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("SESTUDIO_CONFIG", str(tmp_path / "config.json"))
     monkeypatch.setenv("SESTUDIO_DB", str(tmp_path / "library.db"))
     up: dict[str, bool] = {"pc": True}
+    instance = {"value": "another"}
 
     def handle(request: httpx.Request) -> httpx.Response:
         if request.url.host == "pc.test" and up["pc"]:
-            return httpx.Response(200, json={"ok": True, "version": "1.6.3"})
+            return httpx.Response(
+                200,
+                json={"ok": True, "version": "1.6.3", "instance": instance["value"]},
+            )
         raise httpx.ConnectError("down")
 
     monkeypatch.setattr(servers, "transport", httpx.MockTransport(handle))
@@ -28,7 +32,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(servers, "_fingerprint", lambda r: fingerprints["value"])
     monkeypatch.setattr(servers, "own_fingerprint", lambda: "cd" * 32)
     c = TestClient(create_app())
-    c.up, c.fingerprints = up, fingerprints
+    c.up, c.fingerprints, c.instance = up, fingerprints, instance
     return c
 
 
@@ -142,3 +146,40 @@ def test_health_tells_its_version(client, monkeypatch):
     monkeypatch.setattr(health, "_probe", lambda url: None)
     body = client.get("/api/health?test_sites=false").json()
     assert body["version"] == servers.version()
+    assert body["instance"] == servers.INSTANCE
+
+
+def test_it_refuses_to_add_itself(client):
+    client.instance["value"] = servers.INSTANCE
+    r = client.post("/api/servers", json={"name": "me", "url": "https://pc.test:8443"})
+    assert r.status_code == 400
+    assert r.json()["detail"] == servers.SELF
+    assert load_config().servers == []
+
+
+def test_it_refuses_to_use_itself(client):
+    """An address that became this machine's own after it was added."""
+    row = add(client)
+    client.post(f"/api/servers/{row['id']}/trust")
+    client.instance["value"] = servers.INSTANCE
+    checked = client.post(f"/api/servers/{row['id']}/check").json()
+    assert checked["self"] is True
+    r = client.put("/api/servers/active", json={"id": row["id"]})
+    assert r.status_code == 409
+    assert r.json()["detail"] == servers.SELF
+
+
+@pytest.mark.parametrize("check", ["one", "all"])
+def test_already_using_itself_a_check_switches_back(client, check):
+    row = add(client)
+    client.post(f"/api/servers/{row['id']}/trust")
+    client.put("/api/servers/active", json={"id": row["id"]})
+    client.instance["value"] = servers.INSTANCE
+    client.fingerprints["value"] = "ef" * 32  # a phone's certificate changes too
+    if check == "one":
+        checked = client.post(f"/api/servers/{row['id']}/check").json()
+        assert checked["in_use"] is False
+    else:
+        assert client.get("/api/servers?check=true").json()["active"] is None
+    assert client.app.state.upstream is None
+    assert load_config().active_server == ""

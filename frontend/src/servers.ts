@@ -12,6 +12,8 @@ export interface ActiveServer {
   name: string
   /** The last check failed: the card with "Switch back" shows. */
   down: boolean
+  /** It answers with another certificate than the one trusted: everything from it is refused. */
+  blocked: boolean
   /** Unix seconds it last answered, for "last seen". */
   lastSeen: number | null
 }
@@ -30,7 +32,7 @@ function subscribe(fn: () => void) {
 }
 
 function fromRow(row: ServerRow): ActiveServer {
-  return { id: row.id, name: row.name, down: row.reachable === false, lastSeen: row.last_seen }
+  return { id: row.id, name: row.name, down: row.reachable === false, blocked: row.reachable === true && !row.trusted, lastSeen: row.last_seen }
 }
 
 /** Asks the server which one is in use; called once at start and after a switch. */
@@ -44,13 +46,16 @@ export async function refreshActiveServer(): Promise<void> {
   }
 }
 
-/** Probes the server in use now; the card's "Check again". */
+/** Probes the server in use now; the card's "Check again". A server that finds it
+ *  was using itself has switched back: start over on this machine's own data. */
 export async function recheckActiveServer(): Promise<void> {
   if (!active) return
   try {
-    set(fromRow(await checkServer(active.id)))
+    const row = await checkServer(active.id)
+    if (row.in_use) set(fromRow(row))
+    else window.location.reload()
   } catch {
-    set({ ...active, down: true })
+    set({ ...active, down: true, blocked: false })
   }
 }
 
@@ -60,8 +65,10 @@ export async function switchServer(id: string | null): Promise<void> {
   window.location.reload()
 }
 
+export const activeServer = () => active
+
 export function useActiveServer(): ActiveServer | null {
-  return useSyncExternalStore(subscribe, () => active)
+  return useSyncExternalStore(subscribe, activeServer)
 }
 
 /** The phrase for this side, in the Android app or not. */
@@ -71,10 +78,10 @@ export function thisMachine(): string {
 
 const POLL_MS = 30_000
 
-/** Keeps the store current: one load, then a check every 30 s while switched. */
+/** Keeps the store current: a check at once, then every 30 s while switched. */
 export function useActiveServerWatch(): void {
   useEffect(() => {
-    void refreshActiveServer()
+    void refreshActiveServer().then(recheckActiveServer)
     const timer = setInterval(() => { if (active) void recheckActiveServer() }, POLL_MS)
     return () => clearInterval(timer)
   }, [])
