@@ -130,7 +130,7 @@ def test_a_window_is_the_dub_over_the_background(take):
 
 
 def test_live_lines_come_before_voices_and_late_spans_are_left(take, monkeypatch):
-    monkeypatch.setattr(sound, "_rate", [100.0])  # far slower than playback
+    monkeypatch.setattr(sound, "_quick", [100.0])  # far slower than playback
     ask = Ask("fr")
     for _ in range(10):
         if not sound.step(take, ask, 0.0):
@@ -168,6 +168,31 @@ def test_what_is_near_is_said_a_segment_at_a_time(take):
     sound.MISSED["k"] = {1, 2}
     assert sound.state(take, ask, 1.0)["swap"]
     assert not sound.state(take, ask, 5.0)["swap"]
+
+
+def test_what_would_be_late_is_said_without_being_listened_to(take, monkeypatch):
+    asked, ask = [], engine.ENGINE.ask
+
+    def told(op, **said):
+        if op == "say":
+            asked.append((said["at"], said["quick"], said["tries"]))
+        return ask(op, **said)
+
+    monkeypatch.setattr(engine.ENGINE, "ask", told)
+    monkeypatch.setattr(sound, "_rate", [2.0])
+    monkeypatch.setattr(sound, "_quick", [0.1])
+    while sound.step(take, Ask("fr"), 0.0):
+        pass
+    quick = {at: q for at, q, _ in asked}
+    assert quick[min(quick)] and not quick[max(quick)]  # there is time for the last
+    assert all(tries == 1 for _, q, tries in asked if q)
+    hurried = [s for s in take.spans if quick.get(s.a)]
+    assert all(s.said["fr"] == 0 for s in hurried)
+    # Paused, or prepared, nothing hurries: those are made again.
+    asked.clear()
+    sound.prepare(take, Ask("fr"), lambda done: True)
+    assert {s.a for s in hurried} <= {at for at, _, _ in asked}
+    assert not any(q for _, q, _ in asked)
 
 
 def test_a_jump_stops_what_is_said_unless_it_is_what_is_waited_for(take, monkeypatch):
@@ -338,6 +363,22 @@ def test_subtitles_it_has_are_its_lines_but_not_what_is_spoken(take):
     assert take.language == "fr"
     finish(take, Ask(subs="src"))
     assert take.lines()[0]["src"] == "line 0"
+
+
+def test_subtitles_that_are_the_words_spoken_are_not_heard_again(take, monkeypatch):
+    take.media.cues = lambda: ([[1.0, 2.0, "Salut"], [5.0, 6.0, "Oui"]], "fr")
+    ask, said = engine.ENGINE.ask, []
+
+    def exact(op, **told):
+        said.append((op, told.get("cued")))
+        return {**ask(op, **told), "verbatim": True}
+
+    monkeypatch.setattr(engine.ENGINE, "ask", exact)
+    finish(take, Ask("en"))
+    assert ("say", False) in said and ("say", True) not in said
+    said.clear()
+    finish(take, Ask(subs="src"))
+    assert [x["src"] for x in take.lines()] == ["Salut", "Oui"] and not said
 
 
 def test_what_is_made_survives_a_restart(take):

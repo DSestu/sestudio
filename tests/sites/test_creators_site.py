@@ -114,6 +114,33 @@ def test_downloads_extract_the_page_and_live_is_never_cached(monkeypatch):
     assert len(calls) == 3
 
 
+def test_a_video_s_captions_are_those_of_the_language_it_is_spoken_in():
+    def track(name, ext="vtt"):
+        return {"ext": ext, "url": f"https://yt/{name}.{ext}", "name": name}
+
+    info = {
+        "language": "fr-FR",
+        "subtitles": {
+            "en": [track("English")],
+            "fr-CA": [track("Canadian")],
+            "fr": [track("French", "json3"), track("French")],
+            "fr-FR": [track("France")],
+        },
+        "automatic_captions": {"fr-orig": [track("auto")]},
+    }
+    assert [s.url for s in creators.spoken_captions(info)] == ["https://yt/France.vtt"]
+    del info["subtitles"]["fr-FR"], info["subtitles"]["fr-CA"]
+    (found,) = creators.spoken_captions(info)
+    assert (found.url, found.lang, found.label) == (
+        "https://yt/French.vtt",
+        "fr",
+        "French",
+    )
+    del info["subtitles"]["fr"]
+    assert creators.spoken_captions(info) == []
+    assert creators.spoken_captions({"subtitles": {"en": [track("English")]}}) == []
+
+
 def test_youtube_master_keeps_only_h264_variants():
     """Chromecast and TVs pick a variant by bandwidth and can't decode VP9/AV1."""
     master = (

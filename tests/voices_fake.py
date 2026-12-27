@@ -59,7 +59,7 @@ def span(media, work, src, at, pre=0.0, last=False, cues=None, cues_in=None,
     return {"to": end, "cuts": cuts, "language": cues_in or "Japanese", "lines": lines}
 
 
-def say(media, work, at, lines, to, tries=1, how="", cued=False):
+def say(media, work, at, lines, to, tries=1, how="", cued=False, quick=False):
     voices = _read(Path(work) / f"{round(at * 1000):09d}-voices.wav")
     t = np.arange(len(voices)) / SR
     tone = 8000 * np.sin(2 * np.pi * TONE[to] * t)
