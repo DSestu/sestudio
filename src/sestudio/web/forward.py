@@ -34,6 +34,10 @@ LOCAL = (
     "/api/openapi.json",
 )
 
+#: Marks a request another sestudio forwarded. It is answered here, never forwarded
+#: again: servers that point at each other, or at themselves, cannot loop.
+FORWARDED = "x-sestudio-forwarded"
+
 # Hop-by-hop, or decided by this server rather than copied.
 _SKIP_REQUEST = {"host", "connection", "content-length", "accept-encoding"}
 _SKIP_RESPONSE = {"connection", "transfer-encoding", "content-encoding", "keep-alive"}
@@ -73,6 +77,7 @@ async def forward(request: Request, upstream: dict) -> Response:
     }
     # identity: the lengths and ranges pass through untouched, so the bytes must too.
     headers["accept-encoding"] = "identity"
+    headers[FORWARDED] = "1"
     client = _client()
     try:
         r = await client.send(
@@ -157,6 +162,7 @@ async def middleware(request: Request, call_next):
     path = request.url.path
     if (
         upstream
+        and FORWARDED not in request.headers
         and path.startswith("/api/")
         and not is_local(path)
         and not relayed_here(path)
@@ -174,7 +180,9 @@ async def request(
     """One call of our own to the server in use (a route that must run where the
     files are, like ``/api/cast/plan``), with the same certificate pin."""
     async with _client() as client:
-        r = await client.request(method, upstream["url"] + path, json=json)
+        r = await client.request(
+            method, upstream["url"] + path, json=json, headers={FORWARDED: "1"}
+        )
         presented = _presented(r)
         if presented is not None and presented != upstream["fingerprint"]:
             raise httpx.HTTPError(f"{upstream['name']}'s certificate changed")

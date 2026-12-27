@@ -34,6 +34,11 @@ router = APIRouter(prefix="/servers")
 transport: httpx.BaseTransport | None = None
 TIMEOUT = 3.0
 
+#: This process, told in ``/api/health``: a check that reads it back asked itself.
+#: Not the certificate, which a phone makes afresh with each new address.
+INSTANCE = secrets.token_hex(8)
+SELF = "That address is this sestudio itself. Use the address of the other one."
+
 
 class ServerBody(BaseModel):
     name: str
@@ -75,13 +80,16 @@ def check(server: dict[str, Any]) -> dict[str, Any]:
                 fingerprint = _fingerprint(r)
                 r.read()
         r.raise_for_status()
+        health = r.json()
+        itself = health.get("instance") == INSTANCE
         return {
             "reachable": True,
-            "version": str(r.json().get("version") or ""),
+            "version": str(health.get("version") or ""),
             "rtt_ms": round((time.monotonic() - started) * 1000),
             "fingerprint": fingerprint,
             "last_seen": time.time(),
-            "error": "",
+            "self": itself,
+            "error": SELF if itself else "",
         }
     except (httpx.HTTPError, ValueError, OSError) as exc:
         return {"reachable": False, "error": str(exc) or type(exc).__name__}
@@ -115,6 +123,7 @@ def _row(
         "last_seen": checked.get("last_seen") or server.get("last_seen"),
         "fingerprint": seen if seen is not None else pinned,
         "trusted": trusted,
+        "self": checked.get("self", False),
         "error": checked.get("error", ""),
         "bridge": server.get("bridge", {}).get("storage_id"),
     }
@@ -145,7 +154,20 @@ async def _check_into(request: Request, server: dict[str, Any]) -> dict[str, Any
         # Remembered across restarts, for the "last seen" of a server now down.
         server["last_seen"] = result["last_seen"]
     _state(request)[server["id"]] = result
+    if result.get("self"):
+        _leave(request.app, server["id"])
     return result
+
+
+def _leave(app, server_id: str) -> None:
+    """Back to this machine if *server_id*, found to be itself, is the one in use."""
+
+    def leave(cfg) -> None:
+        if cfg.active_server == server_id:
+            cfg.active_server = ""
+            app.state.upstream = None
+
+    update_config(leave)
 
 
 def own_fingerprint() -> str:
@@ -200,6 +222,9 @@ async def add_server(body: ServerBody, request: Request) -> dict[str, Any]:
         raise HTTPException(409, "That server is already in the list")
     server = {"id": secrets.token_hex(4), "name": name, "url": url, "fingerprint": ""}
     result = await _check_into(request, server)
+    if result.get("self"):
+        _state(request).pop(server["id"], None)
+        raise HTTPException(400, SELF)
 
     def add(cfg) -> None:
         if any(s["url"] == url for s in cfg.servers):
@@ -259,6 +284,8 @@ async def set_active(body: ActiveBody, request: Request) -> dict[str, Any]:
             row = _row(server, _state(request).get(body.id), cfg.active_server)
             if not row["trusted"]:
                 raise HTTPException(409, "Trust that server first")
+            if row["self"]:
+                raise HTTPException(409, SELF)
             cfg.active_server = body.id
             request.app.state.upstream = {
                 "id": body.id,

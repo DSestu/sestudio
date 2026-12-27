@@ -172,3 +172,12 @@ def test_only_the_file_itself_of_a_share_held_here_is_served_from_here(
     switched.seen.clear()
     switched.get("/api/downloaded/file", params={"path": "b85a290:a.mkv"})
     assert switched.seen == []
+
+
+def test_a_forwarded_request_is_answered_here_not_forwarded_again(switched):
+    switched.get("/api/library/items")
+    assert switched.seen[-1].headers[forward.FORWARDED] == "1"
+    switched.seen.clear()
+    r = switched.get("/api/config", headers={forward.FORWARDED: "1"})
+    assert r.status_code == 200
+    assert switched.seen == []

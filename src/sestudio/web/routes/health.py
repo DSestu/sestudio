@@ -243,6 +243,7 @@ async def get_health(request: Request, test_sites: bool = True) -> dict[str, Any
         "checked_at": _iso(time.time()),
         # Another sestudio reads this to show what this one runs (routes/servers.py).
         "version": servers.version(),
+        "instance": servers.INSTANCE,
         "sites": sites,
         "watchers": watchers,
         "disk": disk,

@@ -69,6 +69,11 @@ with `/api/` and is not in the local set below, the request is forwarded with `h
 included, no buffering (the music queue's `EventSource` at `musicQueue.ts:229` must stream).
 The certificate is verified against the pinned fingerprint only.
 
+A forwarded request carries `x-sestudio-forwarded` and is answered where it lands, never
+forwarded again, so servers that point at each other cannot loop. `/api/health` tells an
+`instance` id, new at each start: a check that reads its own back is this machine, which is
+refused on add and on "Use", and switched back from when already in use.
+
 Local set, never forwarded: `/api/servers*`, `/api/cast/dlna/*`, `/api/cast/http-port`,
 `/api/server/lan`, `/api/health`.
 
@@ -122,7 +127,8 @@ own palette). Approved 2026-11-07.
   title line, desktop before the "on N sources" text. Tapping it opens Settings › Servers.
 - **D · Not answering**: pages that fail to load show one card, "<name> is not answering", last
   seen, a Tailscale hint, "Check again" and "Use this phone/machine". The chip stays, so a short
-  drop recovers by itself.
+  drop recovers by itself. The same card shows when the server presents another certificate
+  than the pinned one, with "Trust again" (to Settings › Servers) in place of "Check again".
 
 ## 5. Build plan
 

@@ -89,13 +89,13 @@ export function ViaChip({ className = '' }: { className?: string }) {
     <a
       href="#/settings?s=servers"
       className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium max-w-full ${
-        active.down ? 'bg-error/15 text-error' : 'bg-primary/18 text-primary'
+        active.down || active.blocked ? 'bg-error/15 text-error' : 'bg-primary/18 text-primary'
       } ${className}`}
     >
       <svg className="size-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M4 8h14l-3-3M20 16H6l3 3" />
       </svg>
-      <span className="truncate">{active.down ? `${active.name} not answering` : `via ${active.name}`}</span>
+      <span className="truncate">{active.down ? `${active.name} not answering` : active.blocked ? `${active.name} blocked` : `via ${active.name}`}</span>
     </a>
   )
 }
