@@ -800,6 +800,8 @@ export default function VideoPane({
           }}
           autoPlay={!castedSameEp && !still}
           playsInline
+          // Fullscreen turns with the phone; vidstack locks it to landscape by default.
+          fullscreenOrientation="none"
           // Shortcuts (k/space, f, m, c for captions, arrows to seek) default to
           // firing only once the player itself has focus. On `document` they work
           // straight after page load; with two players mounted vidstack routes
