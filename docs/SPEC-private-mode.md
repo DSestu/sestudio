@@ -168,12 +168,27 @@ device-copies list is memory-only, like the rest.
 ### 3.7a Picks from the mockups (2026-12-21: F1 + L1 + M2)
 
 - **F1:** after an unlock, the lock glyph appearing is the only feedback. No toast.
+  Replaced on 2026-12-27 by the big lock (§3.7b).
 - **L1:** the lock glyph sits beside the search field on desktop (every page), and at the
   trailing end of every page's header card on phone.
 - **M2:** private storages are listed after a divider, under a small "Unlocked" group label
   with the open-lock glyph. This applies in the Media switcher, the download target picker
   and Settings › Storage (inside the Private mode block).
 - Mockups: `.impeccable/mocks/private-mode/index.html`.
+
+### 3.7b The big lock (2026-12-27, mockup B)
+
+- **Unlock:** a large lock arrives shut over the page, swings open and fades (800 ms). Taps go
+  through it.
+- **Lock** (button, *Lock now*, 30 min idle, session ended by the server): the whole page is
+  covered on the first frame and the lock shuts over it (320 ms). The page then reloads under
+  the shut lock, which fades over the public page.
+- The page's other requests are dropped first: a browser opens six connections to the server,
+  and thumbnails or videos holding all six kept the lock request waiting.
+- The page reloads only once the server took the lock. Until then it stays covered, says
+  "Locked. Waiting for the server…" and asks again every second.
+- A private video's page names it in its address, so locking there leads to Media.
+- Reduced motion: the lock is drawn shut (or open) at once, and only fades.
 
 ### 3.7 The lock control and the Settings row
 

@@ -37,7 +37,7 @@ export interface Route {
   asked: boolean
 }
 
-function parseHash(): Omit<Route, 'visit' | 'asked'> {
+export function parseHash(): Omit<Route, 'visit' | 'asked'> {
   const raw = window.location.hash.replace(/^#\/?/, '')
   const [hashPath, query] = raw.split('?')
   let path = hashPath

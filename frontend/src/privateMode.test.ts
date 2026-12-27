@@ -1,38 +1,37 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { isPrivateCommand, lock, privateOpenNow, submitSearch, tryUnlock } from './privateMode'
-import { setStorageChoice } from './storageChoice'
-import { saveProgress } from './watchState'
 import type { PlayableEpisode } from './providers'
 
 const reply = (status: number, body: unknown = {}) =>
   vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status }))
 
-beforeEach(() => localStorage.clear())
-afterEach(async () => {
-  vi.stubGlobal('fetch', reply(200, { open: false }))
-  await lock()
-  vi.unstubAllGlobals()
+let mode: typeof import('./privateMode')
+// Leaving private mode reloads the page, so each test starts on a fresh one.
+beforeEach(async () => {
+  localStorage.clear()
+  vi.resetModules()
+  mode = await import('./privateMode')
 })
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
 
 describe('isPrivateCommand', () => {
-  it.each(['/private', '  /Private ', '/PRIVATE\n'])('matches %j', t => expect(isPrivateCommand(t)).toBe(true))
-  it.each(['private', '/private now', '/privat', ''])('rejects %j', t => expect(isPrivateCommand(t)).toBe(false))
+  it.each(['/private', '  /Private ', '/PRIVATE\n'])('matches %j', t => expect(mode.isPrivateCommand(t)).toBe(true))
+  it.each(['private', '/private now', '/privat', ''])('rejects %j', t => expect(mode.isPrivateCommand(t)).toBe(false))
 })
 
 describe('tryUnlock', () => {
   it('is true on 200 and opens private mode', async () => {
     vi.stubGlobal('fetch', reply(200, { open: true }))
-    expect(await tryUnlock('velvet')).toBe(true)
-    expect(privateOpenNow()).toBe(true)
+    expect(await mode.tryUnlock('velvet')).toBe(true)
+    expect(mode.privateOpenNow()).toBe(true)
   })
   it('is false on 401', async () => {
     vi.stubGlobal('fetch', reply(401, { detail: 'no' }))
-    expect(await tryUnlock('nope')).toBe(false)
-    expect(privateOpenNow()).toBe(false)
+    expect(await mode.tryUnlock('nope')).toBe(false)
+    expect(mode.privateOpenNow()).toBe(false)
   })
   it('is false, without throwing, when the network fails', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')))
-    expect(await tryUnlock('x')).toBe(false)
+    expect(await mode.tryUnlock('x')).toBe(false)
   })
 })
 
@@ -40,14 +39,14 @@ describe('submitSearch', () => {
   it('runs the normal search on a wrong phrase', async () => {
     vi.stubGlobal('fetch', reply(401))
     const normal = vi.fn(), done = vi.fn()
-    await submitSearch('dune', normal, done)
+    await mode.submitSearch('dune', normal, done)
     expect(normal).toHaveBeenCalledOnce()
     expect(done).not.toHaveBeenCalled()
   })
   it('swallows the term on a right phrase: no normal search', async () => {
     vi.stubGlobal('fetch', reply(200))
     const normal = vi.fn(), done = vi.fn()
-    await submitSearch('velvet', normal, done)
+    await mode.submitSearch('velvet', normal, done)
     expect(normal).not.toHaveBeenCalled()
     expect(done).toHaveBeenCalledOnce()
   })
@@ -55,7 +54,7 @@ describe('submitSearch', () => {
     const f = reply(401)
     vi.stubGlobal('fetch', f)
     const normal = vi.fn(), done = vi.fn()
-    await submitSearch('/private', normal, done)
+    await mode.submitSearch('/private', normal, done)
     expect(f).not.toHaveBeenCalled()
     expect(normal).not.toHaveBeenCalled()
     expect(done).toHaveBeenCalledOnce()
@@ -64,14 +63,51 @@ describe('submitSearch', () => {
 
 describe('memory only while open', () => {
   const ep = { series_name: 'Secret', season: 1, number: 1, title: 'T', page_url: 'p', lang: 'vf', source: 's' } as PlayableEpisode
-  it('writes localStorage again once closed, and not while open', async () => {
-    vi.stubGlobal('fetch', reply(200))
-    await tryUnlock('velvet')
-    setStorageChoice('private-1')
-    saveProgress(ep, 120, 1000)
-    expect(localStorage.length).toBe(0)
-    await lock()
+  it('writes localStorage while closed, and not from the unlock to the reload', async () => {
+    const { setStorageChoice } = await import('./storageChoice')
+    const { saveProgress } = await import('./watchState')
     setStorageChoice('local')
     expect(localStorage.length).toBe(1)
+    localStorage.clear()
+    vi.stubGlobal('fetch', reply(200))
+    await mode.tryUnlock('velvet')
+    setStorageChoice('private-1')
+    saveProgress(ep, 120, 1000)
+    await mode.lock()
+    // The page is still there until the reload: what it saves last must not land either.
+    saveProgress(ep, 130, 1000)
+    expect(localStorage.length).toBe(0)
+  })
+})
+
+describe('lock', () => {
+  it('ends the hooks first, then asks again until the server took it', async () => {
+    vi.stubGlobal('fetch', reply(200))
+    await mode.tryUnlock('velvet')
+    vi.useFakeTimers()
+    const order: string[] = []
+    mode.onLock(() => order.push('hook'))
+    const answers = [null, 500, 200]
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      order.push(url)
+      const status = answers.shift()
+      if (!status) throw new TypeError('offline')
+      return new Response('{}', { status })
+    }))
+    let left = false
+    const done = mode.lock().then(() => { left = true })
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(left).toBe(false)
+    await vi.advanceTimersByTimeAsync(1000)
+    await done
+    expect(order).toEqual(['hook', ...Array(3).fill('/api/private/lock')])
+  })
+  it('asks once when tapped twice', async () => {
+    vi.stubGlobal('fetch', reply(200))
+    await mode.tryUnlock('velvet')
+    const f = reply(200)
+    vi.stubGlobal('fetch', f)
+    await Promise.all([mode.lock(), mode.lock()])
+    expect(f).toHaveBeenCalledOnce()
   })
 })

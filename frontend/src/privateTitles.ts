@@ -1,4 +1,7 @@
 import { downloadedSnapshot, sanitizeName } from './downloadedLibrary'
+import { FOLDER_SOURCE, parseFolderUrl } from './api'
+import { parseHash, replaceParams } from './nav'
+import { isPrivateUrl, onLock } from './privateMode'
 import { watchSnapshot } from './watchState'
 
 /**
@@ -15,3 +18,13 @@ export function isPrivateTitle(name: string): boolean {
   if (onDisk.length) return onDisk.every(t => t.private)
   return Object.values(watchSnapshot()).some(e => e.private && e.series === name)
 }
+
+// The address of a private video names it: locking leaves that page for Media.
+onLock(() => {
+  const { view, params } = parseHash()
+  if (view !== 'watch') return
+  const named = params.get('src') === FOLDER_SOURCE
+    ? isPrivateUrl(`?storage=${encodeURIComponent(parseFolderUrl(params.get('u') ?? '').storage)}`)
+    : isPrivateTitle(params.get('t') ?? '')
+  if (named) replaceParams('media')
+})
