@@ -362,12 +362,12 @@ _shared: dict[str | None, httpx.Client] = {}
 _shared_lock = threading.Lock()
 
 
-def _upstream_client(provider: str, via: Upstream | None) -> httpx.Client:
+def _upstream_client(provider: str, url: str, via: Upstream | None) -> httpx.Client:
     if via is not None:
         return via.client()
     if provider in IMPERSONATE_PROVIDERS:
         return new_client(impersonate=True)
-    proxy = warp.for_sources()
+    proxy = warp.for_sources(url)
     with _shared_lock:
         if proxy not in _shared:
             _shared[proxy] = new_client(
@@ -649,7 +649,7 @@ def _kept(
         hit = _cache_get(key)
         if hit is not None:
             return hit
-        client = _upstream_client(payload["p"], via)
+        client = _upstream_client(payload["p"], target_url, via)
         try:
             upstream = _ask_quality(client, target_url, upstream_headers)
             try:
@@ -752,7 +752,7 @@ def proxy_stream(
             )
         headers = {"Accept-Ranges": "bytes", **_DLNA_MP4_HEADERS, **_CORS_HEADERS}
         try:
-            probe = _upstream_client(provider, via)
+            probe = _upstream_client(provider, target_url, via)
             try:
                 resp = probe.get(
                     target_url, headers={**upstream_headers, "Range": "bytes=0-188"}
@@ -788,7 +788,7 @@ def proxy_stream(
     if range_header:
         upstream_headers["Range"] = range_header
 
-    client = _upstream_client(provider, via)
+    client = _upstream_client(provider, target_url, via)
     try:
         upstream = _ask_quality(client, target_url, upstream_headers)
     except HTTPException:

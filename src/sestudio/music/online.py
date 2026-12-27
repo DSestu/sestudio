@@ -206,10 +206,10 @@ def _analyse(tid: str, vid: str) -> None:
         argv = ["--ignore-config", "--quiet", "--no-warnings", "-f", "ba"]
         if ffmpeg := ffmpeg_location():
             argv += ["--ffmpeg-location", ffmpeg]
-        if proxy := warp.for_sources():
+        url = page_url(vid)
+        if proxy := warp.for_sources(url):
             argv += ["--proxy", proxy]
         argv += [*js_runtime_args(), "-o", str(work / "%(id)s.%(ext)s")]
-        url = page_url(vid)
         parsed = yt_dlp.parse_options([*argv, url])
         with yt_dlp.YoutubeDL(parsed.ydl_opts) as ydl:
             ydl.download([url])

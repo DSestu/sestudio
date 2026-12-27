@@ -351,6 +351,8 @@ def test_ytdlp_errors_raise_instead_of_returning_nothing(monkeypatch):
     creators.ytdlp_json("--no-playlist", "https://www.twitch.tv/videos/1")
 
     assert seen[0]["ignoreerrors"] is False
+    # Its messages are shown in the app, where colour codes read as junk.
+    assert seen[0]["color"]["stderr"] == "never"
 
 
 def test_youtube_original_audio_becomes_the_default_ahead_of_ai_dubs():

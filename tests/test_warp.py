@@ -10,6 +10,7 @@ from pytest_httpx import HTTPXMock
 
 from sestudio import downloader, http_client, warp
 from sestudio.models import StreamSource
+from sestudio.sites import SiteError, creators
 
 REG_ANSWER = {
     "config": {
@@ -93,6 +94,7 @@ def through_warp(tmp_path, monkeypatch):
     config.write_text('{"sources_through_warp": true}', encoding="utf-8")
     monkeypatch.setenv("SESTUDIO_CONFIG", str(config))
     monkeypatch.setattr(warp, "proxy_url", lambda: PROXY)
+    monkeypatch.setattr(warp, "_youtube_direct", False)
     return config
 
 
@@ -130,6 +132,92 @@ def test_downloads_take_warp_but_not_to_this_server(
     with pytest.raises(OSError, match="not run"):
         downloader.download(source, tmp_path / "a.mp4")
     assert (PROXY in ran) is tunnelled
+
+
+VIDEO = "https://www.youtube.com/watch?v=MXGuGVA_PcM"
+MEDIA = "https://rr1---sn-25ge7nzr.googlevideo.com/videoplayback"
+
+
+def _youtube_refusing(monkeypatch, refused):
+    """yt-dlp, answered by YouTube's bot check on the *refused* ways out."""
+    asked = []
+
+    class Ydl:
+        sanitize_info = staticmethod(lambda info: info)
+
+        def __init__(self, opts):
+            self.proxy = opts["proxy"]
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def extract_info(self, url, download):
+            asked.append(self.proxy)
+            if self.proxy in refused:
+                raise creators.yt_dlp.utils.DownloadError(
+                    "ERROR: [youtube] x: Sign in to confirm you’re not a bot. Use --cookies"
+                )
+            return {"id": "x"}
+
+    monkeypatch.setattr(creators.yt_dlp, "YoutubeDL", Ydl)
+    return asked
+
+
+def test_youtube_goes_the_way_that_passes_its_bot_check(through_warp, monkeypatch):
+    refused = {PROXY}
+    asked = _youtube_refusing(monkeypatch, refused)
+    assert creators._extract({}, VIDEO) == {"id": "x"}
+    creators._extract({}, VIDEO)
+    assert asked == [PROXY, None, None]  # refused once, then not asked again
+    # The streams follow, and nothing else does.
+    assert warp.for_sources(MEDIA) is None
+    assert warp.for_sources("https://notyoutube.com/a") == PROXY
+    # The direct address refused in its turn: back to WARP.
+    refused.clear()
+    refused.add(None)
+    creators._extract({}, VIDEO)
+    assert warp.for_sources(MEDIA) == PROXY
+
+
+def test_youtube_refusing_every_way_says_so_plainly(through_warp, monkeypatch):
+    asked = _youtube_refusing(monkeypatch, {PROXY, None})
+    with pytest.raises(SiteError, match="not a bot. Try again later$"):
+        creators._extract({}, VIDEO)
+    assert asked == [PROXY, None] and warp.for_sources(VIDEO) == PROXY
+    # Without the setting, WARP is offered rather than used.
+    through_warp.write_text("{}", encoding="utf-8")
+    with pytest.raises(SiteError, match="turn on “Reach sources through WARP”"):
+        creators._extract({}, VIDEO)
+    assert asked == [PROXY, None, None]
+
+
+def test_a_download_refused_by_the_bot_check_goes_direct(
+    through_warp, monkeypatch, tmp_path
+):
+    ran = []
+
+    class Proc:
+        returncode = 1
+
+        def __init__(self, cmd, **_kwargs):
+            ran.append(PROXY in cmd)
+            self.stdout = io.StringIO()
+            self.stderr = io.StringIO("ERROR: Sign in to confirm you’re not a bot\n")
+
+        def wait(self):
+            return self.returncode
+
+    monkeypatch.setattr(downloader, "check_yt_dlp", lambda: "yt-dlp")
+    monkeypatch.setattr(downloader, "ffmpeg_location", lambda: None)
+    monkeypatch.setattr(downloader.subprocess, "Popen", Proc)
+    source = StreamSource(
+        url=MEDIA, referer=VIDEO, provider="youtube", extract_url=VIDEO
+    )
+    assert downloader.download(source, tmp_path / "a.mp4") is False
+    assert ran == [True, False]
 
 
 def test_a_tunnel_nothing_gets_through_is_refused(httpx_mock: HTTPXMock):
