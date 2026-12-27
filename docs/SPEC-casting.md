@@ -1,6 +1,6 @@
 # Spec: casting, Send to TV and the casting panel (V1)
 
-Status: approved 2026-12-27 (design A3, "On the picture"), with online frames and the DLNA speed added the same day
+Status: implemented 2026-12-27, not yet tried on a real TV or Chromecast; approved the same day (design A3, "On the picture"), with online frames and the DLNA speed added the same day
 
 Mockups: `.impeccable/mocks/cast-redesign/timeline.html` (A3 and the timeline's states) and
 `index.html` in the same folder (A's Send to TV, resting bar and problem states, kept with A3).
@@ -227,7 +227,7 @@ connection is treated the same, reading "The server isn't answering".
 work over the last 5 s or so, the waits for the source left out; null when nothing is drawn. The question of the clash
 between voices and frames uses it too, where it assumes 1× today.
 
-`GET /api/media/frame?n=0…9`, with `url` or, without, for the DLNA TV: that frame of an online video as a
+`GET /api/media/frame?n=0…9`, `url` required: that frame of an online video as a
 JPEG; 202 while it is being made, 204 when there is none. It is guarded as the video itself is, and answers `no-store`.
 
 `GET /api/cast/dlna/renderers` answers 502 when every search failed, where it gives an empty list today.
@@ -244,7 +244,7 @@ frontend/src/components/cast/
   TvPicture.tsx       new: the drawn TV, its picture and what lies over it
   CastTimeline.tsx    new: AiHill and AiPhrases fed by a cast
   NowCastingBar.tsx   keeps the wiring (which cast, which controls), loses its markup
-  CastTracks.tsx, CastPerformance.tsx   removed once nothing uses them
+  CastTracks.tsx, CastPerformance.tsx   removed
 frontend/src/castState.ts     new: pure rules (reconnecting, what plays, verdict's input)
 frontend/src/dlnaControl.ts   commands report failure, missed answers are counted
 frontend/src/components/watch/
@@ -255,7 +255,7 @@ src/sestudio/web/tv.py            the speed
 src/sestudio/web/stream_frames.py new: the frames of online videos
 ```
 
-`VoicePickers`, `PlaybackPickers` and `PerformancePanel` are removed if nothing uses them any more.
+`VoicePickers`, `PlaybackPickers`, `PerformancePanel` and `FrameRateDropdown` are removed: nothing used them any more.
 
 Style: as the code around it. Function components, Tailwind with the theme's tokens, texts in plain
 English, comments only for a why. Rules are pure functions beside the components:

@@ -23,7 +23,7 @@ export default function Faces({ faces, idPrefix, column }: { faces: readonly [Fa
     <>
       <div
         role="tablist" aria-label="Picture and sound" onKeyDown={turn}
-        className={`relative grid grid-cols-2 border-b border-base-content/12 ${column ? 'shrink-0' : '-mx-3.5 max-lg:-mx-4 mt-2.5 px-3.5 max-lg:px-4'}`}
+        className={`relative grid border-b border-base-content/12 ${column ? 'shrink-0 grid-cols-2 md:grid-cols-[2fr_3fr]' : 'grid-cols-2 -mx-3.5 max-lg:-mx-4 mt-2.5 px-3.5 max-lg:px-4'}`}
       >
         {faces.map(f => (
           <button
@@ -37,7 +37,7 @@ export default function Faces({ faces, idPrefix, column }: { faces: readonly [Fa
         ))}
         <i
           aria-hidden="true"
-          className={`absolute -bottom-px h-0.5 ${column ? 'left-0 w-1/2' : 'left-3.5 max-lg:left-4 w-[calc(50%-0.875rem)] max-lg:w-[calc(50%-1rem)]'} rounded-full bg-primary transition-transform duration-180 ease-smooth motion-reduce:transition-none ${face === faces[1].id ? 'translate-x-full' : ''}`}
+          className={`absolute -bottom-px h-0.5 ${column ? `left-0 w-1/2 ${face === faces[1].id ? 'md:w-3/5 md:translate-x-2/3' : 'md:w-2/5'}` : 'left-3.5 max-lg:left-4 w-[calc(50%-0.875rem)] max-lg:w-[calc(50%-1rem)]'} rounded-full bg-primary transition-transform duration-180 ease-smooth motion-reduce:transition-none ${face === faces[1].id ? 'translate-x-full' : ''}`}
         />
       </div>
       {/* Both in one place, as tall as the taller, so the panel keeps its height. */}

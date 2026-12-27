@@ -203,9 +203,9 @@ export default function CastPanel({ play, report, picture, title, wide, here, on
     )
   }
   return (
-    <div className="grid max-h-[calc(100dvh-4.25rem)] grid-cols-[minmax(0,420fr)_minmax(0,318fr)] grid-rows-[auto_minmax(0,1fr)] gap-x-6.5 gap-y-3 text-[13px]">
+    <div className="grid min-h-[min(33rem,100dvh-4.25rem)] max-h-[calc(100dvh-4.25rem)] grid-cols-[minmax(0,420fr)_minmax(0,318fr)] grid-rows-[auto_minmax(0,1fr)] gap-x-6.5 gap-y-3 text-[13px]">
       <div className="col-span-2">{top}</div>
-      <div className="flex min-h-0 flex-col gap-3 low:overflow-y-auto low:pr-2">{screen}{remote}</div>
+      <div className="flex min-h-0 flex-col justify-between gap-3 low:overflow-y-auto low:pr-2">{screen}{remote}</div>
       {/* As tall as the TV and its remote, whatever is on the tabs. */}
       <div className="relative min-h-0">
         <div className="absolute inset-0 flex flex-col gap-2">

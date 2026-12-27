@@ -104,9 +104,9 @@ export function Remote({ play, onSeekBy, onNext }: { play: CastPlayback; onSeekB
   return (
     <>
       <div className="flex items-center justify-center gap-4 lg:gap-3">
-        {play.canSeek && <>{jump(-60, <span className="text-[13px] tabular-nums">1 m</span>)}{jump(-10, <Ten back className="size-8 lg:size-7" />)}</>}
+        {play.canSeek && <>{jump(-60, <span className="text-xs/3.5 tabular-nums">−1 min</span>)}{jump(-10, <Ten back className="size-8 lg:size-7" />)}</>}
         <PlayPause paused={play.paused} onClick={() => void play.playPause()} className="size-16 bg-base-content text-base-100 hover:bg-white lg:size-13.5" icon="size-8 lg:size-6" />
-        {play.canSeek && <>{jump(10, <Ten className="size-8 lg:size-7" />)}{jump(60, <span className="text-[13px] tabular-nums">1 m</span>)}</>}
+        {play.canSeek && <>{jump(10, <Ten className="size-8 lg:size-7" />)}{jump(60, <span className="text-xs/3.5 tabular-nums">+1 min</span>)}</>}
         {onNext && <button type="button" className={ROUND} onClick={onNext} aria-label="Next" title="Next"><Icon filled d={NEXT} className="size-6" /></button>}
       </div>
       {canControlVolume && (

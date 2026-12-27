@@ -109,7 +109,7 @@ shows, and Send to TV is disabled.
 - **Live stream:** no pieces to place, so the flat bar without AI seconds.
 - **The server can't measure the video:** the pickers for what the player
   found, and the verdict. No buffer key, no metrics.
-- **TV:** `PlaybackPickers` in the TV sheet and Now Casting is unchanged.
+- **TV:** see [SPEC-casting.md](SPEC-casting.md).
 
 ### The line under the player
 

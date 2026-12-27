@@ -1,4 +1,4 @@
-import type { MediaOptions, PlayMode } from './api'
+import type { MediaOptions } from './api'
 import { isDrawn } from './frameRates'
 
 /** What the playback pickers show, the same for every source and every screen. */
@@ -52,12 +52,4 @@ function whyNoAi(options: MediaOptions | null): string | null {
   if (!options.drawable_rates?.length) return null
   if (options.ai === 'no_gpu') return 'AI frames need a GPU on the server.'
   return options.ai === 'ready' ? 'AI frames are too heavy for the GPU at this quality. Pick a lighter one.' : null
-}
-
-/** What is on screen, in words. *onScreen*: AI's frames are, not the source's
- *  while those are drawn. *behind*: AI frames were picked, and given up. */
-export function playingNow(mode: PlayMode, onScreen: boolean, behind = false): string {
-  if (mode === 'untouched') return 'Original'
-  if (mode === 'ai') return onScreen ? 'AI frames' : 'AI frames on their way'
-  return behind ? 'Re-encoded: the GPU fell behind on AI frames' : 'Re-encoded'
 }

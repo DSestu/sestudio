@@ -1,4 +1,4 @@
-import { isSettingUp, SETUP_STEPS, useAiSetup } from '../useAiSetup'
+import { isSettingUp, SETUP_STEPS } from '../useAiSetup'
 
 /** The running step and a bar: filled to the share done where the step can
  *  tell (the download), else moving. Nothing once the setup is not running. */
@@ -16,18 +16,6 @@ export default function AiSetupProgress({ setup }: { setup: { step: string; prog
       ) : (
         <progress className="progress progress-primary w-full" aria-label={label} />
       )}
-    </div>
-  )
-}
-
-/** The setup's progress where AI frame rates will appear, while the server
- *  fetches what they need on first use. */
-export function AiSetupNotice() {
-  const [setup] = useAiSetup(true)
-  if (!isSettingUp(setup)) return null
-  return (
-    <div className="max-w-sm">
-      <AiSetupProgress setup={setup} />
     </div>
   )
 }

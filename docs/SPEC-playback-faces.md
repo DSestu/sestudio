@@ -73,4 +73,5 @@ subtitle are made, and whether the player was sent it without.
 
 ## Unchanged
 
-Send to TV and the casting bar keep the rows of `VoicePickers`.
+Send to TV and the casting bar kept the rows of `VoicePickers` until [SPEC-casting.md](SPEC-casting.md) gave them
+the same Picture and Sound choices.
