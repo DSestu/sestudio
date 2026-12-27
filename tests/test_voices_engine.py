@@ -380,6 +380,57 @@ def test_a_line_is_said_by_whoever_it_sounds_like_even_heard_after_it(monkeypatc
     assert {x["src"]: x["who"] for x in lines} == {"a.": 0, "b? c.": 1, "d!": 1}
 
 
+def test_subtitles_are_trusted_once_heard_to_be_what_is_spoken(monkeypatch):
+    w, asked = worker_of_models, []
+    told = type("", (), {"language": "French"})
+
+    class Listener:
+        def transcribe(self, audio, language):
+            asked.append(len(audio))
+            return [told] * len(audio)
+
+    monkeypatch.setattr(w, "listener", Listener)
+    v16 = np.zeros(16000 * 20, np.float32)
+    units = [[0.0, 4.0, "Bonjour à toutes et à tous."], [5.0, 9.0, "Bonjour à tous."]]
+    media = w.Media()
+    told.text = "Bonjour à toutes et à tous !"
+    assert not w.verbatim(media, v16, units[:1])  # too little to tell yet
+    assert not asked and media.verbatim is None
+    assert w.verbatim(media, v16, units) and w.verbatim(media, v16, [])
+    assert asked == [2] and media.language == "French"
+    told.text = "Welcome back to the channel, everyone"
+    assert not w.verbatim(w.Media(), v16, units)
+
+
+def test_the_words_of_subtitles_are_put_where_they_are_said(monkeypatch):
+    w, asked = worker_of_models, []
+    mark = lambda text, a, b: type(  # noqa: E731
+        "", (), {"text": text, "start_time": a, "end_time": b}
+    )
+
+    class Listener:
+        class forced_aligner:  # noqa: N801
+            @staticmethod
+            def align(audio, text, language):
+                asked.append((len(audio[0]) / 16000, text, language))
+                marks = [mark(x, i, i + 0.8) for i, x in enumerate(text.split())]
+                return [type("", (), {"items": marks})]
+
+    monkeypatch.setattr(w, "listener", Listener)
+    media = w.Media()
+    media.language = "French"
+    cues = [
+        [-3.0, 1.0, "Avant."],  # most of it is in the span before
+        [2.0, 4.0, "[Musique] - Tu &amp; moi.\n>> <i>Oui</i>"],
+        [4.0, 5.0, "(rires)"],
+        [5.0, 6.0, "Et puis non."],
+        [9.0, 12.0, "Après."],
+    ]
+    found = w.timed(media, cues, np.zeros(16000 * 20, np.float32), 10.0)
+    assert asked == [(pytest.approx(4.6), "Tu & moi.\nOui\nEt puis non.", "French")]
+    assert [x[2] for x in found] == ["Tu & moi.", "Oui", "Et puis non."]
+
+
 def test_a_voice_says_its_first_line_once_and_goes_on_from_it(tmp_path, monkeypatch):
     asked = []
 

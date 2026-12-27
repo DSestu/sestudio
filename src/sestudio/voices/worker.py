@@ -20,6 +20,7 @@ import argparse
 import contextlib
 import difflib
 import functools
+import html
 import gc
 import hashlib
 import itertools
@@ -64,6 +65,8 @@ SAMPLE, ENOUGH = 6.0, 3.0
 #: Letters said in a second, in French as in English: more of them than a line
 #: lasts are translated again, shorter.
 LETTERS = 15
+#: How much of its subtitles is to be heard for them to be the words spoken.
+VERBATIM = 0.8
 
 #: GPU memory everything but the translator takes, and the translator, in GB:
 #: measured on an RTX 4090. What does not fit goes to the processor: past the
@@ -388,6 +391,8 @@ class Media:
 
     def __init__(self) -> None:
         self.language: str | None = None
+        #: Whether its subtitles are the very words spoken; None until heard.
+        self.verbatim: bool | None = None
         self.said: list[str] = []
         #: Lines heard so far, as voice samples: (start, clip, print, speaker).
         self.bank: list[tuple[float, np.ndarray, np.ndarray, int]] = []
@@ -619,22 +624,81 @@ def heard(
         if sung:
             units += verses(r.text, marks, a, b)
             continue
-        j = 0
-        for x in re.split(r"(?<=[。！？])|(?<=[a-z,]{2}[.!?])\s+", r.text):
-            if not x or not bare(x):
-                continue
-            left, first = len(bare(x)), j
-            while j < len(marks) and left > 0:
-                left -= len(marks[j][0])
-                j += 1
-            if j > first:
-                start = a + marks[first][1]
-                stop = min(b, a + marks[j - 1][2] + 0.1)
-                units.append([start, max(start + 0.35, stop), x.strip()])
-            elif units:
-                units[-1][2] += " " + x.strip()
+        sentences(units, r.text, marks, a, b)
     if sung:
         media.language = sung_in(units, [r.language for r in found if r.text])
+    return units
+
+
+def sentences(units: list[list], text: str, marks: list, a: float, b: float) -> None:
+    """Add to *units* the sentences and lines of *text*, spoken from *a* to *b*,
+    its words timed by *marks*."""
+    j = 0
+    for x in re.split(r"(?<=[。！？])|(?<=[a-z,]{2}[.!?])\s+|\n", text):
+        if not x or not bare(x):
+            continue
+        left, first = len(bare(x)), j
+        while j < len(marks) and left > 0:
+            left -= len(marks[j][0])
+            j += 1
+        if j > first:
+            start = a + marks[first][1]
+            stop = min(b, a + marks[j - 1][2] + 0.1)
+            units.append([start, max(start + 0.35, stop), x.strip()])
+        elif units:
+            units[-1][2] += " " + x.strip()
+
+
+@counted("listen")
+def verbatim(media: Media, v16: np.ndarray, units: list[list]) -> bool:
+    """Whether the subtitles of *media*, *units* here, are the very words spoken:
+    its longest are listened to, once for the whole video. Those of another
+    language, cut short or out of time are not."""
+    if media.verbatim is None:
+        longest = sorted(units, key=lambda u: u[0] - u[1])[:4]
+        seconds = sum(b - a for a, b, _ in longest)
+        if seconds < 6:
+            return False  # too little to tell yet
+        clips = [(v16[int(a * 16000) : int(b * 16000)], 16000) for a, b, _ in longest]
+        told = listener().transcribe(audio=clips, language=None)
+        spoken, _ = spoken_in(
+            [(r.language, r.text, len(c) / 16000) for r, (c, _) in zip(told, clips)]
+        )
+        alike = sum(
+            (b - a) * Speaker.match(text, r.text)
+            for (a, b, text), r in zip(longest, told)
+        )
+        media.verbatim = spoken is not None and alike / seconds > VERBATIM
+        if media.verbatim:
+            media.language = spoken
+    return media.verbatim
+
+
+@counted("align")
+def timed(media: Media, cues: list, v16: np.ndarray, end: float) -> list[list]:
+    """Lines from subtitles that are the words spoken, each word put where it is
+    said: nothing is left to listen to."""
+    # One across an end of the span goes with the side that has most of it.
+    here = [c for c in cues if 0 < c[0] + c[1] <= 2 * end]
+    said = []
+    for a, b, text in here:
+        # Tags, and what is not spoken: "[Music]", "(laughs)", a dash or two arrows
+        # where somebody else goes on.
+        text = re.sub(r"<[^>]*>|\{[^}]*\}|\[[^\]]*\]|\([^)]*\)", "", text)
+        text = re.sub(r"^\s*(?:[-–]|>>)\s*", "", html.unescape(text), flags=re.M)
+        if bare(text):
+            said.append((a, b, text.strip()))
+    if not said:
+        return []
+    a, b = max(0.0, said[0][0] - 0.3), min(end, max(c[1] for c in said) + 0.3)
+    text = "\n".join(t for _, _, t in said)
+    clip = (v16[int(a * 16000) : int(b * 16000)], 16000)
+    found = listener().forced_aligner.align(
+        audio=clip, text=text, language=media.language
+    )[0]
+    units: list[list] = []
+    marks = [(bare(k.text), k.start_time, k.end_time) for k in found.items]
+    sentences(units, text, marks, a, b)
     return units
 
 
@@ -974,7 +1038,7 @@ class Speaker:
     def line(
         self, text: str, sample: np.ndarray, room: float, tries: int,
         first: Callable[[], np.ndarray | None] = lambda: None,
-        own: np.ndarray | None = None, said: str = "",
+        own: np.ndarray | None = None, said: str = "", quick: bool = False,
     ) -> np.ndarray | None:  # fmt: skip
         """*text* in the voice of *sample* (16 kHz), to fit in *room* seconds: the
         best of several, each listened to again.
@@ -982,7 +1046,8 @@ class Speaker:
         It goes on from the original line, its sound *own* (16 kHz) and what is
         *said* in it, which is how it gets the actor's voice and tone. When that
         comes out wrong *tries* times or so, it goes on from the *first* line of
-        that voice, said only then; without either, from nothing."""
+        that voice, said only then; without either, from nothing. *quick*: there is
+        no time to listen, so only its length and its voice tell it went wrong."""
         short = len(words(text)) <= 3
         acted = own is not None and bool(bare(said))
         # In the voice of that very line, then of all the actor says.
@@ -1003,7 +1068,8 @@ class Speaker:
             ok = 1.0
             if own is not None and voice_of is not None:
                 y = self.trim(self.say(text, voice_of, (own, 16000, said), room))
-                ok = self.right(y, text, guess) if len(y) else 0.0
+                if not quick or not len(y):
+                    ok = self.right(y, text, guess) if len(y) else 0.0
             # Alone, a word or two comes out garbled: it needs a line before it.
             elif (begun := first()) is None and short and (n - plain) % 2 == 0:
                 y, ok = self.led(text, sample, room)
@@ -1014,10 +1080,12 @@ class Speaker:
                     room if checked else 0.0,
                 )  # fmt: skip
                 y = self.trim(y)
-                if checked and len(y):
+                if checked and len(y) and not quick:
                     ok = self.right(y, text, guess)
             if y is None or len(y) < 0.12 * self.rate:
                 continue
+            if quick and len(bare(text)) / (len(y) / self.rate) > 2 * LETTERS:
+                ok = 0.0  # nobody talks so fast: most of it is missing
             long = max(0.0, len(y) / self.rate / room - 1.2)
             same = 1.0
             if target is not None:
@@ -1026,7 +1094,9 @@ class Speaker:
             if best is None or score > best[0]:
                 best = (score, y)
             # In a hurry, clear is good enough.
-            fine = tries == 1 or (same > (0.3 if short else 0.35) and not long)
+            fine = (tries == 1 and not quick) or (
+                same > (0.3 if short else 0.35) and not long
+            )
             if ok > 0.85 and fine:
                 return y
         return None if best is None else best[1]
@@ -1063,9 +1133,10 @@ def pace(takes: float, own: float, room: float) -> float:
 def dubbed(
     media: Media, at: float, lines: list[dict[str, Any]], language: str,
     voices: np.ndarray, background: np.ndarray, tries: int, work: Path, how: str,
+    quick: bool = False,
 ) -> np.ndarray:  # fmt: skip
     """The voices of a span, its lines said in *language*, and everything that
-    is not a line (a sigh, a cry) kept."""
+    is not a line (a sigh, a cry) kept. *quick*: see :meth:`Speaker.line`."""
     n = voices.shape[1]
     out = np.zeros((2, n + 20 * SR), np.float32)
     keep = np.ones(n, np.float32)
@@ -1086,7 +1157,9 @@ def dubbed(
         )
         # Not of a song, where nobody is told apart: it would go on singing.
         acted = line["clip"] if media.first(line["who"]) < len(media.speakers) else None
-        y = who.line(line[language], sample, room, tries, first, acted, line["src"])
+        y = who.line(
+            line[language], sample, room, tries, first, acted, line["src"], quick
+        )
         if y is None:
             continue
         y = who.fitted(y, line["b"] - line["a"], room)
@@ -1176,9 +1249,12 @@ def span(
     end = n / SR
     voices, background, v16 = voices[:, :n], background[:, :n], v16[: int(end * 16000)]
     lines: list[dict[str, Any]] = []
+    exact = False
     if text:
         if mine is not None:
             units = from_cues([c for c in mine if c[0] < end - 0.1], talk, end)
+            if exact := verbatim(known, v16, units):
+                units = timed(known, mine, v16, end)
         else:
             units = heard(known, v16, list(names), sung)
         if sung:
@@ -1213,6 +1289,8 @@ def span(
         "cuts": cuts,
         "to": round(at + end, 4),
         "language": cues_in or known.language,
+        # Its lines come from subtitles, and are the words spoken all the same.
+        "verbatim": exact,
         # The translator did not fit on the graphics card beside the rest.
         "crowded": bool(to) and A.layers < 99,
         "lines": [
@@ -1229,11 +1307,11 @@ def span(
 
 def say(
     media: str, work: str, at: float, lines: list[dict[str, Any]], to: str,
-    tries: int = 1, how: str = "", cued: bool = False,
+    tries: int = 1, how: str = "", cued: bool = False, quick: bool = False,
 ) -> dict[str, Any]:  # fmt: skip
     """The *lines* of a span already taken apart, said in the language *to*:
     *how*, in a few words, or as each voice comes. *cued*: they are written as in
-    subtitles, which are not the words spoken."""
+    subtitles, which are not the words spoken. *quick*: see :meth:`Speaker.line`."""
     known = remembered(media, work)
     stem = f"{round(at * 1000):09d}"
     voices = _sound(Path(work) / f"{stem}-voices.wav")
@@ -1257,7 +1335,7 @@ def say(
         for x in own
         if round(at + x["a"], 1) not in heard_at
     ]
-    made = dubbed(known, at, own, to, voices, background, tries, Path(work), how)
+    made = dubbed(known, at, own, to, voices, background, tries, Path(work), how, quick)
     _write(work, at, to, made)
     return {}
 

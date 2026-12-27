@@ -78,6 +78,11 @@ why it failed, and the card is free again 5 minutes after the last use.
 - While the dub is behind, its lines show as AI subtitles, if they are ready.
 - Subtitles the video already has are used as the lines, in the dub's language first. Those
   that are only signs, songs or forced are not.
+- A few of them are listened to once: when they are the very words spoken, they are only lined up
+  with the sound, and nothing else is transcribed. The voice is always copied from the sound.
+  YouTube gives those its creators wrote in the video's own language, never the automatic ones.
+- A line that would leave the next one late is not listened to again: its length and its voice
+  alone tell whether it went wrong.
 
 **Done when** Loki's opening (dialogue nearly all the time) plays dubbed for 10 minutes without
 falling back, on the user's card with the translator on it.

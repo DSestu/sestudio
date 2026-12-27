@@ -44,6 +44,9 @@ SPAN, FIRST_SPAN = 24.0, 12.0
 #: Seconds of lines written ahead of what plays before voices are made too. With
 #: more the dub starts later; with none, it is begun too near to be ready in time.
 TEXT_FIRST = 14.0
+#: Seconds to spare under which a dub is said without being listened to again: what
+#: taking the next piece apart takes, or that one would be late.
+SPARE = 10.0
 #: Seconds a player is from where it would have played to by now, to have jumped.
 JUMP = 5.0
 #: Seconds made ahead of what plays, and no more: a film left after ten minutes
@@ -125,11 +128,11 @@ class Span:
     b: float
     #: Whether its lines are written down, and in which languages besides.
     text: bool = False
-    #: Its lines are subtitles the video had, not heard: not what is spoken.
+    #: Its lines are subtitles the video had, which are not the words spoken.
     cued: bool = False
     to: list[str] = field(default_factory=list)
     lines: list[dict[str, Any]] = field(default_factory=list)
-    #: Per dub made of it, the tries each line had.
+    #: Per dub made of it, the tries each line had; 0 when not listened to.
     said: dict[str, int] = field(default_factory=dict)
 
     def has(self, ask: Ask) -> bool:
@@ -538,6 +541,8 @@ _wake = threading.Condition()
 _thread: list[threading.Thread] = []
 #: Seconds of work a second of speech takes to say, as last measured.
 _rate = [0.6]
+#: The same, of what is said without being listened to again.
+_quick = [0.4]
 #: How many times faster than playback spans were last made, by media.
 SPEED: dict[str, float] = {}
 
@@ -642,14 +647,26 @@ def step(
     if found.recalled and ask.voice and not found.whole(ask.voice):
         # A dub it does not have is made of sounds no longer there.
         found.recalled, found.spans = False, []
+    media = found.media
     piece = _next(found, ask, position, tries, lead, playing)
     if piece is None:
         return False
     if isinstance(piece, Span):
-        _say(found, piece, ask.voice, tries or _tries(piece.a - position))
+        quick = (
+            playing and not tries and _spare(media, piece, position, _rate[0]) < SPARE
+        )
+        _say(found, piece, ask.voice, tries or _tries(piece.a - position), quick)
     else:
         _take_apart(found, ask, piece, near=piece - position < NEAR)
     return True
+
+
+def _spare(media: Media, span: Span, position: float, rate: float) -> float:
+    """Seconds left once *span* is said, at *rate*, before it is too late."""
+    # Its last segment, at least, is to be ready when it plays.
+    last = 2.0 if media.live else hls_encode.HLS_SEGMENT_SECONDS
+    spoken = sum(x["b"] - x["a"] for x in span.lines)
+    return span.b - last - (position + 1 + spoken * rate)
 
 
 def _next(
@@ -676,11 +693,8 @@ def _next(
             after = position + hls_encode.HLS_SEGMENT_SECONDS
             then = after + 2 * hls_encode.HLS_SEGMENT_SECONDS
             todo.sort(key=lambda s: 1 if s.b <= after else 0 if s.a < then else 2)
-        # Its last segment, at least, is to be ready when it plays.
-        last = 2.0 if media.live else hls_encode.HLS_SEGMENT_SECONDS
         for span in todo:
-            spoken = sum(x["b"] - x["a"] for x in span.lines)
-            late = span.b - last < position + 1 + spoken * _rate[0]
+            late = _spare(media, span, position, _quick[0]) < 0
             if late and playing and not tries:
                 continue
             if (
@@ -850,9 +864,11 @@ def _take_apart(found: Take, ask: Ask, at: float, near: bool) -> None:
     found.language = answer["language"] or found.language
     to = [g for g in ask.to if into[g] == _prompt("into", g)]
     ends = [*answer.get("cuts", []), answer["to"]]
+    # Subtitles that are the very words spoken are as good as listening.
+    cued = bool(cues) and not answer.get("verbatim")
     for a, b in zip([at, *ends], ends):
         lines = [x for x in answer["lines"] if a <= x["a"] < b]
-        found.put(Span(a, b, ask.text, bool(cues), list(to), lines))
+        found.put(Span(a, b, ask.text, cued, list(to), lines))
     took = time.monotonic() - began - answer.get("loading", 0.0)
     if ask.voice:
         for a, b in zip([at, *ends], ends):
@@ -869,12 +885,16 @@ def _edges(at: float, length: float) -> list[float]:
     return [e for e in np.arange(first, at + length - 2, step_) if e - at >= 3]
 
 
-def _say(found: Take, span: Span, language: str, tries: int) -> None:
+def _say(
+    found: Take, span: Span, language: str, tries: int, quick: bool = False
+) -> None:
+    """*quick*: not listened to again, there being no time for it."""
     began, how = time.monotonic(), _prompt("voice", language)
     try:
         answer = engine.ENGINE.ask(
             "say", media=found.media.key, work=str(found.folder), at=span.a,
             lines=span.lines, to=language, tries=tries, how=how, cued=span.cued,
+            quick=quick,
         )  # fmt: skip
     except engine.Stopped:
         return  # somebody plays elsewhere: what they need comes first
@@ -884,9 +904,11 @@ def _say(found: Take, span: Span, language: str, tries: int) -> None:
     took = time.monotonic() - began - answer.get("loading", 0.0)
     spoken = sum(x["b"] - x["a"] for x in span.lines)
     if tries == 1 and spoken > 3:
-        _rate[0] += 0.4 * (took / spoken - _rate[0])
+        rate = _quick if quick else _rate
+        rate[0] += 0.4 * (took / spoken - rate[0])
     with found.lock:
-        span.said[language] = tries
+        # None that counts, when nobody listened: it is made better if prepared.
+        span.said[language] = 0 if quick else tries
         found.save()
     _paced(found, span.b - span.a, took + found.apart.pop(span.a, 0.0))
 

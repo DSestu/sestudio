@@ -28,7 +28,7 @@ from sestudio.catalogs import TtlCache
 from sestudio.config import config_dir, load_config
 from sestudio.downloader import js_runtime_args
 from sestudio.http_client import BROWSER_UA, new_client
-from sestudio.models import Episode, SeasonCard, StreamSource
+from sestudio.models import Episode, SeasonCard, StreamSource, Subtitle
 from sestudio.providers.base import StreamProvider
 from sestudio.sites.base import (
     ContentSite,
@@ -179,6 +179,20 @@ def stream_url(info: dict[str, Any]) -> str:
     return max(files, key=lambda f: f.get("height") or 0)["url"]
 
 
+def spoken_captions(info: dict[str, Any]) -> list[Subtitle]:
+    """The captions its creator wrote in the language the video is spoken in: AI
+    voices take their words from them. Not the automatic ones, which have no
+    sentences, nor those of the dozens of languages it may be translated into."""
+    spoken = str(info.get("language") or "").lower()
+    tracks = info.get("subtitles") or {}
+    same = [k for k in tracks if k.lower().split("-")[0] == spoken.split("-")[0]]
+    for lang in sorted(same, key=lambda k: k.lower() != spoken):
+        for track in tracks[lang]:
+            if track.get("ext") == "vtt" and track.get("url"):
+                return [Subtitle(track["url"], lang, track.get("name") or lang)]
+    return []
+
+
 def video_card(info: dict[str, Any], source: str, url: str = "") -> dict[str, Any]:
     """A video as the client sees it, from a full or a flat yt-dlp entry."""
     thumbs = info.get("thumbnails") or []
@@ -307,6 +321,7 @@ class _YtDlpSite(ContentSite):
             # Downloads hand yt-dlp the page instead, so it picks and merges the
             # best video and audio itself.
             extract_url=candidate.embed_url,
+            subtitles=spoken_captions(info),
         )
 
 
