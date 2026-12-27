@@ -148,12 +148,17 @@ export class Envelope {
     this.off = !lit
   }
 
+  /** Paused, the light dims and stands still, but only once the ring has passed. */
+  rests(s: Lit): boolean {
+    return s.paused && this.age > SETTLED
+  }
+
   step(dt: number, s: Lit): void {
     if (s.on) {
-      if (this.off) this.age = 0
+      if (this.off) { this.age = 0; this.plays = 1 }
       this.off = false
       this.on = 1
-      if (!s.paused) this.age += dt * this.rate
+      this.age += dt * this.rate
     } else {
       this.off = true
       this.rate = s.jumped ? 1.4 : 1
@@ -161,7 +166,7 @@ export class Envelope {
       if (!this.on) this.age = -1
     }
     this.keepsUp = s.behind ? Math.max(0.4, this.keepsUp - (0.6 * dt) / 3.2) : Math.min(1, this.keepsUp + (0.6 * dt) / 3.2)
-    this.plays = s.paused ? Math.max(0.45, this.plays - dt * 1.8) : Math.min(1, this.plays + dt * 1.8)
+    this.plays = this.rests(s) ? Math.max(0.45, this.plays - dt * 1.8) : Math.min(1, this.plays + dt * 1.8)
     const settles = s.full ? 1 - 0.6 * ramp(this.age, SETTLED, 4.2) : 1
     this.strength = this.on * Math.min(this.keepsUp, settles) * this.plays
   }
