@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Segmented } from '../../PageHeader'
 import ResponsiveModal from '../../ResponsiveModal'
 import FolderPicker from './FolderPicker'
 import { librariesApi, type NewLibrary } from '../../../musicLibraries'
@@ -47,11 +48,7 @@ export default function AddLibrary({ onClose }: { onClose: () => void }) {
   return (
     <ResponsiveModal onClose={onClose}>
       <h3 className="font-semibold mb-3">Add a library</h3>
-      <div role="tablist" className="tabs tabs-box mb-4">
-        {KINDS.map(k => (
-          <button key={k.id} role="tab" aria-selected={kind === k.id} onClick={() => setKind(k.id)} className={`tab flex-1 ${kind === k.id ? 'tab-active' : ''}`}>{k.label}</button>
-        ))}
-      </div>
+      <div className="mb-4"><Segmented tabs={[...KINDS]} tab={kind} onTab={setKind} /></div>
       <form onSubmit={e => { e.preventDefault(); if (ready && !busy) void submit() }} className="flex flex-col gap-3">
         {kind === 'local_folder' && (
           <>

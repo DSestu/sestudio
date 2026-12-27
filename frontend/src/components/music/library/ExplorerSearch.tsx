@@ -4,7 +4,8 @@ import { hitPayload, sourceLabel, useMusicSearch, type OnlineHit } from '../../.
 import { dragProps } from '../edit/focus'
 import { trackOfHit } from '../edit/onlineAnalysis'
 import { fmtTime } from '../format'
-import { playPayload, reducedMotion } from '../player'
+import { EASE, reducedMotion } from '../../../motion'
+import { playPayload } from '../player'
 import { Lit, Row, type TreeHandlers } from './ExplorerTree'
 import { Ic } from './icons'
 import { mergeOnline, songKey, type Song } from './onlineMerge'
@@ -18,7 +19,6 @@ import type { Query } from './searchWords'
 const SHORT: Record<string, string> = { ytmusic: 'YTM', youtube: 'YT', soundcloud: 'SC' }
 /** Online search waits for typing to pause this long. */
 const ONLINE_DELAY = 550
-const EASE = 'cubic-bezier(.2, .8, .2, 1)'
 
 export function OnlineSection({ query, matched, h }: {
   query: Query

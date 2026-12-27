@@ -6,7 +6,7 @@ import PlaylistTree, { SmartForm } from '../crates/PlaylistTree'
 import { Shape } from '../flows/FlowRow'
 import { Lit, Nodes, Row, type TreeHandlers } from './ExplorerTree'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { reducedMotion } from '../player'
+import { EASE, reducedMotion } from '../../../motion'
 import type { MusicTrack } from '../../../musicLibrary'
 import { LINK_RE, setMusicQuery, useMusicQuery } from '../../../musicQuery'
 import { OnlineSection } from './ExplorerSearch'
@@ -30,7 +30,6 @@ const MORE = PRESETS.filter(p => !MAIN.includes(p.id))
 /** `pill`: a grouping button, lit by the rail's sliding pill instead of its own fill. */
 const railBtn = (on: boolean, pill = false) =>
   `relative flex w-full flex-col items-center gap-1 rounded-lg py-1.5 text-xs leading-none ${on ? (pill ? 'text-primary' : 'bg-primary/15 text-primary') : 'text-base-content/70 hover:bg-white/5 hover:text-base-content'}`
-const EASE = 'cubic-bezier(.2, .8, .2, 1)'
 const menuBtn = (on: boolean) =>
   `flex w-full items-center gap-2 rounded-lg px-2 h-8 text-sm text-left ${on ? 'bg-primary/15 text-primary' : 'hover:bg-white/5'}`
 
@@ -136,7 +135,7 @@ export default function Explorer({ tree, total, libraries, h, dir, onList, onNew
       <div className="flex min-h-0 flex-1">
         <nav aria-label="Group by" className="flex w-14 shrink-0 flex-col items-stretch gap-0.5 border-r border-white/8 px-1 pb-2">
           <div ref={rail} className="relative flex flex-col gap-0.5">
-          {pill && <span aria-hidden="true" className={`absolute inset-x-0 top-0 rounded-lg bg-primary/15 ${pill.slide ? 'rail-pill' : ''}`} style={{ translate: `0 ${pill.top}px`, height: pill.h }} />}
+          {pill && <span aria-hidden="true" className={`absolute inset-x-0 top-0 rounded-lg bg-primary/15 ${pill.slide ? 'transition-[translate,height] duration-180 ease-smooth motion-reduce:transition-none' : ''}`} style={{ translate: `0 ${pill.top}px`, height: pill.h }} />}
           {MAIN.map(id => {
             const p = PRESETS.find(x => x.id === id)!
             return (

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { reducedMotion } from '../../motion'
 import { downloadedThumbUrl, type DownloadedFile, type EpisodeDetail } from '../../api'
 import type { ShowSeason } from '../../useShowSeasons'
 import type { SeasonList } from '../../useSeasonLists'
@@ -80,7 +81,7 @@ interface Props {
  *  though the fold is still growing: an eased move, then keep aiming at it. */
 function scrollSeasonIntoView(box: HTMLElement, el: HTMLElement) {
   const target = () => Math.min(el.offsetTop, box.scrollHeight - box.clientHeight)
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { box.scrollTop = target(); return }
+  if (reducedMotion()) { box.scrollTop = target(); return }
   const t0 = performance.now()
   const from = box.scrollTop
   const settle = () => {
@@ -283,7 +284,7 @@ export default function EpisodeList({
     )
     if (layout !== 'list') {
       return (
-        <li key={ep.number} className="ep-in">
+        <li key={ep.number} className="arrive">
           <EpisodePicture
             {...pictureOf(season, ep, playable)}
             layout={layout}
@@ -299,7 +300,7 @@ export default function EpisodeList({
       )
     }
     return (
-      <li key={ep.number} className="ep-in">
+      <li key={ep.number} className="arrive">
         <div
           data-mist={ai ? '' : undefined}
           className={`group flex items-center gap-2 rounded-[10px] px-2 py-2 transition-colors ${
@@ -449,7 +450,7 @@ export default function EpisodeList({
         const hint = playable ? 'Play this episode' : 'No source for this episode'
         if (layout !== 'list') {
           return (
-            <li key={ep.number} className="ep-in">
+            <li key={ep.number} className="arrive">
               <EpisodePicture
                 {...pictureOf(s.season_number, ep, playable)}
                 layout={layout}
@@ -462,7 +463,7 @@ export default function EpisodeList({
           )
         }
         return (
-          <li key={ep.number} className="ep-in">
+          <li key={ep.number} className="arrive">
             <button
               data-mist={ai ? '' : undefined}
               type="button"

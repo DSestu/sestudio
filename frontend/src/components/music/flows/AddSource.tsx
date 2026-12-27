@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import TabPill from '../../TabPill'
 import { Term } from '../Term'
 import {
   KIND_LABEL, KIND_ORDER, defaultRule, fetchOptions, type Rule, type Source, type SourceKind, type SourceOption,
@@ -49,10 +50,11 @@ export default function AddSource({ onAdd, onClose, start = 'genre' }: {
       >
         <div className="mx-auto h-1 w-10 rounded-full bg-base-300 sm:hidden" aria-hidden="true" />
         <h2 className="text-base font-semibold sm:sr-only">Add a source</h2>
-        <div role="tablist" aria-label="Kind" className="flex rounded-lg bg-base-100 p-0.5 outline-1 outline-white/8">
+        <div role="tablist" aria-label="Kind" className="relative flex rounded-lg bg-base-100 p-0.5 outline-1 outline-white/8">
+          <TabPill at={KIND_ORDER.indexOf(kind)} of={KIND_ORDER.length} className="rounded-md bg-base-300 [--pad:2px]" />
           {KIND_ORDER.map(k => (
             <button key={k} role="tab" aria-selected={kind === k} onClick={() => tab(k)}
-              className={`flex-1 rounded-md py-1.5 text-xs ${kind === k ? 'bg-base-300 text-base-content' : 'text-base-content/60 hover:text-base-content'}`}>
+              className={`relative flex-1 rounded-md py-1.5 text-xs ${kind === k ? 'text-base-content' : 'text-base-content/60 hover:text-base-content'}`}>
               {KIND_LABEL[k]}
             </button>
           ))}

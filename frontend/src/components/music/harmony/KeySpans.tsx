@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { reducedMotion } from '../../../motion'
 import type { Reading } from '../crates/proximity'
 import { drawJoin, drawPair, PAIR_SLOTS, PANEL_W, stepOf, VERDICT_AT } from '../harmonyListen'
 
@@ -24,7 +25,7 @@ function useSlide(paint: (x: CanvasRenderingContext2D, t: number, w: number) => 
       x.clearRect(0, 0, w, h)
       draw.current(x, t, w)
     }
-    if (still || run === 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) { frame(Infinity); return }
+    if (still || run === 0 || reducedMotion()) { frame(Infinity); return }
     const t0 = performance.now()
     let id = 0
     const tick = () => {

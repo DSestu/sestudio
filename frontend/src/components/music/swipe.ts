@@ -1,4 +1,5 @@
 import type { PointerEvent as ReactPointerEvent } from 'react'
+import { EASE } from '../../motion'
 import { cancelArm } from './rowDrag'
 
 // A finger swipes a row sideways (SPEC-music-player §5.4): right plays next, left
@@ -23,7 +24,6 @@ export function swipeIntent(dx: number, dy: number): 'wait' | 'swipe' | 'scroll'
 
 export const commits = (dx: number, width: number) => Math.abs(dx) >= COMMIT * width
 
-const EASE = 'cubic-bezier(.2,.7,.2,1)'
 let endedAt = -1e9
 /** The click that follows a swipe's release is not a tap on the row. */
 export const justSwiped = () => performance.now() - endedAt < 350

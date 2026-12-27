@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { GLASS_BUTTON, pageHeaderMounted, useBell, useDeskSlots } from '../pageHeader'
 import { AWAY, useBarsHidden } from '../barsHidden'
 import LockButton from './private/LockButton'
+import TabPill from './TabPill'
 import { useDiscoverTall } from '../discoverMenu'
 import { useActiveServer } from '../servers'
 
@@ -238,7 +239,7 @@ export function Segmented<T extends string>({ tabs, tab, onTab, pillRef }: {
   tab?: T
   onTab: (id: T) => void
   /** For SwipeTabs, whose pill moves with the finger. */
-  pillRef?: React.Ref<HTMLSpanElement>
+  pillRef?: React.Ref<HTMLElement>
 }) {
   const index = Math.max(0, tabs.findIndex(t => t.id === tab))
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
@@ -258,12 +259,7 @@ export function Segmented<T extends string>({ tabs, tab, onTab, pillRef }: {
       className="relative grid rounded-xl bg-black/22 p-0.75"
       style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
     >
-      <span
-        ref={pillRef}
-        aria-hidden="true"
-        className="absolute inset-y-0.75 left-0.75 rounded-[9px] bg-primary/24 transition-transform duration-[180ms] ease-smooth motion-reduce:transition-none"
-        style={{ width: `calc((100% - 0.375rem) / ${tabs.length})`, transform: `translateX(${index * 100}%)` }}
-      />
+      <TabPill ref={pillRef} at={index} of={tabs.length} />
       {tabs.map((t, i) => (
         <button
           key={t.id}

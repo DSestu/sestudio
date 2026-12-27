@@ -362,32 +362,42 @@
   .rows-follow > * { translate: none; transition-delay: 0s !important; }
 }
 
-/* The playlist's episodes fade in one after another when a season opens (docs/SPEC-watch-page.md). */
-@keyframes ep-in { from { opacity: .4; translate: 0 3px; } }
-/* The watch page's sheets and sources card (docs/SPEC-below-player.md). */
-@keyframes sheet-fade { from { opacity: 0; } }
-/* SwipeTabs: sideways belongs to the tabs, except in a row that scrolls sideways itself. */
+/* Every row or card that arrives in a list, app-wide: visible from the start, nothing waits.
+   `--arrive-y` is where it comes from: below, or -3px for what unfolds out of a row above. */
+@keyframes arrive { from { opacity: .4; translate: 0 var(--arrive-y, 3px); } }
+@utility arrive {
+  animation: arrive 140ms var(--ease-smooth);
+  @media (prefers-reduced-motion: reduce) { animation: none; }
+}
+
+/* What marks the open tab, app-wide (TabPill.tsx, Faces.tsx): from `--pill-l` to `--pill-r`,
+   its ends counted in tabs from the left. useSwipeTabs moves both under a finger. */
+.tab-pill {
+  --w: ((100% - 2 * var(--pad, 3px) - (var(--tabs) - 1) * var(--gap, 0px)) / var(--tabs) + var(--gap, 0px));
+  position: absolute;
+  inset-block: var(--pad, 3px);
+  left: var(--pad, 3px);
+  width: calc(var(--w) * (var(--pill-r) - var(--pill-l)) - var(--gap, 0px));
+  transform: translateX(calc((100% + var(--gap, 0px)) * var(--pill-l) / (var(--pill-r) - var(--pill-l))));
+  transition: transform 180ms var(--ease-smooth);
+}
+/* The same as a line under two tabs, the first taking `--first` of the strip. */
+.tab-line {
+  --l: (var(--pill-l) * var(--first, .5));
+  --r: (var(--first, .5) + (var(--pill-r) - 1) * (1 - var(--first, .5)));
+  position: absolute;
+  left: calc(var(--pad, 0px) + (100% - 2 * var(--pad, 0px)) * var(--l));
+  width: calc((100% - 2 * var(--pad, 0px)) * (var(--r) - var(--l)));
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab-pill { transition: none; }
+}
+
+/* useSwipeTabs: sideways belongs to the tabs, except in a row that scrolls sideways itself. */
 [data-swipe-tabs], [data-swipe-tabs] * { touch-action: pan-y pinch-zoom; }
 [data-swipe-tabs] [data-pan-x], [data-swipe-tabs] [data-pan-x] * { touch-action: auto; }
 /* The countdown bar under "trying X in 3 s": kept under reduced motion, it carries the timing. */
 @keyframes count-bar { from { transform: scaleX(0); } }
-.ep-in {
-  animation: ep-in 140ms var(--ease-smooth);
-}
-@media (prefers-reduced-motion: reduce) {
-  .ep-in { animation: none; }
-}
-
-/* The music explorer (Explorer.tsx): an opened group's rows settle out of it; the rail's lit pill
-   slides to the grouping. Content starts visible and nothing waits: this is a tool, not a show. */
-@keyframes xp-in { from { opacity: .4; translate: 0 -3px; } }
-.xp-kids > * { animation: xp-in 140ms var(--ease-smooth) both; }
-.rail-pill { transition: translate 180ms var(--ease-smooth), height 180ms var(--ease-smooth); }
-@media (prefers-reduced-motion: reduce) {
-  .xp-kids > * { animation: none; }
-  .rail-pill { transition: none; }
-}
-
 
 /* Right now's level (FlowsHome.tsx, SPEC-blend R1): how hard the first track hits, on the energy amber. */
 .rn-level { appearance: none; height: 28px; background: none; cursor: pointer; }
@@ -411,9 +421,9 @@
 .fl-card { background: var(--color-base-200); border: 1px solid var(--fl-hair); border-radius: 16px; }
 .fl-body { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; align-items: start; }
 .fl-pal { padding: 14px; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
-.fl-tabs { display: flex; gap: 2px; background: var(--color-base-100); border: 1px solid var(--fl-hair); border-radius: 12px; padding: 3px; margin-bottom: 12px; }
-.fl-tabs button { flex: 1; border: 0; background: none; padding: 5px 4px; border-radius: 9px; color: color-mix(in oklch, var(--color-base-content) 55%, transparent); font-size: 12px; cursor: pointer; }
-.fl-tabs button[aria-selected=true] { background: var(--color-base-300); color: var(--color-base-content); }
+.fl-tabs { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; background: var(--color-base-100); border: 1px solid var(--fl-hair); border-radius: 12px; padding: 3px; margin-bottom: 12px; }
+.fl-tabs button { position: relative; border: 0; background: none; padding: 5px 4px; border-radius: 9px; color: color-mix(in oklch, var(--color-base-content) 55%, transparent); font-size: 12px; cursor: pointer; }
+.fl-tabs button[aria-selected=true] { color: var(--color-base-content); }
 .fl-chips, .fl-gscroll { display: grid; gap: 1px; align-content: start; }
 .fl-gscroll { max-height: calc(100vh - 260px); overflow: auto; margin: 0 -4px; padding: 0 4px; }
 .fl-gscroll h4 { margin: 10px 8px 4px; font-size: 11px; font-weight: 500; color: color-mix(in oklch, var(--color-base-content) 50%, transparent); }
@@ -517,12 +527,8 @@
 /* Settings › Storage (Storage.tsx): one list seen from Video or Music. The side pill glides, a
    card on both sides stays put while only its changed rows arrive, new cards arrive in place,
    analysis follows the count. Everything starts visible and nothing waits (≤180 ms). */
-@keyframes st-in { from { opacity: .4; translate: 0 3px; } }
-@keyframes st-fade { from { opacity: .4; } }
 @keyframes st-out { to { opacity: 0; scale: .98; } }
-.st-in { animation: st-in 140ms var(--ease-smooth) both; }
 .st-out { animation: st-out 110ms ease-in both; pointer-events: none; }
-.st-pill { transition: translate 180ms var(--ease-smooth); }
 .st-fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 160ms var(--ease-smooth); }
 .st-fold[data-open] { grid-template-rows: 1fr; }
 .st-fold > * { overflow: hidden; min-height: 0; }
@@ -536,8 +542,7 @@
 .st-bar::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 14px; background: linear-gradient(90deg, transparent, oklch(92% 0.08 180)); opacity: 0; transition: opacity 160ms; }
 .st-bar[data-busy]::after { opacity: .9; }
 @media (prefers-reduced-motion: reduce) {
-  .st-in { animation-name: st-fade; animation-duration: 120ms; }
   .st-out { animation-duration: 0s; }
-  .st-pill, .st-fold, .st-row-out, .st-dot, .st-bar { transition-duration: 0s; }
+  .st-fold, .st-row-out, .st-dot, .st-bar { transition-duration: 0s; }
   .st-bar::after { display: none; }
 }

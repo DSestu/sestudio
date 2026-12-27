@@ -192,6 +192,14 @@ Soft and forgiving: ghost by default, one solid Signal Blue primary per area.
 - **Search field:** the signature input. 48px on phones, 56px from `sm:`, `rounded.box`, a 2px Signal Blue border at 80% with a 4px Signal Blue ring at 15%, a Signal Blue magnifier at the left and a spinner at the right while searching.
 - **Other fields:** daisyUI defaults on the theme (`rounded.field`, 1px border).
 
+### Motion
+One implementation of each, app-wide. Reuse it; don't write a second one.
+
+- **Pages under tabs:** `useSwipeTabs` (`components/useSwipeTabs.tsx`). A tap slides the pages, a finger drags them, and they pull like a magnet (`magnet.ts`). `SwipeTabs` is that with the segmented control on top. A row inside a page that scrolls sideways itself needs `data-pan-x`.
+- **The mark under the open tab:** `TabPill` for equal tabs (180ms glide), `Segmented` for a whole strip.
+- **Rows and cards arriving:** the `arrive` class (140ms, visible from the start). `--arrive-y: -3px` for what unfolds out of the row above.
+- **From script:** `animate`, `EASE`, `EASE_IN` and `reducedMotion` in `motion.ts`.
+
 ### Navigation
 - **Sidebar item:** 14px medium label with an icon, `rounded.box`, 10px by 12px padding; the active item gets a Row Dark fill and Signal Blue text, others are 70% text that brightens on hover.
 - **Tab bar (phone):** six equal tabs, icon over an 11px label, minimum 56px tall; the active tab is Signal Blue with a 2px by 32px pill indicator at its top edge.
