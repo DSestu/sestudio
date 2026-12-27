@@ -42,6 +42,12 @@ def serve(
     """
     onto_pinned_python()
     setup_logging(verbose)
+    if sys.platform == "win32":
+        import msvcrt
+
+        # An ffmpeg that cannot start, out of memory, fails like any other. Windows
+        # would hold it open behind a message until somebody clicks OK.
+        msvcrt.SetErrorMode(msvcrt.SEM_FAILCRITICALERRORS)
 
     import uvicorn
 
