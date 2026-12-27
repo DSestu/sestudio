@@ -2,7 +2,7 @@ import { useEffect, useMemo, type CSSProperties } from 'react'
 import { useBarsHidden } from '../../../barsHidden'
 import { bandsOf, coloursOf, lineAt, said, tongues } from '../../../listen'
 import { close, toggle, usePlace, type Listening } from '../../../listenPlayer'
-import { useMusicBarShown, usePhoneStrip } from '../../../phoneStrip'
+import { phoneStripRef, useMusicBarShown, usePhoneStrip } from '../../../phoneStrip'
 import { useCastSession } from '../../../playbackSession'
 import { useMedia } from '../../../useMedia'
 import { colourOf } from './draw'
@@ -60,7 +60,7 @@ export default function ListenBar({ file, onOpen }: { file: Listening; onOpen: (
     )
   }
   return (
-    <div className={`fixed inset-x-3 z-[39] ${joined ? 'bottom-[calc(var(--dock-top)+4rem)]' : 'bottom-(--dock-top)'} transition-transform duration-300 ease-out motion-reduce:transition-none ${
+    <div ref={phoneStripRef} className={`fixed inset-x-3 z-[39] ${joined ? 'bottom-[calc(var(--dock-top)+4rem)]' : 'bottom-(--dock-top)'} transition-transform duration-300 ease-out motion-reduce:transition-none ${
       away ? 'translate-y-[4.125rem]' : 'translate-y-[calc(-1*var(--discover-lift,0px))]'
     }`}>
       <div style={seam} className={`relative glass transition-[border-radius] duration-300 ${away && !joined ? 'rounded-2xl' : 'rounded-t-2xl'} flex items-center gap-3 px-3 py-2.5 animate-dock-rise motion-reduce:animate-none`}>

@@ -7,7 +7,7 @@ import { keyDisplay } from '../../harmony'
 import { useSummary } from '../../musicMeta'
 import { useTheory } from '../../musicTheory'
 import { useAnalysis, useMusicQueue, useTrackInfo } from '../../musicQueue'
-import { setMusicBarShown, usePhoneStrip } from '../../phoneStrip'
+import { phoneStripRef, setMusicBarShown, usePhoneStrip } from '../../phoneStrip'
 import BarAura from './BarAura'
 import { DEFAULT_HUE, fmtBpm } from './format'
 import SendToTv from './SendToTv'
@@ -40,6 +40,7 @@ export default function PlayerBar({ onMusicPage }: { onMusicPage: boolean }) {
   // On a phone the Now-Casting bar holds the dock's strip slot (it carries the music when that's on the TV).
   const shown = !!item && !stopped && (q.playing || heard || onMusicPage) && (desktop || !casting)
   usePhoneStrip(shown && !desktop)
+  useEffect(() => shown ? phoneStripRef(self.current) : undefined, [shown])
   useEffect(() => {
     if (!shown) return
     document.documentElement.style.setProperty('--music-bar', '4.5rem')

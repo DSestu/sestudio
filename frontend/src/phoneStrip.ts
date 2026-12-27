@@ -28,6 +28,24 @@ export function usePhoneStripShown(): boolean {
   )
 }
 
+// The strips' real heights, stacked, as --phone-strip-h: the Discover menu carries
+// them on its top edge, and stops that much lower under the page's top card.
+const strips = new Set<HTMLElement>()
+
+/** Ref for a strip's outer element. */
+export function phoneStripRef(el: HTMLElement | null) {
+  if (!el) return
+  const publish = () => {
+    const height = [...strips].reduce((sum, s) => sum + s.offsetHeight, 0)
+    document.documentElement.style.setProperty('--phone-strip-h', `${height}px`)
+  }
+  strips.add(el)
+  publish()
+  const watch = new ResizeObserver(publish)
+  watch.observe(el)
+  return () => { watch.disconnect(); strips.delete(el); publish() }
+}
+
 // Whether the music bar is up (desktop or phone): the video mini-player joins
 // onto its top edge as one dock rather than sitting on the same spot.
 let musicBar = false
