@@ -19,6 +19,7 @@ from starlette.middleware.gzip import GZipResponder
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from sestudio.awake import AwakeWhilePlaying
 from sestudio import errors, interpolate, private
 from sestudio.config import load_config
 from sestudio.logging_config import capture_logs
@@ -316,6 +317,7 @@ def create_app(live_domain: str | None = None) -> FastAPI:
     )
 
     app.add_middleware(_GZipText)
+    app.add_middleware(AwakeWhilePlaying)
 
     @app.exception_handler(errors.Invalid)
     async def _invalid(_: Request, exc: errors.Invalid) -> JSONResponse:

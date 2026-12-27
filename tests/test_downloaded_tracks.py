@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.conftest import encode
 from sestudio import downloaded
 from sestudio import hls_encode
 from sestudio import tv_encode
@@ -273,6 +274,7 @@ def test_a_segment_is_encoded_for_its_own_place_in_the_film(
     monkeypatch.setattr(
         downloaded, "tracks_of", lambda _f: downloaded.MediaTracks([], [])
     )
+    monkeypatch.setattr(hls_encode, "_drops_packets", lambda: False)
     monkeypatch.setattr(hls_encode, "ffmpeg_binary", lambda: "ffmpeg")
     commands: list[list[str]] = []
 
@@ -317,6 +319,7 @@ def test_a_lighter_rung_is_scaled_and_capped(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(downloaded, "duration_of", lambda _f: 600.0)
     monkeypatch.setattr(downloaded, "tracks_of", lambda _f: _tracks())
     monkeypatch.setattr(hls_encode, "_hls_dir", lambda: tmp_path / "hls")
+    monkeypatch.setattr(hls_encode, "_drops_packets", lambda: False)
     monkeypatch.setattr(hls_encode, "ffmpeg_binary", lambda: "ffmpeg")
     commands: list[list[str]] = []
 
@@ -558,6 +561,7 @@ def test_a_stream_segment_reads_through_the_proxy_at_the_best_variant(
     monkeypatch.setattr(downloaded, "probe_stream", lambda url, hls: probe)
     monkeypatch.setattr(downloaded, "_extension_picky", lambda: True)
     monkeypatch.setattr(hls_encode, "_hls_dir", lambda: tmp_path / "hls")
+    monkeypatch.setattr(hls_encode, "_drops_packets", lambda: False)
     monkeypatch.setattr(hls_encode, "ffmpeg_binary", lambda: "ffmpeg")
     monkeypatch.setattr(hls_encode, "_near", lambda *_: None)  # not fragmented MP4
     commands: list[list[str]] = []
@@ -691,3 +695,37 @@ def test_a_wav_is_never_cast_as_it_is(tmp_path: Path):
     file = tmp_path / "take.wav"
     file.write_bytes(b"x")
     assert downloaded.browser_can_play(file) is False
+
+
+@pytest.mark.slow
+def test_segments_encoded_apart_join_without_too_much_or_too_little_sound(
+    tmp_path: Path, monkeypatch
+):
+    """Each had 37 ms too much: a player joining them end to end fell behind."""
+    film = tmp_path / "film.mkv"
+    sine = "sine=440:r=44100:d=15"
+    encode(
+        film,
+        *("-f", "lavfi", "-i", "color=red:s=64x36:r=25:d=15"),
+        *("-f", "lavfi", "-i", sine, "-c:a", "flac"),
+    )
+    monkeypatch.setattr(hls_encode, "_hls_dir", lambda: tmp_path / "hls")
+    end = 0.0
+    for index, seconds in enumerate((6, 6, 3)):
+        piece = hls_encode.hls_segment(film, "film.mkv", index)
+        assert piece is not None
+        sound = downloaded._packet_times([], str(piece), "0:a:0")
+        picture = downloaded._packet_times([], str(piece), "0:v:0")
+        assert sound[0] == pytest.approx(end, abs=0.001)
+        assert picture[0] == pytest.approx(index * 6, abs=0.001)
+        # The last is where the last frame ends.
+        assert len(picture) - 1 == seconds * 25
+        end = sound[0] + (len(sound) - 1) * 1024 / 48000
+    assert end == pytest.approx(15, abs=0.03)
+
+
+def test_a_video_without_sound_still_makes_a_segment(tmp_path: Path, monkeypatch):
+    film = tmp_path / "film.mkv"
+    encode(film, "-f", "lavfi", "-i", "color=red:s=64x36:r=5:d=7")
+    monkeypatch.setattr(hls_encode, "_hls_dir", lambda: tmp_path / "hls")
+    assert hls_encode.hls_segment(film, "film.mkv", 1) is not None

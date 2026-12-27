@@ -11,6 +11,7 @@ import time
 import urllib.parse
 from collections import OrderedDict
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import httpx
@@ -257,7 +258,7 @@ def transcode_source(request: Request, token: str, height: int = 0) -> tuple[str
         else f"https://127.0.0.1:{state.https_port}"
     )
     # best=1: a master comes back holding its best variant only (best_variant).
-    # cache=1: what it reads more than once is fetched once (see `_cached_proxy`).
+    # cache=1: what it reads more than once is fetched once (see `_kept`).
     query = urllib.parse.urlencode(
         {
             "token": token,
@@ -407,6 +408,8 @@ def _rewritten_playlist(
             status_code=502, detail="The source sent a playlist that loops"
         )
     _remember_qualities(raw.decode("utf-8", errors="replace"), str(upstream.url))
+    if cache:
+        _remember_pieces(raw.decode("utf-8", errors="replace"), str(upstream.url))
     if best or height:
         raw = best_variant(raw.decode("utf-8", errors="replace"), height).encode()
     secret_bytes = request.app.state.proxy_secret
@@ -444,7 +447,7 @@ _cache_size = 0
 _cache_lock = threading.Lock()
 # One fetch per URL at a time, the others then served what it kept. Striped:
 # two URLs on one stripe only wait their turn.
-_fetch_locks = [threading.Lock() for _ in range(64)]
+_fetch_locks = [threading.Lock() for _ in range(256)]
 _RANGE_RE = re.compile(r"bytes=(\d*)-(\d*)")
 
 
@@ -501,11 +504,13 @@ def _cached_response(
     )
 
 
-def _ask(client: httpx.Client, req: httpx.Request) -> httpx.Response:
-    """*req* sent, its body still to be read."""
+def _ask(
+    client: httpx.Client, req: httpx.Request, again: tuple[int, ...] = (429,)
+) -> httpx.Response:
+    """*req* sent, its body still to be read; once more if answered one of *again*."""
     try:
         upstream = client.send(req, stream=True)
-        if upstream.status_code == 429:
+        if upstream.status_code in again:
             # Relays like ophim's answer 429 in short bursts: one retry rides most out.
             upstream.close()
             time.sleep(1)
@@ -558,10 +563,75 @@ def _ask_quality(
                     _qualities[url] = order[i:] + order[:i]
             return upstream
         upstream.close()
-    return _ask(client, client.build_request("GET", url, headers=headers))
+    # Nothing to stand in for it: some hosts answer a 504 now and then.
+    req = client.build_request("GET", url, headers=headers)
+    return _ask(client, req, (429, 502, 503, 504))
 
 
-def _cached_proxy(
+# Pieces of a playlist fetched ahead of the one ffmpeg asks for. It reads them
+# one after another, so a host that takes 2 s to answer each, short as they are,
+# gave a segment slower than it plays; side by side they come several times faster.
+_PIECES_AHEAD = 8
+_ahead_pool = ThreadPoolExecutor(max_workers=6, thread_name_prefix="pieces")
+# piece URL -> those after it, nearest first
+_after: OrderedDict[str, list[str]] = OrderedDict()
+_AFTER_KEPT = 20_000
+_coming: set[str] = set()  # being fetched ahead, or in line
+_after_lock = threading.Lock()
+#: Seconds nothing is fetched ahead once a host answered 429, or sent a piece
+#: that cannot be kept.
+_AHEAD_REST = 60.0
+_resting: dict[str, float] = {}  # provider -> until when
+
+
+def _remember_pieces(text: str, base_url: str) -> None:
+    """Note the order of the pieces of a finished playlist, for `_read_ahead`.
+    Not of one cut out of a single file, whose pieces have one URL."""
+    if "#EXT-X-ENDLIST" not in text or "#EXT-X-BYTERANGE" in text:
+        return
+    lines = (line.strip() for line in text.splitlines())
+    pieces = [urllib.parse.urljoin(base_url, x) for x in lines if x and x[0] != "#"]
+    with _after_lock:
+        for i, piece in enumerate(pieces):
+            _after[piece] = pieces[i + 1 : i + 1 + _PIECES_AHEAD]
+            _after.move_to_end(piece)
+        while len(_after) > _AFTER_KEPT:
+            _after.popitem(last=False)
+
+
+def _read_ahead(
+    request: Request,
+    payload: dict[str, Any],
+    headers: dict[str, str],
+    via: Upstream | None,
+) -> None:
+    """Start fetching the pieces after the one *payload* names, to be kept."""
+    provider: str = payload["p"]
+    if time.monotonic() < _resting.get(provider, 0):
+        return
+    site = request.app.state.sites.get(provider)
+
+    def fetch(url: str) -> None:
+        try:
+            fix = site.proxy_fix(url) if site is not None else None
+            asked = {**headers, **fix.headers} if fix is not None else headers
+            found = _kept(request, {**payload, "u": url}, asked, fix, False, 0, via)
+            if found is None or found[0] == 429:
+                _resting[provider] = time.monotonic() + _AHEAD_REST
+        except Exception as exc:  # noqa: BLE001 - ffmpeg asks for it itself
+            logger.debug("A piece was not fetched ahead: %s", type(exc).__name__)
+        finally:
+            with _after_lock:
+                _coming.discard(url)
+
+    with _after_lock:
+        for url in _after.get(payload["u"], []):
+            if url not in _coming and _cache_get(f"{url}|0|0") is None:
+                _coming.add(url)
+                _ahead_pool.submit(fetch, url)
+
+
+def _kept(
     request: Request,
     payload: dict[str, Any],
     upstream_headers: dict[str, str],
@@ -569,16 +639,16 @@ def _cached_proxy(
     best: bool,
     height: int,
     via: Upstream | None,
-) -> Response | None:
-    """The proxy's answer from what it keeps, fetched whole once if it is not
-    kept yet; None for a body too big to keep (a film's mp4), which is then
-    streamed as any other."""
+) -> tuple[int, str, bytes] | None:
+    """The status, type and body of what *payload* names, from what is kept, or
+    fetched whole once if it is not yet; None for a body too big to keep (a
+    film's mp4), which is then streamed as any other."""
     target_url: str = payload["u"]
     key = f"{target_url}|{int(best)}|{height}"
     with _fetch_locks[hash(target_url) % len(_fetch_locks)]:
         hit = _cache_get(key)
         if hit is not None:
-            return _cached_response(request, *hit)
+            return hit
         client = _upstream_client(payload["p"], via)
         try:
             upstream = _ask_quality(client, target_url, upstream_headers)
@@ -624,7 +694,7 @@ def _cached_proxy(
             )
         if keep and upstream.status_code == 200:
             _cache_put(key, 200, media_type, body)
-        return _cached_response(request, upstream.status_code, media_type, body)
+        return upstream.status_code, media_type, body
 
 
 @router.api_route("/stream/proxy", methods=["GET", "HEAD"])
@@ -641,7 +711,7 @@ def proxy_stream(
     happens before any upstream request is made.
 
     *cache*: the server's own ffmpeg reading (see `transcode_source`), whose
-    small bodies are kept a while (see `_cached_proxy`).
+    small bodies are kept a while (see `_kept`).
     """
     payload = _verify(request, token)
 
@@ -704,15 +774,15 @@ def proxy_stream(
     # (an obfuscated HLS key) gets the same treatment here.
     site = request.app.state.sites.get(provider)
     fix = site.proxy_fix(target_url) if site is not None else None
+    if cache:
+        _read_ahead(request, payload, dict(upstream_headers), via)
     if fix is not None:
         upstream_headers.update(fix.headers)
 
     if cache and not is_srt_url(target_url):
-        cached = _cached_proxy(
-            request, payload, upstream_headers, fix, best, height, via
-        )
-        if cached is not None:
-            return cached
+        kept = _kept(request, payload, upstream_headers, fix, best, height, via)
+        if kept is not None:
+            return _cached_response(request, *kept)
 
     range_header = request.headers.get("range")
     if range_header:

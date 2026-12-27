@@ -786,6 +786,7 @@ def test_proxy_refuses_a_playlist_that_lists_itself(httpx_mock: HTTPXMock):
 @pytest.fixture
 def empty_cache():
     stream_route._cache.clear()
+    stream_route._after.clear()
     stream_route._cache_size = 0
     yield
     stream_route._cache.clear()
@@ -869,6 +870,50 @@ def test_cache_streams_a_big_body_as_usual(httpx_mock: HTTPXMock, empty_cache):
     assert resp.status_code == 206
     assert not stream_route._cache
     assert httpx_mock.get_requests()[1].headers["range"] == "bytes=0-7"
+
+
+def _all_come() -> None:
+    until = time.monotonic() + 5
+    while stream_route._coming and time.monotonic() < until:
+        time.sleep(0.01)
+
+
+def test_the_pieces_after_the_one_asked_are_fetched_ahead(
+    httpx_mock: HTTPXMock, empty_cache
+):
+    client = _client()
+    names = [f"seg-{i}.ts" for i in range(12)]
+    listed = "".join(f"#EXTINF:4,\n{n}\n" for n in names)
+    httpx_mock.add_response(
+        url="https://cdn.example/index.m3u8",
+        text=f"#EXTM3U\n{listed}#EXT-X-ENDLIST\n",
+    )
+    for name in names[2:]:
+        httpx_mock.add_response(
+            url=f"https://cdn.example/{name}",
+            content=name.encode(),
+            headers={"content-type": "video/mp2t", "content-length": str(len(name))},
+        )
+    _cached_get(client, "https://cdn.example/index.m3u8")
+    assert _cached_get(client, "https://cdn.example/seg-2.ts").content == b"seg-2.ts"
+    _all_come()
+    # Each once, and none twice: the playlist, the one asked, those after it.
+    assert len(httpx_mock.get_requests()) == 2 + stream_route._PIECES_AHEAD
+    assert _cached_get(client, "https://cdn.example/seg-3.ts").content == b"seg-3.ts"
+    _all_come()
+    assert len(httpx_mock.get_requests()) == 3 + stream_route._PIECES_AHEAD
+
+
+def test_a_host_that_times_out_once_is_asked_again(
+    httpx_mock: HTTPXMock, empty_cache, monkeypatch
+):
+    monkeypatch.setattr(stream_route.time, "sleep", lambda _s: None)
+    client = _client()
+    httpx_mock.add_response(url="https://cdn.example/a.ts", status_code=504)
+    httpx_mock.add_response(
+        url="https://cdn.example/a.ts", content=b"ok", headers={"content-length": "2"}
+    )
+    assert _cached_get(client, "https://cdn.example/a.ts").content == b"ok"
 
 
 def test_cache_keeps_no_error(httpx_mock: HTTPXMock, empty_cache):
