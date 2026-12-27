@@ -91,7 +91,7 @@ export default function DesktopSearch({ catalogs, merge, query, kind: pageKind, 
   const onResults = query !== ''
 
   const field = (
-    <div className="relative flex-1 min-w-[30rem] max-w-[53.75rem]">
+    <div className="relative flex-1 min-w-[min(30rem,100%)] max-w-[53.75rem]">
       <div className={`${SEARCH_FIELD} ${open ? 'rounded-b-none border-b-base-300' : ''}`}>
         <SearchIcon />
         <input
@@ -173,7 +173,7 @@ export default function DesktopSearch({ catalogs, merge, query, kind: pageKind, 
             <OptionsButton />
           </>
         ) : (
-          <span className="text-xs text-base-content/40">
+          <span className="min-w-0 truncate text-xs text-base-content/40">
             on {catalogs.filter(c => c.id !== 'tmdb').length} sources{catalogs.some(c => c.id === 'tmdb') ? ' + TMDB' : ''}
           </span>
         )}

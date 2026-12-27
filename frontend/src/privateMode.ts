@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from 'react'
+import { reloadLocked, sayWaiting, showLocking, showUnlocked } from './components/private/bigLock'
 
 // Private mode (docs/SPEC-private-mode.md): the server holds the session in an
 // HttpOnly cookie, so the client only knows {set, open} from /api/private/state.
 // While open, the per-device caches stay in memory (privateOpenNow()); locking
-// runs the forget hooks and reloads, so nothing private outlives the session.
+// covers the page at once and reloads it, so nothing private outlives the session.
 
 interface PrivateState {
   set: boolean
@@ -21,6 +22,7 @@ let state: PrivateState = { set: false, open: false }
 let sheet: SheetMode | null = null
 const listeners = new Set<() => void>()
 const openHooks = new Set<() => void>()
+const lockHooks = new Set<() => void>()
 let idleTimer: ReturnType<typeof setTimeout> | undefined
 
 const emit = () => listeners.forEach(l => l())
@@ -36,6 +38,9 @@ export const privateOpenNow = () => state.open
 /** Register a refetch to run when private mode opens in this page, so what the session now shows appears without a reload. */
 export function onOpen(cb: () => void): void { openHooks.add(cb) }
 
+/** Run something as private mode ends, while the page still knows what is private; the page reloads after. */
+export function onLock(cb: () => void): void { lockHooks.add(cb) }
+
 export const isPrivateCommand = (term: string) => term.trim().toLowerCase() === '/private'
 
 export function openPrivateSheet(mode: SheetMode) { sheet = mode; emit() }
@@ -43,14 +48,36 @@ export function closePrivateSheet() { sheet = null; emit() }
 
 function set(next: PrivateState) {
   const wasOpen = state.open
+  // It ended on the server: the page still has to go.
+  if (wasOpen && !next.open) { void leave(true); return }
   state = next
   if (next.open) armIdle()
   else clearTimeout(idleTimer)
   emit()
   if (!wasOpen && next.open) openHooks.forEach(h => h())
-  if (wasOpen && !next.open) {
-    if (typeof location !== 'undefined') location.reload()
-  }
+}
+
+let leaving: Promise<void> | null = null
+
+/**
+ * Out of private mode: the page is covered now, whatever the server does. The state
+ * stays open until the reload, so nothing writes a private name to the device meanwhile.
+ */
+function leave(told: boolean): Promise<void> {
+  return leaving ??= (async () => {
+    clearTimeout(idleTimer)
+    const shut = showLocking()
+    lockHooks.forEach(h => h())
+    // Thumbnails and videos can hold all six connections a browser opens to the
+    // server; the lock request would wait behind them.
+    if (typeof window !== 'undefined') window.stop?.()
+    while (!told && !(await send('POST', 'lock', {}))?.ok) {
+      sayWaiting()
+      await new Promise(again => { setTimeout(again, 1000) })
+    }
+    await shut
+    reloadLocked()
+  })()
 }
 
 function armIdle() {
@@ -115,6 +142,7 @@ export async function tryUnlock(term: string): Promise<boolean> {
       body: JSON.stringify({ passphrase: term }),
     })
     if (!r.ok) return false
+    if (!state.open) showUnlocked()
     set({ set: true, open: true })
     void refreshPrivate()
     return true
@@ -124,8 +152,7 @@ export async function tryUnlock(term: string): Promise<boolean> {
 }
 
 export async function lock(): Promise<void> {
-  try { await fetch('/api/private/lock', { method: 'POST' }) } catch { /* the cookie is session-only anyway */ }
-  set({ ...state, open: false })
+  if (state.open) await leave(false)
 }
 
 /** Set or change the passphrase. Returns an error message, or null on success. */
@@ -136,7 +163,12 @@ export async function savePassphrase(passphrase: string, confirm: string): Promi
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ passphrase, confirm }),
     })
-    if (r.ok) { set({ ...state, set: true, open: true }); void refreshPrivate(); return null }
+    if (r.ok) {
+      if (!state.open) showUnlocked()
+      set({ ...state, set: true, open: true })
+      void refreshPrivate()
+      return null
+    }
     const body = await r.json().catch(() => ({})) as { detail?: unknown }
     return typeof body.detail === 'string' ? body.detail : 'Could not save.'
   } catch {

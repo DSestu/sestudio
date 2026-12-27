@@ -199,6 +199,7 @@ One implementation of each, app-wide. Reuse it; don't write a second one.
 - **Tabs over one shared list (the seasons):** `usePillDrag`. The finger drags the pill along the strip, with the same magnet.
 - **The mark under the open tab:** `TabPill` for equal tabs (180ms glide), `Segmented` for a whole strip.
 - **Rows and cards arriving:** the `arrive` class (140ms, visible from the start). `--arrive-y: -3px` for what unfolds out of the row above.
+- **Private mode's lock:** `components/private/bigLock.ts`. It swings open over the page on an unlock, and covers the page and shuts on a lock.
 - **From script:** `animate`, `EASE`, `EASE_IN` and `reducedMotion` in `motion.ts`.
 
 ### Navigation
