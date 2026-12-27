@@ -11,7 +11,7 @@ from collections.abc import Awaitable
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from async_upnp_client.profiles.dlna import TransportState
@@ -23,7 +23,7 @@ from sestudio import private as pstore
 from sestudio import storage as storages
 from sestudio.web import forward
 from sestudio.web import hls as hls_builds
-from sestudio.web import live_hls
+from sestudio.web import live_hls, stream_frames
 from sestudio.web import tv as tv_pipe
 from sestudio.web.routes.downloaded import (
     check_fps,
@@ -433,6 +433,53 @@ async def media_metrics(
     }
 
 
+#: Seconds of video to hold ahead before a frame is fetched: the film comes first.
+_FRAME_ROOM = 10.0
+
+
+@router.get("/media/frame")
+async def media_frame(
+    request: Request,
+    url: str,
+    n: int = Query(ge=0, le=9),
+    position: float = 0,
+) -> Response:
+    """One of ten frames of the online video at *url*: 200 a JPEG, 202 while it
+    is made or must wait, 204 when there is none."""
+    headers = {"Cache-Control": "no-store"}
+    none = Response(status_code=204, headers=headers)
+    state = request.app.state
+    last: DlnaPlayRequest | None = getattr(state, "dlna_play", None)
+    tv = last is not None and url == last.proxy_url
+    hidden = getattr(state, "dlna_private", False) and not pstore.session(request)
+    if tv and hidden:
+        return none
+    parsed = urllib.parse.urlparse(url)
+    if not parsed.path.startswith("/api/stream/"):
+        return none
+    token = urllib.parse.parse_qs(parsed.query).get("token", [""])[0]
+    source, hls = transcode_source(
+        request, token, stream_frames.HEIGHT, cache=False
+    )  # also what refuses a bad token
+    media = _media_of(request, url)
+    # A TV sent a re-encoding holds what it was sent ahead.
+    sent = getattr(state, "dlna_live", False) if tv else parsed.path == "/api/stream/tv"
+    if sent:
+        room = tv_pipe.tv_sent[0] - position >= _FRAME_ROOM
+    else:
+        # With nothing built or building, the receiver reads the source itself.
+        raw = hls_builds.RAW
+        room = not (media in raw.built or raw.working(media)) or (
+            raw.ahead(media, position) >= _FRAME_ROOM
+        )
+    found = stream_frames.frame(media, n, source, hls=hls, start=room, tv=tv)
+    if found == stream_frames.WAIT:
+        return Response(status_code=202, headers=headers)
+    if not found:
+        return none
+    return Response(found, media_type="image/jpeg", headers=headers)
+
+
 def _media_of(request: Request, url: str) -> str | None:
     """What segments of the media at *url* are made under: a stored file's
     path, or a provider's stream as the server reads it."""
@@ -713,6 +760,7 @@ async def _end_when_stopped(app, transport: TransportState | None) -> None:
     elif app.state.dlna_stopped_at is None:
         app.state.dlna_stopped_at = time.monotonic()
     elif time.monotonic() - app.state.dlna_stopped_at > _STOPPED_FOR:
+        stream_frames.forget_tv()
         await _end_pass(app)
 
 
@@ -926,6 +974,7 @@ async def dlna_stop(request: Request) -> dict[str, Any]:
             await dmr.async_stop()
         except Exception as exc:  # noqa: BLE001 — best-effort; clear regardless
             logger.debug("DLNA stop failed: %s", exc)
+    stream_frames.forget_tv()
     await _end_pass(request.app)
     request.app.state.dlna_dmr = None
     request.app.state.dlna_title = ""

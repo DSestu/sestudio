@@ -108,7 +108,7 @@ export function Balance({ value: sent, onChange }: { value: number; onChange: (b
     <>
       <Label>
         Balance
-        <span className="ml-auto tabular-nums text-base-content">{balanceText(value)}</span>
+        <span className="ml-auto min-w-0 truncate tabular-nums text-base-content">{balanceText(value)}</span>
         {value !== 0 && (
           <button type="button" className="relative text-primary before:absolute before:-inset-x-2 before:-inset-y-2 max-lg:before:-inset-y-3.5" onClick={() => { setHeld(null); onChange(0) }}>Reset</button>
         )}

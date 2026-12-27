@@ -989,6 +989,17 @@ export async function mediaMetrics(
   }
 }
 
+/** Frame *n* (0 to 9) of the online video at *url*; 'wait' while it is being
+ *  made or must wait, null when there is none. */
+export async function mediaFrame(
+  url: string, n: number, position: number, signal: AbortSignal,
+): Promise<Blob | 'wait' | null> {
+  const query = new URLSearchParams({ n: String(n), position: String(position), url })
+  const res = await fetch(`${BASE}/media/frame?${query}`, { signal })
+  if (res.status === 202) return 'wait'
+  return res.status === 200 ? res.blob() : null
+}
+
 /** Whether the frames at *position* of *url* were sent drawn by AI: what a
  *  Chromecast shows, which it does not say itself. */
 export async function mediaAiShown(url: string, position: number): Promise<boolean> {

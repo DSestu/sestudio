@@ -218,7 +218,9 @@ def best_variant(text: str, height: int = 0) -> str:
             bits,
         )
 
-    best, attrs = max(variants, key=rank)
+    # One with no size may be sound alone: not a picture of the height asked.
+    sized = [v for v in variants if not height or _size(v[1])[1]] or variants
+    best, attrs = max(sized, key=rank)
     groups = {attrs.get(k) for k in ("AUDIO", "VIDEO", "SUBTITLES") if attrs.get(k)}
     # Captions no variant names are kept too: `rewrite_playlist` adopts them.
     groups.add(f'"{_subtitle_group(text)}"')
