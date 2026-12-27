@@ -287,6 +287,22 @@ def test_the_voice_is_compiled_for_the_memory_it_is_given(tmp_path, monkeypatch)
     assert done[-1] == "filled"  # as it was, for the other models
 
 
+def test_the_voice_is_compiled_again_after_it_leaves_the_card(monkeypatch):
+    # What is compiled replays what it recorded on the card, and fails without it.
+    done = []
+    torch = SimpleNamespace(
+        compiler=SimpleNamespace(reset=lambda: done.append("forgotten")),
+        cuda=SimpleNamespace(empty_cache=lambda: done.append("emptied")),
+    )
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    separate = SimpleNamespace(to=done.append)
+    monkeypatch.setattr(worker_of_models, "_models", {"separate": separate})
+    worker_of_models.move("cpu")
+    assert done == ["forgotten", "cpu", "emptied"]
+    worker_of_models.move("cuda")
+    assert done[3:] == ["cuda", "emptied"]
+
+
 def test_lines_given_up_leave_what_ran_over_into_them(tmp_path, monkeypatch):
     w = worker_of_models
     media, sr = w.Media(), w.SR

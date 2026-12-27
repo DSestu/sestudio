@@ -330,11 +330,10 @@ def move(to: str) -> None:
     import torch
 
     if to == "cpu":
-        # What the compiled voice recorded on the card, at addresses given back:
-        # recorded again as it next speaks, the compiled code stays.
-        from torch._inductor.cudagraph_trees import reset_cudagraph_trees
-
-        reset_cudagraph_trees()
+        # The compiled voice goes with what it recorded on the card, at addresses
+        # given back: its code only knows how to replay that, and fails without.
+        # Compiled again from the cache on disk as it next speaks, in seconds.
+        torch.compiler.reset()
     if "separate" in _models:
         _models["separate"].to(to)
     if "speaker" in _models:
