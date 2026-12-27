@@ -377,6 +377,7 @@ class Take:
         whole = ask.sounds and all(self.whole(w) for w in _sounds(ask))
         done = self.made(sounds)
         missed = MISSED.get(self.media.key, set()) if not self.media.live else set()
+        seconds = MISSED_SECONDS.get(self.media.key, set())
         with self.lock:
             return [
                 {
@@ -384,7 +385,8 @@ class Take:
                     "b": round(x["b"], 1),
                     "dub": bool(ask.sounds and (whole or done(s))),
                     "sub": bool(ask.subs and x.get(ask.subs)),
-                    "late": int(x["a"] // hls_encode.HLS_SEGMENT_SECONDS) in missed,
+                    "late": int(x["a"] // hls_encode.HLS_SEGMENT_SECONDS) in missed
+                    or round(x["a"]) in seconds,
                 }
                 for s in self.spans
                 for x in s.lines
@@ -944,6 +946,8 @@ def _replace(path: Path, body: bytes) -> None:
 
 #: Per media, the segments last sent without what was asked, not ready in time.
 MISSED: dict[str, set[int]] = {}
+#: The same of a sound file, by the second: its pieces are that short.
+MISSED_SECONDS: dict[str, set[int]] = {}
 
 
 def segment(

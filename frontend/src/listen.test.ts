@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { DownloadedFile, DownloadedTitle, Said, Span, VoicesState } from './api'
 import {
-  PLAIN, POINTS, againFrom, audioFolders, bandsOf, choiceKey, coloursOf, goingFolders, inOrder, lastPlayed, lineAt, long, markIn, openingOf, pageAsk, pictured, readChoice, readWhole, readyLine,
-  rowAt, rowsOf, shownOf, soundAsk, stepFrom, tongues, withNextHeard,
+  PLAIN, POINTS, againFrom, aiSay, audioFolders, bandsOf, choiceKey, coloursOf, dubbedOf, goingFolders, inOrder, lastPlayed, lineAt, long, markIn, openingOf, pageAsk, pictured, readChoice, readWhole, readyLine,
+  rowAt, rowsOf, shownOf, sooner, soundAsk, stepFrom, tongues, tonguesOf, withNextHeard, type Dubbed,
 } from './listen'
 import { watching, type WatchEntry } from './watchState'
 
@@ -32,7 +32,7 @@ describe('lines', () => {
     expect(againFrom(LINES, READ, 50)).toBe(35)
   })
   it('shows the silences and what is not read', () => {
-    const rows = rowsOf(LINES, READ, 90)
+    const rows = rowsOf(LINES, READ, 90, () => ({ hear: 'src', other: 'fr' }))
     expect(rows.map(r => [r.kind, r.a, r.b])).toEqual([
       ['line', 1, 3], ['line', 4, 8], ['silence', 8, 15], ['line', 15, 18], ['unread', 18, 62], ['line', 62, 64], ['unread', 64, 90],
     ])
@@ -89,11 +89,63 @@ describe('states', () => {
     expect(at({ lines: LINES, state: { ...ON, error: 'worker died' } })).toBe('lines')
   })
   it('says how far it is in one line', () => {
-    const fr = { ...PLAIN, dub: 'fr' as const }
-    expect(readyLine(fr, null, { ...ON, starts: 0, until: 860 }, 300)).toBe('French ready up to 14:20')
-    expect(readyLine(fr, null, { ...ON, starts: 0, until: 302 }, 300)).toMatch(/^French fell behind/)
     expect(readyLine(PLAIN, null, { ...ON, starts: 0, until: 860 }, 300)).toBe('Read up to 14:20')
     expect(readyLine(PLAIN, null, { ...ON, dub: false, subtitles: false, balance: false }, 0)).toBe('')
+  })
+})
+
+describe('the voices AI makes', () => {
+  const FR = { choice: { ...PLAIN, dub: 'fr' as const }, language: 'English', screen: null }
+  const say = (state: object, more: object = {}, heard = true) => aiSay({ ...FR, ...more }, { ...ON, ...state }, 300, heard)
+  it('are told of only where they are asked for and to be had', () => {
+    expect(aiSay(FR, null, 0, true)).toBeNull()
+    expect(say({ starts: 0, until: 400 }, { choice: PLAIN })).toBeNull()
+    expect(say({ starts: 0, until: 400 }, { language: 'French' })).toBeNull()
+    expect(say({ starts: 0, until: 400, dub: false })).toBeNull()
+  })
+  it('say when they start, how far they are, and why they are not heard', () => {
+    expect(say({ starts: 7.4, until: 330 }, {}, false)).toMatchObject({ kind: 'wait', tone: 'ai', title: 'French voices start in 8 s', fix: null })
+    expect(say({ starts: 0, until: 395 })).toMatchObject({ tone: 'made', title: 'French voices', line: 'Made 95 s ahead.' })
+    expect(say({ starts: 0, until: 860 })!.line).toBe('Made up to 14:20.')
+    expect(say({ starts: 0, until: 900, done: true })!.line).toBe('Ready to the end.')
+    expect(say({ starts: 0, until: 395 }, {}, false)).toMatchObject({ kind: 'next', tone: 'ai', title: 'French voices from the next line' })
+    expect(say({ error: 'worker died' })).toMatchObject({ tone: 'warn', title: 'French voices stopped', line: 'You hear the original.', fix: 'retry' })
+  })
+  it('offer 1× only where a faster speed is what they cannot follow', () => {
+    const late = { starts: 0, until: 302 }, fast = { ...FR.choice, speed: 1.5 }
+    expect(say(late)).toMatchObject({ kind: 'behind', fix: null })
+    expect(say(late, { choice: fast })!.fix).toBe('slower')
+    expect(say(late, { choice: fast, screen: {} })!.fix).toBeNull()
+  })
+  it('are counted down between two answers, and started by the server alone', () => {
+    const wait = { ...ON, starts: 9, until: 340 }
+    expect(sooner(wait, 0, 1.5).starts).toBe(6)
+    expect(sooner(wait, 3, 1).starts).toBe(6)
+    expect(sooner(wait, 7.9, 1).starts).toBeCloseTo(1.1)
+    expect(sooner({ ...ON, starts: 3 }, 5, 1).starts).toBeGreaterThan(1)
+    expect(sooner(wait, -200, 1).starts).toBe(9)
+  })
+
+  const p = (a: number, dub: boolean, late = false) => ({ a, b: a + 2, dub, sub: false, late })
+  const on = (state: object, at: number, was: Dubbed = new Map(), dub: '' | 'fr' = 'fr') => dubbedOf(LINES, dub, { ...ON, ...state }, at, was)
+  it('are heard from where they start, and up to where they fell behind', () => {
+    expect([...on({ starts: 9, until: 70 }, 5).values()]).toEqual([false, false, true, true])
+    expect([...on({ starts: null, until: null }, 5).values()]).toEqual([false, false, false, false])
+    // Made up to 18: what comes after is the original.
+    expect([...on({ starts: 0, until: 18, speech: [p(4, true), p(15, true)] }, 14).values()]).toEqual([false, true, true, false])
+  })
+  it('leave a line sent without them, and what was heard stays as it was', () => {
+    const first = on({ starts: 0, until: 70, speech: [p(1, true, true), p(4, true)] }, 2)
+    expect([...first.values()]).toEqual([false, true, true, true])
+    // Out of what the server speaks of; and the same answer is the same map.
+    expect(on({ starts: 0, until: 90, speech: [p(15, true)] }, 16, first)).toBe(first)
+    expect(on({}, 16, first, '').size).toBe(0)
+  })
+  it('swap the two languages of a line they do not say', () => {
+    const of = (dubbed: Dubbed | null) => tonguesOf({ ...FR, dubbed }, LINES[0])
+    expect(of(null)).toEqual({ hear: 'fr', other: 'src' })
+    expect(of(new Map([[1, true]]))).toEqual({ hear: 'fr', other: 'src' })
+    expect(of(new Map([[1, false]]))).toEqual({ hear: 'src', other: 'fr' })
   })
 })
 

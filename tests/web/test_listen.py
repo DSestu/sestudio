@@ -220,6 +220,27 @@ def test_the_sound_is_one_file_its_own_then_dubbed(talks, tmp_path):
     assert _tone(heard[sound.RATE * 5 : sound.RATE * 9]) == pytest.approx(440, abs=1)
 
 
+def test_the_page_is_told_which_lines_went_out_without_the_dub(talks, monkeypatch):
+    dub = url("Talks/One.mp3", "voiced.wav") + "&ask=fr,0,"
+    read(talks, "Talks/One.mp3", ask="fr,0,")
+
+    def late():
+        said = read(talks, "Talks/One.mp3", ask="fr,0,", position=0)["speech"]
+        assert said and all(p["dub"] for p in said)
+        return [p["late"] for p in said]
+
+    assert not any(late())
+    with monkeypatch.context() as m:  # not made yet
+        m.setattr(sound.Take, "window", lambda *a: None)
+        sound.WANTS.clear()
+        talks.get(dub)
+    assert all(late())
+    # Sent again from the second line on, now with it.
+    talks.get(dub, headers={"Range": f"bytes={44 + sound.RATE * 4 * 4}-"})
+    first, *others = late()
+    assert first and not any(others)
+
+
 def test_how_loud_a_file_is_is_kept(talks):
     path = "Talks/Two.mp3"
     shape = asked(talks, "shape", path)["shape"]

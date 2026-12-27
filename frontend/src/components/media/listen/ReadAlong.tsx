@@ -1,7 +1,7 @@
 import { memo, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import type { Dub } from '../../../aiVoices'
 import { LANGUAGE } from '../../../aiVoices'
-import { rowAt, said, type Row, type Tongue } from '../../../listen'
+import { rowAt, said, type Row } from '../../../listen'
 import { usePlace } from '../../../listenPlayer'
 import { useMedia } from '../../../useMedia'
 import { colourOf, drawUpright } from './draw'
@@ -10,8 +10,6 @@ import { colourOf, drawUpright } from './draw'
 const PART = 24
 /** A part's height before it was ever laid out, in px a row. */
 const GUESS = 96
-/** Where the current line stands, down the page. */
-const STAND = 0.34
 const MOVE_MS = 180
 /** The space over and under a line's text, in px: `py-3.5`. */
 const PAD = 14
@@ -22,20 +20,18 @@ type At = 'past' | 'next' | number
 const sameRows = (a: Row[], b: Row[]) => a.length === b.length && a.every((x, i) => {
   const y = b[i]
   if (x.kind !== y.kind || x.a !== y.a || x.b !== y.b) return false
-  return x.kind !== 'line' || y.kind !== 'line' || (x.line.src === y.line.src && x.line.fr === y.line.fr && x.line.en === y.line.en && x.line.who === y.line.who)
+  return x.kind !== 'line' || y.kind !== 'line' || (x.line.src === y.line.src && x.line.fr === y.line.fr && x.line.en === y.line.en && x.line.who === y.line.who && x.hear === y.hear && x.other === y.other)
 })
 
 interface Shared {
   colours: Map<number, number>
-  hear: Tongue
-  other: Tongue
   both: boolean
   onGo: (t: number) => void
   /** Say one line in the other language. */
   onOther: (row: Row) => void
 }
 
-const Part = memo(function Part({ rows, at, before, aside, waiting, hear, other, both, colours, onGo, onOther, scroller }: Shared & {
+const Part = memo(function Part({ rows, at, before, aside, waiting, both, colours, onGo, onOther, scroller }: Shared & {
   rows: Row[]
   at: At
   /** The voice heard before it. */
@@ -69,7 +65,7 @@ const Part = memo(function Part({ rows, at, before, aside, waiting, hear, other,
     const sized = new ResizeObserver(draw)
     sized.observe(el)
     return () => sized.disconnect()
-  }, [near, rows, colours, phone, before, both, hear, other])
+  }, [near, rows, colours, phone, before, both])
 
   return (
     <ol
@@ -93,7 +89,7 @@ const Part = memo(function Part({ rows, at, before, aside, waiting, hear, other,
             </li>
           )
         }
-        const { line } = r
+        const { line, hear, other } = r
         const past = at === 'past' || (typeof at === 'number' && i < at)
         const beside = said(line, other)
         const lit = 'text-[color-mix(in_srgb,var(--c)_34%,#fff)]'
@@ -129,11 +125,13 @@ const Part = memo(function Part({ rows, at, before, aside, waiting, hear, other,
 
 /** The words of a file, the current line a third of the way down. It follows the
  *  voice until it is scrolled by hand. */
-export default function ReadAlong({ rows, aside, held, onHeld, ...shared }: Shared & {
+export default function ReadAlong({ rows, aside, held, onHeld, says, ...shared }: Shared & {
   rows: Row[]
   aside: { waiting: boolean } | null
   held: boolean
   onHeld: () => void
+  /** The dock says how the AI voices are, and is taller for it. */
+  says: boolean
 }) {
   const t = usePlace()
   const at = rowAt(rows, t)
@@ -170,7 +168,7 @@ export default function ReadAlong({ rows, aside, held, onHeld, ...shared }: Shar
     const el = scroller.current, found = placeOf()
     if (!el || !found) return
     cancelAnimationFrame(moving.current)
-    const from = el.scrollTop, target = () => (placeOf()?.top ?? 0) - el.clientHeight * STAND
+    const from = el.scrollTop, target = () => (placeOf()?.top ?? 0) - parseFloat(getComputedStyle(el).paddingTop)
     if (jump || Math.abs(target() - from) > el.clientHeight * 1.5 || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       el.scrollTop = target()
       // Parts it lands on take their real height, which moves the line.
@@ -185,6 +183,9 @@ export default function ReadAlong({ rows, aside, held, onHeld, ...shared }: Shar
     }
     moving.current = requestAnimationFrame(step)
   })
+  // A line heard in the other language is as long as that: what plays stays in place.
+  const spoken = useMemo(() => rows.map(r => r.kind === 'line' ? r.hear : '').join(), [rows])
+  useLayoutEffect(() => { if (!held) go(true) }, [spoken, says]) // eslint-disable-line react-hooks/exhaustive-deps
   const first = useRef(true)
   // Rows that come in before the current one move it too.
   const start = rows[at]?.a
@@ -206,7 +207,7 @@ export default function ReadAlong({ rows, aside, held, onHeld, ...shared }: Shar
       data-held={held || undefined}
       onWheel={onHeld}
       onTouchMove={onHeld}
-      className="words absolute inset-0 no-scrollbar overflow-y-auto pt-[34dvh] pb-[62dvh]"
+      className="words absolute inset-0 no-scrollbar overflow-y-auto pt-[calc((100dvh-var(--says,0px))*.34)] pb-[62dvh]"
     >
       <div className="relative mx-auto max-w-[1240px]">
         {parts.map((p, i) => (

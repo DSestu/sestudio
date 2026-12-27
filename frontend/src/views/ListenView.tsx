@@ -1,12 +1,11 @@
 import { useEffect, useEffectEvent, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { LANGUAGE } from '../aiVoices'
-import { runVoicesSetup } from '../api'
 import { segments } from '../browsePath'
 import { playNext, useLockedNext } from '../castQueue'
 import { covered } from '../covered'
-import { bandsOf, coloursOf, levels, lineAt, rowsOf, shownOf, tongues, type Shown } from '../listen'
+import { bandsOf, coloursOf, levels, lineAt, rowsOf, shownOf, tongues, tonguesOf, type Shown } from '../listen'
 import {
-  again, askShape, listenTo, listening, retry, sayOnce, seek, step, toggle, usePlace, useListening, type Listening,
+  again, askShape, listenTo, listening, retryVoices, sayOf, sayOnce, seek, step, toggle, usePlace, useListening, type Listening,
 } from '../listenPlayer'
 import { colourOf } from '../components/media/listen/draw'
 import Dock from '../components/media/listen/Dock'
@@ -67,7 +66,7 @@ export default function ListenView({ params, first, navigate, onQueued }: {
 }
 
 function Page({ file, onBack, onQueued }: { file: Listening; onBack: () => void; onQueued: () => void }) {
-  const { lines, read, duration, state, choice, language, aside } = file
+  const { lines, read, duration, state, choice, language, dubbed, aside } = file
   const at = usePlace()
   const storages = useStorages()
   const [held, setHeld] = useState(false)
@@ -75,10 +74,10 @@ function Page({ file, onBack, onQueued }: { file: Listening; onBack: () => void;
   const parts = setup?.parts ?? []
   const [preparing, setPreparing] = useState<{ paths?: string[] } | null>(null)
   const whole = parts.length > 0 && file.files.length > 1 ? () => setPreparing({}) : undefined
-  const rows = useMemo(() => rowsOf(lines, read, duration), [lines, read, duration])
+  const rows = useMemo(() => rowsOf(lines, read, duration, line => tonguesOf({ choice, language, dubbed }, line)), [lines, read, duration, choice, language, dubbed])
   const colours = useMemo(() => coloursOf(lines), [lines])
   const bands = useMemo(() => bandsOf(lines, duration), [lines, duration])
-  const { hear, other } = tongues(choice, language)
+  const { hear } = tongues(choice, language)
   const shown = shownOf({ state, lines, read, duration })
   const flat = shown === 'silent' || shown === 'off'
   useEffect(() => { if (flat) void askShape() }, [flat])
@@ -86,17 +85,15 @@ function Page({ file, onBack, onQueued }: { file: Listening; onBack: () => void;
   const go = (t: number) => { setHeld(false); seek(t) }
   // The next file is private: the TV waits for its passphrase.
   const locked = useLockedNext()
-  const wrong = file.error ?? (state?.setup?.error ? 'AI voices could not be installed. The original plays.' : state?.error ? 'AI voices stopped. The original plays.' : null)
-  const tryAgain = () => {
-    if (state?.setup?.error) void runVoicesSetup().catch(() => {}).then(retry)
-    else retry()
-  }
+  const say = shown === 'off' ? null : sayOf(file, at)
+  // What stopped its voices is said on the dock, where it says how they are.
+  const wrong = file.error ?? (say ? null : state?.setup?.error ? 'AI voices could not be installed. The original plays.' : state?.error ? 'AI voices stopped. The original plays.' : null)
   return (
-    <div className="absolute inset-0 listen-page" style={{ '--cur': shown === 'lines' && line ? colourOf(colours.get(line.who) ?? 0) : colourOf(6) } as CSSProperties}>
+    <div data-says={say ? '' : undefined} className="absolute inset-0 listen-page" style={{ '--cur': shown === 'lines' && line ? colourOf(colours.get(line.who) ?? 0) : colourOf(6) } as CSSProperties}>
       <div aria-hidden="true" className="listen-glow pointer-events-none absolute inset-0" />
       {shown === 'lines' && (
         <ReadAlong
-          rows={rows} colours={colours} hear={hear} other={other} both={choice.both} aside={aside}
+          rows={rows} colours={colours} both={choice.both} aside={aside} says={say !== null}
           held={held} onHeld={() => setHeld(true)} onGo={go}
           onOther={r => { setHeld(false); if (r.kind === 'line') void sayOnce(lines.indexOf(r.line)) }}
         />
@@ -135,7 +132,7 @@ function Page({ file, onBack, onQueued }: { file: Listening; onBack: () => void;
         <Float>
           <p role="status" className="flex min-h-11 items-center gap-1 rounded-2xl bg-base-300 pl-4 pr-1.5 text-[13.5px] shadow-lg">
             {wrong}
-            <button type="button" onClick={tryAgain} className="min-h-11 shrink-0 px-2.5 font-semibold text-primary">Try again</button>
+            <button type="button" onClick={retryVoices} className="min-h-11 shrink-0 px-2.5 font-semibold text-primary">Try again</button>
           </p>
         </Float>
       ) : held && shown === 'lines' && (
@@ -143,7 +140,7 @@ function Page({ file, onBack, onQueued }: { file: Listening; onBack: () => void;
           <button type="button" onClick={() => setHeld(false)} className="h-11 rounded-full bg-base-content px-4.5 text-sm font-semibold whitespace-nowrap text-primary-content shadow-lg">Back to the voice</button>
         </Float>
       )}
-      <Dock file={file} bands={bands} shown={shown} />
+      <Dock file={file} bands={bands} shown={shown} say={say} />
       {preparing && (
         <PrepareSheet
           of={{ storage: file.storage, folder: file.folder, paths: preparing.paths, private: file.private, choice }} parts={parts}
@@ -156,7 +153,7 @@ function Page({ file, onBack, onQueued }: { file: Listening; onBack: () => void;
 
 /** Just over the dock. */
 const Float = ({ children }: { children: ReactNode }) => (
-  <div className="pointer-events-none absolute inset-x-3 bottom-[calc(12.5rem+env(safe-area-inset-bottom))] z-10 flex justify-center *:pointer-events-auto md:bottom-28">{children}</div>
+  <div className="pointer-events-none absolute inset-x-3 bottom-[calc(12.5rem+var(--says,0px)+env(safe-area-inset-bottom))] z-10 flex justify-center *:pointer-events-auto md:bottom-[calc(7rem+var(--says,0px))]">{children}</div>
 )
 
 function First({ file, dub, onPrepare }: { file: Listening; dub: string | null; onPrepare?: () => void }) {
@@ -166,7 +163,7 @@ function First({ file, dub, onPrepare }: { file: Listening; dub: string | null; 
       <p className="text-[25px]/[1.3] tracking-[-.012em] text-balance">
         You can listen now.{' '}
         {setup ? `AI voices are being installed${setup.progress != null ? `, ${Math.round(setup.progress * 100)}%` : ''}.`
-          : `The words arrive in about ${starts != null && starts > 1 ? Math.ceil(starts) : 20} s.`}
+          : starts != null && starts > 1 ? `The words arrive in about ${Math.ceil(starts)} s.` : 'The words arrive soon.'}
       </p>
       <p className="mt-3 text-[15px]/[1.5] text-base-content/75">
         {dub ? `You hear the original until the ${dub} voices are ready.` : 'You hear the original, and read it as soon as it is written down.'}

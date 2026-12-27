@@ -226,6 +226,7 @@ async def track_sound(
     # From a tenth of a second on: an exact place for ffmpeg, told milliseconds.
     skip, left = at % (sound.RATE // 10 * 4), end - max(start, len(head))
     t = (at - skip) / 4 / sound.RATE
+    missed = sound.MISSED_SECONDS.setdefault(media.key, set())
     try:
         while left > 0:
             whole = not ask.sounds or all(take.whole(w) for w in sound._sounds(ask))
@@ -236,10 +237,14 @@ async def track_sound(
             piece = None
             if ask.sounds:
                 piece = await asyncio.to_thread(take.window, t, seconds, ask)
+            sent = set(range(round(t), round(t + seconds)))
+            missed -= sent
             while piece is None:
                 heard = sound.WANTS.get(media.key)
                 if not ask.sounds or heard is None or t - heard.now() < 4:
                     piece = await asyncio.to_thread(own.read, t, seconds)
+                    if ask.sounds:
+                        missed |= sent
                 else:  # what a browser reads far ahead may yet be made
                     await asyncio.sleep(0.3)
                     piece = await asyncio.to_thread(take.window, t, seconds, ask)

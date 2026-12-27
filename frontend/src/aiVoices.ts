@@ -166,7 +166,7 @@ export function useVoicesOf(url: string, now: Omit<Parameters<typeof voicesState
 }
 
 /** What is asked, as a sentence starts with it. */
-const whatOf = (ask: VoicesAsk) => ask.dub ? `${LANGUAGE[ask.dub]} voices` : ask.balance ? 'Balance' : 'AI subtitles'
+export const whatOf = (ask: VoicesAsk) => ask.dub ? `${LANGUAGE[ask.dub]} voices` : ask.balance ? 'Balance' : 'AI subtitles'
 /** All that is asked and switched off in Settings; [] while any of it is not. */
 function refusedOf(ask: VoicesAsk, state: VoicesState): string[] {
   const refused = [ask.dub && !state.dub && 'dubbing', ask.subs && !state.subtitles && 'subtitles', ask.balance && !state.balance && 'balance'].filter(r => typeof r === 'string' && r !== '')

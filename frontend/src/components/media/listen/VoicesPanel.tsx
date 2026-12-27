@@ -1,13 +1,19 @@
 import type { RefObject } from 'react'
 import { LANGUAGE, type Dub } from '../../../aiVoices'
-import { SPEEDS, readyLine, spokenIn, tongues } from '../../../listen'
-import { choose, usePlace, type Listening } from '../../../listenPlayer'
+import { clock } from '../../../browsePath'
+import { SPEEDS, readyLine, spokenIn, tongues, type AiSay } from '../../../listen'
+import { choose, sayOf, stateAt, usePlace, type Listening } from '../../../listenPlayer'
+import { speedText } from '../../../perfMatrix'
+import { useGone } from '../../../useGone'
 import { useMedia } from '../../../useMedia'
 import { useModalBack } from '../../../useModalBack'
+import AiBadge from '../../AiBadge'
 import Segments from '../../Segments'
 import BottomSheet from '../../watch/BottomSheet'
+import { METRICS, Metric, REAL_TIME } from '../../watch/panelParts'
 import Popover from '../../watch/Popover'
-import { Balance, Label } from '../../watch/SoundChoices'
+import { Balance, Label, Pair } from '../../watch/SoundChoices'
+import { Headline } from './DubState'
 
 /** How a folder is listened to: the languages, the balance and the speed. */
 export default function VoicesPanel({ open, onClose, anchor, file }: {
@@ -18,36 +24,39 @@ export default function VoicesPanel({ open, onClose, anchor, file }: {
 }) {
   const phone = !useMedia('(min-width: 768px)')
   useModalBack(open && phone, onClose)
-  const title = file.state?.dub || file.state?.subtitles || file.state?.balance ? 'Voices' : 'Speed'
-  const body = <Choices file={file} title={phone ? '' : title} />
+  const { state } = file
+  const title = state?.dub || state?.subtitles || state?.balance ? 'Voices' : 'Speed'
+  const body = <Choices file={file} title={phone ? '' : title} quiet />
   return phone
     ? <BottomSheet title={title} open={open} onClose={onClose}>{body}</BottomSheet>
-    : <Popover open={open} onClose={onClose} anchor={anchor} label={title} id="listen-voices" className="w-92 px-4 pt-3.5 pb-4">{body}</Popover>
+    : <Popover open={open} onClose={onClose} anchor={anchor} label={title} id="listen-voices" className="w-98 px-4 pt-3.5 pb-4">{body}</Popover>
 }
 
-export function Choices({ file, title }: { file: Listening; title: string }) {
+/** The Sound face of the Playback panel, for a file with no picture. */
+export function Choices({ file, title, quiet }: { file: Listening; title: string; quiet?: boolean }) {
   const { choice, state, language } = file
   const at = usePlace()
+  const say = sayOf(file, at)
   const { hear } = tongues(choice, language)
   const words = state?.dub || state?.subtitles
-  const line = readyLine(choice, language, state, at)
   const dubs = (['fr', 'en'] as Dub[]).filter(d => d !== spokenIn(language))
+  const gone = useGone(`${file.path} ${hear}`, say?.kind === 'wait' ? stateAt(file, at)?.starts ?? null : null)
+  const fill = say?.tone === 'made' || say?.kind === 'next' ? 1 : gone
   return (
     <div className="text-[13px]">
-      {title && <h2 className="text-base font-semibold tracking-tight">{title}</h2>}
-      {line && <p className="mt-0.5 tabular-nums text-base-content/75">{line}</p>}
-      {state?.dub && <>
-        <Label>You hear</Label>
-        <Segments
-          label="You hear"
-          choices={[
-            { id: 'src', text: 'Original', on: hear === 'src', pick: () => choose({ dub: '' }) },
-            ...dubs.map(d => ({ id: d, text: `${LANGUAGE[d]} AI`, name: `${LANGUAGE[d]}, dubbed by AI`, on: hear === d, pick: () => choose({ dub: d }) })),
-          ]}
-        />
+      {say ? <Headline say={say} quiet={quiet} /> : <>
+        {title && <h2 className="text-base font-semibold tracking-tight">{title}</h2>}
+        <p className="mt-0.5 tabular-nums text-base-content/75 empty:hidden">{readyLine(choice, language, state, at)}</p>
       </>}
+      {state?.dub && (
+        <Pair
+          name="Voices" own={[{ id: 'src', text: language ?? 'Original', name: 'The original', on: hear === 'src', pick: () => choose({ dub: '' }) }]}
+          made="Dubbed by AI" fill={fill} waiting={hear !== 'src' && fill < 1}
+          choices={dubs.map(d => ({ id: d, text: LANGUAGE[d], on: hear === d, pick: () => choose({ dub: d }) }))}
+        />
+      )}
       {words && <>
-        <Label>You read</Label>
+        <Label>You read<span className="ml-auto flex items-center gap-1.5"><AiBadge label="Written by AI" />Written by AI</span></Label>
         <Segments
           label="You read"
           choices={[
@@ -61,6 +70,29 @@ export function Choices({ file, title }: { file: Listening; title: string }) {
       {(state?.dub || words || state?.balance) && !file.screen && <Label>Speed</Label>}
       {/* A TV plays at its own. */}
       {!file.screen && <Segments label="Speed" className="bg-base-100 mt-2" choices={SPEEDS.map(s => ({ id: String(s), text: `${s}×`, on: choice.speed === s, pick: () => choose({ speed: s }) }))} />}
+      {say && <Cost file={file} say={say} dubbed={hear !== 'src'} />}
+    </div>
+  )
+}
+
+/** How fast they are made against how fast they are heard, and how far. */
+function Cost({ file, say, dubbed }: { file: Listening; say: AiSay; dubbed: boolean }) {
+  const { state, duration } = file
+  const speed = state?.speed ?? null, heard = file.screen ? 1 : file.choice.speed
+  const behind = say.kind === 'behind'
+  const until = state?.until ?? 0
+  return (
+    <div className={`${METRICS} grid-cols-2`}>
+      <Metric
+        name="AI voices" value={speed !== null ? `${speedText(speed)}×` : '–'} unit={speed !== null ? 'real time' : ''}
+        bad={behind} share={(speed ?? 0) * REAL_TIME} mark={speed !== null ? REAL_TIME * heard : undefined}
+        sub={behind ? `too slow${heard !== 1 ? ` at ${heard}×` : ''}` : say.kind === 'done' ? 'to the end' : say.kind === 'setup' ? 'installing'
+          : say.tone === 'warn' ? 'not playing' : say.tone === 'ai' ? 'on their way' : speed !== null && speed >= heard ? 'faster than you listen' : 'playing'}
+      />
+      <Metric
+        name={dubbed ? 'Dubbed so far' : 'Made so far'} value={until ? clock(until) : '–'}
+        share={duration ? until / duration : 0} sub={duration ? `of ${clock(duration)}` : ''}
+      />
     </div>
   )
 }

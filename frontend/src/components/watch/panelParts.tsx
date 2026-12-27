@@ -1,3 +1,4 @@
+import { WINDOW } from '../../aiHill'
 import type { Verdict } from '../../perfMatrix'
 import AiBadge from '../AiBadge'
 
@@ -39,6 +40,16 @@ export function Metric({ name, value, unit, sub, share, mark, bad, dim }: {
   )
 }
 
+/** Under what is drawn of the next 30 s. */
+export const Axis = () => (
+  <div aria-hidden="true" className="relative h-4.5 pt-0.5 text-xs text-base-content/75 tabular-nums">
+    <span className="absolute left-0 text-base-content">Now</span>
+    <span className="absolute left-1/3 -translate-x-1/2">10 s</span>
+    <span className="absolute left-2/3 -translate-x-1/2">20 s</span>
+    <span className="absolute right-0">{WINDOW} s</span>
+  </div>
+)
+
 /** What a colour of the buffer stands for, and how far it goes. */
 export const Key = ({ swatch, name, secs, loaded, made }: {
   swatch: string
@@ -58,8 +69,10 @@ export const Key = ({ swatch, name, secs, loaded, made }: {
 )
 const Secs = ({ of }: { of?: number | null }) => <b className="font-semibold tabular-nums text-base-content">{of == null ? '–' : `${Math.round(of)} s`}</b>
 
-export function Mark({ tone, paused, label }: { tone: Verdict['tone']; paused: boolean; label?: string }) {
-  if (tone === 'ai') return <span className="mt-0.5 shrink-0"><AiBadge waiting label={label} /></span>
+/** `made`: what AI makes plays, where `ai` is on its way. */
+export type Tone = Verdict['tone'] | 'made'
+export function Mark({ tone, paused, label }: { tone: Tone; paused: boolean; label?: string }) {
+  if (tone === 'ai' || tone === 'made') return <span className="mt-0.5 shrink-0"><AiBadge waiting={tone === 'ai'} label={label} /></span>
   const [colour, d] = tone === 'ok' ? ['text-success', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8 12.300l2.800 2.800L16.200 9.500']
     : tone === 'warn' ? ['text-warning', 'M12 9v4M12 17h.01M10.300 3.900 1.800 18a2 2 0 0 0 1.700 3h17a2 2 0 0 0 1.700-3L13.700 3.900a2 2 0 0 0-3.400 0z']
       : ['text-base-content/75', paused ? 'M9 5v14M15 5v14' : 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8v4l2.500 1.500']

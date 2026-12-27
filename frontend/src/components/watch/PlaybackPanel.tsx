@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { aiStartsIn, WINDOW } from '../../aiHill'
+import { aiStartsIn } from '../../aiHill'
 import { voicesAhead } from '../../aiPhrases'
 import { LANGUAGE, readAsk, soundPicked, tracksOf, voicesPhase, voicesSay, type PanelVoices } from '../../aiVoices'
 import { mediaMetrics, type AiPiece, type MediaMetrics, type StreamSource } from '../../api'
@@ -8,13 +8,14 @@ import { useBrowserPlayerControls, type BrowserPlayerControls } from '../../brow
 import { lastMediaFetch } from '../../mediaFetches'
 import { mb, speedText, verdictOf, type Fix, type Verdict } from '../../perfMatrix'
 import { useAiSetup } from '../../useAiSetup'
+import { useGone } from '../../useGone'
 import { useMediaOptions } from '../../useMediaOptions'
 import { fmtTime } from '../music/format'
 import AiHeldFrames from '../AiHeldFrames'
 import AiHill from './AiHill'
 import AiPhrases from './AiPhrases'
 import Faces from './Faces'
-import { Key, Metric, METRICS, REAL_TIME } from './panelParts'
+import { Axis, Key, Metric, METRICS, REAL_TIME } from './panelParts'
 import PictureChoices from './PictureChoices'
 import SoundChoices, { Label, Own } from './SoundChoices'
 import { usePictureChoices } from './usePictureChoices'
@@ -57,14 +58,6 @@ function useFrames(controls: BrowserPlayerControls | null) {
     return () => window.clearInterval(timer)
   }, [])
   return frames
-}
-
-/** How far a wait of *left* seconds has gone, 0..1, against the longest told
- *  since *key* changed; null while there is no telling. */
-function useGone(key: string, left: number | null): number {
-  const [wait, setWait] = useState({ key: '', from: 0 })
-  if (left !== null && (wait.key !== key || left > wait.from)) setWait({ key, from: left })
-  return left !== null && wait.key === key && wait.from > 0 ? 1 - left / wait.from : 0
 }
 
 /**
@@ -332,12 +325,7 @@ export default function PlaybackPanel({ source, failed, hold, onHold, onChooseSo
                   <s aria-hidden="true" className="absolute inset-y-0 left-0 z-1 w-0.5 bg-base-content" />
                 </div>
               )}
-              <div aria-hidden="true" className="relative h-4.5 pt-0.5 text-xs text-base-content/75 tabular-nums">
-                <span className="absolute left-0 text-base-content">Now</span>
-                <span className="absolute left-1/3 -translate-x-1/2">10 s</span>
-                <span className="absolute left-2/3 -translate-x-1/2">20 s</span>
-                <span className="absolute right-0">{WINDOW} s</span>
-              </div>
+              <Axis />
               {/* With voices, always the two lines it takes with everything on. */}
               <div className={`mt-1.5 flex flex-wrap content-start gap-x-3.5 gap-y-0.5 text-xs text-base-content/75 ${faced ? 'min-h-8.5' : ''}`}>
                 <Key swatch="h-1 rounded-full bg-base-content/72" name="Video" secs={now?.client} />

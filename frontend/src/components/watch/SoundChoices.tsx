@@ -31,7 +31,7 @@ export function Own({ label, choices, narrow }: { label: string; choices: Choice
 }
 
 /** One subject's choices: the video's own, and those AI makes. */
-function Pair({ name, own, made, choices, fill, waiting, narrow }: {
+export function Pair({ name, own, made, choices, fill, waiting, narrow }: {
   name: string
   own: Choice[]
   made: string

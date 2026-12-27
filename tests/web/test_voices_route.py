@@ -29,7 +29,14 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(engine, "_env_python", lambda: Path(sys.executable))
     monkeypatch.setattr(engine, "_llama", lambda: tmp_path / "llama-server")
     monkeypatch.setattr(engine, "ENGINE", engine.Engine())
-    for kept in (sound.TAKES, sound.WANTS, sound.MISSED, sound.SPEED, voices._known):
+    for kept in (
+        sound.TAKES,
+        sound.WANTS,
+        sound.MISSED,
+        sound.SPEED,
+        voices._known,
+        sound.MISSED_SECONDS,
+    ):
         kept.clear()
     root = tmp_path / "library"
     root.mkdir()
