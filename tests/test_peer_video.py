@@ -3,7 +3,6 @@ HTTP server shares its video, and the same app reads it back as a storage."""
 
 from __future__ import annotations
 
-import socket
 import threading
 import time
 
@@ -32,25 +31,24 @@ def peer(tmp_path, monkeypatch):
     app = create_app()
     c = TestClient(app)
     c.put("/api/settings", json={"output_root": str(out)})
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-    server = uvicorn.Server(
-        uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error")
-    )
-    threading.Thread(target=server.run, daemon=True).start()
-    for _ in range(100):
-        if server.started:
-            break
-        time.sleep(0.05)
+    server = uvicorn.Server(uvicorn.Config(app, port=0, log_level="error"))
+    serving = threading.Thread(target=server.run, daemon=True)
+    serving.start()
+    while not server.started:
+        assert serving.is_alive(), "the other server did not start"
+        time.sleep(0.02)
+    port = server.servers[0].sockets[0].getsockname()[1]
     token = c.post("/api/music/share-tokens", json={"label": "me"}).json()["token"]
     yield c, f"http://127.0.0.1:{port}", token
     server.should_exit = True
+    serving.join(10)
     library.reset_connection()
 
 
 def _wait_listed(c, rid):
-    for _ in range(100):
+    # Once found away, as a busy machine can make it, it is asked again after 15 s.
+    until = time.monotonic() + 60
+    while time.monotonic() < until:
         titles = c.get("/api/downloaded").json()
         if any(rid in t["storages"] for t in titles):
             return titles
