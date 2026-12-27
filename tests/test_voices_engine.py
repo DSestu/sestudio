@@ -22,6 +22,9 @@ for raw in sys.stdin:
         sys.exit(1)
     if r["op"] == "bad":
         print(json.dumps({"error": "no such line"}), flush=True)
+    elif r["op"] == "break":
+        error = "AcceleratorError: CUDA error: device-side assert triggered\\nSearch"
+        print(json.dumps({"error": error}), flush=True)
     else:
         print(json.dumps({"ok": {"got": r, "crowded": True}}), flush=True)
 """
@@ -54,6 +57,14 @@ def test_a_refusal_leaves_it_running_and_a_death_starts_another(worker):
     assert worker.running()
     with pytest.raises(engine.EngineError, match="stopped"):
         worker.ask("die")
+    assert worker.ask("say")["got"] == {"op": "say"}
+
+
+def test_a_card_s_error_which_never_ends_starts_another(worker):
+    worker.ask("say")
+    with pytest.raises(engine.Broken, match="^The graphics card had an error"):
+        worker.ask("break")
+    assert not worker.running()
     assert worker.ask("say")["got"] == {"op": "say"}
 
 
@@ -327,6 +338,30 @@ def test_lines_given_up_leave_what_ran_over_into_them(tmp_path, monkeypatch):
     monkeypatch.setattr(w, "_given_up", [-1])
     assert w.dubbed(*said)[0, sr // 2] == pytest.approx(0.35)
     assert "fr" not in media.tails
+
+
+def test_what_is_too_long_for_the_voice_s_memory_is_not_said(tmp_path, monkeypatch):
+    w = worker_of_models
+    media, sr, said = w.Media(), w.SR, []
+    media.speakers = [np.array([1.0])]
+    monkeypatch.setattr(w, "sample_of", lambda *a: None)
+
+    class Speaker:
+        def __init__(self, *_):
+            pass
+
+        def line(self, text, *_):
+            said.append(text)
+
+    monkeypatch.setattr(w, "Speaker", Speaker)
+    sound = np.full((2, 4 * sr), 0.1, np.float32)
+    line = {"who": 0, "src": "Yes.", "clip": None}
+    lines = [
+        {**line, "a": 0.5, "b": 1.0, "fr": "m 77.125 67 l 78 63 " * 2800},
+        {**line, "a": 2.0, "b": 3.0, "fr": "Oui."},
+    ]
+    w.dubbed(media, 0.0, lines, "fr", sound, sound, 1, tmp_path, "")
+    assert said == ["Oui."]
 
 
 def test_a_span_is_parted_in_the_silences_past_each_edge():
