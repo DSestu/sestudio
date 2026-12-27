@@ -1,4 +1,4 @@
-import { type FocusEvent, type HTMLAttributes, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type FocusEvent, type HTMLAttributes, type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { CatalogInfo } from '../api'
 import { useBrowserSession } from '../playbackSession'
 import { useListening, useShownHere } from '../listenPlayer'
@@ -105,6 +105,8 @@ export default function AppShell({ view, onNavigate, downloadBadge = 0, unreadBa
   // any scroll up brings them back. Never while a sheet or the selection bar is up, or on
   // the player page.
   const away = useBarsHidden()
+  // An audio file's page covers all but the rail: Tab must not reach what is under it.
+  const under = view === 'listen'
   const pinned = menuOpen || selecting || view === 'watch'
   useEffect(() => {
     setBarsHidden(false)
@@ -120,10 +122,13 @@ export default function AppShell({ view, onNavigate, downloadBadge = 0, unreadBa
     return () => { window.removeEventListener('scroll', onScroll); setBarsHidden(false) }
   }, [pinned, view])
   // Asking for the search (Ctrl K, or the rail's Search button) brings the card back.
+  const onSearchKey = useEffectEvent((e: KeyboardEvent) => {
+    if (!(e.ctrlKey || e.metaKey) || !['k', 'f'].includes(e.key.toLowerCase())) return
+    setBarsHidden(false)
+    if (under && window.matchMedia('(min-width: 768px)').matches) onNavigate('search') // the card is covered there
+  })
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && ['k', 'f'].includes(e.key.toLowerCase())) setBarsHidden(false)
-    }
+    const onKey = (e: KeyboardEvent) => onSearchKey(e)
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
@@ -195,7 +200,7 @@ export default function AppShell({ view, onNavigate, downloadBadge = 0, unreadBa
       {/* Phone top card. Pages with their own (<PageHeader>) replace this
           default: the wordmark, and on Home what is new. */}
       {!pageHeader && (
-        <TopCard inPage={view === 'watch'}>
+        <TopCard inPage={view === 'watch'} inert={under}>
           <div className="flex items-center gap-2 min-h-11">
             <div className="min-w-0 flex-1 leading-tight">
               <Wordmark />
@@ -226,6 +231,7 @@ export default function AppShell({ view, onNavigate, downloadBadge = 0, unreadBa
           // second. Pages fill the slots through <PageHeader>. It leaves while
           // scrolling down, like the phone bars.
           <div
+            inert={under}
             className={`hidden md:block sticky top-3 z-30 mb-5 transition-[translate,opacity] ${AWAY(away, '-translate-y-[calc(100%+1.5rem)]')}`}
           >
             {/* The glass is a layer behind the content, not the card itself: a
@@ -256,7 +262,7 @@ export default function AppShell({ view, onNavigate, downloadBadge = 0, unreadBa
 
       {/* Phone dock — hidden while the selection bar occupies this slot. */}
       {!selecting && (
-        <PhoneDock tabs={tabs} view={view} menuOpen={menuOpen} joined={phoneStrip || menuOpen} onNavigate={onNavigate} badgeFor={badgeFor} />
+        <PhoneDock inert={under} tabs={tabs} view={view} menuOpen={menuOpen} joined={phoneStrip || menuOpen} onNavigate={onNavigate} badgeFor={badgeFor} />
       )}
     </div>
   )
@@ -278,7 +284,8 @@ const closeIcon = (
  * around a Search button that unfolds the Discover menu. The active tab's pill
  * slides between tabs rather than jumping.
  */
-function PhoneDock({ tabs, view, menuOpen, joined, onNavigate, badgeFor }: {
+function PhoneDock({ inert, tabs, view, menuOpen, joined, onNavigate, badgeFor }: {
+  inert: boolean
   /** The nav's order; Search sits in the middle of the rest. */
   tabs: Tab[]
   view: View
@@ -346,6 +353,7 @@ function PhoneDock({ tabs, view, menuOpen, joined, onNavigate, badgeFor }: {
 
   return (
     <nav
+      inert={inert}
       aria-label="Primary"
       className={`md:hidden fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 glass grid grid-cols-[1fr_1fr_4.5rem_1fr_1fr] items-center h-16.5 transition-[translate,opacity,border-radius] ${
         joined ? "rounded-b-2xl" : "rounded-2xl"

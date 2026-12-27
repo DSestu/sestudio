@@ -8,6 +8,7 @@ import { useBrowserPlayerControls, type BrowserPlayerControls } from '../../brow
 import { lastMediaFetch } from '../../mediaFetches'
 import { mb, speedText, verdictOf, type Fix, type Verdict } from '../../perfMatrix'
 import { useAiSetup } from '../../useAiSetup'
+import { useGone } from '../../useGone'
 import { useMediaOptions } from '../../useMediaOptions'
 import { fmtTime } from '../music/format'
 import AiHeldFrames from '../AiHeldFrames'
@@ -57,14 +58,6 @@ function useFrames(controls: BrowserPlayerControls | null) {
     return () => window.clearInterval(timer)
   }, [])
   return frames
-}
-
-/** How far a wait of *left* seconds has gone, 0..1, against the longest told
- *  since *key* changed; null while there is no telling. */
-function useGone(key: string, left: number | null): number {
-  const [wait, setWait] = useState({ key: '', from: 0 })
-  if (left !== null && (wait.key !== key || left > wait.from)) setWait({ key, from: left })
-  return left !== null && wait.key === key && wait.from > 0 ? 1 - left / wait.from : 0
 }
 
 /**

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, type CSSProperties } from 'react'
 import { useBarsHidden } from '../../../barsHidden'
-import { bandsOf, coloursOf, lineAt, said, tongues } from '../../../listen'
+import { bandsOf, coloursOf, lineAt, said, tonguesOf } from '../../../listen'
 import { close, toggle, usePlace, type Listening } from '../../../listenPlayer'
 import { phoneStripRef, useMusicBarShown, usePhoneStrip } from '../../../phoneStrip'
 import { useCastSession } from '../../../playbackSession'
@@ -37,7 +37,7 @@ export default function ListenBar({ file, onOpen }: { file: Listening; onOpen: (
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">{file.title}</span>
         <span className="block truncate text-xs text-[color-mix(in_srgb,var(--c)_34%,#fff)] opacity-85" style={{ '--c': line ? colourOf(colours.get(line.who) ?? 0) : '#fff' } as CSSProperties}>
-          {said(line, tongues(file.choice, file.language).hear) || file.folder.split('/').pop()}
+          {said(line, line ? tonguesOf(file, line).hear : 'src') || file.folder.split('/').pop()}
         </span>
       </span>
     </button>

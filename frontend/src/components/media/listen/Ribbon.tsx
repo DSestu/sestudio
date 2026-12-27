@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, ty
 import { createPortal } from 'react-dom'
 import type { Span } from '../../../api'
 import { clock } from '../../../browsePath'
+import { NUDGE } from '../../../listen'
 import { drawRibbon, drawShape } from './draw'
 
 /** Width of the note over a ribbon, in px. */
@@ -48,7 +49,7 @@ export default function Ribbon({ bands, shape, read, duration, at, label, onSeek
     setTip({ t: timeAt(e), x: e.clientX, top: r.top, bottom: r.bottom })
   }
   const keys = (e: KeyboardEvent) => {
-    const by = { ArrowLeft: -5, ArrowRight: 5, PageDown: -60, PageUp: 60 }[e.key]
+    const by = { ArrowLeft: -NUDGE, ArrowRight: NUDGE, PageDown: -60, PageUp: 60 }[e.key]
     const to = by ? (at ?? 0) + by : e.key === 'Home' ? 0 : e.key === 'End' ? duration : null
     if (to === null || !onSeek) return
     e.preventDefault()

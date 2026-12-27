@@ -1,6 +1,7 @@
 # Spec: Listening in Media — V1
 
-Status: approved on autopilot (2026-12-26). Plan: [PLAN-media-listen.md](PLAN-media-listen.md). The mockup is
+Status: approved on autopilot (2026-12-26). The dock, the large text and the panel changed since:
+[SPEC-listen-ai-state.md](SPEC-listen-ai-state.md). Plan: [PLAN-media-listen.md](PLAN-media-listen.md). The mockup is
 [proto/media-audio/index.html](proto/media-audio/index.html): it plays, on desktop and phone.
 Decisions marked **(default)** were not discussed: change them here if wrong.
 
@@ -53,7 +54,7 @@ the same tracks as before.
 From top to bottom:
 
 1. **Header:** Back, the folder's name, "12 files · 9 h 52 · 6 not read yet", *Find what is said*
-   and *Prepare 6 files*. On a phone, search is an icon and Prepare is under More.
+   and *Prepare 6 files*. On a phone, search is an icon and Prepare is above the list.
 2. **The opening.** The last sentence heard, large, in the device's own serif font (no web font).
    Under it: Play, "Go on where you stopped", the file, "4:42 of 58:12", and that file's ribbon with
    the played part bright. Play plays in place. A tap elsewhere opens the file.
@@ -92,7 +93,8 @@ and one tap resumes within 1 s of where it stopped.
 - **When a file ends**, the next one of the folder starts, as episodes do.
 - **Leaving the page** keeps it playing in the app's mini player **(default)**. Starting a video or
   music stops it, and the other way round.
-- **Keyboard:** Space plays and pauses, up and down change line, R says it again, Escape goes back.
+- **Keyboard:** Space plays and pauses, up and down change line, left and right move by 5 s, `<` and
+  `>` change the speed, R says it again, Escape goes back.
 
 ### States
 

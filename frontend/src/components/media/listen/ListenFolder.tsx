@@ -98,13 +98,11 @@ export default function ListenFolder({ storage, path, name, folders, isPrivate, 
   const canPrepare = parts.length > 0 && unread.length > 0
 
   const extra: MenuExtra[] = [
-    ...(parts.length && known?.length ? [canPrepare
-      ? { label: `Prepare ${count(unread.length, 'file')}…`, icon: AI_ICON, onClick: () => setPreparing({ paths: unread.map(f => f.path) }), className: 'md:hidden' }
-      : { label: 'Prepare…', icon: AI_ICON, onClick: () => setPreparing({}) }] : []),
+    ...(parts.length && known?.length && !canPrepare ? [{ label: 'Prepare…', icon: AI_ICON, onClick: () => setPreparing({}) }] : []),
     { label: 'Manage files', icon: FILES_ICON, onClick: () => onManage() },
   ]
   const prepareButton = canPrepare && (
-    <button type="button" onClick={() => setPreparing({ paths: unread.map(f => f.path) })} className="btn btn-sm max-md:h-11">Prepare {count(unread.length, 'file')}</button>
+    <button type="button" onClick={() => setPreparing({ paths: unread.map(f => f.path) })} className="btn btn-sm max-md:h-11 max-md:w-full">Prepare {count(unread.length, 'file')}</button>
   )
   const find = (
     <label className="flex h-11 items-center gap-2.5 rounded-xl bg-base-200 px-3.5 text-sm focus-within:shadow-[inset_0_0_0_2px_var(--color-primary)] md:h-9 md:w-64">
@@ -152,6 +150,7 @@ export default function ListenFolder({ storage, path, name, folders, isPrivate, 
               length={progressOf(opening.path)?.duration ?? 0} onOpen={() => onOpen(opening.path)}
             />
           )}
+          <div className="px-3.5 empty:hidden md:hidden">{prepareButton}</div>
           <ul className="flex flex-col">
             {folders.filter(has).map(f => (
               <li key={f}>

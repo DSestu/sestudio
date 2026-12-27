@@ -65,6 +65,21 @@ it('goes silent here once the TV plays, and its place follows the TV', async () 
   expect(p.position()).toBeCloseTo(300)
 })
 
+it('moves by seconds, and through the speeds one at a time up to the last', async () => {
+  p.nudge(-5)
+  expect(p.position()).toBeCloseTo(95)
+  for (const speed of [1.2, 1.5, 1.5]) {
+    p.faster(1)
+    expect(p.listening()!.choice.speed).toBe(speed)
+  }
+  p.faster(-1)
+  expect(here.playbackRate).toBe(1.2)
+  p.choose({ speed: 1 })
+  await send()
+  p.faster(1)
+  expect(p.listening()!.choice.speed).toBe(1) // a TV plays at its own
+})
+
 it('is driven from here: pause, elsewhere in the file, another sound', async () => {
   await send()
   p.toggle()

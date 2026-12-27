@@ -50,11 +50,12 @@ export function ActivityBell({ dot = false }: { dot?: boolean }) {
  * The floating glass card itself, phones only. Publishes its height as
  * --top-card-h so the page below starts clear of it.
  */
-export function TopCard({ children, inPage = false }: {
+export function TopCard({ children, inPage = false, inert }: {
   children: ReactNode
   /** Leaves and comes back with the page's own scrolling, as on the player page,
    *  which pins its video there: neither over the video nor leaving a hole above it. */
   inPage?: boolean
+  inert?: boolean
 }) {
   const card = useRef<HTMLElement>(null)
   const hidden = useBarsHidden()
@@ -73,6 +74,7 @@ export function TopCard({ children, inPage = false }: {
   return (
     <header
       ref={card}
+      inert={inert}
       className={`md:hidden ${inPage ? 'absolute' : 'fixed'} inset-x-3 top-[calc(0.625rem+env(safe-area-inset-top))] z-40 glass rounded-2xl pl-5 pr-2.5 py-2.5 transition-[translate,opacity] ${AWAY(away, "-translate-y-[calc(100%+1.5rem)]")}`}
     >
       {children}

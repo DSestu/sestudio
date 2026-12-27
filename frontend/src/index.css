@@ -191,6 +191,13 @@
   letter-spacing: -0.015em;
   color: color-mix(in srgb, var(--c) 34%, #fff);
 }
+/* What the dock grows by to say how the AI voices are (DubState). */
+.listen-page[data-says] {
+  --says: 115px;
+  @media (min-width: 768px) {
+    --says: 63px;
+  }
+}
 /* The page takes a very soft glow of the voice that speaks. */
 .listen-page {
   transition: --cur 180ms linear;
@@ -203,9 +210,9 @@
 }
 /* The words fade under the title and the dock. */
 .words {
-  mask: linear-gradient(transparent 60px, #000 150px, #000 calc(100% - 270px), transparent calc(100% - 175px));
+  mask: linear-gradient(transparent 60px, #000 150px, #000 calc(100% - 245px - var(--says, 0px)), transparent calc(100% - 175px - var(--says, 0px)));
   @media (min-width: 768px) {
-    mask: linear-gradient(transparent 62px, #000 170px, #000 calc(100% - 210px), transparent calc(100% - 90px));
+    mask: linear-gradient(transparent 62px, #000 170px, #000 calc(100% - 210px - var(--says, 0px)), transparent calc(100% - 90px - var(--says, 0px)));
   }
 }
 

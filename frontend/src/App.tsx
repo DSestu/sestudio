@@ -495,7 +495,7 @@ export default function App() {
           file covers it, and drives its TV itself. */}
       {route.view !== 'listen' && <NowCastingBar navigate={navigate} />}
 
-      <MusicPlayer onMusicPage={route.view === 'music'} />
+      <MusicPlayer onMusicPage={route.view === 'music'} under={route.view === 'listen'} />
       <HarmonyBasics />
       <KeyCard />
 
