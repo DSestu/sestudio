@@ -252,7 +252,7 @@ export default function AppShell({ view, onNavigate, downloadBadge = 0, unreadBa
         <div className="w-full">{children}</div>
       </main>
 
-      {view === 'media' && <ToTop overBar={bottomBar} />}
+      {view === 'media' && <ToTop overBar={bottomBar || selecting} />}
 
       {/* Phone dock — hidden while the selection bar occupies this slot. */}
       {!selecting && (
