@@ -1,10 +1,11 @@
 import mimetypes
+import os
 import shutil
 import subprocess
 
 from sestudio.media import ffmpeg_binary
 from sestudio.web import stream_frames
-from tests.web.test_stream_frames import _made, clips, served  # noqa: F401
+from tests.web.test_stream_frames import clips, served  # noqa: F401
 
 
 def test_diagnose(served, clips, monkeypatch):  # noqa: F811
@@ -31,11 +32,14 @@ def test_diagnose(served, clips, monkeypatch):  # noqa: F811
     print("TYPES", [mimetypes.guess_type("a" + x) for x in (".ts", ".m3u8", ".m4s")])
     print("KNOWN", mimetypes.knownfiles)
     print("SIZES", sorted((p.name, p.stat().st_size) for p in clips.iterdir()))
-    answer = _made(served, served.url("clip.m3u8"))
-    print("ANSWER", answer.status_code)
-    listed = served.client.get(served.url("clip.m3u8"))
-    print("LISTED", listed.status_code, listed.headers, listed.text[:900])
-    piece = served.client.get(served.url("clip0.ts"))
-    print("PIECE", piece.status_code, piece.headers, piece.content[:60])
-    print("ASKED", served.asked)
+    ts = str(clips / "clip0.ts")
+    for name, env in (("plain", {}), ("no gconv", {"GCONV_PATH": "/nonexistent"})):
+        for times in range(3):
+            done = real(
+                [ffmpeg_binary(), "-v", "error", "-i", ts, "-frames:v", "1"]
+                + ["-f", "null", "-"],
+                capture_output=True,
+                env={**os.environ, **env},
+            )
+            print("TRY", name, times, done.returncode, done.stderr[-200:])
     raise AssertionError("diagnosis only")
