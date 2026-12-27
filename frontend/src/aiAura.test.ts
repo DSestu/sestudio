@@ -28,10 +28,22 @@ describe('Envelope', () => {
     expect(e.strength).toBe(1)
   })
   it('dims and holds still while paused', () => {
-    const e = new Envelope(true)
-    run(e, 2, lit({ paused: true }))
+    const e = new Envelope(true), paused = lit({ paused: true })
+    expect(e.rests(paused)).toBe(true)
+    run(e, 2, paused)
     expect(e.strength).toBeCloseTo(0.45)
-    expect(e.age).toBe(60)
+  })
+  it('plays the whole ring at full strength when AI frames come on in a pause, then dims', () => {
+    const e = new Envelope(true), paused = lit({ paused: true })
+    run(e, 2, paused) // dimmed already
+    run(e, 1, lit({ on: false, paused: true }))
+    run(e, 2.4, paused)
+    expect(e.age).toBeCloseTo(2.4)
+    expect(e.strength).toBe(1)
+    expect(e.rests(paused)).toBe(false)
+    run(e, 2, paused)
+    expect(e.strength).toBeCloseTo(0.45)
+    expect(e.rests(paused)).toBe(true)
   })
   it('settles low in full screen', () => {
     const e = new Envelope(false)

@@ -160,7 +160,7 @@ export default function AiAura({ lit, place, colours, className = '' }: {
         init()
       }
       if (!gl || !at) return
-      const moving = !lit.paused && !still.matches
+      const moving = !envelope.rests(lit) && !still.matches
       if (moving) time += dt
       const dpr = Math.min(2, window.devicePixelRatio || 1)
       // Reduced motion: the steady light at once, no ring.

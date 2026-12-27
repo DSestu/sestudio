@@ -11,7 +11,7 @@ the light that stays, T1 (Light outside) for the casting controls.
 | Normal frames | none |
 | AI frames come on screen | a violet to pink ring is drawn left to right on the top and bottom edges at once (0.75 s), then melts into the light (by 2.2 s) |
 | AI frames play | two wide bands of light with no edges wind slowly along the frame and fade as they rise, in the picture's own colours only; where its edge is dark, a little of its brightest colour; a black picture gives none |
-| Paused | dims to 45 % and stands still |
+| Paused | dims to 45 % and stands still; AI frames that come on in a pause play the whole ring first |
 | Playback jumps | goes at once; the ring comes back 1.4 times quicker |
 | The GPU falls behind (under 6 s ready) | draws down to 40 % over about 3 s |
 | AI frames stop | fades in 0.4 s, no ring |
