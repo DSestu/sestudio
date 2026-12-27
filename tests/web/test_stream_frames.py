@@ -15,6 +15,7 @@ import httpx
 import pytest
 import uvicorn
 
+from sestudio import hls_encode
 from sestudio import private as pstore
 from sestudio.media import ffmpeg_binary
 from sestudio.web import hls as hls_builds
@@ -34,7 +35,9 @@ def clips(tmp_path_factory):
     # Noise: a segment under 1 kB is not taken for MPEG-TS.
     clip = ["-i", str(folder / "clip.mp4"), "-vf", "scale=320:180,noise=alls=9",
             "-force_key_frames", "expr:gte(t,n_forced)"]  # fmt: skip
-    cut = ["-f", "hls", "-hls_time", "1", "-hls_list_size", "0"]
+    # Named so the static ffmpeg can read it back (see hls_encode._TS_OUTPUT).
+    cut = [*hls_encode._TS_OUTPUT[:4],
+           "-f", "hls", "-hls_time", "1", "-hls_list_size", "0"]  # fmt: skip
     encode(folder / "clip.m3u8", *clip, *cut)
     # ffmpeg cannot seek these: read whole, they never answered.
     encode(folder / "fmp4.m3u8", *clip, *cut, "-hls_segment_type", "fmp4")
