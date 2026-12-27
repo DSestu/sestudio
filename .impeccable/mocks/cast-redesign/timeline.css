@@ -1,0 +1,15 @@
+canvas.ai{display:block;width:100%}
+.tl{position:relative}.tl .ax{margin-top:3px}
+.key{display:flex;gap:4px 16px;flex-wrap:wrap;font-size:12px;color:var(--q);margin-top:5px;font-variant-numeric:tabular-nums}.key b{color:var(--w);font-weight:600}.key i{display:inline-block;margin-right:6px}
+.key .kf{width:14px;height:9px;border-radius:5px 5px 0 0;background:var(--ai)}.key .kv{width:14px;height:9px;border-radius:5px;background:var(--ai)}.key .km{width:14px;height:9px;border-radius:5px;border:1.500px solid #d946ef}.key .kw{width:14px;height:3px;border-radius:2px;background:oklch(92% .01 240/.72);vertical-align:middle}
+/* 2: the TV stands where the timeline begins */
+.into{display:grid;align-items:start}.into .tv{z-index:2;margin:0}.into .tl{margin-left:-4px}
+
+/* 3: over the picture */
+.over{position:relative}.over .hud{position:absolute;z-index:2;left:4px;right:4px;top:0;bottom:0;display:flex;flex-direction:column;justify-content:flex-end;padding:0 0 6px;border-radius:0 0 3px 3px;pointer-events:none}
+.over .tv .scr>img{border-radius:3px}.over .shade{position:absolute;left:4px;right:4px;bottom:7px;height:62%;background:linear-gradient(transparent,rgb(3 5 8/.78) 45%,rgb(3 5 8/.93));border-radius:0 0 3px 3px;z-index:1}
+.card.t{height:auto;min-height:318px;gap:10px}.card.t .ver{margin-top:4px;min-height:58px}.card.t .into{grid-template-columns:150px 1fr}.card.t .acts:empty{display:none}
+.card.t .tv{width:150px}
+.tl .at,.over .at{display:block;position:relative;height:18px}.at span{position:absolute;transform:translateX(-50%)}.at span:nth-child(1){left:0;transform:none}.at span:nth-child(2){left:33.333%}.at span:nth-child(3){left:66.667%}.at span:nth-child(4){right:0;transform:none}
+.into .at span:nth-child(4){right:14px}.head h3.sp{display:flex;align-items:center}
+.over .at span:nth-child(1){left:6px}.over .at span:nth-child(4){right:6px}
