@@ -545,6 +545,24 @@ export default function WatchView({
   }, [downloadedTitles, seriesName, season, showSeasons, activeLang])
   const aiOf = useCallback((s: number, e: number) => aiRates.get(`${s}:${e}`) ?? 0, [aiRates])
 
+  // Each episode's file on disk, for its picture in the list: the one that plays
+  // here, else any other language's.
+  const diskFiles = useMemo(() => {
+    const files = new Map<string, DownloadedFile>()
+    for (const n of new Set([season, ...showSeasons.map(s => s.season_number)])) {
+      const title = titleFor(downloadedTitles, seriesName, n)
+      for (const f of title?.files ?? []) {
+        const key = `${n}:${f.number}`
+        if (!files.has(key)) files.set(key, fileFor([title!], seriesName, n, f.number, activeLang) ?? f)
+      }
+    }
+    return files
+  }, [downloadedTitles, seriesName, season, showSeasons, activeLang])
+  const fileOf = useCallback(
+    (s: number, e: EpisodeDetail) => (e.path ? { path: mediaKey(e.storage ?? 'local', e.path) } : diskFiles.get(`${s}:${e.number}`)),
+    [diskFiles],
+  )
+
   // Language first: when the open episode has nothing to play in the chosen
   // language but another site carries it, move there rather than silently
   // falling back to a language nobody asked for. Each (episode, language) is
@@ -1038,6 +1056,10 @@ export default function WatchView({
   const renderList = (desktop: boolean) => detail && (
     <EpisodeList
       aiOf={aiOf}
+      fileOf={fileOf}
+      tmdbId={meta?.kind === 'tv' ? meta.tmdb_id : undefined}
+      art={(meta?.backdrop_url || meta?.poster_url || posterUrl).replace('/w1280/', '/w780/')}
+      idle={desktop && collapsed && !peek}
       filmLabel={isVideo ? 'Video' : undefined}
       episodes={detail.episodes}
       currentNumber={currentNumber}

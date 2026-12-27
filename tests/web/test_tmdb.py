@@ -12,6 +12,7 @@ from pytest_httpx import HTTPXMock
 from sestudio import config, tmdb
 from sestudio.catalogs import months_before
 from sestudio.web.app import create_app
+from sestudio.web.routes import tmdb as tmdb_routes
 
 # Matched as regexes so the query string (api key, language, …) is ignored.
 SEARCH = re.compile(r"https://api\.themoviedb\.org/3/search/tv\?.*")
@@ -1008,3 +1009,44 @@ def test_cache_writes_are_debounced_and_flushed(tmp_path, monkeypatch):
     tmdb.flush_cache()  # nothing changed since: no second write
     assert writes == [1]
     assert json.loads((tmp_path / "tmdb_cache.json").read_text())["k4"] == 4
+
+
+STILLS = re.compile(r"https://api\.themoviedb\.org/3/tv/42/season/2\?.*")
+
+
+@pytest.fixture()
+def stills(client):
+    tmdb_routes._stills_cache.drop("42/2")
+    yield lambda: client.get("/api/tmdb/tv/42/season/2/stills")
+    tmdb_routes._stills_cache.drop("42/2")
+
+
+def test_season_stills_are_by_episode_and_asked_for_once(stills, httpx_mock: HTTPXMock):
+    episodes = [
+        {"episode_number": 1, "still_path": "/one.jpg"},
+        {"episode_number": 2, "still_path": None},
+    ]
+    httpx_mock.add_response(url=STILLS, json={"episodes": episodes})
+    for _ in range(2):
+        assert stills().json() == {"1": "https://image.tmdb.org/t/p/w500/one.jpg"}
+    assert len(httpx_mock.get_requests()) == 1
+
+
+def test_season_tmdb_does_not_have_has_no_stills(stills, httpx_mock: HTTPXMock):
+    httpx_mock.add_response(url=STILLS, status_code=404)
+    assert stills().json() == {}
+
+
+def test_season_stills_when_tmdb_is_down_are_asked_for_again(
+    stills, httpx_mock: HTTPXMock
+):
+    httpx_mock.add_response(url=STILLS, status_code=500)
+    httpx_mock.add_response(url=STILLS, json={"episodes": []})
+    assert stills().status_code == 502
+    assert stills().status_code == 200
+
+
+def test_season_stills_without_a_key_are_disabled(stills, monkeypatch):
+    monkeypatch.delenv("TMDB_API_KEY", raising=False)
+    monkeypatch.setattr(config, "_DEFAULT_TMDB_API_KEY", "")
+    assert stills().status_code == 503

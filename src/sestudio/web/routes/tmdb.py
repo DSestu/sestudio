@@ -8,10 +8,13 @@ import httpx
 from fastapi import APIRouter, HTTPException
 
 from sestudio import identify, private, tmdb
+from sestudio.catalogs import TtlCache
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+_stills_cache = TtlCache(6 * 3600)
 
 
 @router.get("/tmdb/enrich")
@@ -75,6 +78,22 @@ async def person(person_id: int) -> dict[str, Any] | None:
         return await asyncio.to_thread(tmdb.person, person_id)
     except tmdb.TmdbDisabled as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.get("/tmdb/tv/{tv_id}/season/{season}/stills")
+async def season_stills(tv_id: int, season: int) -> dict[int, str]:
+    """A season's episode pictures by episode number, for the episode list
+    (docs/SPEC-episode-frames.md §4)."""
+    try:
+        return await asyncio.to_thread(
+            _stills_cache.get,
+            f"{tv_id}/{season}",
+            lambda: tmdb.season_stills(tv_id, season),
+        )
+    except tmdb.TmdbDisabled as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="TMDB didn't answer") from exc
 
 
 @router.get("/tmdb/suggest")
