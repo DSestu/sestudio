@@ -235,10 +235,13 @@ def source_qualities(request: Request, token: str) -> bool:
     return _own_qualities(site, provider)
 
 
-def transcode_source(request: Request, token: str, height: int = 0) -> tuple[str, bool]:
+def transcode_source(
+    request: Request, token: str, height: int = 0, *, cache: bool = True
+) -> tuple[str, bool]:
     """The URL ffmpeg reads a proxied stream from, and whether it is HLS.
 
     With *height*, a master is read at its best variant that tall at most.
+    Without *cache*, nothing is read ahead or kept: for one glance at it.
 
     The server's own proxy, not the host: it already carries the Referer, the
     browser-like headers and the TLS fingerprint the host checks, and rewrites
@@ -263,7 +266,7 @@ def transcode_source(request: Request, token: str, height: int = 0) -> tuple[str
         {
             "token": token,
             "best": 1,
-            "cache": 1,
+            **({"cache": 1} if cache else {}),
             **({"height": height} if height else {}),
         }
     )

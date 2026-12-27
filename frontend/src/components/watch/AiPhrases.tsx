@@ -74,7 +74,7 @@ export default function AiPhrases({ lane, state, asked, controls, className }: {
   state: VoicesState | null
   /** Whether this is asked of AI: else its phrases stay grey. */
   asked: boolean
-  controls: BrowserPlayerControls
+  controls: Pick<BrowserPlayerControls, 'position' | 'bufferedAhead'>
   /** Its place, and how tall the marks are. */
   className: string
 }) {

@@ -752,7 +752,7 @@ export async function getServerLan(recheck = false): Promise<ServerLan | null> {
 /** Discover DLNA MediaRenderers on the LAN (a ~4s SSDP scan). */
 export async function listRenderers(): Promise<Renderer[]> {
   const res = await fetch(`${BASE}/cast/dlna/renderers`)
-  if (!res.ok) throw new Error(`Renderer scan failed: ${res.status}`)
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail ?? 'The server could not look for them.')
   return res.json()
 }
 
@@ -959,7 +959,11 @@ export interface MediaMetrics {
   /** Seconds ready past the position given, at the source's rate; null when
    *  it cannot be told. For a DLNA TV, what it has been sent past it. */
   ahead: number | null
-  /** The same, drawn by AI. */
+  /** Of those, sent to the player: what a Chromecast holds, which it does not
+   *  say itself. Null for a live stream or a DLNA TV; missing from an older
+   *  server in front of this one. */
+  sent?: number | null
+  /** The same as `ahead`, drawn by AI. */
   ai_ahead: number | null
   /** Seconds of the player's buffer that were sent drawn by AI. */
   client_ai: number | null
@@ -987,6 +991,17 @@ export async function mediaMetrics(
   } catch {
     return null
   }
+}
+
+/** Frame *n* (0 to 9) of the online video at *url*; 'wait' while it is being
+ *  made or must wait, null when there is none. */
+export async function mediaFrame(
+  url: string, n: number, position: number, signal: AbortSignal,
+): Promise<Blob | 'wait' | null> {
+  const query = new URLSearchParams({ n: String(n), position: String(position), url })
+  const res = await fetch(`${BASE}/media/frame?${query}`, { signal })
+  if (res.status === 202) return 'wait'
+  return res.status === 200 ? res.blob() : null
 }
 
 /** Whether the frames at *position* of *url* were sent drawn by AI: what a
@@ -1139,7 +1154,7 @@ export async function dlnaPlay(
   })
   if (!res.ok) {
     const body = await res.json().catch(() => null)
-    throw new Error(body?.detail ?? `Cast failed: ${res.status}`)
+    throw new Error(body?.detail ?? 'The server could not send it.')
   }
 }
 

@@ -7,12 +7,14 @@ import re
 import socket
 import time
 import urllib.parse
+from collections.abc import Awaitable
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
+from async_upnp_client.exceptions import UpnpActionError
 from async_upnp_client.profiles.dlna import TransportState
 
 from sestudio import dlna, downloaded, interpolate, metrics
@@ -22,7 +24,7 @@ from sestudio import private as pstore
 from sestudio import storage as storages
 from sestudio.web import forward
 from sestudio.web import hls as hls_builds
-from sestudio.web import live_hls
+from sestudio.web import live_hls, stream_frames
 from sestudio.web import tv as tv_pipe
 from sestudio.web.routes.downloaded import (
     check_fps,
@@ -84,7 +86,11 @@ async def http_port(request: Request) -> dict[str, Any]:
 @router.get("/cast/dlna/renderers")
 async def list_renderers(request: Request) -> list[dict[str, str]]:
     """Discover DLNA renderers and cache their control locations for /play."""
-    renderers = await dlna.discover_renderers()
+    try:
+        renderers = await dlna.discover_renderers()
+    except OSError as exc:
+        logger.warning("Looking for TVs failed: %s", exc)
+        raise HTTPException(502, "The server could not search its network.") from exc
     request.app.state.dlna_renderers = {r["udn"]: r["location"] for r in renderers}
     return [{"name": r["name"], "udn": r["udn"]} for r in renderers]
 
@@ -174,7 +180,7 @@ async def _send(body: DlnaPlayRequest, request: Request) -> dict[str, Any]:
     location = renderers.get(body.renderer_udn)
     if location is None:
         raise HTTPException(
-            status_code=404, detail="Unknown renderer — re-scan and try again"
+            status_code=404, detail="It is not there any more. Look for TVs again."
         )
 
     upstream = getattr(request.app.state, "upstream", None)
@@ -222,7 +228,15 @@ async def _send(body: DlnaPlayRequest, request: Request) -> dict[str, Any]:
             location, media_url, body.title, mime_type, duration
         )
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"DLNA play failed: {exc}") from exc
+        logger.warning("The TV did not start a video: %s", exc)
+        # The TV's own refusal has a code; anything else is a TV that is not there.
+        refused = isinstance(exc, UpnpActionError)
+        raise HTTPException(
+            502,
+            "It refused the video, and may not play this kind."
+            if refused
+            else "It did not answer. Check that it is on, and on the same network.",
+        ) from exc
 
     # Cache the device so the session can be controlled (play/pause/seek/etc).
     request.app.state.dlna_dmr = dmr
@@ -392,14 +406,18 @@ async def media_metrics(
 ) -> dict[str, Any]:
     """The machine's load, and how many seconds past *position* the server has
     ready of the media at *url*: ``ahead`` at the source's rate, one segment
-    after another; ``ai_ahead`` drawn by AI, wherever they fall. Of the *buffered* seconds the player holds past *position*,
+    after another; ``sent``, those the player asked for, which a Chromecast
+    does not say itself; ``ai_ahead`` drawn by AI, wherever they fall. Of the
+    *buffered* seconds the player holds past *position*,
     ``client_ai`` were sent drawn; ``ai_pieces``: which segments those are
     (see ``hls.ai_pieces``). ``working``: whether it is making any of it
     now; if not, having none ready is not it being slow. Without *url*, of the DLNA TV: ``ahead`` is
-    what it has been sent beyond *position*, buffered in the TV. None for a URL
+    what it has been sent beyond *position*, buffered in the TV, and
+    ``ai_speed`` how fast its frames are drawn. None for a URL
     that is not one of the server's re-encodings."""
     load = await asyncio.to_thread(metrics.system)
     none = {
+        "sent": None,
         "ai_ahead": None,
         "client_ai": None,
         "ai_pieces": None,
@@ -408,7 +426,7 @@ async def media_metrics(
     }
     if url is None:
         sent = max(0.0, tv_pipe.tv_sent[0] - position)
-        return {**load, **none, "ahead": sent}
+        return {**load, **none, "ahead": sent, "ai_speed": tv_pipe.tv_speed[0]()}
     media = _media_of(request, url)
     if not media:
         return {**load, **none, "ahead": None}
@@ -418,6 +436,7 @@ async def media_metrics(
     return {
         **load,
         "ahead": raw.ahead(media, position),
+        "sent": hls_builds.sent_ahead(media, position),
         "ai_ahead": drawn.beyond(media, position),
         "client_ai": drawn.sent_within(media, position, position + buffered),
         "ai_pieces": hls_builds.ai_pieces(media, position),
@@ -425,6 +444,53 @@ async def media_metrics(
         "ai_speed": hls_builds.draw_speed(media),
         "working": raw.working(media) or drawn.working(media),
     }
+
+
+#: Seconds of video to hold ahead before a frame is fetched: the film comes first.
+_FRAME_ROOM = 10.0
+
+
+@router.get("/media/frame")
+async def media_frame(
+    request: Request,
+    url: str,
+    n: int = Query(ge=0, le=9),
+    position: float = 0,
+) -> Response:
+    """One of ten frames of the online video at *url*: 200 a JPEG, 202 while it
+    is made or must wait, 204 when there is none."""
+    headers = {"Cache-Control": "no-store"}
+    none = Response(status_code=204, headers=headers)
+    state = request.app.state
+    last: DlnaPlayRequest | None = getattr(state, "dlna_play", None)
+    tv = last is not None and url == last.proxy_url
+    hidden = getattr(state, "dlna_private", False) and not pstore.session(request)
+    if tv and hidden:
+        return none
+    parsed = urllib.parse.urlparse(url)
+    if not parsed.path.startswith("/api/stream/"):
+        return none
+    token = urllib.parse.parse_qs(parsed.query).get("token", [""])[0]
+    source, hls = transcode_source(
+        request, token, stream_frames.HEIGHT, cache=False
+    )  # also what refuses a bad token
+    media = _media_of(request, url)
+    # A TV sent a re-encoding holds what it was sent ahead.
+    sent = getattr(state, "dlna_live", False) if tv else parsed.path == "/api/stream/tv"
+    if sent:
+        room = tv_pipe.tv_sent[0] - position >= _FRAME_ROOM
+    else:
+        # With nothing built or building, the receiver reads the source itself.
+        raw = hls_builds.RAW
+        room = not (media in raw.built or raw.working(media)) or (
+            raw.ahead(media, position) >= _FRAME_ROOM
+        )
+    found = stream_frames.frame(media, n, source, hls=hls, start=room, tv=tv)
+    if found == stream_frames.WAIT:
+        return Response(status_code=202, headers=headers)
+    if not found:
+        return none
+    return Response(found, media_type="image/jpeg", headers=headers)
 
 
 def _media_of(request: Request, url: str) -> str | None:
@@ -662,7 +728,11 @@ async def adopt_lost_cast(app) -> None:
         time.monotonic() - state.dlna_discovered_at >= _DISCOVER_EVERY
     ):
         state.dlna_discovered_at = time.monotonic()
-        found = await dlna.discover_renderers()
+        try:
+            found = await dlna.discover_renderers()
+        except OSError as exc:
+            logger.debug("Looking for a lost cast's TV failed: %s", exc)
+            return
         state.dlna_renderers = {r["udn"]: r["location"] for r in found}
     ports = {state.http_port, state.https_port} - {None}
     for location in list(state.dlna_renderers.values()):
@@ -703,56 +773,103 @@ async def _end_when_stopped(app, transport: TransportState | None) -> None:
     elif app.state.dlna_stopped_at is None:
         app.state.dlna_stopped_at = time.monotonic()
     elif time.monotonic() - app.state.dlna_stopped_at > _STOPPED_FOR:
+        stream_frames.forget_tv()
         await _end_pass(app)
+
+
+#: How long a TV gets to say how it plays, and how long one that says nothing
+#: is still taken to: past that it is off, not slow.
+_ANSWER_WITHIN = 2.0
+_SILENT_FOR = 600.0
 
 
 @router.get("/cast/dlna/status")
 async def dlna_status(request: Request) -> dict[str, Any]:
-    """Current DLNA session state for the control UI. Reports disconnected when
-    there is no session or the renderer is unreachable."""
+    """Current DLNA session state for the control UI: disconnected only when
+    there is no session. A TV that does not answer keeps the last it said, with
+    ``answering`` false: it may well be playing on."""
     dmr = getattr(request.app.state, "dlna_dmr", None)
     if dmr is None:
         _look_for_lost_cast(request.app)
         return {"connected": False}
+    app = request.app
+    said = app.state.dlna_said if app.state.dlna_said[0] is dmr else None
+    now = time.monotonic()
     try:
-        await dmr.async_update()
-        state = dmr.transport_state
-        await _end_when_stopped(request.app, state)
+        await asyncio.wait_for(dmr.async_update(), _ANSWER_WITHIN)
+        transport = dmr.transport_state
+        await _end_when_stopped(app, transport)
         position, duration = dmr.media_position or 0, dmr.media_duration or 0
-        clock = _server_clock(request.app.state, dmr)
+        clock = _server_clock(app.state, dmr)
         if clock is not None:
             position, duration = clock
-        hidden = getattr(request.app.state, "dlna_private", False) and not (
-            pstore.session(request)
-        )
-        return {
-            "connected": True,
-            "title": "Something is playing"
-            if hidden
-            else getattr(request.app.state, "dlna_title", "")
-            or (dmr.media_title or ""),
-            "state": getattr(state, "value", str(state)) if state is not None else "",
+        plays: dict[str, Any] = {
+            "state": getattr(transport, "value", str(transport)) if transport else "",
             "position": position,
             "duration": duration,
             "volume": dmr.volume_level if dmr.volume_level is not None else 1.0,
             "muted": bool(dmr.is_volume_muted),
             "can_pause": bool(dmr.can_pause),
-            # As it is sent now: AI frames give way when they fall behind.
-            "mode": "untouched"
-            if not getattr(request.app.state, "dlna_live", False)
-            else "ai"
-            if tv_pipe.tv_draws[0]
-            else "reencoded",
-            # What it was sent: the player tells the station's stream from a video.
-            "media": ""
-            if hidden
-            else getattr(
-                getattr(request.app.state, "dlna_play", None), "proxy_url", ""
-            ),
         }
-    except Exception as exc:  # noqa: BLE001 — renderer gone/unreachable
+        answering = True
+        app.state.dlna_said = (dmr, plays, now)
+    except Exception as exc:  # noqa: BLE001 — renderer gone, slow or odd
         logger.debug("DLNA status update failed: %s", exc)
-        return {"connected": False}
+        if app.state.dlna_dmr is not dmr:
+            return {"connected": False}  # stopped, or replaced, meanwhile
+        if said is None:
+            said = app.state.dlna_said = (dmr, _NOTHING_SAID, now)
+        if now - said[2] > _SILENT_FOR:
+            app.state.dlna_dmr = None
+            return {"connected": False}
+        plays, answering = said[1], False
+    hidden = getattr(app.state, "dlna_private", False) and not pstore.session(request)
+    if hidden:
+        return {
+            "connected": True,
+            "answering": answering,
+            "title": "Something is playing",
+            **plays,
+            "mode": _sent_mode(app),
+            "media": "",
+        }
+    play: DlnaPlayRequest | None = getattr(app.state, "dlna_play", None)
+    return {
+        "connected": True,
+        "answering": answering,
+        "title": getattr(app.state, "dlna_title", "") or (dmr.media_title or ""),
+        **plays,
+        "mode": _sent_mode(app),
+        # What it was sent: the player tells the station's stream from a video.
+        "media": play.proxy_url if play else "",
+        "device": getattr(dmr, "name", None) or "",
+        "quality": play.quality if play else None,
+        "fps": play.fps if play else None,
+        "fallen": bool((app.state.live.get("dlna") or {}).get("fallen")),
+    }
+
+
+#: What stands for a TV's answer until it gives one.
+_NOTHING_SAID: dict[str, Any] = {
+    "state": "", "position": 0, "duration": 0,
+    "volume": 1.0, "muted": False, "can_pause": True,
+}  # fmt: skip
+
+
+def _sent_mode(app) -> str:
+    """How the TV is sent its video now: AI frames give way when they fall behind."""
+    if not getattr(app.state, "dlna_live", False):
+        return "untouched"
+    return "ai" if tv_pipe.tv_draws[0] else "reencoded"
+
+
+async def _tell(command: Awaitable[Any]) -> None:
+    """Have the TV do *command*; a refusal is said, its code only logged."""
+    try:
+        await command
+    except Exception as exc:  # noqa: BLE001 — whatever a TV answers with
+        logger.warning("The TV did not take a command: %s", exc)
+        raise HTTPException(502, "The TV did not take it") from exc
 
 
 class DlnaSeekRequest(BaseModel):
@@ -769,13 +886,13 @@ class DlnaMuteRequest(BaseModel):
 
 @router.post("/cast/dlna/pause")
 async def dlna_pause(request: Request) -> dict[str, Any]:
-    await _active_dmr(request).async_pause()
+    await _tell(_active_dmr(request).async_pause())
     return {"status": "paused"}
 
 
 @router.post("/cast/dlna/resume")
 async def dlna_resume(request: Request) -> dict[str, Any]:
-    await _active_dmr(request).async_play()
+    await _tell(_active_dmr(request).async_play())
     return {"status": "playing"}
 
 
@@ -841,22 +958,24 @@ async def dlna_seek(body: DlnaSeekRequest, request: Request) -> dict[str, Any]:
                 clock.get("duration") or None,
             )
         except Exception as exc:
-            raise HTTPException(502, f"DLNA seek failed: {exc}") from exc
+            logger.warning("The TV did not take a seek: %s", exc)
+            raise HTTPException(502, "The TV did not take it") from exc
         return {"status": "ok"}
     # DLNA REL_TIME seek targets the absolute position within the track.
-    await dmr.async_seek_rel_time(datetime.timedelta(seconds=seconds))
+    await _tell(dmr.async_seek_rel_time(datetime.timedelta(seconds=seconds)))
     return {"status": "ok"}
 
 
 @router.post("/cast/dlna/volume")
 async def dlna_volume(body: DlnaVolumeRequest, request: Request) -> dict[str, Any]:
-    await _active_dmr(request).async_set_volume_level(max(0.0, min(1.0, body.level)))
+    level = max(0.0, min(1.0, body.level))
+    await _tell(_active_dmr(request).async_set_volume_level(level))
     return {"status": "ok"}
 
 
 @router.post("/cast/dlna/mute")
 async def dlna_mute(body: DlnaMuteRequest, request: Request) -> dict[str, Any]:
-    await _active_dmr(request).async_mute_volume(body.muted)
+    await _tell(_active_dmr(request).async_mute_volume(body.muted))
     return {"status": "ok"}
 
 
@@ -868,6 +987,7 @@ async def dlna_stop(request: Request) -> dict[str, Any]:
             await dmr.async_stop()
         except Exception as exc:  # noqa: BLE001 — best-effort; clear regardless
             logger.debug("DLNA stop failed: %s", exc)
+    stream_frames.forget_tv()
     await _end_pass(request.app)
     request.app.state.dlna_dmr = None
     request.app.state.dlna_title = ""

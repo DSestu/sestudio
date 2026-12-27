@@ -24,12 +24,37 @@ export function useDialogFocus(open: boolean, box: RefObject<HTMLElement | null>
   }, [open, box])
 }
 
+/** Where Tab goes from the *at*th of *count* things that take the focus (-1:
+ *  from none of them) to stay among them; null to leave it to the browser. */
+export function wrapTo(at: number, count: number, back: boolean): number | null {
+  if (at < 0) return back ? count - 1 : 0
+  if (back) return at === 0 ? count - 1 : null
+  return at === count - 1 ? 0 : null
+}
+
+const FOCUSABLE = 'a[href], area[href], button, input, select, textarea, summary, iframe, audio[controls], video[controls], [tabindex], [contenteditable]'
+
+function keepTab(e: KeyboardEvent, box: HTMLElement): void {
+  const on = document.activeElement
+  // Not from another dialog over this one.
+  if (e.key !== 'Tab' || (on && on !== document.body && !box.contains(on))) return
+  // The focused one stays in even with tabindex -1, so it keeps its place in the order.
+  const items = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(el => el === on || (
+    el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert]')
+    && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden'))
+  const to = wrapTo(items.findIndex(el => el === on), items.length, e.shiftKey)
+  if (to === null) return
+  e.preventDefault()
+  items[to]?.focus()
+}
+
 /**
  * What every sheet and popover does: takes the focus when it opens and gives it
  * back when it closes, closes on Esc, and stays mounted *exitMs* after closing
- * for its way out. Returns whether to render it.
+ * for its way out. With *trapTab*, Tab stays inside it. Returns whether to
+ * render it.
  */
-export function useDialog(open: boolean, onClose: () => void, box: RefObject<HTMLElement | null>, exitMs: number): boolean {
+export function useDialog(open: boolean, onClose: () => void, box: RefObject<HTMLElement | null>, exitMs: number, trapTab = false): boolean {
   const [mounted, setMounted] = useState(open)
   if (open && !mounted) setMounted(true)
 
@@ -41,6 +66,13 @@ export function useDialog(open: boolean, onClose: () => void, box: RefObject<HTM
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose])
+
+  useEffect(() => {
+    if (!open || !trapTab) return
+    const onKey = (e: KeyboardEvent) => { if (box.current) keepTab(e, box.current) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, trapTab, box])
 
   useEffect(() => {
     if (open || !mounted) return

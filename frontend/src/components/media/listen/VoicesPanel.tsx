@@ -25,7 +25,7 @@ export default function VoicesPanel({ open, onClose, anchor, file }: {
     : <Popover open={open} onClose={onClose} anchor={anchor} label={title} id="listen-voices" className="w-92 px-4 pt-3.5 pb-4">{body}</Popover>
 }
 
-function Choices({ file, title }: { file: Listening; title: string }) {
+export function Choices({ file, title }: { file: Listening; title: string }) {
   const { choice, state, language } = file
   const at = usePlace()
   const { hear } = tongues(choice, language)

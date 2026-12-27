@@ -114,6 +114,10 @@ class _TvRun:
         #: Whether it draws, and the seconds that waited for frames to draw.
         self.draws = decode is not None
         self._starved = 0.0
+        #: How many times faster than playback its frames are drawn; None until
+        #: a second of film has been.
+        self.speed: float | None = None
+        self._waited = 0.0
         self._dec: subprocess.Popen[bytes] | None = None
         if decode is None:
             self._enc = subprocess.Popen(
@@ -143,9 +147,10 @@ class _TvRun:
             frames = interpolate.ahead(
                 self._timed(interpolate.read_frames(self._dec.stdout, *size))
             )
-            for frame in interpolate.ahead(
-                interpolate.frames_at(frames, source_fps, self._fps, 10**9, self._hold)
-            ):
+            drawn = interpolate.frames_at(
+                self._awaited(frames), source_fps, self._fps, 10**9, self._hold
+            )
+            for frame in interpolate.ahead(self._clocked(drawn)):
                 self._enc.stdin.write(frame.tobytes())
             self._enc.stdin.close()
         except (OSError, ValueError):  # stopped mid-write
@@ -158,6 +163,34 @@ class _TvRun:
             self._starved += time.monotonic() - asked
             if frame is None:
                 return
+            yield frame
+
+    def _awaited(self, frames: Iterator[Any]) -> Iterator[Any]:
+        """*frames*, with the time drawing waits for them."""
+        while True:
+            asked = time.monotonic()
+            frame = next(frames, None)
+            self._waited += time.monotonic() - asked
+            if frame is None:
+                return
+            yield frame
+
+    def _clocked(self, frames: Iterator[Any]) -> Iterator[Any]:
+        """*frames* as they are drawn, telling how fast: over the last few
+        seconds of film, and of work alone. Neither the source's waits nor a
+        full TV's, which stops asking for frames, are drawing's."""
+        made = worked = 0.0
+        while True:
+            asked, waited = time.monotonic(), self._waited
+            frame = next(frames, None)
+            if frame is None:
+                return
+            worked += time.monotonic() - asked - (self._waited - waited)
+            made += 1 / self._fps
+            if made >= 1 and worked > 0:
+                self.speed = made / worked
+            if made >= _LOW:
+                made = worked = 0.0
             yield frame
 
     @property
@@ -186,6 +219,9 @@ tv_sent = [0.0]
 tv_played: list[Callable[[], float]] = [lambda: 0.0]
 #: Whether what it is sent now has frames drawn by AI.
 tv_draws = [False]
+
+#: How many times faster than playback those are drawn, None when none is.
+tv_speed: list[Callable[[], float | None]] = [lambda: None]
 
 #: Drawing gives way to the source's rate when it runs slower than playback
 #: with less than this many seconds ahead of the TV, judged over as many.
@@ -254,6 +290,7 @@ async def _live_piped(
 
     tv_played[0] = played
     run = await asyncio.to_thread(run_from, start, current)
+    tv_speed[0] = lambda: run.speed if run.draws else None
     # Bytes from the frame being held on; this run's first frame's timestamp,
     # which is *start*; and the held frame's.
     held = b""
