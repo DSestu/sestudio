@@ -1,3 +1,5 @@
+import Hls from 'hls.js'
+import hlsWorker from 'hls.js/dist/hls.worker.js?url'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type VideoHTMLAttributes } from 'react'
 import {
   isHLSProvider, MediaPlayer, MediaProvider, TextTrack, Track, useMediaState, type MediaPlayerInstance, type VideoQuality,
@@ -729,8 +731,14 @@ export default function VideoPane({
           onSourceChange={() => dropStreamCaptions(playerRef.current?.textTracks)}
           onProviderChange={provider => {
             if (isHLSProvider(provider)) {
+              // Here already, not fetched from a CDN: a browser that plays HLS
+              // itself (Chromium does) would start first, and vidstack then
+              // never shows its controls, its captions or the qualities.
+              provider.library = Hls
               provider.config = {
                 ...provider.config,
+                // Without it, the bundled hls.js unpacks the video on the page's own thread.
+                workerPath: hlsWorker,
                 ...readAheadLimits(readAheadRef.current),
                 // hls.js otherwise starts on the manifest's first (best) rendition
                 // even in Auto; -1 starts from its bandwidth estimate and climbs.
