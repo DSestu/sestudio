@@ -58,6 +58,7 @@ export default function Sources({ settings, onUpdate }: SettingsProps) {
           <ToggleRow
             key={site.id}
             label={site.display_name}
+            keywords="sites"
             help={site.url && <ExternalLink href={site.url}>{new URL(site.url).hostname}</ExternalLink>}
             checked={!disabled.includes(site.id)}
             onChange={on => toggleSite(site.id, on)}
@@ -71,6 +72,7 @@ export default function Sources({ settings, onUpdate }: SettingsProps) {
       >
         <ToggleRow
           label="Reach sources through WARP"
+          keywords="vpn proxy tunnel cloudflare blocked connection"
           help="For when no source plays: video hosts can refuse a server's own address, on Google Colab or a rented server"
           checked={settings.sources_through_warp === true}
           onChange={on => onUpdate({ sources_through_warp: on })}
@@ -80,6 +82,7 @@ export default function Sources({ settings, onUpdate }: SettingsProps) {
       <SettingsGroup title="Results">
         <SettingRow
           label="Preferred source"
+          keywords="site default"
           htmlFor="set-preferred-site"
           help="Listed first, and used when several sites have the same title"
         >
@@ -93,12 +96,14 @@ export default function Sources({ settings, onUpdate }: SettingsProps) {
         </SettingRow>
         <ToggleRow
           label="One card per show"
+          keywords="merge seasons"
           help="A show's seasons fold into one result; off lists each season"
           checked={settings.collapse_seasons !== false}
           onChange={on => onUpdate({ collapse_seasons: on })}
         />
         <ToggleRow
           label="Group by TMDB match"
+          keywords="merge duplicates"
           help={settings.tmdb_configured
             ? 'Listings of one title spelled differently become one result; costs a TMDB lookup per result'
             : 'Needs a TMDB API key (below)'}
@@ -114,6 +119,7 @@ export default function Sources({ settings, onUpdate }: SettingsProps) {
       >
         <SettingRow
           label="API key"
+          keywords="tmdb token posters ratings"
           htmlFor="set-tmdb"
           // State carried by icon and text, never colour alone.
           help={settings.tmdb_configured
@@ -158,6 +164,7 @@ export default function Sources({ settings, onUpdate }: SettingsProps) {
       >
         <SettingRow
           label="Get your token"
+          keywords="twitch login ads"
           htmlFor="set-twitch-snippet"
           help="Copy this line. On twitch.tv, signed in, clear the address bar, type the letter j, paste right after it and press Enter. Then copy the token and paste it below."
           stacked
@@ -176,6 +183,7 @@ export default function Sources({ settings, onUpdate }: SettingsProps) {
         </SettingRow>
         <SettingRow
           label="Account token"
+          keywords="twitch login subscriber"
           htmlFor="set-twitch"
           // State carried by icon and text, never colour alone.
           help={settings.twitch_configured
@@ -218,6 +226,7 @@ export default function Sources({ settings, onUpdate }: SettingsProps) {
         <LinkRow
           href="#/creators"
           label="YouTube & Twitch"
+          keywords="channels subscriptions"
           help="Follow channels, pick which download on their own, import subscriptions"
         />
       </SettingsGroup>

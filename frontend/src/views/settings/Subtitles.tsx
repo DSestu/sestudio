@@ -6,6 +6,7 @@ import {
   loadSubtitleStyle,
   saveSubtitleStyle,
 } from '../../subtitleStyle'
+import { useSettingsSearch } from './settingsSearch'
 import { RowSelect, SettingRow, SettingsGroup, ToggleRow } from './rows'
 
 /** Percent label for a 0–1 opacity, e.g. 0.6 → "60%". */
@@ -24,7 +25,7 @@ function Slider({ id, label, help, value, min, max, onChange }: {
   onChange: (value: number) => void
 }) {
   return (
-    <SettingRow label={label} help={help} htmlFor={id} stacked>
+    <SettingRow label={label} help={help} keywords="captions" htmlFor={id} stacked>
       <div className="flex items-center gap-3">
         <input
           id={id}
@@ -51,6 +52,7 @@ function Slider({ id, label, help, value, min, max, onChange }: {
  */
 export default function Subtitles() {
   const [style, setStyle] = useState(loadSubtitleStyle)
+  const searching = useSettingsSearch() !== null
 
   function update(patch: Partial<SubtitleStyle>) {
     setStyle(saveSubtitleStyle(patch))
@@ -61,7 +63,7 @@ export default function Subtitles() {
       {/* Live preview over a busy, colourful backdrop — a box that looks fine on
           flat grey can still be unreadable on animation, which is the real use
           case. Pinned, so it stays in view while the sliders below move. */}
-      <div
+      {!searching && <div
         aria-hidden="true"
         className="sticky top-3 md:top-28 z-10 h-30 rounded-[14px] overflow-hidden flex items-end justify-center pb-3.5 bg-[radial-gradient(circle_at_72%_28%,rgb(255_196_120/.55),transparent_42%),radial-gradient(circle_at_18%_82%,rgb(80_160_255/.4),transparent_46%),linear-gradient(160deg,#5b3a1e,#1d3550_55%,#0d1b2a)]"
       >
@@ -78,7 +80,7 @@ export default function Subtitles() {
         >
           Subtitles look like this
         </span>
-      </div>
+      </div>}
 
       <SettingsGroup
         footnote={
@@ -87,7 +89,7 @@ export default function Subtitles() {
           </button>
         }
       >
-        <SettingRow label="Font" htmlFor="set-sub-font" help="The wide one keeps I, l and 1 apart on small screens">
+        <SettingRow label="Font" keywords="captions typeface" htmlFor="set-sub-font" help="The wide one keeps I, l and 1 apart on small screens">
           <RowSelect id="set-sub-font" value={style.fontFamily} onChange={e => update({ fontFamily: e.target.value })}>
             {Object.keys(FONT_FAMILIES).map(name => <option key={name} value={name}>{name}</option>)}
           </RowSelect>
@@ -113,12 +115,14 @@ export default function Subtitles() {
         />
         <ToggleRow
           label="Blur behind text"
+          keywords="captions"
           help="Frosts the picture behind each line, even at 0% background"
           checked={style.blur}
           onChange={blur => update({ blur })}
         />
         <ToggleRow
           label="Outline"
+          keywords="captions shadow border"
           help="A fallback where the background is too faint"
           checked={style.shadow}
           onChange={shadow => update({ shadow })}

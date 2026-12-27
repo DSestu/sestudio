@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import apkQr from '../../assets/apk-qr.svg'
 import colabQr from '../../assets/colab-qr.svg'
+import { LinkRow, SettingsGroup } from './rows'
+import { useSettingsSearch } from './settingsSearch'
 
 /** The Colab notebook, shared from the Settings page. */
 const COLAB_URL = 'https://colab.research.google.com/github/DSestu/sestudio/blob/main/colab/sestudio.ipynb'
@@ -14,6 +16,14 @@ const APK_URL = 'https://github.com/DSestu/sestudio/releases/latest/download/ses
  * links never change.
  */
 export default function Share() {
+  if (useSettingsSearch()) {
+    return (
+      <SettingsGroup>
+        <LinkRow href="#/settings?s=share" label="Android app" help="A QR code and a link to install it" keywords="phone apk" />
+        <LinkRow href="#/settings?s=share" label="Google Colab" help="A QR code and a link to their own copy, with a GPU" keywords="cloud notebook" />
+      </SettingsGroup>
+    )
+  }
   return (
     <>
       <p className="text-sm text-base-content/60 -mt-2">For someone else to get their own sestudio.</p>

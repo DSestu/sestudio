@@ -27,6 +27,7 @@ export default function Downloads({ settings, onUpdate }: SettingsProps) {
       <SettingsGroup>
         <SettingRow
           label="Download to"
+          keywords="save destination device"
           help={toServer ? 'Saved on the server, on the storage below' : 'Streamed through the server to this browser'}
         >
           <Choice
@@ -38,6 +39,7 @@ export default function Downloads({ settings, onUpdate }: SettingsProps) {
         </SettingRow>
         <SettingRow
           label={<>Saved on <span className="font-semibold">{target?.label ?? 'This PC'}</span></>}
+          keywords="download folder path disk"
           help={
             <span className="block font-mono truncate">
               {toServer ? (target ? whereOf(target) : settings.output_root) : 'Only used when downloading to the server'}
@@ -67,14 +69,14 @@ export default function Downloads({ settings, onUpdate }: SettingsProps) {
           </>
         }
       >
-        <SettingRow label="Sites" stacked>
+        <SettingRow label="Sites" keywords="order priority try first preferred" stacked>
           <RankRow
             options={sites.map(site => ({ value: site.id, label: site.display_name }))}
             order={settings.preferred_sites ?? []}
             onChange={order => void onUpdate({ preferred_sites: order })}
           />
         </SettingRow>
-        <SettingRow label="Hosts" stacked>
+        <SettingRow label="Hosts" keywords="order priority try first preferred" stacked>
           <RankRow
             options={(settings.known_hosts ?? []).map(h => ({ value: h, label: h }))}
             order={settings.preferred_hosts ?? []}
@@ -86,6 +88,7 @@ export default function Downloads({ settings, onUpdate }: SettingsProps) {
       <SettingsGroup>
         <ToggleRow
           label="Allow deleting files"
+          keywords="remove trash"
           help="A delete button on downloaded files. Gone from the server's disk, no undo"
           danger
           checked={settings.allow_file_deletion === true}

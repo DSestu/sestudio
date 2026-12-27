@@ -10,6 +10,8 @@ import { lock, openPrivateSheet, refreshPrivate, setCastProtection, useCastProte
 import { askProtectionOff } from '../../castLock'
 import { Glyph } from '../../components/private/glyphs'
 import { splitPrivate } from '../../privateLists'
+import { LinkRow, SettingRow, SettingsGroup, ToggleRow } from './rows'
+import { useSettingsSearch } from './settingsSearch'
 import { NETWORK_KINDS, canBrowseOnly, canChangeFolder, canHold, holdsFiles, placeOf, refreshStorages, sinceLabel, titleCounts, useStorages, whereOf, type Place, type Side } from '../../storageChoice'
 
 const KIND_LINE: Record<string, string> = {
@@ -560,6 +562,47 @@ function CouldHoldRow({ s, side }: { s: StorageInfo; side: Side }) {
   )
 }
 
+/** Storage in a Settings search: the cards as rows that open the page, and the one switch it has.
+ *  Private storages stay on the page. */
+function StorageRows() {
+  const { pub } = splitPrivate(useStorages())
+  const unlocked = usePrivateOpen()
+  const isSet = usePrivateSet()
+  const castProtected = useCastProtected()
+  return (
+    <>
+      <SettingsGroup>
+        {pub.map(s => (
+          <LinkRow
+            key={s.id}
+            href={`#/settings?s=storage&as=${s.roles.includes('video') ? 'video' : 'music'}`}
+            label={s.label}
+            help={s.state === 'offline' ? 'Offline' : whereOf(s)}
+            keywords="folder drive disk nas share"
+          />
+        ))}
+        <LinkRow href="#/settings?s=storage" label="Add storage" help="A folder, a network share, another sestudio or an account" keywords="drive disk nas freebox smb" />
+      </SettingsGroup>
+      <SettingsGroup>
+        <SettingRow label="Private mode" help="Passphrase" keywords="lock hide password">
+          <button type="button" onClick={() => openPrivateSheet(unlocked ? 'change' : isSet ? 'enter' : 'set')} className="btn btn-ghost btn-sm">
+            {unlocked ? 'Change' : isSet ? 'Unlock' : 'Set up'}
+          </button>
+        </SettingRow>
+        {unlocked && (
+          <ToggleRow
+            label="Cast protection"
+            help={castProtected ? 'Private videos ask for your passphrase before every cast.' : 'Private videos go to a TV without asking.'}
+            keywords="tv chromecast password lock"
+            checked={castProtected}
+            onChange={on => { if (on) void setCastProtection(true); else askProtectionOff() }}
+          />
+        )}
+      </SettingsGroup>
+    </>
+  )
+}
+
 /**
  * Settings › Storage (SPEC-storage §8.2): every place files live, as disk
  * cards, seen from one side at a time (Video or Music) and sorted by where
@@ -567,6 +610,10 @@ function CouldHoldRow({ s, side }: { s: StorageInfo; side: Side }) {
  * side's numbers and actions. The side is in the link (`as=music`) and kept.
  */
 export default function Storage() {
+  return useSettingsSearch() ? <StorageRows /> : <StoragePage />
+}
+
+function StoragePage() {
   const list = useStorages()
   const counts = titleCounts(useDownloadedLibrary())
   const libs = new Map(useLibraries().map(l => [l.id, l]))

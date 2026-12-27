@@ -29,7 +29,8 @@
 | Controls | Choices of 2–3 short values (language, download destination) become a segmented radio group (`Choice` in `views/settings/rows.tsx`; `PageHeader`'s `Segmented` is a tablist, wrong for a value). Longer lists stay native `<select>`s, shown as the current value + chevron. Toggles stay daisyUI `toggle-primary`. Sliders show their value in tabular numbers. |
 | Danger zone | Removed. "Allow deleting files" moves to Downloads; Nightly and Restart move to Server. They keep the red toggle / outline and their confirms. |
 | Copy | Each setting keeps its meaning but gets one line of help (see the mockup for the approved wording of Playback, Subtitles and Downloads). Long explanations that still matter (the CallMeBot steps, the Discogs model licence) stay, as the group's footnote. |
-| Out of scope | A search box for settings; any new setting; any change to what a setting does; the YouTube & Twitch page (Settings only links to it). |
+| Search (added 2026-12-27) | A field above the desktop's category list (`/` focuses it) and in the phone's top card. Typing shows the matching settings themselves, with their real controls, grouped under a link to their page; best match first. On desktop the category list stays, with a count per category, and opening one ends the search; on a phone Back returns to the results. Every typed word must start a word of the setting's page name, label, help or `keywords` (words people use that the page does not, e.g. "vpn" for WARP). No second list of settings: each row matches itself (`views/settings/settingsSearch.ts`), so a new row is found by its label at once; give it `keywords` when it has other names. Categories made of cards (Storage, Share) list link rows in a search. Approved mockup: option A of [`docs/assets/settings-search-mockup.html`](assets/settings-search-mockup.html). |
+| Out of scope | Any new setting; any change to what a setting does; the YouTube & Twitch page (Settings only links to it). |
 
 ### Where each setting goes
 
@@ -64,7 +65,8 @@
 - **Not everything is `AppSettings`.** Video quality (`playerPrefs` + `setBrowserQuality`) and the
   subtitle style (`subtitleStyle`) live in player preferences. Summaries must read them from there.
 - **The AI toggle** must still call `forgetMediaOptions()` before `onUpdate`.
-- **Polling.** The server log polls every 2s; it may only run while the Server category is shown.
+- **Polling.** The server log polls every 2s; it may only run while the Server category is shown,
+  not in a search. The same goes for the Remote servers' check and the music analysis poll.
   The home list's Server summary fetches the uptime once, it does not poll.
 - **Android-only controls.** Nightly and Stop exist only when `window.SestudioApp` offers them.
 - **Callers** that open Settings should open the right category: `WatchersIntro` ("set up

@@ -20,12 +20,13 @@ export default function Playback({ settings, onUpdate }: SettingsProps) {
   return (
     <>
       <SettingsGroup>
-        <SettingRow label="Language" help="A title without it opens in what it has">
+        <SettingRow label="Language" keywords="french english audio version" help="A title without it opens in what it has">
           <Choice label="Language" value={settings.lang} options={LANGS} onChange={lang => onUpdate({ lang })} />
         </SettingRow>
         <VideoQualitySetting />
         <ToggleRow
           label="Play on open"
+          keywords="autoplay start"
           help="Off: opening a title only shows it, and what's playing keeps going"
           checked={settings.autoplay_on_open !== false}
           onChange={on => onUpdate({ autoplay_on_open: on })}
@@ -48,6 +49,7 @@ function VideoQualitySetting() {
   return (
     <SettingRow
       label="Quality"
+      keywords="resolution 4k 1080p"
       htmlFor="set-quality"
       help="Where each video starts, or the closest below; the player's menu changes it too"
     >
@@ -126,6 +128,7 @@ function AiSection({ settings, onUpdate }: SettingsProps) {
     >
       <ToggleRow
         label="Offer AI frame rates"
+        keywords="fps 60 smooth interpolation gpu graphics card"
         help="Smoother motion, frames drawn on the server's GPU. Off downloads nothing"
         checked={enabled}
         onChange={on => {
@@ -137,6 +140,7 @@ function AiSection({ settings, onUpdate }: SettingsProps) {
       {enabled && (
         <SettingRow
           label="Anime: smooth held drawings"
+          keywords="fps interpolation"
           htmlFor="set-ai-max-hold"
           help="AI frames glide between drawings instead of repeating them. No effect on live action"
         >
@@ -149,7 +153,7 @@ function AiSection({ settings, onUpdate }: SettingsProps) {
         </SettingRow>
       )}
       {enabled && setup && (
-        <SettingRow label="Engine" help={found}>
+        <SettingRow label="Engine" keywords="gpu graphics card fps frames install" help={found}>
           <span className={`text-xs font-medium whitespace-nowrap ${tone}`}>{status}</span>
           <button onClick={run} disabled={busy} className="btn btn-sm">
             {setup.step === 'idle' ? 'Set up now' : 'Reinstall'}
@@ -206,6 +210,7 @@ function VoicesSection({ settings, onUpdate }: SettingsProps) {
     >
       <ToggleRow
         label="AI dubbing"
+        keywords="voices translate gpu"
         help="French or English, in the speakers' own voices. Off downloads nothing"
         checked={settings.ai_dubbing === true}
         disabled={locked && !settings.ai_dubbing}
@@ -213,6 +218,7 @@ function VoicesSection({ settings, onUpdate }: SettingsProps) {
       />
       <ToggleRow
         label="AI subtitles"
+        keywords="captions translate transcribe gpu"
         help="What is said, or its translation, where a video has none"
         checked={settings.ai_subtitles === true}
         disabled={locked && !settings.ai_subtitles}
@@ -220,6 +226,7 @@ function VoicesSection({ settings, onUpdate }: SettingsProps) {
       />
       <ToggleRow
         label="Voices and background"
+        keywords="volume music karaoke vocals"
         help="Turn either down: clearer speech, or a song without its singer"
         checked={settings.ai_balance === true}
         disabled={locked && !settings.ai_balance}
@@ -227,6 +234,7 @@ function VoicesSection({ settings, onUpdate }: SettingsProps) {
       />
       <ToggleRow
         label="Prepare new episodes"
+        keywords="automatic"
         help="Of the series you follow and watch with an AI dub: downloaded, then dubbed while nobody is watching"
         checked={settings.ai_prepare_new === true}
         disabled={!settings.ai_dubbing && !settings.ai_prepare_new}
@@ -234,6 +242,7 @@ function VoicesSection({ settings, onUpdate }: SettingsProps) {
       />
       <ToggleRow
         label="Keep AI voices ready"
+        keywords="ram vram preload gpu"
         help="A dub starts in seconds, for about 12 GB of the server's memory all the time. Off, they load when you open a video, which takes about a minute"
         checked={settings.ai_voices_ready === true}
         disabled={!on && !settings.ai_voices_ready}
@@ -242,6 +251,7 @@ function VoicesSection({ settings, onUpdate }: SettingsProps) {
       {setup && (
         <SettingRow
           label="Engine"
+          keywords="gpu graphics card install"
           help={refused ?? [setup.gpu, setup.step === 'ready' ? `${setup.size_gb} GB on the server's disk` : `Downloads ${setup.size_gb} GB once`].filter(Boolean).join(' · ')}
         >
           <span className={`text-xs font-medium whitespace-nowrap ${tone}`}>{status}</span>
@@ -303,7 +313,7 @@ function PromptRow({ id, label, help, value, standard, onSave }: {
     setDraft(null)
   }
   return (
-    <SettingRow label={label} help={help} htmlFor={id} stacked>
+    <SettingRow label={label} help={help} keywords="ai prompt instructions" htmlFor={id} stacked>
       <form className="flex flex-wrap items-center gap-2" onSubmit={e => { e.preventDefault(); save(text) }}>
         <input
           id={id}

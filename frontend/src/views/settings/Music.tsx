@@ -2,35 +2,38 @@ import { useEffect, useState } from 'react'
 import { openHarmonyBasics } from '../../components/music/harmony/store'
 import { librariesApi, useLibraries, type AnalysisStatus, type ShareToken } from '../../musicLibraries'
 import { Choice, RowSelect, SettingRow, SettingsGroup, ToggleRow } from './rows'
+import { useSettingsSearch } from './settingsSearch'
 import type { SettingsProps } from './SettingsView'
 
 const FIELD = 'input input-sm h-9 flex-1 min-w-0 bg-base-100 border-0'
 
 const fail = (e: Error) => window.alert(e.message)
 
-/** The tonic-and-mode pass while it runs, polled; undefined when it is idle or done. */
-function useModesProgress(): AnalysisStatus['modes'] | undefined {
+/** The tonic-and-mode pass while it runs, polled while `on`; undefined when it is idle or done. */
+function useModesProgress(on: boolean): AnalysisStatus['modes'] | undefined {
   const [modes, setModes] = useState<AnalysisStatus['modes']>()
   useEffect(() => {
+    if (!on) return
     let alive = true
     const poll = () => librariesApi.analysisStatus().then(s => { if (alive) setModes(s.modes) }, () => {})
     void poll()
     const id = window.setInterval(poll, 3000)
     return () => { alive = false; window.clearInterval(id) }
-  }, [])
+  }, [on])
   return modes && modes.total > 0 && modes.done < modes.total ? modes : undefined
 }
 
 /** Settings › Music: the libraries, the genre model, the YouTube Music cookies file, and the tokens other sestudio servers read this one with. */
 export default function Music({ settings, onUpdate }: SettingsProps) {
   const libraries = useLibraries()
+  const searching = useSettingsSearch() !== null
   const [cookies, setCookies] = useState(settings.ytmusic_cookies ?? '')
   const [tokens, setTokens] = useState<ShareToken[]>([])
   const [label, setLabel] = useState('')
   const [fresh, setFresh] = useState<{ label: string; token: string }>()
 
   useEffect(() => { librariesApi.tokens().then(setTokens, () => {}) }, [])
-  const modes = useModesProgress()
+  const modes = useModesProgress(!searching)
 
   const create = () =>
     librariesApi.createToken(label).then(t => {
@@ -61,6 +64,7 @@ export default function Music({ settings, onUpdate }: SettingsProps) {
             others in Settings › Storage (SPEC-storage §8.2). */}
         <SettingRow
           label={`${libraries.length} ${libraries.length === 1 ? 'library' : 'libraries'} · ${tracks} tracks`}
+          keywords="folder add"
           help={
             indexing
               ? `Analysing: ${indexed} of ${analysed.reduce((n, l) => n + l.count, 0)} tracks`
@@ -76,7 +80,7 @@ export default function Music({ settings, onUpdate }: SettingsProps) {
             <progress className="progress progress-primary w-24" value={modes.done} max={modes.total} aria-label="Tonic and mode progress" />
           </SettingRow>
         )}
-        {analysed.length > 1 && (
+        {!searching && analysed.length > 1 && (
           <button onClick={() => reanalyse()} className="mx-3 min-h-14 w-[calc(100%-1.5rem)] text-left text-[15px] font-medium text-primary border-base-300 border-t">
             Reanalyse all libraries
           </button>
@@ -84,7 +88,7 @@ export default function Music({ settings, onUpdate }: SettingsProps) {
       </SettingsGroup>
 
       <SettingsGroup title="Learn">
-        <SettingRow label="Harmony basics" help="Eight short steps on scales, modes and mixing, no theory needed">
+        <SettingRow label="Harmony basics" keywords="learn theory lesson" help="Eight short steps on scales, modes and mixing, no theory needed">
           <button onClick={openHarmonyBasics} className="btn btn-ghost btn-sm">Open</button>
         </SettingRow>
       </SettingsGroup>
@@ -95,6 +99,7 @@ export default function Music({ settings, onUpdate }: SettingsProps) {
       >
         <ToggleRow
           label="Detect genres with an AI model"
+          keywords="style"
           help="About 18 MB, downloaded once. Off: file tags, then a guess from tempo and sound"
           checked={settings.music_genre_model !== false}
           onChange={on => void onUpdate({ music_genre_model: on })}
@@ -104,6 +109,7 @@ export default function Music({ settings, onUpdate }: SettingsProps) {
       <SettingsGroup title="Harmony">
         <SettingRow
           label="How keys are shown"
+          keywords="harmony theory notation"
           help="Plain shows mood words. Theory shows key names. Plain, theory on tap shows words, and a tap opens the key card"
           stacked
         >
@@ -114,7 +120,7 @@ export default function Music({ settings, onUpdate }: SettingsProps) {
             onChange={v => void onUpdate({ music_theory_level: v })}
           />
         </SettingRow>
-        <SettingRow label="Default harmony rule" help="Used by Fits next, the builder and Autopilot" stacked>
+        <SettingRow label="Default harmony rule" keywords="key mixing" help="Used by Fits next, the builder and Autopilot" stacked>
           <Choice
             label="Default harmony rule"
             value={settings.music_harmony_rule ?? 'same'}
@@ -124,11 +130,12 @@ export default function Music({ settings, onUpdate }: SettingsProps) {
         </SettingRow>
         <ToggleRow
           label="Mood words"
+          keywords="harmony mode"
           help="Floating, Bright, Warm... from the brightest mode to the darkest"
           checked={settings.music_mood_words !== false}
           onChange={on => void onUpdate({ music_mood_words: on })}
         />
-        <SettingRow label="Autopilot follows" htmlFor="set-autopilot-arc" help="The arc Autopilot uses when the queue runs out">
+        <SettingRow label="Autopilot follows" keywords="energy queue" htmlFor="set-autopilot-arc" help="The arc Autopilot uses when the queue runs out">
           <RowSelect
             id="set-autopilot-arc"
             value={settings.music_autopilot_arc ?? 'warmup'}
@@ -145,6 +152,7 @@ export default function Music({ settings, onUpdate }: SettingsProps) {
       <SettingsGroup title="YouTube Music">
         <SettingRow
           label="Cookies file"
+          keywords="youtube music login account"
           htmlFor="set-yt-cookies"
           help="A cookies.txt from a signed-in YouTube session, to list your liked songs"
           stacked
@@ -166,7 +174,7 @@ export default function Music({ settings, onUpdate }: SettingsProps) {
         title="Share music with another sestudio"
         footnote="A token lets another server list and play this one's music folders, read only. Give each server its own, and revoke it to cut it off."
       >
-        <SettingRow label="New token" stacked>
+        <SettingRow label="New token" keywords="share server access" stacked>
           <div className="flex gap-2">
             <input
               aria-label="Name of the server this token is for"
