@@ -137,6 +137,9 @@ Spec: "Ten frames of an online video", "Server".
 1. **Measure first**, on one source of each kind in use (HLS with several qualities, HLS with one, MP4, YouTube): time and
    bytes for `ffmpeg -ss t -i <proxy url without cache> -frames:v 1` with `_KEYFRAMES`, `_CELL`. Aim: under 3 s and 3 MB
    a frame. If a kind misses it, tell the user with the figures before going on.
+   **Measured 2026-12-27**, reading only the one segment (`_segment`): uqload 0.2 s, 0.3-1.1 MB; kisskh 0.1 s, 1.2 MB; voe 0.5 s,
+   0.6-1.2 MB; YouTube 0.9 s, 0.1-0.3 MB; uniquestream 0.9 s, 0.1-0.2 MB. An MP4 link misses it: 3 s, 5.2-6.2 MB for a 95 min
+   film, as its index is read again for each frame. Files over 40 min have none until the user says otherwise.
 2. New `web/stream_frames.py`: `frame(media, n)` from a memory store (JPEGs, the last three videos), one worker, the last asked
    first. Length from `probe_stream`; none (live) means no frames. 10 s limit, process killed at it. Two failures
    in a row stop that video.

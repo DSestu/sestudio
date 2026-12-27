@@ -31,15 +31,15 @@ RED, GREEN, BLUE = (1, 0, 0), (0, 1, 0), (0, 0, 1)
 def clips(tmp_path_factory):
     folder = tmp_path_factory.mktemp("frames")
     make_clip(folder / "clip.mp4")
-    encode(
-        folder / "one.ts", "-i", str(folder / "clip.mp4"), "-c", "copy", "-f", "mpegts"
-    )
-    (folder / "clip.m3u8").write_text(
-        "#EXTM3U\n#EXT-X-TARGETDURATION:9\n#EXTINF:9,\none.ts\n#EXT-X-ENDLIST\n"
-    )
-    (folder / "live.m3u8").write_text(
-        "#EXTM3U\n#EXT-X-TARGETDURATION:9\n#EXTINF:9,\none.ts\n"
-    )
+    # Noise: a segment under 1 kB is not taken for MPEG-TS.
+    clip = ["-i", str(folder / "clip.mp4"), "-vf", "scale=320:180,noise=alls=9",
+            "-force_key_frames", "expr:gte(t,n_forced)"]  # fmt: skip
+    cut = ["-f", "hls", "-hls_time", "1", "-hls_list_size", "0"]
+    encode(folder / "clip.m3u8", *clip, *cut)
+    # ffmpeg cannot seek these: read whole, they never answered.
+    encode(folder / "fmp4.m3u8", *clip, *cut, "-hls_segment_type", "fmp4")
+    ended = (folder / "clip.m3u8").read_text()
+    (folder / "live.m3u8").write_text(ended.replace("#EXT-X-ENDLIST", ""))
     return folder
 
 
@@ -126,7 +126,7 @@ def _colour(jpeg: bytes) -> tuple[int, ...]:
     return tuple(round(c / 255) for c in pixel[:3])
 
 
-@pytest.mark.parametrize("name", ["clip.mp4", "clip.m3u8"])
+@pytest.mark.parametrize("name", ["clip.mp4", "clip.m3u8", "fmp4.m3u8"])
 def test_each_frame_is_of_its_moment(served, name):
     url = served.url(name)
     assert _ask(served, url).status_code == 202
@@ -139,6 +139,12 @@ def test_each_frame_is_of_its_moment(served, name):
 
 def test_a_live_stream_has_none(served, runs):
     assert _made(served, served.url("live.m3u8")).status_code == 204
+    assert not runs
+
+
+def test_too_long_a_file_has_none(served, runs, monkeypatch):
+    monkeypatch.setattr(stream_frames, "_LONGEST_FILE", 1)
+    assert _made(served, served.url("clip.mp4")).status_code == 204
     assert not runs
 
 

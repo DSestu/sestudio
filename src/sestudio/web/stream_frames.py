@@ -3,15 +3,23 @@
 
 from __future__ import annotations
 
+import base64
+import bisect
+import itertools
 import logging
 import subprocess
 import threading
+import urllib.parse
 from collections import OrderedDict
 from dataclasses import dataclass, field
 
+import httpx
+
 from sestudio import downloaded
+from sestudio.hls_encode import WRITTEN_PLAYLIST, playlist_of
 from sestudio.media import ffmpeg_binary
 from sestudio.tv_encode import FRAME_CELL, KEYFRAMES, frame_times
+from sestudio.web.live_hls import parse_media
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +29,9 @@ HEIGHT = 360
 WAIT = "wait"
 
 _TIMEOUT = 10
+#: Seconds. Each frame of an MP4 reads its whole index again: 5.5 MB for a 95 min
+#: film, measured, where a frame may cost 3.
+_LONGEST_FILE = 40 * 60
 _VIDEOS = 3
 _FAILURES = 2
 
@@ -34,7 +45,7 @@ class _Video:
     #: By index; None for one that could not be made.
     frames: dict[int, bytes | None] = field(default_factory=dict)
     failures: int = 0
-    #: A live stream, or a source that failed twice: not asked again.
+    #: A live stream, too long a file, or a source that failed twice: not asked again.
     over: bool = False
     making: int | None = None
 
@@ -120,19 +131,51 @@ def _work() -> None:
 
 
 def _make(video: _Video, n: int) -> bytes | None:
-    """The JPEG; b"" for a stream without a length, None when it failed."""
-    probe = downloaded.probe_stream(video.source, hls=video.hls)
-    if probe is None:
-        return None
-    if not probe.duration:
+    """The JPEG; b"" for a video that has none, None when it failed."""
+    if video.hls:
+        at = _segment(video.source, n)
+    else:
+        at = _moment(video.source, n)
+    if not at:
         return b""
     done = subprocess.run(
-        [ffmpeg_binary(), "-v", "error", "-nostdin",
-         *downloaded.stream_input_opts(probe, hls=video.hls), *KEYFRAMES,
-         # The keyframe at or before the moment: nothing is decoded up to it.
-         "-noaccurate_seek", "-ss", f"{frame_times(probe.duration)[n]:.2f}",
-         "-i", video.source, "-an", "-sn", "-frames:v", "1", "-vf", FRAME_CELL,
+        [ffmpeg_binary(), "-v", "error", "-nostdin", *KEYFRAMES, *at,
+         "-an", "-sn", "-frames:v", "1", "-vf", FRAME_CELL,
          "-q:v", "5", "-c:v", "mjpeg", "-f", "image2pipe", "-"],
         timeout=_TIMEOUT, check=False, stdin=subprocess.DEVNULL, capture_output=True,
     )  # fmt: skip
     return done.stdout or None
+
+
+def _moment(source: str, n: int) -> list[str]:
+    """What ffmpeg reads for frame *n* of a file; nothing for one without a length
+    or too long."""
+    probe = downloaded.probe_stream(source, hls=False)
+    if probe is None:
+        raise ValueError("unreadable")
+    if not 0 < probe.duration <= _LONGEST_FILE:
+        return []
+    # The keyframe at or before the moment: nothing is decoded up to it.
+    return [*downloaded.stream_input_opts(probe, hls=False), "-noaccurate_seek",
+            "-ss", f"{frame_times(probe.duration)[n]:.2f}", "-i", source]  # fmt: skip
+
+
+def _segment(source: str, n: int) -> list[str]:
+    """What ffmpeg reads for frame *n* of an HLS stream: the one segment it is in,
+    from its start. Seeking read up to three, or all of a fragmented one's."""
+    # The server's own proxy, which may be its self-signed HTTPS front.
+    with httpx.Client(verify=False, timeout=_TIMEOUT, follow_redirects=True) as client:
+        found = client.get(source).raise_for_status()
+        if "#EXT-X-STREAM-INF" in found.text:
+            lines = found.text.partition("#EXT-X-STREAM-INF")[2].splitlines()[1:]
+            variant = next(x for x in lines if x.strip() and x[0] != "#")
+            url = urllib.parse.urljoin(str(found.url), variant.strip())
+            found = client.get(url).raise_for_status()
+    pieces, _target, ended = parse_media(found.text, str(found.url))
+    if not ended and "#EXT-X-PLAYLIST-TYPE:VOD" not in found.text:
+        return []
+    ends = list(itertools.accumulate(p.seconds for p in pieces))
+    piece = pieces[bisect.bisect(ends, frame_times(ends[-1])[n], hi=len(ends) - 1)]
+    listed = base64.b64encode(playlist_of([piece]).encode()).decode()
+    return [*downloaded.stream_input_opts(None, hls=True), *WRITTEN_PLAYLIST,
+            "-f", "hls", "-i", f"data:application/vnd.apple.mpegurl;base64,{listed}"]  # fmt: skip
