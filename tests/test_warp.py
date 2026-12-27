@@ -3,8 +3,10 @@ from __future__ import annotations
 import hashlib
 import io
 import tarfile
+from types import SimpleNamespace
 
 import httpx
+import psutil
 import pytest
 from pytest_httpx import HTTPXMock
 
@@ -226,3 +228,37 @@ def test_a_tunnel_nothing_gets_through_is_refused(httpx_mock: HTTPXMock):
     httpx_mock.add_exception(httpx.ConnectTimeout("dropped"))
     with pytest.raises(httpx.ConnectTimeout):
         warp._check_through(40123)
+
+
+def test_only_the_tunnels_of_dead_servers_are_swept(monkeypatch, tmp_path):
+    """Each killed server left one running: 42 had piled up on one machine."""
+    ours = tmp_path / "wireproxy.exe"
+    killed = []
+
+    class Proc:
+        def __init__(self, pid, parent, path=ours):
+            self.pid, self._parent, self._path = pid, parent, path
+            self.info = {"name": path.name}
+
+        def exe(self):
+            return str(self._path)
+
+        def parent(self):
+            return self._parent and SimpleNamespace(pid=self._parent)
+
+        def kill(self):
+            if self.pid == 10:
+                raise psutil.NoSuchProcess(self.pid)
+            killed.append(self.pid)
+
+    running = [
+        Proc(10, None),  # gone by the time it is ended
+        Proc(11, None),  # an orphan on Windows
+        Proc(12, 1),  # and on Linux
+        Proc(13, 500),  # another server's, in use
+        Proc(14, None, tmp_path / "other" / "wireproxy.exe"),
+        Proc(15, None, tmp_path / "python.exe"),
+    ]
+    monkeypatch.setattr(warp.psutil, "process_iter", lambda attrs: running)
+    warp._sweep(ours)
+    assert killed == [11, 12]

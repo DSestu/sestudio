@@ -26,6 +26,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
+import psutil
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
@@ -186,6 +187,23 @@ def _check_through(port: int) -> None:
             raise RuntimeError("traffic does not go through the tunnel")
 
 
+def _sweep(exe: Path) -> None:
+    """End the tunnels a killed server left: they would run until the machine stops."""
+    exe = exe.resolve()
+    for proc in psutil.process_iter(["name"]):
+        try:
+            if proc.info["name"] != exe.name or Path(proc.exe()) != exe:
+                continue
+            parent = proc.parent()
+            # shortcut: an orphan has no parent on Windows and process 1 on Linux;
+            # one adopted by a session manager stays, look at its name if they pile up.
+            if parent is None or parent.pid == 1:
+                proc.kill()
+                logger.info("Ended a leftover WARP tunnel (process %d)", proc.pid)
+        except psutil.Error:  # gone meanwhile, or not ours to touch
+            continue
+
+
 def _start() -> None:
     global _proc, _port
     build = _build()
@@ -203,6 +221,7 @@ def _start() -> None:
         if not account_file.is_file():
             account_file.write_text(json.dumps(register(client)), encoding="utf-8")
     account = json.loads(account_file.read_text(encoding="utf-8"))
+    _sweep(exe)
     port = _free_port()
     conf = folder / "wireproxy.conf"
     conf.write_text(wireproxy_config(account, port), encoding="utf-8")
@@ -269,6 +288,7 @@ def for_sources(url: str = "") -> str | None:
 
 
 @atexit.register
-def _stop() -> None:
+def stop() -> None:
+    """End this server's tunnel. `os._exit` runs no exit handler: call it first."""
     if _proc is not None and _proc.poll() is None:
         _proc.terminate()
