@@ -33,7 +33,7 @@ export default function BottomSheet({ title, open, onClose, children, className 
   const grip = useRef<HTMLSpanElement>(null)
   /** How far down a finger holds the sheet, in px. */
   const pulled = useRef(0)
-  const mounted = useDialog(open, onClose, sheet, CLOSE_MS)
+  const mounted = useDialog(open, onClose, sheet, CLOSE_MS, true)
   const close = useEffectEvent(onClose)
 
   // Follows what it stays under: the page can scroll behind it.

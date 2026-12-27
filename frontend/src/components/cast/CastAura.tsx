@@ -15,12 +15,14 @@ const dock = () => [...document.querySelectorAll<HTMLElement>('nav[aria-label="P
  * The light around the casting controls while the TV plays AI frames. The film
  * is on the TV, so its colours are the *poster*'s strongest ones.
  */
-export default function CastAura({ lit, bar, panel, poster }: {
+export default function CastAura({ lit, bar, panel, poster, over }: {
   lit: Lit
   bar: RefObject<HTMLElement | null>
-  /** What shows of the controls that slide up out of the bar: no height while closed. */
+  /** In the panel the bar opens, which the light goes round while there is one. */
   panel: RefObject<HTMLElement | null>
   poster: string | undefined
+  /** Above the phone's sheets. */
+  over: boolean
 }) {
   const palette = useRef<number[][] | null>(null)
   useEffect(() => {
@@ -40,18 +42,18 @@ export default function CastAura({ lit, bar, panel, poster }: {
   const place = (): Place | null => {
     const b = bar.current?.getBoundingClientRect()
     if (!b) return null
-    const p = panel.current?.getBoundingClientRect(), d = dock()
-    const joined = d && Math.abs(d.top - b.bottom) < 3
+    const p = panel.current?.closest('[role=dialog]')?.getBoundingClientRect(), d = dock()
+    const joined = !p && d && Math.abs(d.top - b.bottom) < 3
     const w = document.documentElement.clientWidth, h = window.innerHeight
     return around(
-      { left: b.left, top: Math.min(b.top, p?.top ?? Infinity), right: b.right, bottom: joined ? d.bottom : b.bottom },
-      RADIUS, b.width < 700 ? 0.55 : 0.75, { left: 0, top: 0, right: w, bottom: h },
+      p ?? { left: b.left, top: b.top, right: b.right, bottom: joined ? d.bottom : b.bottom },
+      RADIUS, (p ?? b).width < 700 ? 0.55 : 0.75, { left: 0, top: 0, right: w, bottom: h },
     )
   }
   const colours = (time: number) => (palette.current ? layRound(palette.current, time / TURN_S) : ownColours())
 
   // Out of the bar's own box, which moves by a transform. Light only: it never hides the page.
   return createPortal(
-    <AiAura lit={lit} place={place} colours={colours} className="fixed left-0 top-0 z-[38] mix-blend-screen" />, document.body,
+    <AiAura lit={lit} place={place} colours={colours} className={`fixed left-0 top-0 mix-blend-screen ${over ? 'z-[61]' : 'z-[38]'}`} />, document.body,
   )
 }

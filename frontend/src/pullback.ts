@@ -37,7 +37,7 @@ export function clearPullback(): void {
 }
 
 /** Hand an episode on the TV back to this browser, resuming where the TV is:
- *  "Watch here" in the Now Casting bar, "Bring it back here" on the watch page. */
+ *  "Watch here" in the casting bar and on the watch page. */
 export function pullBackEpisode(ep: PlayableEpisode, position: number, duration: number, stop: () => unknown): void {
   saveProgress(ep, position, duration)
   requestPullback(getCastQueue() ?? { episodes: [ep], index: 0 })

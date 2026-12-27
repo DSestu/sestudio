@@ -57,7 +57,8 @@ async def discover_renderers(timeout: int = 4) -> list[dict[str, str]]:
 
     Returns ``[{name, udn, location}]``. Best-effort: a discovery error or an
     unreachable device is skipped rather than raised, so a flaky network yields
-    a partial list instead of failing the whole scan. The search runs from every
+    a partial list instead of failing the whole scan; ``OSError`` when no search
+    could be sent at all. The search runs from every
     local interface so multi-homed hosts still reach the TV's subnet.
     """
     locations: set[str] = set()
@@ -83,6 +84,8 @@ async def discover_renderers(timeout: int = 4) -> list[dict[str, str]]:
     for r in results:
         if isinstance(r, Exception):
             logger.debug("SSDP search error: %s", r)
+    if not locations and all(isinstance(r, Exception) for r in results):
+        raise OSError(f"no search could be sent: {results[0]}")
     logger.info(
         "SSDP discovery: %d location(s) via interfaces %s",
         len(locations),

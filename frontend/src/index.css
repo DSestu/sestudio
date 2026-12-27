@@ -4,6 +4,9 @@
 /* A phone on its side (or any short, wide window); matches isShort() in the music timeline's mapping.ts. */
 @custom-variant short (@media (max-height: 499px) and (orientation: landscape));
 
+/* Too low for a whole sheet: what stays in place on a taller window scrolls. */
+@custom-variant low (@media (max-height: 699px));
+
 /* One easing for every UI motion: fast start, soft landing, no bounce. Used as
    `ease-smooth` (see docs/SPEC-search-page.md, motion). */
 @theme {

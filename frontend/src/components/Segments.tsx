@@ -15,6 +15,8 @@ export interface Choice {
   off?: boolean
   /** Why it would not play well. */
   trouble?: string | null
+  /** Asked for, and not yet what plays. */
+  busy?: boolean
   /** What it would change, to show its cost. */
   peek?: { height?: number; rate?: number }
   pick: () => void
@@ -76,18 +78,19 @@ export default function Segments({ label, choices, onPeek, fill, className = 'bg
           role="radio"
           aria-checked={c.on}
           aria-disabled={c.off || undefined}
-          aria-label={c.trouble ? `${c.name ?? c.text}, ${c.trouble}` : c.name}
+          aria-label={c.busy || c.trouble ? [c.name ?? c.text, c.busy && 'changing', c.trouble].filter(Boolean).join(', ') : c.name}
           title={c.trouble ? c.trouble[0].toUpperCase() + c.trouble.slice(1) : undefined}
           tabIndex={i === Math.max(0, at) ? 0 : -1}
           onClick={() => { if (!c.off && !c.on) c.pick() }}
           onPointerEnter={e => { if (e.pointerType === 'mouse') onPeek?.(c.off ? null : c.peek ?? null) }}
           onFocus={e => { if (e.currentTarget.matches(':focus-visible')) onPeek?.(c.off ? null : c.peek ?? null) }}
           className={`relative h-8.5 max-lg:h-11 rounded-md text-[13px] tabular-nums transition-colors duration-180 ${
-            c.on ? `font-semibold ${fill === undefined ? 'text-primary-content' : 'text-white'}`
+            c.busy ? 'text-base-content inset-ring-1 inset-ring-base-content/50' : c.on ? `font-semibold ${fill === undefined ? 'text-primary-content' : 'text-white'}`
               : c.off ? 'cursor-default text-base-content/60' : 'text-base-content/75 hover:text-base-content'
           }`}
         >
           {c.sub ? <span className="block leading-[1.1] max-lg:text-xs">{c.text}<span className="block text-[11px] font-normal">{c.sub}</span></span> : c.text}
+          {c.busy && <span aria-hidden="true" className="loading loading-spinner absolute left-1 top-1 size-2.5" />}
           {c.trouble && (
             <svg className={`absolute right-0.5 top-0.5 size-2 ${c.on ? '' : 'text-warning'}`} viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
               <path d="M6 1l5.500 10H.5z" />

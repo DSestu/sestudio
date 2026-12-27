@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { loadPlayerPrefs, savePlayerPrefs } from './playerPrefs'
+import { loadPlayerPrefs, onPrefsArrived, savePlayerPrefs } from './playerPrefs'
 
 // The frame rate the browser player is asked for, shared between the player,
 // which plays at it, and the picker under it, which sets it. 0 — the source's
@@ -55,18 +55,16 @@ export function useBrowserFps(): number {
   )
 }
 
-// The same two for a TV, shared by its two pickers: both 0 for the source's own.
-let tvFps = loadPlayerPrefs().tvFps ?? 0
-let tvQuality = loadPlayerPrefs().tvQuality ?? 0
+// The same two for a TV, both 0 for the source's own. Read where they are saved: a
+// cast is sent with those, and on a new device they come from the server after the page.
+onPrefsArrived(() => listeners.forEach(l => l()))
 
 export function setTvFps(next: number): void {
-  tvFps = next
   savePlayerPrefs({ tvFps: next || undefined })
   listeners.forEach(l => l())
 }
 
 export function setTvQuality(next: number): void {
-  tvQuality = next
   savePlayerPrefs({ tvQuality: next || undefined })
   listeners.forEach(l => l())
 }
@@ -74,13 +72,13 @@ export function setTvQuality(next: number): void {
 export function useTvFps(): number {
   return useSyncExternalStore(
     cb => { listeners.add(cb); return () => listeners.delete(cb) },
-    () => tvFps,
+    () => loadPlayerPrefs().tvFps ?? 0,
   )
 }
 
 export function useTvQuality(): number {
   return useSyncExternalStore(
     cb => { listeners.add(cb); return () => listeners.delete(cb) },
-    () => tvQuality,
+    () => loadPlayerPrefs().tvQuality ?? 0,
   )
 }

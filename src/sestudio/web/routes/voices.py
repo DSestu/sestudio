@@ -195,8 +195,8 @@ async def voices_state(body: StateRequest, request: Request) -> dict[str, Any]:
         state["crowded"] = engine.ENGINE.crowded
         state["loading"] = engine.ENGINE.loading
         # Both at work, and one of them too slow: the user says which goes.
-        if body.live == "dlna":  # which says nothing of how fast it draws
-            drawn = 1.0 if tv_pipe.tv_draws[0] else None
+        if body.live == "dlna":  # taken to keep up until it is measured
+            drawn = (tv_pipe.tv_speed[0]() or 1.0) if tv_pipe.tv_draws[0] else None
         elif segments in hls_builds.DRAWN.built:
             drawn = hls_builds.draw_speed(segments)
         else:

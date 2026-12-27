@@ -11,7 +11,7 @@ They are the visual source of truth; this file only says what they don't.
 
 The Details fold under the watch page's Playback controls, for the server's
 re-encodings in the browser (desktop fold and phone Playback sheet). The DLNA
-TV panel (`CastPerformance`) keeps its graphs. The Quality and Frame rate
+TV's panel is [SPEC-casting.md](SPEC-casting.md)'s. The Quality and Frame rate
 pickers stay; the matrix is a second way to pick.
 
 ## Layout

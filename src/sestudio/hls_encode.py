@@ -844,7 +844,7 @@ def stream_segment(
                 return None
             if near is not None:
                 source, into = str(near[0]), near[1]
-                opts = [*opts, *_WRITTEN_PLAYLIST]
+                opts = [*opts, *WRITTEN_PLAYLIST]
         return _encode_segment(
             opts,
             source,
@@ -881,7 +881,7 @@ def stream_sound(url: str, at: float, seconds: float, *, hls: bool) -> tuple[
         near = _near(url, at, seconds, Path(folder.name))
         if near is not None:
             cut = ["-ss", f"{near[1]:.3f}", *track]
-            return [*opts, *_WRITTEN_PLAYLIST], str(near[0]), cut, folder
+            return [*opts, *WRITTEN_PLAYLIST], str(near[0]), cut, folder
         before = max(0.0, at - HLS_SEEK_LEAD)
         seek = ["-ss", f"{before:.3f}"] if before else []
         return [*seek, *opts], url, ["-ss", f"{at - before:.3f}", *track], folder
@@ -981,9 +981,9 @@ def stream_drawn(
     )  # fmt: skip
 
 
-#: How ffmpeg is let read a playlist written here (see ``_written``), whose
+#: How ffmpeg is let read a playlist written here (see ``playlist_of``), whose
 #: pieces are still read over HTTP.
-_WRITTEN_PLAYLIST = [
+WRITTEN_PLAYLIST = [
     "-protocol_whitelist",
     "file,http,https,tcp,tls,crypto,data",
     "-allowed_extensions",
@@ -991,10 +991,9 @@ _WRITTEN_PLAYLIST = [
 ]
 
 
-def _written(pieces: Sequence[LivePiece], into: Path) -> Path:
-    """A playlist of *pieces*, which follow each other, written to *into*: how
-    ffmpeg reads them with their key and their header, which a segment opened by
-    itself lacks."""
+def playlist_of(pieces: Sequence[LivePiece]) -> str:
+    """A playlist of *pieces*, which follow each other: how ffmpeg reads them with
+    their key and their header, which a segment opened by itself lacks."""
     lines = [
         "#EXTM3U",
         "#EXT-X-VERSION:7",
@@ -1008,8 +1007,11 @@ def _written(pieces: Sequence[LivePiece], into: Path) -> Path:
         lines += [x for x in piece.head if x not in said or "BYTERANGE:" in x]
         lines += [f"#EXTINF:{piece.seconds:.6f},", piece.uri]
         said = piece.head
-    lines.append("#EXT-X-ENDLIST")
-    into.write_text("\n".join(lines) + "\n")
+    return "\n".join([*lines, "#EXT-X-ENDLIST"]) + "\n"
+
+
+def _written(pieces: Sequence[LivePiece], into: Path) -> Path:
+    into.write_text(playlist_of(pieces))
     return into
 
 
@@ -1063,7 +1065,7 @@ def live_segment(
                 [
                     ffmpeg_binary(), "-nostdin", "-hide_banner", "-loglevel", "error",
                     "-copyts",
-                    *_WRITTEN_PLAYLIST,
+                    *WRITTEN_PLAYLIST,
                     *(["-extension_picky", "0"] if downloaded._extension_picky() else []),
                     "-i", str(source), "-map", "0:v:0", "-map", "0:a:0?", "-sn",
                     *(["-vf", ",".join(filters)] if filters else []),

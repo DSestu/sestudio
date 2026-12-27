@@ -259,15 +259,26 @@ export interface PanelVoices {
   onAsk: (next: Partial<VoicesAsk>) => void
   onAudio: (index: number) => void
   onCaption: (index: number | null) => void
+  /** Asked for of a cast, and not yet what plays. */
+  coming?: { ask?: Partial<VoicesAsk>; audio?: number; caption?: number | null }
 }
 
 /** The tracks of the video itself, in words: "Track 1" alone says nothing.
  *  None is on while *dubbed*. */
-export function tracksOf({ audio, state, onAsk, onAudio }: PanelVoices, dubbed: boolean): Segment[] {
+export function tracksOf({ audio, state, onAsk, onAudio, coming }: PanelVoices, dubbed: boolean): Segment[] {
   const back = () => { if (dubbed) onAsk({ dub: '' }) }
   if (audio.length > 1) {
-    return audio.map((a, i) => ({ id: String(i), text: a.label, on: !dubbed && a.on, pick: () => { back(); if (!a.on) onAudio(i) } }))
+    return audio.map((a, i) => ({ id: String(i), text: a.label, on: !dubbed && a.on, busy: coming?.audio === i || (coming?.ask?.dub === '' && a.on), pick: () => { back(); if (!a.on) onAudio(i) } }))
   }
   const named = audio[0] && !/^track \d+$/i.test(audio[0].label) ? audio[0].label : null
-  return [{ id: '0', text: named ?? state?.language ?? 'Original', on: !dubbed, pick: back }]
+  return [{ id: '0', text: named ?? state?.language ?? 'Original', on: !dubbed, busy: coming?.ask?.dub === '', pick: back }]
+}
+
+/** What is heard and read, in a few words. */
+export function soundPicked(voices: PanelVoices, can: { dub: boolean; subtitles: boolean }): string {
+  const ask = readAsk(voices.ask)
+  const caption = voices.captions.find(x => x.on)?.label
+  const spoken = can.dub && ask.dub ? LANGUAGE[ask.dub] : tracksOf(voices, false).find(t => t.on)?.text ?? ''
+  const written = !can.subtitles || !ask.subs ? caption : ask.subs === 'src' ? voices.state?.language ?? 'spoken' : LANGUAGE[ask.subs]
+  return !written ? `${spoken}, no subtitles` : written === spoken ? `${spoken} voices and subtitles` : `${spoken}, ${written} subtitles`
 }

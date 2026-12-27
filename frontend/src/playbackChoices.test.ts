@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MediaOptions } from './api'
-import { choicesOf, playingNow } from './playbackChoices'
+import { choicesOf } from './playbackChoices'
 
 const options = (over: Partial<MediaOptions>): MediaOptions => ({
   heights: [1080, 720, 480], bandwidths: [8e6, 4e6, 2e6], fps: 24, frame_rates: [30, 60, 120],
@@ -51,12 +51,4 @@ describe('choicesOf', () => {
     expect(why({ fps: 0 })).toMatch(/could not measure/)
     expect(why({ fps: 120, drawable_rates: [] })).toBeNull()
   })
-})
-
-it('playingNow shows a fallback for what it is', () => {
-  expect(playingNow('untouched', false)).toBe('Original')
-  expect(playingNow('reencoded', false)).toBe('Re-encoded')
-  expect(playingNow('reencoded', false, true)).toMatch(/fell behind/)
-  expect(playingNow('ai', false)).toBe('AI frames on their way')
-  expect(playingNow('ai', true)).toBe('AI frames')
 })

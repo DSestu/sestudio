@@ -87,6 +87,10 @@ export function savePlayerPrefs(patch: Partial<PlayerPrefs>): void {
   pushTimer = window.setTimeout(() => { void putPreference('player', cache).catch(() => {}) }, 500)
 }
 
+const arrived = new Set<() => void>()
+/** Told when the server's copy replaces the one read at first. */
+export const onPrefsArrived = (told: () => void): void => { arrived.add(told) }
+
 /** Replace the cache from a server snapshot (startup hydration, #24). */
 export function hydratePlayerPrefs(prefs: PlayerPrefs | null): void {
   if (!prefs) return
@@ -96,4 +100,5 @@ export function hydratePlayerPrefs(prefs: PlayerPrefs | null): void {
   } catch {
     // ignore
   }
+  arrived.forEach(told => told())
 }

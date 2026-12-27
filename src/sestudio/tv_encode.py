@@ -414,11 +414,11 @@ def no_frames(file: Path, relative: str) -> bool:
 
 
 #: One picture of the strip, whatever the shape of the video.
-_CELL = (
+FRAME_CELL = (
     "scale=320:180:force_original_aspect_ratio=increase,crop=320:180,"
     "setsar=1,format=yuvj420p"
 )
-_KEYFRAMES = ["-skip_frame", "nokey", "-threads", "1"]
+KEYFRAMES = ["-skip_frame", "nokey", "-threads", "1"]
 
 
 def _strip(
@@ -441,9 +441,9 @@ def _ten_frames(binary: str, file: Path, length: float) -> bytes | None:
     # One decoder that jumps from keyframe to keyframe and decodes nothing between
     # them: a second or less, where decoding up to each exact moment took six on a
     # 4K film. A frame is then some seconds away from its moment.
-    listed = ["-protocol_whitelist", "file,pipe", *_KEYFRAMES]
+    listed = ["-protocol_whitelist", "file,pipe", *KEYFRAMES]
     listed += ["-f", "concat", "-safe", "0", "-i", "pipe:0", "-an", "-sn"]
-    listed += ["-vf", f"{_CELL},showinfo,tile=10x1"]
+    listed += ["-vf", f"{FRAME_CELL},showinfo,tile=10x1"]
     if strip := _strip(binary, listed, until, 10, _jumps(file, length)):
         return strip
     # An AVI holds its sound ahead of its picture, and the list leaves a moment at the
@@ -451,8 +451,8 @@ def _ten_frames(binary: str, file: Path, length: float) -> bytes | None:
     # film would take over a gigabyte of memory.
     apart: list[str] = []
     for t in frame_times(length):
-        apart += ["-noaccurate_seek", *_KEYFRAMES, "-ss", f"{t:.2f}", "-i", str(file)]
-    cells = ";".join(f"[{k}:v:0]trim=end_frame=1,{_CELL}[v{k}]" for k in range(10))
+        apart += ["-noaccurate_seek", *KEYFRAMES, "-ss", f"{t:.2f}", "-i", str(file)]
+    cells = ";".join(f"[{k}:v:0]trim=end_frame=1,{FRAME_CELL}[v{k}]" for k in range(10))
     row = "".join(f"[v{k}]" for k in range(10)) + "hstack=10"
     # The row comes out once, from its ten.
     apart += ["-filter_complex", f"{cells};{row},showinfo"]

@@ -12,6 +12,7 @@
 import { useSyncExternalStore } from 'react'
 import { castLive, type MediaPlan, type Playable } from './api'
 import { castEnded, clearCastQueue } from './castQueue'
+import { paced, sayOfCast } from './castState'
 import { withFps } from './frameRates'
 import { endCastSession, getCastSession } from './playbackSession'
 import { endCastPass } from './privateMode'
@@ -211,20 +212,13 @@ function buildTextTracks(w: Cast, subs: CastTextTrack[]): Cast[] {
  * Applies to the media already playing on the receiver, so it takes effect
  * without reloading and losing position.
  */
-export function castSetTextTrack(trackId: number | null): void {
-  const w = window as Cast
-  const session = w.cast?.framework?.CastContext?.getInstance()?.getCurrentSession()
-  const media = session?.getMediaSession?.()
-  if (!media) return
-  const request = new w.chrome.cast.media.EditTracksInfoRequest(
-    trackId === null ? [] : [trackId],
-  )
-  media.editTracksInfo(
-    request,
-    () => { state.activeTextTrackId = trackId; emit() },
-    // A failed edit leaves the receiver as it was, so the UI must not move.
-    () => {},
-  )
+export async function castSetTextTrack(trackId: number | null): Promise<boolean> {
+  // A failed edit leaves the receiver as it was, so the UI must not move.
+  const took = await tell('The TV did not change its subtitles', (media, sdk, took, refused) => {
+    media.editTracksInfo(new sdk.EditTracksInfoRequest(trackId === null ? [] : [trackId]), took, refused)
+  })
+  if (took) { state.activeTextTrackId = trackId; emit() }
+  return took
 }
 
 /**
@@ -233,16 +227,20 @@ export function castSetTextTrack(trackId: number | null): void {
  * "Cast failed" and says nothing about whether waiting or retrying would help.
  */
 export function describeCastError(err: unknown): string {
+  // A browser's own words for a server that is not there: "Failed to fetch".
+  if (err instanceof TypeError) return 'The server did not answer.'
   if (err instanceof Error) return err.message
   const code = typeof err === 'string' ? err : (err as { code?: string } | null)?.code ?? ''
   switch (code) {
-    case 'cancel': return 'Cancelled — no device was picked.'
-    case 'timeout': return 'The Chromecast did not answer in time. Check it is on and on the same network, then try again.'
-    case 'receiver_unavailable': return 'No Chromecast is reachable from this browser.'
-    case 'session_error': return 'Could not connect to the Chromecast. Try again; if it keeps failing, restart the Chromecast.'
-    case 'load_media_failed': return 'The Chromecast connected but could not open it — it may not reach the server, or not support this format.'
+    case 'cancel': return 'No Chromecast was picked.'
+    case 'timeout': return 'The Chromecast did not answer. Check that it is on, and on the same network.'
+    case 'receiver_unavailable': return 'No Chromecast is in reach of this browser.'
+    case 'session_error': return 'Could not connect to the Chromecast. If it keeps failing, restart it.'
+    case 'load_media_failed': return 'The Chromecast could not open it. It may not reach the server, or not play this format.'
     case 'channel_error': return 'Lost the connection to the Chromecast.'
-    default: return code ? `Cast failed (${code}).` : 'Cast failed.'
+    default:
+      if (code) console.warn('Cast failed:', code)
+      return 'The Chromecast did not say why.'
   }
 }
 
@@ -365,33 +363,57 @@ export async function castReplaceMedia(plan: MediaPlan, quality: number): Promis
 const LADDER_URL = /\/api\/(downloaded|stream)\/hls\?/
 
 
-export function castPlayPause() { controller?.playOrPause() }
+/** Have the receiver do something with what it plays. The player's controller
+ *  says nothing of a refusal; the media session does. False, and *failed* said
+ *  on the page, when it did not take it. */
+function tell(failed: string, command: (media: Cast, sdk: Cast, took: () => void, refused: () => void) => void): Promise<boolean> {
+  const w = window as Cast
+  const media = w.cast?.framework?.CastContext?.getInstance()?.getCurrentSession()?.getMediaSession?.()
+  return new Promise<boolean>(done => {
+    if (media) command(media, w.chrome.cast.media, () => done(true), () => done(false))
+    else done(false)
+  }).catch(() => false).then(took => { sayOfCast(took ? null : failed); return took })
+}
+
+export function castPlayPause() {
+  const paused = !!player?.isPaused
+  return tell(paused ? 'The TV did not start again' : 'The TV did not pause', (media, sdk, took, refused) => {
+    if (paused) media.play(new sdk.PlayRequest(), took, refused)
+    else media.pause(new sdk.PauseRequest(), took, refused)
+  })
+}
 export function castToggleMute() { controller?.muteOrUnmute() }
 
-export function castSeek(seconds: number) {
-  if (!player) return
-  player.currentTime = seconds
-  controller?.seek()
+export function castSeek(seconds: number): Promise<boolean> {
+  return tell('The TV did not jump there', (media, sdk, took, refused) => {
+    const request = new sdk.SeekRequest()
+    request.currentTime = seconds
+    media.seek(request, took, refused)
+  })
 }
 
 /** Seek by *delta* seconds relative to the current position, clamped to the media. */
 export function castSeekBy(delta: number) {
   if (!player) return
-  const target = Math.max(0, Math.min((player.currentTime ?? 0) + delta, player.duration ?? 0))
-  player.currentTime = target
-  controller?.seek()
+  void castSeek(Math.max(0, Math.min((player.currentTime ?? 0) + delta, player.duration ?? 0)))
 }
 
-export function castSetVolume(level: number) {
-  if (!player) return
+const sendVolume = paced((level: number) => {
   player.volumeLevel = level
   controller?.setVolumeLevel()
+}, 200)
+/** Shown at once; the receiver gets at most five a second, and the last. */
+export function castSetVolume(level: number) {
+  if (!player) return
+  state.volume = level
+  emit()
+  sendVolume(level)
 }
 
 /** Nudge the receiver volume by *delta* (e.g. ±0.05), clamped to 0..1. */
 export function castVolumeBy(delta: number) {
   if (!player) return
-  castSetVolume(Math.max(0, Math.min(1, (player.volumeLevel ?? 0) + delta)))
+  castSetVolume(Math.max(0, Math.min(1, state.volume + delta)))
 }
 
 /** Stop playback and end the session (disconnects the receiver). */
