@@ -246,3 +246,13 @@ def test_a_line_goes_on_from_the_actor_until_it_is_clear(monkeypatch):
     assert ways(3, **said) == [(32000, "one two"), (300, "one two"), (300, calm)]
     assert ways(1) == [(300, calm)]  # nobody is known to say it
     assert len(ways(7, tries=5, **said)) == 7
+    # With no time to listen, the first will do, whatever is said in it.
+    who = Speaker(9)
+    who.right = lambda *_: pytest.fail("listened to")
+    who.line("un deux trois quatre", sample, 2.0, 1, lambda: first, quick=True, **said)
+    assert who.asked == [(32000, "one two")]
+    # Unless it is cut short, or runs on.
+    for text, room in (("un deux trois quatre " * 3, 2.0), ("un deux trois", 0.5)):
+        who.asked.clear()
+        who.line(text, sample, room, 1, lambda: first, quick=True, **said)
+        assert len(who.asked) == 3
