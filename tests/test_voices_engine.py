@@ -313,6 +313,16 @@ def test_lines_given_up_leave_what_ran_over_into_them(tmp_path, monkeypatch):
     assert "fr" not in media.tails
 
 
+def test_a_span_is_parted_in_the_silences_past_each_edge():
+    lines = [
+        {"a": a, "b": b} for a, b in ((0, 5), (5.5, 7), (7, 9), (9.5, 11), (13, 14))
+    ]
+    parted = worker_of_models.parted
+    assert parted(lines, 16.0, [6.0, 12.0]) == pytest.approx([9.45, 12.95])
+    assert parted(lines, 14.5, [12.0]) == []  # a crumb would be left
+    assert parted(lines, 16.0, []) == parted([], 16.0, [6.0]) == []
+
+
 def test_a_character_heard_as_two_people_is_one_again_with_one_voice(tmp_path):
     said = worker_of_models.Media()
     # Two halves of one person, and somebody else.

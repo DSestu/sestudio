@@ -49,6 +49,10 @@ JUMP = 5.0
 #: Seconds made ahead of what plays, and no more: a film left after ten minutes
 #: is not dubbed to its end, and the GPU rests.
 LEAD = 240.0
+#: Seconds a player needs to fetch a segment again before it plays.
+SETTLED = 2.0
+#: Seconds past what plays within which a piece is said a segment at a time.
+NEAR = 30.0
 #: Seconds after which a player not heard from is gone.
 GONE = 20.0
 #: What is kept of videos not played lately, in bytes.
@@ -548,7 +552,7 @@ def want(found: Take, ask: Ask | None, position: float, playing: bool = True) ->
         _wake.notify()
     if (
         was is None or was.ask.voice != ask.voice or abs(position - was.now()) > JUMP
-    ) and _next(found, ask, position) is not None:
+    ) and _next(found, ask, position, playing=playing) is not None:
         engine.ENGINE.interrupt(lambda said: _needed(found, ask, position, said))
 
 
@@ -585,7 +589,9 @@ def _run() -> None:
                 return
             current = max(WANTS.values(), key=lambda w: w.at)
         try:
-            worked = step(current.take, current.ask, current.now())
+            worked = step(
+                current.take, current.ask, current.now(), playing=current.playing
+            )
             if not worked and current.take.media.whole:
                 _settle(current.take, current.ask)
             current.take.failed = None
@@ -600,29 +606,32 @@ def _run() -> None:
 
 
 def step(
-    found: Take, ask: Ask, position: float, tries: int = 0, lead: float = LEAD
-) -> bool:
+    found: Take, ask: Ask, position: float, tries: int = 0, lead: float = LEAD,
+    playing: bool = True,
+) -> bool:  # fmt: skip
     """Make the next piece *ask* lacks from *position* on. Lines first, then the
     voices they are said in; False when there is nothing to do.
 
     *tries* is how often a line is said again until it is right; 0 for as many
-    as the time before it plays allows, less being heard on the first try."""
+    as the time before it plays allows, less being heard on the first try. Not
+    *playing*, the player waits there: nothing past it is too late."""
     if found.recalled and ask.voice and not found.whole(ask.voice):
         # A dub it does not have is made of sounds no longer there.
         found.recalled, found.spans = False, []
-    piece = _next(found, ask, position, tries, lead)
+    piece = _next(found, ask, position, tries, lead, playing)
     if piece is None:
         return False
     if isinstance(piece, Span):
         _say(found, piece, ask.voice, tries or _tries(piece.a - position))
     else:
-        _take_apart(found, ask, piece)
+        _take_apart(found, ask, piece, near=piece - position < NEAR)
     return True
 
 
 def _next(
-    found: Take, ask: Ask, position: float, tries: int = 0, lead: float = LEAD
-) -> Span | float | None:
+    found: Take, ask: Ask, position: float, tries: int = 0, lead: float = LEAD,
+    playing: bool = True,
+) -> Span | float | None:  # fmt: skip
     """What :func:`step` makes next: the voices of a span, or a piece taken apart
     from some second on; None when there is nothing to do."""
     media = found.media
@@ -639,7 +648,8 @@ def _next(
         last = 2.0 if media.live else hls_encode.HLS_SEGMENT_SECONDS
         for span in todo:
             spoken = sum(x["b"] - x["a"] for x in span.lines)
-            if not tries and span.b - last < position + 1 + spoken * _rate[0]:
+            late = span.b - last < position + 1 + spoken * _rate[0]
+            if late and playing and not tries:
                 continue
             if (
                 tries
@@ -729,8 +739,9 @@ def _tries(ahead: float) -> int:
     return 1 if ahead < 45 else 2 if ahead < 100 else 5
 
 
-def _take_apart(found: Take, ask: Ask, at: float) -> None:
-    """The span starting at or around *at*: its voices, background and lines."""
+def _take_apart(found: Take, ask: Ask, at: float, near: bool) -> None:
+    """The span starting at or around *at*: its voices, background and lines. In
+    parts when it is *near* what plays, to be said and heard one by one."""
     began = time.monotonic()
     media = found.media
     with found.lock:
@@ -778,6 +789,7 @@ def _take_apart(found: Take, ask: Ask, at: float) -> None:
     # No crumb left before what follows.
     elif after - at - length < 4:
         length = after - at
+    parted = near and bool(ask.voice) and not (media.live or media.whole)
     pre = min(1.0, at)
     found.folder.mkdir(parents=True, exist_ok=True)
     source = found.folder / "source.wav"
@@ -800,16 +812,29 @@ def _take_apart(found: Take, ask: Ask, at: float) -> None:
         text=ask.text,
         sung=media.whole,
         into=into,
+        edges=_edges(at, length) if parted else [],
     )
     source.unlink(missing_ok=True)
     found.language = answer["language"] or found.language
     to = [g for g in ask.to if into[g] == _prompt("into", g)]
-    found.put(Span(at, answer["to"], ask.text, bool(cues), to, answer["lines"]))
+    ends = [*answer.get("cuts", []), answer["to"]]
+    for a, b in zip([at, *ends], ends):
+        lines = [x for x in answer["lines"] if a <= x["a"] < b]
+        found.put(Span(a, b, ask.text, bool(cues), list(to), lines))
     took = time.monotonic() - began - answer.get("loading", 0.0)
     if ask.voice:
-        found.apart[at] = took
+        for a, b in zip([at, *ends], ends):
+            found.apart[a] = took * (b - a) / (answer["to"] - at)
     else:
         _paced(found, answer["to"] - at, took)
+
+
+def _edges(at: float, length: float) -> list[float]:
+    """The segments that begin within a piece: said one by one, the first is heard
+    without waiting for the last."""
+    step_ = hls_encode.HLS_SEGMENT_SECONDS
+    first = at - at % step_ + step_
+    return [e for e in np.arange(first, at + length - 2, step_) if e - at >= 3]
 
 
 def _say(found: Take, span: Span, language: str, tries: int) -> None:
@@ -1019,14 +1044,15 @@ def state(found: Take, ask: Ask, position: float) -> dict[str, Any]:
     """How far it is, for the player to show and act on."""
     whole, step_ = found.media.duration, hls_encode.HLS_SEGMENT_SECONDS
     ready = found.ready(position, ask)
-    # As for AI frames (hls.playhead): two segments past the one playing, as a
-    # player keeps that one, and may keep the next.
+    # The segment past the one playing; and one more when that is about to play,
+    # as a player may then keep it as it was. As for AI frames (hls.playhead).
     after = (position // step_ + 1) * step_
+    need = step_ if after - position > SETTLED else 2 * step_
     ahead = found.ready(after, ask)
     swap = (
         ahead is not None
         and ahead[0] <= after + 0.05
-        and ahead[1] >= min(after + 2 * step_, whole) - 0.05
+        and ahead[1] >= min(after + need, whole) - 0.05
         and bool(
             {int(after // step_), int(after // step_) + 1}
             & MISSED.get(found.media.key, set())

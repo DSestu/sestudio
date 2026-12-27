@@ -1129,11 +1129,25 @@ def _write(work: str, at: float, what: str, y: np.ndarray) -> None:
     part.replace(out)
 
 
+def parted(lines: list[dict[str, Any]], end: float, edges: list[float]) -> list[float]:
+    """Where to part a span of *end* seconds, to say it a part at a time: past each
+    of *edges*, just before the next line that follows a silence."""
+    cuts = [0.0]
+    for edge in edges:
+        for before, line in itertools.pairwise(lines):
+            cut = line["a"] - 0.05
+            if cut >= max(edge, cuts[-1] + 2) and cut > before["b"]:
+                if end - cut >= 2:
+                    cuts.append(cut)
+                break
+    return cuts[1:]
+
+
 def span(
     media: str, work: str, src: str, at: float, pre: float = 0.0, last: bool = False,
     cues: list | None = None, cues_in: str | None = None, names: dict | None = None,
     to: list[str] | None = None, text: bool = True, sung: bool = False,
-    into: dict[str, str] | None = None,
+    into: dict[str, str] | None = None, edges: list[float] | None = None,
 ) -> dict[str, Any]:  # fmt: skip
     """Take a span of *media* apart: its voices, the rest, and with *text* its
     lines, translated into each language of *to*.
@@ -1142,6 +1156,8 @@ def span(
     exist, [start, end, text] on the video's clock, in the language *cues_in*.
     *sung*: it is a whole song, whose lines are kept as they are sung. *into*:
     how to name each language of *to* to the translator.
+    *edges*: seconds of the video past which it is to be parted, each part kept as
+    a span of its own; "cuts" says where it was.
     Says where the span ends, which is where the next one is to start: the end of
     *src* when it is the *last*, or runs into one that is done.
     """
@@ -1189,9 +1205,13 @@ def span(
                 )
             known.said.append(line["src"])
         del known.said[:-5]
-    _write(work, at, "voices", voices)
-    _write(work, at, "background", background)
+    cuts = [round(at + c, 4) for c in parted(lines, end, [e - at for e in edges or []])]
+    for a, b in itertools.pairwise([at, *cuts, at + end]):
+        i, j = round((a - at) * SR), round((b - at) * SR)
+        _write(work, a, "voices", voices[:, i:j])
+        _write(work, a, "background", background[:, i:j])
     return {
+        "cuts": cuts,
         "to": round(at + end, 4),
         "language": cues_in or known.language,
         # The translator did not fit on the graphics card beside the rest.

@@ -1,6 +1,7 @@
 """The sound AI makes for a video: cut into spans, made nearest first, mixed
 into segments, kept. A fake stands in for the models (``voices_fake.py``)."""
 
+import io
 import socket
 import subprocess
 import sys
@@ -87,6 +88,14 @@ def test_the_balance_turns_one_side_down_and_never_the_other_up():
     assert Ask(balance=50).gains == (1, 0.5)
 
 
+def silence(seconds: float) -> bytes:
+    out = io.BytesIO()
+    with wave.open(out, "wb") as f:
+        f.setnchannels(2), f.setsampwidth(2), f.setframerate(sound.RATE)
+        f.writeframes(bytes(4 * round(seconds * sound.RATE)))
+    return out.getvalue()
+
+
 def finish(take, ask, position=0.0, tries=1):
     for _ in range(40):
         if not sound.step(take, ask, position, tries):
@@ -127,15 +136,38 @@ def test_live_lines_come_before_voices_and_late_spans_are_left(take, monkeypatch
         if not sound.step(take, ask, 0.0):
             break
     assert take.reaches(0.0, lambda s: s.text) == pytest.approx(SECONDS)
-    assert not any(s.said for s in take.spans)
+    assert not any(s.said for s in take.spans if s.lines)
 
 
 def test_voices_do_not_wait_for_lines_nobody_needs_yet(take, monkeypatch):
     monkeypatch.setattr(sound, "_rate", [0.6])
     while not any(s.said for s in take.spans):
         assert sound.step(take, Ask("fr"), 5.0)
-    # The first is too near to be said in time, the second is not.
-    assert [bool(s.said) for s in take.spans] == [False, True]
+    # The segment playing is too near to be said in time; a third is not awaited.
+    assert not take.spans[0].said and take.spans[-1].b < 24
+    # Paused, nothing is too late.
+    sound.step(take, Ask("fr"), 0.0, playing=False)
+    assert take.spans[0].said
+
+
+def test_what_is_near_is_said_a_segment_at_a_time(take):
+    ask = Ask("fr")
+    take.media.duration = 120.0
+    take.media.extract = lambda at, seconds, to: sound._replace(to, silence(seconds))
+    while take.reaches(0.0, lambda s: s.text) < 60:
+        sound._take_apart(
+            take, ask, at := take.reaches(0.0, lambda s: s.text), near=at < 30
+        )
+    ends = [s.b for s in take.spans]
+    assert ends[:2] == [6.0, 11.0] and max(b - a for a, b in zip(ends, ends[1:])) > 6
+    for span in take.spans:
+        assert all(span.a <= x["a"] < span.b for x in span.lines)
+    # Its first segment said, the player is to fetch it again: not the one after,
+    # unless the first is about to play and may be kept as it was.
+    take.spans = [sound.Span(6.0, 12.0, True, to=["fr"], said={"fr": 1})]
+    sound.MISSED["k"] = {1, 2}
+    assert sound.state(take, ask, 1.0)["swap"]
+    assert not sound.state(take, ask, 5.0)["swap"]
 
 
 def test_a_jump_stops_what_is_said_unless_it_is_what_is_waited_for(take, monkeypatch):
@@ -195,7 +227,9 @@ def test_the_speed_told_counts_all_the_work_and_not_the_models_loading(
     while not any(s.said for s in take.spans):
         sound.step(take, Ask("fr"), 0.0)
     made = next(s for s in take.spans if s.said)
-    assert sound.SPEED["k"] == pytest.approx((made.b - made.a) / 6)
+    # Two seconds to say it, and its share of the four to take 11 s apart.
+    long = made.b - made.a
+    assert sound.SPEED["k"] == pytest.approx(long / (2 + 4 * long / 11))
     assert sound._rate[0] < 1  # or what is near is taken for out of reach
 
 

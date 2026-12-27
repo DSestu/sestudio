@@ -78,7 +78,34 @@ one line.
   quick), with as many holes. No wait at all makes the slow cases worse (55 s against 51).
 - Check: a test that the second piece is said before a third is taken apart.
 
-## Phase 6: verification
+## Phase 6: heard a segment at a time
+
+**How this serves the primary goal:** a piece of 12 to 24 s was silent until its last
+line was said; its first 6 s are now heard as soon as they are there.
+
+- `worker.py` parts a span at the first silence past each segment (`parted`), and
+  `sound.py` asks for it within 30 s of what plays. Each part is a span like any other.
+- The player fetches again as soon as one segment is ready, not two, unless it is about
+  to play. It asks each second, not every two, until the dub is on.
+- Replayed 200 times each, with a player that keeps a segment about to play: first dub
+  after 31 s instead of 40 (22 instead of 31 when taking apart is quick), 86 s dubbed of
+  the first 120 instead of 74, fewer holes. Parting only until the dub begins leaves
+  three times the holes.
+- Check: tests of where it parts, of the swap rule, and that a paused player gets the
+  segment it is paused on.
+
+## Phase 7: several lines at once
+
+**How this serves the primary goal:** saying lines is three quarters of the work, and the
+model says one at a time.
+
+- Not with Nano-vLLM: nothing in it leaves the graphics card and comes back, which "kept
+  ready" is made of; on Windows it needs a package built by hand. The model already here
+  is given four lines at each step instead (`chorus.py`).
+- Check: on the processor, with the real model and the same noise, each line comes out
+  as it does alone. On the card, before it is merged: faster, or it is dropped.
+
+## Phase 8: verification
 
 **How this serves the primary goal:** the same voices, sooner, is only true once checked.
 
