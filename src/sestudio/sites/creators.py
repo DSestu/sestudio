@@ -65,6 +65,9 @@ YTDLP_ARGS = (
     "--abort-on-error",
     "--quiet",
     "--no-warnings",
+    # The server's console is a terminal: its colour codes ended up in the app.
+    "--color",
+    "never",
     "--socket-timeout",
     "20",
 )
@@ -110,9 +113,25 @@ def _auth_cookie(token: str) -> http.cookiejar.Cookie:
 
 
 def _extract(ydl_opts: dict[str, Any], url: str) -> dict[str, Any]:
+    proxy = warp.for_sources(url)
+    try:
+        return _extract_by(proxy, ydl_opts, url)
+    except SiteError as exc:
+        tunnel = warp.for_sources()
+        if warp.BOT_CHECK not in str(exc) or not tunnel:
+            raise
+        # It is this address YouTube refuses, not the video: try the other one.
+        info = _extract_by(None if proxy else tunnel, ydl_opts, url)
+        warp.set_youtube_direct(bool(proxy))
+        return info
+
+
+def _extract_by(
+    proxy: str | None, ydl_opts: dict[str, Any], url: str
+) -> dict[str, Any]:
     token = _twitch_token(url)
     try:
-        with yt_dlp.YoutubeDL({**ydl_opts, "proxy": warp.for_sources()}) as ydl:
+        with yt_dlp.YoutubeDL({**ydl_opts, "proxy": proxy}) as ydl:
             if token:
                 ydl.cookiejar.set_cookie(_auth_cookie(token))
             return ydl.sanitize_info(ydl.extract_info(url, download=False)) or {}
@@ -126,6 +145,16 @@ def _extract(ydl_opts: dict[str, Any], url: str) -> dict[str, Any]:
                 if token
                 else "Subscribers only: add your Twitch token in Settings › "
                 "Sources to watch it with your subscription"
+            )
+        elif warp.BOT_CHECK in message:
+            # Keeps the words of `warp.BOT_CHECK`, which `_extract` looks for.
+            message = (
+                "YouTube wants proof this server is not a bot. Try again later"
+                + (
+                    ""
+                    if load_config().sources_through_warp
+                    else ", or turn on “Reach sources through WARP” in Settings › Sources"
+                )
             )
         raise SiteError(message) from exc
 

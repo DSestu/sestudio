@@ -220,15 +220,14 @@ def download(
         status("failed", "Not an http(s) URL")
         return False
     # Not for this server's own proxy (`via_proxy` streams), which goes there itself.
-    if urlsplit(url).hostname != "127.0.0.1" and (proxy := warp.for_sources()):
-        cmd += ["--proxy", proxy]
-    # `--` so a URL can never be read as a yt-dlp option (e.g. --exec).
-    cmd += ["--", url]
-    logger.debug("Running: %s", " ".join(cmd))
+    proxy = None if urlsplit(url).hostname == "127.0.0.1" else warp.for_sources(url)
 
     for attempt in range(_MAX_RETRIES):
+        # `--` so a URL can never be read as a yt-dlp option (e.g. --exec).
+        run = [*cmd, *(["--proxy", proxy] if proxy else []), "--", url]
+        logger.debug("Running: %s", " ".join(run))
         proc = subprocess.Popen(
-            cmd,
+            run,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -328,6 +327,12 @@ def download(
             leftover.unlink(missing_ok=True)
 
         stderr = "\n".join(stderr_lines).strip()
+
+        if proxy and warp.BOT_CHECK in stderr and attempt < _MAX_RETRIES - 1:
+            # YouTube refuses WARP's address, not the video: go direct, at once.
+            warp.set_youtube_direct(True)
+            proxy = None
+            continue
 
         if attempt < _MAX_RETRIES - 1 and _RETRYABLE.search(stderr):
             wait = _RETRY_BACKOFF[attempt]

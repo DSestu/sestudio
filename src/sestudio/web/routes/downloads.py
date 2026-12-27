@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 import httpx
 
-from sestudio import private, storage
+from sestudio import private, storage, warp
 from sestudio.media import is_hls
 from sestudio.config import load_config
 from sestudio.downloaded import media_type_for
@@ -200,7 +200,7 @@ def download_stream(token: str, filename: str, request: Request) -> StreamingRes
         "Sec-Fetch-Site": "cross-site",
     }
     via = upstream_of(payload)
-    client = via.client() if via else new_client()
+    client = via.client() if via else new_client(proxy=warp.for_sources(target_url))
     release = via.release if via else httpx.Client.close
     if via:
         upstream_headers = via.dress(upstream_headers)

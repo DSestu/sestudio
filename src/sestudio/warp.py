@@ -16,12 +16,14 @@ import io
 import json
 import logging
 import platform
+import re
 import socket
 import subprocess
 import tarfile
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 from cryptography.hazmat.primitives import serialization
@@ -237,10 +239,33 @@ def proxy_url() -> str | None:
         return f"socks5://127.0.0.1:{_port}"
 
 
-def for_sources() -> str | None:
+#: What YouTube says to an address it takes for a bot's. WARP's are shared, so
+#: theirs get it often, whatever the video.
+BOT_CHECK = "not a bot"
+_YOUTUBE = re.compile(r"(^|\.)(youtube\.com|youtu\.be|googlevideo\.com)$")
+_youtube_direct = False
+
+
+def set_youtube_direct(direct: bool) -> None:
+    """Remember the way YouTube let through, for its lookups and its streams."""
+    global _youtube_direct
+    if direct != _youtube_direct:
+        logger.info("YouTube is now reached %s", "directly" if direct else "by WARP")
+    _youtube_direct = direct
+
+
+def for_sources(url: str = "") -> str | None:
     """The proxy to reach video sites and hosts by: WARP's when the settings ask
-    for it, else None (also when WARP is unavailable: direct beats nothing)."""
-    return proxy_url() if load_config().sources_through_warp else None
+    for it, else None (also when WARP is unavailable: direct beats nothing).
+
+    With the *url* to reach, None too for YouTube while it refuses WARP."""
+    if not load_config().sources_through_warp:
+        return None
+    if _youtube_direct and (
+        url.startswith("ytsearch") or _YOUTUBE.search(urlsplit(url).hostname or "")
+    ):
+        return None
+    return proxy_url()
 
 
 @atexit.register
