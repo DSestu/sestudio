@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { reducedMotion } from '../motion'
 import { swipeIntent } from './music/swipe'
@@ -12,7 +12,7 @@ const FLICK_MS = 90
 /** How far past the first or last tab a page still follows the finger. */
 const EDGE = 0.18
 /** What moves sideways itself (the cast, the seasons, a slider) keeps its own swipe. */
-const SIDEWAYS = '[data-pan-x], input[type=range]'
+const SIDEWAYS = '[data-pan-x], .overflow-x-auto, input[type=range]'
 
 /** What scrolls the pages up and down, or null for the window. */
 function scrollerOf(el: Element): HTMLElement | null {
@@ -22,20 +22,32 @@ function scrollerOf(el: Element): HTMLElement | null {
   return null
 }
 
+/** For a view's own pages: out to the screen's edges, and tall enough to swipe when short. */
+export const SWIPE_PAGE = '[--bleed:var(--gutter)] max-md:min-h-[55dvh]'
+
+/** For the fields of a form in a dialog, out to the dialog's edges. */
+export const FORM_PAGE = '[--bleed:--spacing(6)]'
+
 export interface Pages<T extends string> {
   tabs: readonly { id: T }[]
   tab: T
   onTab: (id: T) => void
   page: (id: T) => ReactNode
   /** The lowest y something pinned covers, so a page swiped in from deep inside another
-   *  opens at its start, right under that. */
+   *  opens at its start, right under that. By default the top of what scrolls. */
   top?: () => number
   /** Every page is as tall as the tallest, so what holds them keeps its height. */
   even?: boolean
+  /** Whether a page left behind stays built, ready and as it was. Off for whole views,
+   *  which load and listen while they are there. */
+  keep?: boolean
   /** Names each page as the panel of its tab: `{idPrefix}-face-{id}`, by `{idPrefix}-tab-{id}`. */
   idPrefix?: string
   className?: string
 }
+
+/** Where a page starts when the window scrolls it: clear of the bars over it (AppShell). */
+const underBars = (el: Element) => parseFloat(getComputedStyle(el.closest('main') ?? el).paddingTop) || 0
 
 /**
  * The app's one way to have pages slide sideways under tabs: a tap plays the slide, a finger
@@ -47,13 +59,20 @@ export interface Pages<T extends string> {
  * Pages slide out to the edge `--bleed` away on each side (set it in `className` to the
  * padding around the tabs).
  */
-export function useSwipeTabs<T extends string>({ tabs, tab, onTab, page, top, even, idPrefix, className = '' }: Pages<T>) {
+export function useSwipeTabs<T extends string>({ tabs, tab, onTab, page, top, even, keep = true, idPrefix, className = '' }: Pages<T>) {
   const index = tabs.findIndex(t => t.id === tab)
   // A page is built the first time it is about to show, then kept: coming back is
   // instant and lands where it was left.
   const [built, setBuilt] = useState<ReadonlySet<T>>(() => new Set(even ? tabs.map(t => t.id) : [tab]))
   const box = useRef<HTMLDivElement>(null)
-  const pill = useRef<HTMLElement>(null)
+  // Several, where a strip is drawn twice (PageHeader's, on a phone and on a desktop).
+  const pills = useRef(new Set<HTMLElement>())
+  const pill = useCallback((el: HTMLElement | null) => {
+    if (!el) return
+    const all = pills.current
+    all.add(el)
+    return () => { all.delete(el) }
+  }, [])
   const pages = useRef(new Map<T, HTMLDivElement>())
   // The move in progress. Written straight to the styles each frame, never through React.
   // `x` is how far it went, in pages: 1 is the next tab, -1 the previous one.
@@ -73,10 +92,12 @@ export function useSwipeTabs<T extends string>({ tabs, tab, onTab, page, top, ev
     if (from) from.style.transform = m.x ? shift(-m.x) : ''
     const to = m.to !== null && pages.current.get(m.to)
     if (to) to.style.transform = shift(m.dir - m.x, m.depth)
-    if (pill.current) {
+    if (pills.current.size) {
       const p = pillAt(index, m.to === null ? index : tabs.findIndex(t => t.id === m.to), Math.min(1, Math.max(0, m.x * m.dir)))
-      pill.current.style.setProperty('--pill-l', `${p.left}`)
-      pill.current.style.setProperty('--pill-r', `${p.left + p.width}`)
+      pills.current.forEach(el => {
+        el.style.setProperty('--pill-l', `${p.left}`)
+        el.style.setProperty('--pill-r', `${p.left + p.width}`)
+      })
     }
   }
 
@@ -107,9 +128,9 @@ export function useSwipeTabs<T extends string>({ tabs, tab, onTab, page, top, ev
     const m = move.current
     const at = box.current
     cancelAnimationFrame(m.frame)
-    if (pill.current) pill.current.style.transition = 'none'
+    pills.current.forEach(el => { el.style.transition = 'none' })
     if (!at || m.x || even) return
-    const edge = top?.() ?? scrollerOf(at)?.getBoundingClientRect().top ?? 0
+    const edge = top?.() ?? scrollerOf(at)?.getBoundingClientRect().top ?? underBars(at)
     m.depth = Math.max(0, edge - at.getBoundingClientRect().top)
   }
 
@@ -120,7 +141,8 @@ export function useSwipeTabs<T extends string>({ tabs, tab, onTab, page, top, ev
     Object.assign(m, { x: 0, want: 0, to: null, grip: HELD, depth: 0 })
     draw()
     if (box.current) box.current.style.minHeight = ''
-    if (pill.current) pill.current.style.transition = ''
+    pills.current.forEach(el => { el.style.transition = '' })
+    if (!keep) setBuilt(was => was.size > 1 ? new Set([tab]) : was)
   }
 
   const settle = (end: number) => {
@@ -144,8 +166,15 @@ export function useSwipeTabs<T extends string>({ tabs, tab, onTab, page, top, ev
   // while the pager still has the height of both, then let it go.
   const landed = () => {
     const { depth } = move.current
-    if (depth && box.current) (scrollerOf(box.current) ?? window).scrollBy({ top: -depth, behavior: 'instant' })
+    const at = box.current
+    if (!depth || !at) return rest()
+    const scroller = scrollerOf(at) ?? document.documentElement
+    scroller.scrollBy({ top: -depth, behavior: 'instant' })
+    // Keep the room this scroll needs: a page too short for it, or whose list is
+    // still to come, would drop otherwise.
+    const room = at.offsetHeight - (scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop)
     rest()
+    at.style.minHeight = `${Math.max(0, room)}px`
   }
   const land = useRef(landed)
   useLayoutEffect(() => { land.current = landed })

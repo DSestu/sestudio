@@ -195,7 +195,8 @@ Soft and forgiving: ghost by default, one solid Signal Blue primary per area.
 ### Motion
 One implementation of each, app-wide. Reuse it; don't write a second one.
 
-- **Pages under tabs:** `useSwipeTabs` (`components/useSwipeTabs.tsx`). A tap slides the pages, a finger drags them, and they pull like a magnet (`magnet.ts`). `SwipeTabs` is that with the segmented control on top. A row inside a page that scrolls sideways itself needs `data-pan-x`.
+- **Pages under tabs:** `useSwipeTabs` (`components/useSwipeTabs.tsx`). A tap slides the pages, a finger drags them, and they pull like a magnet (`magnet.ts`). `SwipeTabs` is that with the segmented control on top. A row inside a page that scrolls sideways itself (`overflow-x-auto`, or `data-pan-x`) keeps its own swipe. Not for lists whose rows are swiped or dragged (the music queue, the flow bricks).
+- **Tabs over one shared list (the seasons):** `usePillDrag`. The finger drags the pill along the strip, with the same magnet.
 - **The mark under the open tab:** `TabPill` for equal tabs (180ms glide), `Segmented` for a whole strip.
 - **Rows and cards arriving:** the `arrive` class (140ms, visible from the start). `--arrive-y: -3px` for what unfolds out of the row above.
 - **From script:** `animate`, `EASE`, `EASE_IN` and `reducedMotion` in `motion.ts`.

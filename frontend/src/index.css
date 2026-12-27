@@ -395,7 +395,7 @@
 
 /* useSwipeTabs: sideways belongs to the tabs, except in a row that scrolls sideways itself. */
 [data-swipe-tabs], [data-swipe-tabs] * { touch-action: pan-y pinch-zoom; }
-[data-swipe-tabs] [data-pan-x], [data-swipe-tabs] [data-pan-x] * { touch-action: auto; }
+[data-swipe-tabs] :is([data-pan-x], .overflow-x-auto), [data-swipe-tabs] :is([data-pan-x], .overflow-x-auto) * { touch-action: auto; }
 /* The countdown bar under "trying X in 3 s": kept under reduced motion, it carries the timing. */
 @keyframes count-bar { from { transform: scaleX(0); } }
 

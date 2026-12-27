@@ -18,6 +18,7 @@ import { sheetIcon } from '../components/library/sheetIcons'
 import TitleRow from '../components/library/TitleRow'
 import WatchingRow from '../components/library/WatchingRow'
 import PosterGrid from '../components/PosterGrid'
+import { SWIPE_PAGE, useSwipeTabs } from '../components/useSwipeTabs'
 import { setLibraryLayout, useLibraryLayout } from '../libraryLayout'
 import { currentParams, patchParams, type View } from '../nav'
 import { cardFor, openWatching, savedItems, watchingItems, type OpenTitle } from '../rowItems'
@@ -29,6 +30,8 @@ import { SORTS_FOR, defaultSortFor, sortItems } from '../sortItems'
 import { dismissMany, setWatched, useWatchState, watching, type WatchingItem } from '../watchState'
 import { LISTEN_SOURCE, audioFolders, withNextHeard } from '../listen'
 import { useDownloadedLibrary } from '../downloadedLibrary'
+
+const NO_GENRES: Set<string> = new Set()
 
 const TABS = [
   { id: 'watching', label: 'Watching' },
@@ -150,21 +153,19 @@ export default function LibraryView({ settings, onOpen, onNavigate }: Props) {
 
   // A saved title carries no year or kind flag of its own, so season 0 stands for
   // "film" here exactly as it does where titles are saved.
-  // Narrowed once: `saved` has no watching list, and `tab` includes it.
-  const savedOnTab: CollectionEntry[] =
-    tab === 'watching' ? [] : saved[tab]
-
-  const titles: TitleRef[] = tab === 'watching'
+  const titlesOf = (id: LibraryTab): TitleRef[] => id === 'watching'
     ? inProgress.filter(i => i.source !== LISTEN_SOURCE).map(i => ({ key: `w-${i.series}-${i.season}`, name: i.series, isFilm: i.season === 0 }))
-    : savedOnTab.map(e => ({ key: refKey(e), name: e.series, isFilm: e.season === 0 }))
+    : saved[id].map(e => ({ key: refKey(e), name: e.series, isFilm: e.season === 0 }))
 
-  const metas = useTitlesMeta(titles, settings.tmdb_configured)
-
-  // Only genres something on this tab actually has — see GenreChips.
-  const availableGenres = [...new Set([...metas.values()].flatMap(m => m.genres))].sort()
-
-  const matchesGenres = (key: string) =>
-    matchesAllGenres(metas.get(key)?.genres, pickedGenres)
+  const titles = titlesOf(tab)
+  const metasHere = useTitlesMeta(titles, settings.tmdb_configured)
+  // The other tabs next: a page dragged into view already has its genres, so
+  // nothing is pushed down once it has landed.
+  const metasNext = useTitlesMeta(
+    TABS.filter(t => t.id !== tab).flatMap(t => titlesOf(t.id)),
+    settings.tmdb_configured && (metasHere.size > 0 || !titles.length),
+  )
+  const metas = new Map([...metasNext, ...metasHere])
 
   // Accent-insensitive on purpose: the catalogue is French, so typing "tenebres"
   // has to find "Ténèbres" — nobody reaches for the diacritics mid-search.
@@ -173,42 +174,51 @@ export default function LibraryView({ settings, onOpen, onNavigate }: Props) {
     !needle || normalizeTitle(name).includes(needle)
 
   const sort = sorts[tab]
-  // Sorted after filtering, so the order describes what is actually shown.
-  const visibleWatching = sortItems(
-    inProgress
-      .filter(i => matchesGenres(`w-${i.series}-${i.season}`) && matchesQuery(i.series))
-      .map(i => {
-        const meta = metas.get(`w-${i.series}-${i.season}`)
-        return { ...i, title: i.series, rating: meta?.rating, year: meta?.year }
-      }),
-    sort,
-  )
-  const visibleSaved = sortItems(
-    savedOnTab
-      .filter(e => matchesGenres(refKey(e)) && matchesQuery(e.series))
-      .map(e => {
-        const meta = metas.get(refKey(e))
-        return { ...e, title: e.series, rating: meta?.rating, year: meta?.year }
-      }),
-    sort,
-  )
-  const visibleCount = tab === 'watching' ? visibleWatching.length : visibleSaved.length
-  // savedItems keys its cards `${list}-${series}-${season}`, not by refKey.
-  const visibleGridKeys = new Set(visibleSaved.map(e => `${tab}-${e.series}-${e.season}`))
-  // The grid's own keys mapped back to the metas, which are keyed by refKey.
-  const savedGridMeta = new Map(
-    visibleSaved.map(e => [`${tab}-${e.series}-${e.season}`, metas.get(refKey(e))]),
-  )
-
   /** Rating and genres onto a poster card, exactly as search result cards show them. */
   const withMeta = (item: MediaCardItem, meta = metas.get(item.key)): MediaCardItem =>
     meta ? { ...item, rating: meta.rating, genres: meta.genres } : item
 
-  /** Every selectable key on the active tab — filtered, so select-all cannot
-   *  reach a title the genre filter is hiding. */
-  const keysOnTab = tab === 'watching'
-    ? visibleWatching.map(i => `w-${i.series}-${i.season}`)
-    : visibleSaved.map(refKey)
+  /** What a tab shows, filtered and sorted: the open one, or the one it is dragged towards. */
+  const lookAt = (id: LibraryTab) => {
+    // The genres picked are this tab's: the one it is dragged towards opens without them.
+    const matchesGenres = (key: string) =>
+      id !== tab || matchesAllGenres(metas.get(key)?.genres, pickedGenres)
+
+    // Sorted after filtering, so the order describes what is actually shown.
+    const visibleWatching = sortItems(
+      (id === 'watching' ? inProgress : [])
+        .filter(i => matchesGenres(`w-${i.series}-${i.season}`) && matchesQuery(i.series))
+        .map(i => {
+          const meta = metas.get(`w-${i.series}-${i.season}`)
+          return { ...i, title: i.series, rating: meta?.rating, year: meta?.year }
+        }),
+      sorts[id],
+    )
+    const visibleSaved = sortItems(
+      (id === 'watching' ? [] : saved[id])
+        .filter(e => matchesGenres(refKey(e)) && matchesQuery(e.series))
+        .map(e => {
+          const meta = metas.get(refKey(e))
+          return { ...e, title: e.series, rating: meta?.rating, year: meta?.year }
+        }),
+      sorts[id],
+    )
+    const visibleCount = id === 'watching' ? visibleWatching.length : visibleSaved.length
+    // savedItems keys its cards `${list}-${series}-${season}`, not by refKey.
+    const visibleGridKeys = new Set(visibleSaved.map(e => `${id}-${e.series}-${e.season}`))
+    // The grid's own keys mapped back to the metas, which are keyed by refKey.
+    const savedGridMeta = new Map(
+      visibleSaved.map(e => [`${id}-${e.series}-${e.season}`, metas.get(refKey(e))]),
+    )
+
+    /** Every selectable key on the active tab — filtered, so select-all cannot
+     *  reach a title the genre filter is hiding. */
+    const keys = id === 'watching'
+      ? visibleWatching.map(i => `w-${i.series}-${i.season}`)
+      : visibleSaved.map(refKey)
+    return { visibleWatching, visibleSaved, visibleCount, visibleGridKeys, savedGridMeta, keys }
+  }
+  const keysOnTab = lookAt(tab).keys
 
   const allPicked = keysOnTab.length > 0 && picked.size === keysOnTab.length
   const somePicked = picked.size > 0 && !allPicked
@@ -267,80 +277,53 @@ export default function LibraryView({ settings, onOpen, onNavigate }: Props) {
     },
   ]
 
-  return (
-    <div className="flex flex-col gap-5">
-      {/* The page name, its tabs and its actions live in the top card. */}
-      <PageHeader
-        title="Library"
-        status={<><em className="not-italic text-primary font-semibold">{counts[tab]}</em> {STATUS[tab]}</>}
-        tabs={TABS.map(t => ({ ...t, count: counts[t.id] }))}
-        tab={tab}
-        onTab={changeTab}
-        menu={
-          <>
-            {counts[tab] > 0 && (
-              <SortSelect
-                options={tab === 'watching' ? SORTS_FOR.watching : SORTS_FOR.saved}
-                value={sort}
-                onChange={key => setSorts(prev => ({ ...prev, [tab]: key }))}
-              />
-            )}
-            <LayoutToggle layout={layout} onChange={next => setLibraryLayout(tab, next)} />
-            {tab === 'watching' && (
-              <button
-                onClick={() => setSelecting(true)}
-                disabled={counts[tab] === 0 || selecting}
-                className="btn btn-sm btn-ghost justify-start"
-              >
-                Select titles…
-              </button>
-            )}
-          </>
-        }
-      />
-      {/* Above the genre chips, since it is the coarser filter of the two and
-          the one you reach for first when you know the name. */}
-      {counts[tab] > 0 && (
-        <div className="relative w-full sm:max-w-xs">
-          <input
-            type="search"
-            value={query}
-            onChange={e => setQuery(e.target.value)}
-            placeholder="Filter by title…"
-            aria-label="Filter library by title"
-            className="input input-sm input-bordered w-full pl-9"
-          />
-          <svg
-            className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-base-content/40 pointer-events-none"
-            fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
-          </svg>
-        </div>
-      )}
-
-      {/* Below the tabs, above the list: the filter belongs to the tab it acts
-          on, and it only appears once TMDB has told us what is in there. */}
-      {counts[tab] > 0 && (
-        <GenreChips
-          available={availableGenres}
-          selected={pickedGenres}
-          onToggle={toggleGenre}
-          onClear={() => setPickedGenres(new Set())}
-        />
-      )}
-
+  const page = (id: LibraryTab) => {
+    const { visibleWatching, visibleSaved, visibleCount, visibleGridKeys, savedGridMeta } = lookAt(id)
+    return (
       <div
         role="tabpanel"
-        id={`library-panel-${tab}`}
-        aria-label={TABS.find(t => t.id === tab)?.label}
+        id={`library-panel-${id}`}
+        aria-label={TABS.find(t => t.id === id)?.label}
         tabIndex={0}
+        className="flex flex-col gap-5"
       >
+        {/* Above the genre chips, since it is the coarser filter of the two and
+            the one you reach for first when you know the name. */}
+        {counts[id] > 0 && (
+          <div className="relative w-full sm:max-w-xs">
+            <input
+              type="search"
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              placeholder="Filter by title…"
+              aria-label="Filter library by title"
+              className="input input-sm input-bordered w-full pl-9"
+            />
+            <svg
+              className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-base-content/40 pointer-events-none"
+              fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+            </svg>
+          </div>
+        )}
+
+        {/* Below the tabs, above the list: the filter belongs to the tab it acts
+            on, and it only appears once TMDB has told us what is in there. */}
+        {counts[id] > 0 && (
+          <GenreChips
+            available={[...new Set(titlesOf(id).flatMap(t => metas.get(t.key)?.genres ?? []))].sort()}
+            selected={id === tab ? pickedGenres : NO_GENRES}
+            onToggle={toggleGenre}
+            onClear={() => setPickedGenres(new Set())}
+          />
+        )}
+
         {/* Select-all lives in the content, not the action bar: as a text link
             down beside the counter it was too easy to miss. Same indeterminate
             checkbox idiom as the playlist's "select all for download". */}
-        {selecting && tab === 'watching' && counts[tab] > 0 && (
-          <label className="flex items-center gap-2.5 mb-3 px-3 py-2.5 rounded-box bg-base-200/60 ring-1 ring-base-300 cursor-pointer text-sm font-medium">
+        {selecting && id === 'watching' && counts[id] > 0 && (
+          <label className="flex items-center gap-2.5 -mb-2 px-3 py-2.5 rounded-box bg-base-200/60 ring-1 ring-base-300 cursor-pointer text-sm font-medium">
             <input
               type="checkbox"
               checked={allPicked}
@@ -353,10 +336,10 @@ export default function LibraryView({ settings, onOpen, onNavigate }: Props) {
           </label>
         )}
 
-        {counts[tab] === 0 ? (
+        {counts[id] === 0 ? (
           <EmptyState
-            title={EMPTY_COPY[tab].title}
-            message={EMPTY_COPY[tab].message}
+            title={EMPTY_COPY[id].title}
+            message={EMPTY_COPY[id].message}
             action={{ label: 'Search', onClick: () => onNavigate('search') }}
           />
         ) : visibleCount === 0 ? (
@@ -377,8 +360,8 @@ export default function LibraryView({ settings, onOpen, onNavigate }: Props) {
               action={{ label: 'Clear genres', onClick: () => setPickedGenres(new Set()) }}
             />
           )
-        ) : tab === 'watching' ? (
-          layout === 'detail' ? (
+        ) : id === 'watching' ? (
+          layouts[id] === 'detail' ? (
             <div className="flex flex-col gap-2">
               {visibleWatching.map(item => {
                 const key = `w-${item.series}-${item.season}`
@@ -403,7 +386,7 @@ export default function LibraryView({ settings, onOpen, onNavigate }: Props) {
               selection={selecting ? { keys: picked, onToggle: togglePicked } : undefined}
             />
           )
-        ) : layout === 'detail' ? (
+        ) : layouts[id] === 'detail' ? (
           <div className="flex flex-col gap-2">
             {visibleSaved.map(entry => {
               const key = refKey(entry)
@@ -421,12 +404,49 @@ export default function LibraryView({ settings, onOpen, onNavigate }: Props) {
           <PosterGrid
             // savedItems reads the store itself and keys cards its own way, so
             // the filter is applied to what it produced rather than to its input.
-            items={savedItems(tab, collections, onOpen, settings.lang)
+            items={savedItems(id, collections, onOpen, settings.lang)
               .filter(i => visibleGridKeys.has(i.key))
               .map(i => withMeta(i, savedGridMeta.get(i.key)))}
           />
         )}
       </div>
+    )
+  }
+  const { pager, pick, pill } = useSwipeTabs({ tabs: TABS, tab, onTab: changeTab, page, keep: false, className: SWIPE_PAGE })
+
+  return (
+    <div className="flex flex-col gap-5">
+      {/* The page name, its tabs and its actions live in the top card. */}
+      <PageHeader
+        title="Library"
+        status={<><em className="not-italic text-primary font-semibold">{counts[tab]}</em> {STATUS[tab]}</>}
+        tabs={TABS.map(t => ({ ...t, count: counts[t.id] }))}
+        tab={tab}
+        onTab={pick}
+        pillRef={pill}
+        menu={
+          <>
+            {counts[tab] > 0 && (
+              <SortSelect
+                options={tab === 'watching' ? SORTS_FOR.watching : SORTS_FOR.saved}
+                value={sort}
+                onChange={key => setSorts(prev => ({ ...prev, [tab]: key }))}
+              />
+            )}
+            <LayoutToggle layout={layout} onChange={next => setLibraryLayout(tab, next)} />
+            {tab === 'watching' && (
+              <button
+                onClick={() => setSelecting(true)}
+                disabled={counts[tab] === 0 || selecting}
+                className="btn btn-sm btn-ghost justify-start"
+              >
+                Select titles…
+              </button>
+            )}
+          </>
+        }
+      />
+      {pager}
 
       {selecting && (
         <SelectionBar

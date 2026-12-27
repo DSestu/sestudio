@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from 'react'
+import { useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { useSwipeTabs } from '../useSwipeTabs'
 
 export interface Face {
@@ -48,7 +48,7 @@ export default function Faces({ faces, idPrefix, column }: { faces: readonly [Fa
           </button>
         ))}
         <i
-          ref={pill as Ref<HTMLElement>} aria-hidden="true"
+          ref={pill} aria-hidden="true"
           className={`tab-line -bottom-px h-0.5 rounded-full bg-primary ${column ? 'md:[--first:0.4]' : '[--pad:var(--bleed)]'}`}
           style={{ '--pill-l': at, '--pill-r': at + 1 } as CSSProperties}
         />

@@ -139,6 +139,8 @@ interface Props<T extends string> {
   tabs?: HeaderTab<T>[]
   tab?: T
   onTab?: (id: T) => void
+  /** For useSwipeTabs, whose finger moves the tabs' pill. */
+  pillRef?: React.Ref<HTMLElement>
   /** Let the phone card scroll off with the page (a page that pins its own content). */
   inPage?: boolean
   /** Let a long title take two lines instead of ending in an ellipsis. */
@@ -152,7 +154,7 @@ interface Props<T extends string> {
   bellDot?: boolean
 }
 
-export default function PageHeader<T extends string>({ title, status, onBack, menu, actions, action, tabs, tab, onTab, inPage, wrapTitle, scope, as, bellDot }: Props<T>) {
+export default function PageHeader<T extends string>({ title, status, onBack, menu, actions, action, tabs, tab, onTab, pillRef, inPage, wrapTitle, scope, as, bellDot }: Props<T>) {
   useEffect(() => { pageHeaderMounted(1); return () => pageHeaderMounted(-1) }, [])
   const desk = useDeskSlots()
   const back = onBack && (
@@ -163,7 +165,7 @@ export default function PageHeader<T extends string>({ title, status, onBack, me
     </button>
   )
   const plus = <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true"><path strokeLinecap="round" d="M12 5v14M5 12h14" /></svg>
-  const segmented = tabs && onTab && <Segmented tabs={tabs} tab={tab} onTab={onTab} />
+  const segmented = tabs && onTab && <Segmented tabs={tabs} tab={tab} onTab={onTab} pillRef={pillRef} />
   return (
     <>
       <TopCard inPage={inPage}>

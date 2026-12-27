@@ -1,5 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { reducedMotion } from '../../motion'
+import TabPill from '../TabPill'
+import { usePillDrag } from '../usePillDrag'
 import { downloadedThumbUrl, type DownloadedFile, type EpisodeDetail } from '../../api'
 import type { ShowSeason } from '../../useShowSeasons'
 import type { SeasonList } from '../../useSeasonLists'
@@ -379,15 +381,7 @@ export default function EpisodeList({
   }
   const [flash, setFlash] = useState<number | null>(null)
   const seasonEls = useRef(new Map<number, HTMLElement>())
-  const pillEls = useRef(new Map<number, HTMLButtonElement>())
-  const [pill, setPill] = useState<{ left: number; width: number } | null>(null)
   const multi = seasons.length > 1
-
-  // The sliding pill follows the picked season's button.
-  useLayoutEffect(() => {
-    const el = pillEls.current.get(picked)
-    setPill(el ? { left: el.offsetLeft, width: el.offsetWidth } : null)
-  }, [picked, seasons.length])
 
   // Empty room after the last season, so it too can be scrolled up to the top.
   const [spacer, setSpacer] = useState(0)
@@ -426,6 +420,8 @@ export default function EpisodeList({
     setFlash(n)
     window.setTimeout(() => setFlash(f => (f === n ? null : f)), 700)
   }
+  const at = Math.max(0, seasons.findIndex(s => s.season_number === picked))
+  const { strip, pill, on } = usePillDrag(at, seasons.length, i => jump(seasons[i].season_number))
   const toggleSeason = (n: number) => {
     if (open.has(n)) setOpen(prev => { const next = new Set(prev); next.delete(n); return next })
     else ensureOpen(n)
@@ -541,43 +537,40 @@ export default function EpisodeList({
           </div>
         </div>
         {multi && (
-          <div
-            className="relative flex gap-1 rounded-xl bg-black/22 p-0.75 overflow-x-auto [scrollbar-width:none]"
-            data-pan-x
-            role="tablist"
-            aria-label="Seasons"
-          >
-            {pill && (
-              <span
-                aria-hidden="true"
-                className="absolute top-0.75 bottom-0.75 left-0 rounded-[9px] bg-primary/24 transition-[translate,width] duration-[180ms] ease-smooth motion-reduce:transition-none"
-                style={{ width: pill.width, translate: `${pill.left}px 0` }}
-              />
-            )}
-            {seasons.map(s => {
-              const st = statsOf(s.season_number)
-              return (
-                <button
-                  key={s.season_number}
-                  ref={el => { if (el) pillEls.current.set(s.season_number, el); else pillEls.current.delete(s.season_number) }}
-                  type="button"
-                  role="tab"
-                  aria-selected={picked === s.season_number}
-                  onClick={() => jump(s.season_number)}
-                  className={`relative flex-1 min-w-10 flex flex-col items-center gap-1 rounded-[9px] px-2 pt-1.5 pb-1.5 text-xs font-semibold ${
-                    s.season_number === season ? 'text-primary' : 'text-base-content/70 hover:text-base-content'
-                  }`}
-                >
-                  S{s.season_number}
-                  <span className="block w-3/5 h-0.75 rounded-full bg-white/10 overflow-hidden">
-                    <span
-                      className="block h-full bg-success transition-[width] duration-[180ms] ease-smooth"
-                      style={{ width: st && st.total ? `${(st.watched / st.total) * 100}%` : 0 }}
-                    />
-                  </span>
-                </button>
-              )
-            })}
+          <div className="rounded-xl bg-black/22 overflow-x-auto [scrollbar-width:none]" data-pan-x>
+            <div
+              ref={strip}
+              {...on}
+              className="relative grid w-max min-w-full gap-1 p-0.75"
+              style={{ gridTemplateColumns: `repeat(${seasons.length}, minmax(2.5rem, 1fr))` }}
+              role="tablist"
+              aria-label="Seasons"
+            >
+              <TabPill ref={pill} at={at} of={seasons.length} className="rounded-[9px] bg-primary/24 [--gap:4px]" />
+              {seasons.map(s => {
+                const st = statsOf(s.season_number)
+                return (
+                  <button
+                    key={s.season_number}
+                    type="button"
+                    role="tab"
+                    aria-selected={picked === s.season_number}
+                    onClick={() => jump(s.season_number)}
+                    className={`relative flex flex-col items-center gap-1 rounded-[9px] px-2 pt-1.5 pb-1.5 text-xs font-semibold ${
+                      s.season_number === season ? 'text-primary' : 'text-base-content/70 hover:text-base-content'
+                    }`}
+                  >
+                    S{s.season_number}
+                    <span className="block w-3/5 h-0.75 rounded-full bg-white/10 overflow-hidden">
+                      <span
+                        className="block h-full bg-success transition-[width] duration-[180ms] ease-smooth"
+                        style={{ width: st && st.total ? `${(st.watched / st.total) * 100}%` : 0 }}
+                      />
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
           </div>
         )}
         {/* The rail's Next, Shuffle and Autoplay, reachable from the open list too. */}
