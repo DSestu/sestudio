@@ -752,7 +752,7 @@ export async function getServerLan(recheck = false): Promise<ServerLan | null> {
 /** Discover DLNA MediaRenderers on the LAN (a ~4s SSDP scan). */
 export async function listRenderers(): Promise<Renderer[]> {
   const res = await fetch(`${BASE}/cast/dlna/renderers`)
-  if (!res.ok) throw new Error(`Renderer scan failed: ${res.status}`)
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail ?? 'The server could not look for them.')
   return res.json()
 }
 
@@ -1154,7 +1154,7 @@ export async function dlnaPlay(
   })
   if (!res.ok) {
     const body = await res.json().catch(() => null)
-    throw new Error(body?.detail ?? `Cast failed: ${res.status}`)
+    throw new Error(body?.detail ?? 'The server could not send it.')
   }
 }
 

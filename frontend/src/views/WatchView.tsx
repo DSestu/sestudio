@@ -58,7 +58,7 @@ import { useProviderSources } from '../useProviderSources'
 import { rivalsOf, type Entrant } from '../sourceRace'
 import { useBrowserFps, useBrowserQuality, useTvFps, useTvQuality } from '../browserFps'
 import { pickVoices, useVoicesAsk, useVoicesState } from '../aiVoices'
-import { getBrowserSession, useCastSession } from '../playbackSession'
+import { getBrowserSession, sameEpisode, useCastSession } from '../playbackSession'
 import {
   fileFor, fmtSize, langsFor, originalFor, sanitizeName, titleFor, UNKNOWN_LANG, useDownloadedLibrary, versionOf, versionsOf,
   renumbered,
@@ -1673,7 +1673,7 @@ export default function WatchView({
               )}
 
               {/* This title on a TV: where, in what, and the way back. */}
-              {tv && tv.episode.page_url === current?.page_url && (
+              {tv && tv.episode.page_url === current?.page_url && !sameEpisode(tv.episode, current) && (
                 <div role="status" className="animate-verdict motion-reduce:animate-none flex items-center gap-2.5 rounded-box px-3 py-2 text-sm bg-primary/12 border border-primary/40">
                   <svg className="w-4 h-4 shrink-0 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6M2 12a9 9 0 0 1 8 8M2 16a5 5 0 0 1 4 4M2 20h.01" />
@@ -1683,7 +1683,7 @@ export default function WatchView({
                     {tv.episode.number !== current?.number && !isSingle && ` · E${String(tv.episode.number).padStart(2, '0')}`}
                     {' · '}{tv.episode.lang.toUpperCase()}
                   </span>
-                  <button type="button" className="btn btn-sm relative hit" onClick={tv.bringBack}>Bring back</button>
+                  <button type="button" className="btn btn-sm relative hit" onClick={tv.bringBack}>Watch here</button>
                 </div>
               )}
 

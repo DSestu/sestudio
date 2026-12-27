@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { castNotice, castVerdict, follow, nearestFrame, paced, pictureOf, piecesSent, reachOf, sayOfCast } from './castState'
+import { castNotice, castVerdict, follow, nearestFrame, paced, pictureOf, piecesSent, reachOf, sayOfCast, sendVerdict } from './castState'
 
 afterEach(() => { vi.useRealTimers() })
 
@@ -100,4 +100,31 @@ it('each trouble of a cast has its way out', () => {
   const say = { tone: 'warn' as const, title: '', line: '', behind: true }
   expect(fix({}, { voices: { clash: false, say, dub: null } })).toEqual({ to: 'subs' })
   expect(castVerdict({ ...calm, changed: { to: '720p', secs: 18 } }).line).toBe('On the TV in about 18 s.')
+})
+
+it('Send to TV: one thing said at a time, and a button that is its way out', () => {
+  const calm = {
+    tv: 'Salon', last: 'Salon', looking: false, lookFailed: null, found: 2, source: true, clash: false, replaces: null,
+    sending: null, failed: null, drawn: false, plays: '1080p at 24 fps', cost: null,
+  }
+  const of = (s: Partial<Parameters<typeof sendVerdict>[0]>) => {
+    const { title, button } = sendVerdict({ ...calm, ...s })
+    return [title, button && `${button.text}${button.off ? ' (off)' : ''}`]
+  }
+  expect(of({})).toEqual(['Ready to play', 'Play on Salon'])
+  expect(of({ tv: null, looking: true })).toEqual(['Looking for TVs', 'Play on Salon (off)'])
+  expect(of({ tv: null, found: 0 })).toEqual(['No TV found', 'Look again'])
+  expect(of({ tv: null, found: 0, lookFailed: 'The server did not answer.' })).toEqual(['Could not look for TVs', 'Look again'])
+  expect(of({ tv: null })).toEqual(['Pick a TV', 'Play (off)'])
+  expect(of({ clash: true, replaces: 'Bleach' })).toEqual(['This graphics card can’t do both', null])
+  expect(of({ replaces: 'Bleach, episode 2' })).toEqual(['Replaces Bleach, episode 2 on this TV', 'Play on Salon'])
+  expect(of({ sending: 3, looking: true })).toEqual(['Waiting for the TV to start', 'Cancel'])
+  expect(of({ failed: 'It refused it.' })).toEqual(['The TV did not start the video', 'Try again'])
+  expect(of({ source: false })).toEqual(['Nothing to play yet', 'Play (off)'])
+  // Its length only once it is long; the way without AI's frames only when they were asked.
+  expect(sendVerdict({ ...calm, sending: 15 }).line).not.toMatch(/15/)
+  expect(sendVerdict({ ...calm, sending: 16 }).line).toMatch(/^16 s/)
+  expect([true, false].map(drawn => sendVerdict({ ...calm, failed: 'x', drawn }).plain)).toEqual([true, false])
+  expect(sendVerdict({ ...calm, cost: { rate: 48, speed: 1.62 } }).line).toBe('48 fps is drawn 1.6× faster than it plays')
+  expect(sendVerdict({ ...calm, cost: { rate: 48, speed: 0.8 } }).tone).toBe('warn')
 })

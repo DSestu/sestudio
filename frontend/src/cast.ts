@@ -227,16 +227,20 @@ export async function castSetTextTrack(trackId: number | null): Promise<boolean>
  * "Cast failed" and says nothing about whether waiting or retrying would help.
  */
 export function describeCastError(err: unknown): string {
+  // A browser's own words for a server that is not there: "Failed to fetch".
+  if (err instanceof TypeError) return 'The server did not answer.'
   if (err instanceof Error) return err.message
   const code = typeof err === 'string' ? err : (err as { code?: string } | null)?.code ?? ''
   switch (code) {
-    case 'cancel': return 'Cancelled — no device was picked.'
-    case 'timeout': return 'The Chromecast did not answer in time. Check it is on and on the same network, then try again.'
-    case 'receiver_unavailable': return 'No Chromecast is reachable from this browser.'
-    case 'session_error': return 'Could not connect to the Chromecast. Try again; if it keeps failing, restart the Chromecast.'
-    case 'load_media_failed': return 'The Chromecast connected but could not open it — it may not reach the server, or not support this format.'
+    case 'cancel': return 'No Chromecast was picked.'
+    case 'timeout': return 'The Chromecast did not answer. Check that it is on, and on the same network.'
+    case 'receiver_unavailable': return 'No Chromecast is in reach of this browser.'
+    case 'session_error': return 'Could not connect to the Chromecast. If it keeps failing, restart it.'
+    case 'load_media_failed': return 'The Chromecast could not open it. It may not reach the server, or not play this format.'
     case 'channel_error': return 'Lost the connection to the Chromecast.'
-    default: return code ? `Cast failed (${code}).` : 'Cast failed.'
+    default:
+      if (code) console.warn('Cast failed:', code)
+      return 'The Chromecast did not say why.'
   }
 }
 

@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 
 import pytest
+from async_upnp_client.exceptions import UpnpActionError
 from fastapi.testclient import TestClient
 
 from sestudio import downloaded
@@ -533,13 +534,20 @@ def test_mute_without_session_409(client):
     assert resp.status_code == 409
 
 
-def test_play_failure_maps_to_502(client, monkeypatch):
+@pytest.mark.parametrize(
+    ("error", "said"),
+    [
+        (RuntimeError("renderer refused"), "did not answer"),
+        (UpnpActionError(error_code=716), "refused the video"),
+    ],
+)
+def test_play_failure_is_said_in_plain_words(client, monkeypatch, error, said):
     client.app.state.dlna_renderers = {"uuid:tv-1": "http://192.168.1.5:8200/desc.xml"}
 
     async def boom(
         location: str, media_url: str, title: str, mime_type: str, duration=None
     ):
-        raise RuntimeError("renderer refused")
+        raise error
 
     monkeypatch.setattr(cast, "_local_ip_for", lambda host: "192.168.1.20")
     monkeypatch.setattr(cast.dlna, "play_on_renderer", boom)
@@ -548,7 +556,7 @@ def test_play_failure_maps_to_502(client, monkeypatch):
         json={"renderer_udn": "uuid:tv-1", "proxy_url": _proxied(client)},
     )
     assert resp.status_code == 502
-    assert "renderer refused" in resp.json()["detail"]
+    assert said in resp.json()["detail"]
 
 
 def test_a_tv_playing_the_file_moves_to_the_re_encoded_stream_once(client, monkeypatch):

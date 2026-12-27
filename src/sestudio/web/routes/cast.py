@@ -14,6 +14,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 
+from async_upnp_client.exceptions import UpnpActionError
 from async_upnp_client.profiles.dlna import TransportState
 
 from sestudio import dlna, downloaded, interpolate, metrics
@@ -89,7 +90,7 @@ async def list_renderers(request: Request) -> list[dict[str, str]]:
         renderers = await dlna.discover_renderers()
     except OSError as exc:
         logger.warning("Looking for TVs failed: %s", exc)
-        raise HTTPException(502, "The server could not search its network") from exc
+        raise HTTPException(502, "The server could not search its network.") from exc
     request.app.state.dlna_renderers = {r["udn"]: r["location"] for r in renderers}
     return [{"name": r["name"], "udn": r["udn"]} for r in renderers]
 
@@ -179,7 +180,7 @@ async def _send(body: DlnaPlayRequest, request: Request) -> dict[str, Any]:
     location = renderers.get(body.renderer_udn)
     if location is None:
         raise HTTPException(
-            status_code=404, detail="Unknown renderer — re-scan and try again"
+            status_code=404, detail="It is not there any more. Look for TVs again."
         )
 
     upstream = getattr(request.app.state, "upstream", None)
@@ -227,7 +228,15 @@ async def _send(body: DlnaPlayRequest, request: Request) -> dict[str, Any]:
             location, media_url, body.title, mime_type, duration
         )
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"DLNA play failed: {exc}") from exc
+        logger.warning("The TV did not start a video: %s", exc)
+        # The TV's own refusal has a code; anything else is a TV that is not there.
+        refused = isinstance(exc, UpnpActionError)
+        raise HTTPException(
+            502,
+            "It refused the video, and may not play this kind."
+            if refused
+            else "It did not answer. Check that it is on, and on the same network.",
+        ) from exc
 
     # Cache the device so the session can be controlled (play/pause/seek/etc).
     request.app.state.dlna_dmr = dmr

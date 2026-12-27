@@ -125,6 +125,61 @@ export function castVerdict(s: {
   return v as CastVerdict
 }
 
+/** What "Send to TV" says, and what its button does. Every wait has a way out. */
+export interface SendVerdict extends Omit<CastVerdict, 'fix'> {
+  button: { does: 'play' | 'look' | 'again' | 'cancel'; text: string; off?: boolean } | null
+  /** Offered too: the same without AI's frames, which some TVs do not play. */
+  plain?: boolean
+}
+export function sendVerdict(s: {
+  /** The TV picked, while it is there. */
+  tv: string | null
+  /** The one used last, whose answer is still awaited. */
+  last: string | null
+  looking: boolean
+  /** Why no TV could be looked for. */
+  lookFailed: string | null
+  /** How many TVs can be picked. */
+  found: number
+  /** Something to send: a source that works. */
+  source: boolean
+  clash: boolean
+  /** What else plays on that TV. */
+  replaces: string | null
+  /** Seconds since it was sent, until it starts. */
+  sending: number | null
+  /** Why it did not start, or what to try. */
+  failed: string | null
+  /** AI's frames are asked for. */
+  drawn: boolean
+  /** How it would play. */
+  plays: string
+  /** The rate drawn by AI, and × real time it is drawn at. */
+  cost: { rate: number; speed: number } | null
+}): SendVerdict {
+  if (s.sending !== null) {
+    return {
+      kind: 'sending', tone: 'rest', title: 'Waiting for the TV to start',
+      line: s.sending > 15 ? `${s.sending} s so far. Check that the TV is on.` : 'This can take half a minute.', button: { does: 'cancel', text: 'Cancel' },
+    }
+  }
+  if (!s.source) return { kind: 'nothing', tone: 'warn', title: 'Nothing to play yet', line: 'No source of this video works so far.', button: { does: 'play', text: 'Play', off: true } }
+  if (s.failed) return { kind: 'failed', tone: 'warn', title: 'The TV did not start the video', line: s.failed, button: { does: 'again', text: 'Try again', off: !s.tv }, plain: s.drawn && !!s.tv }
+  if (!s.tv) {
+    const look = { does: 'look' as const, text: 'Look again' }
+    if (s.looking) return { kind: 'looking', tone: 'rest', title: 'Looking for TVs', line: 'This takes about 4 s.', button: { does: 'play', text: s.last ? `Play on ${s.last}` : 'Play', off: true } }
+    if (s.lookFailed) return { kind: 'look-failed', tone: 'warn', title: 'Could not look for TVs', line: s.lookFailed, button: look }
+    if (!s.found) return { kind: 'none', tone: 'warn', title: 'No TV found', line: 'It must be on, and on the same network.', button: look }
+    return { kind: 'pick', tone: 'rest', title: 'Pick a TV', line: s.last ? `${s.last} did not answer.` : `${s.found === 1 ? 'One is' : `${s.found} are`} there.`, button: { does: 'play', text: 'Play', off: true } }
+  }
+  if (s.clash) return { kind: 'clash', tone: 'warn', title: 'This graphics card can’t do both', line: '', button: null }
+  const button = { does: 'play' as const, text: `Play on ${s.tv}` }
+  if (s.replaces) return { kind: 'replaces', tone: 'rest', title: `Replaces ${s.replaces} on this TV`, line: s.plays, button }
+  const { cost } = s
+  if (cost && cost.speed < 1) return { kind: 'slow', tone: 'warn', title: 'Ready to play', line: `${cost.rate} fps is drawn at ${cost.speed.toFixed(1)}×, slower than it plays`, button }
+  return { kind: 'ready', tone: 'ok', title: 'Ready to play', line: cost ? `${cost.rate} fps is drawn ${cost.speed.toFixed(1)}× faster than it plays` : s.plays, button }
+}
+
 let place: number | null = null
 /** The TV plays from the start, not from *at* seconds in as asked. */
 export function sayLostPlace(at: number | null): void { place = at; listeners.forEach(l => l()) }
