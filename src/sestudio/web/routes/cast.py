@@ -524,6 +524,7 @@ class PlayheadRequest(BaseModel):
     #: The playlist playing: one of the server's re-encodings.
     url: str
     position: float = Field(ge=0)
+    paused: bool = False
 
 
 @router.post("/media/playhead")
@@ -533,15 +534,17 @@ async def media_playhead(body: PlayheadRequest, request: Request) -> dict[str, A
     rather than after what it buffered at the source's rate. ``ready`` —
     seconds drawn past the segment playing, one after another: how far it can
     read ahead and be sent AI frames throughout. ``shown`` — the segment playing
-    was sent drawn: AI frames are on screen."""
+    was sent drawn: AI frames are on screen. ``remade`` — paused, the segment
+    playing is ready too, that was sent without: fetch it again as well."""
     media = _media_of(request, body.url)
     if not media:
         return {"swap": False, "ready": 0.0, "shown": False}
     if live := live_hls.shown(media):
         # Its playlist only lists what there was time to draw: read all of it.
         return {"swap": False, "ready": 30.0, "shown": live[1]}
-    swap, ready, shown = hls_builds.playhead(media, body.position)
-    return {"swap": swap, "ready": ready, "shown": shown}
+    swap, ready, shown = hls_builds.playhead(media, body.position, body.paused)
+    remade = body.paused and hls_builds.remade(media, body.position)
+    return {"swap": swap, "ready": ready, "shown": shown, "remade": remade}
 
 
 async def _is_live(request: Request, token: str) -> bool:

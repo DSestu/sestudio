@@ -71,6 +71,10 @@ why it failed, and the card is free again 5 minutes after the last use.
   untouched, so it works with any quality and with AI frames.
 - A segment whose sound isn't ready plays with the original audio, and is fetched again once
   it is. **The video never waits for the dub.**
+- It is made two minutes ahead of what plays, no more.
+- A pause of over a second is time to spare: once the 12 s that follow are ready, the segment
+  it stopped in is made too, and all three are swapped in from memory. Playing on before that
+  drops it. AI frames do the same. Browser only: a TV keeps what it was sent.
 - While the dub is behind, its lines show as AI subtitles, if they are ready.
 - Subtitles the video already has are used as the lines, in the dub's language first. Those
   that are only signs, songs or forced are not.
