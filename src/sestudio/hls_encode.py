@@ -7,6 +7,7 @@ import contextlib
 import functools
 import hashlib
 import io
+import math
 import os
 import re
 import subprocess
@@ -335,9 +336,7 @@ def hls_segment(
 
     key = hashlib.sha1(
         f"{private.cache_key(relative)}|{int(stat.st_mtime)}|{stat.st_size}"
-        f"|s{index}|a{audio}|{HLS_SEGMENT_SECONDS}"
-        # Only on a lighter rung or another frame rate, so the source's segments
-        # cached before there were either keep their names.
+        f"|s{index}|a{audio}|{HLS_SEGMENT_SECONDS}|even"
         f"{f'|r{rung}' if rung else ''}{f'|f{fps}' if fps else ''}"
         f"{'|sdr' if tracks.video_hdr else ''}".encode()
     ).hexdigest()
@@ -357,6 +356,52 @@ def hls_segment(
         tracks.video_fps,
         hdr=tracks.video_hdr,
     )
+
+
+@functools.cache
+def _drops_packets() -> bool:
+    """Whether this ffmpeg can drop packets by number (5.0 on), for `_even_sound`."""
+    try:
+        said = subprocess.run(
+            [ffmpeg_binary(), "-hide_banner", "-h", "bsf=noise"],
+            capture_output=True, timeout=15, check=False,
+        ).stdout  # fmt: skip
+    except (RuntimeError, OSError, subprocess.SubprocessError):
+        return False
+    return b"-drop " in said
+
+
+#: An AAC frame's samples, and the rate every segment's sound is sent at.
+_AAC_FRAME = 1024
+_SOUND_RATE = 48000
+
+
+def _even_sound(start: float, seconds: float, into: float) -> list[str]:
+    """ffmpeg flags giving the segment at *start* only the AAC frames that are
+    its own, so that segments encoded apart follow each other to the sample.
+    *into*: how far into what is read the segment starts.
+
+    An encoder opens on a frame of silence, and 6 s is no whole number of frames:
+    each segment had 37 ms too much sound, and a player that joins them end to
+    end plays it later and later. So the frames of the whole film are counted
+    from zero, and a segment holds those that start in it. Two more are encoded
+    past its end, as a frame is only whole with the next, then dropped.
+    """
+
+    def frame_at(t: float) -> int:
+        return math.ceil(round(t * _SOUND_RATE) / _AAC_FRAME)
+
+    first, count = frame_at(start), frame_at(start + seconds) - frame_at(start)
+    begin = round(into * _SOUND_RATE) + first * _AAC_FRAME - round(start * _SOUND_RATE)
+    end = begin + (count + 2) * _AAC_FRAME
+    return [
+        "-af",
+        f"aresample={_SOUND_RATE},atrim=start_pts={begin}:end_pts={end}",
+        "-bsf:a",
+        # Dropped where not zero: packet 0, and those past *count*. No commas,
+        # which would end the filter.
+        f"noise=drop=not(n)+floor(n/{count + 1})",
+    ]
 
 
 def _encode_segment(
@@ -413,13 +458,14 @@ def _encode_segment(
     # on an HLS stream whose clock starts past zero (1.4 s is usual), `-ss 0`
     # shifts that segment's video two seconds late and its audio a second early.
     seek = ["-ss", f"{start:.3f}"] if start else []
-    trim: list[str] = []
+    skip = 0.0  # how far into what is read the segment starts
     if into is not None:
-        seek, trim = [], ["-ss", f"{into:.3f}"]
+        seek, skip = [], into
     elif start and lead:
         before = max(0.0, start - lead)
         seek = ["-ss", f"{before:.3f}"] if before else []
-        trim = ["-ss", f"{start - before:.3f}"]
+        skip = start - before
+    trim = ["-ss", f"{skip:.3f}"] if skip else []
     head = [binary, "-nostdin", "-hide_banner", "-loglevel", "error"]
     tmp = out.with_name(f"{key}.{os.getpid()}.{threading.get_ident()}.tmp.ts")
     tail = [
@@ -456,7 +502,11 @@ def _encode_segment(
         "-y",
         str(tmp),
     ]
-    filters = [f"scale=-2:{rung}"] if rung else []
+    even = _even_sound(start, seconds, skip) if _drops_packets() else []
+    # Its sound may end a little past its picture, which then ends by itself.
+    filters = [f"trim=end={skip + seconds:.3f}"] if even else []
+    if rung:
+        filters.append(f"scale=-2:{rung}")
     if dropped:
         filters.append(f"fps={fps}")
     if hdr:
@@ -474,10 +524,11 @@ def _encode_segment(
                     source,
                     *trim,
                     "-t",
-                    f"{seconds:.3f}",
+                    f"{seconds + (0.1 if even else 0):.3f}",
                     *maps,
                     "-sn",
                     *(["-vf", ",".join(filters)] if filters else []),
+                    *even,
                     *tail,
                 ],
                 # A segment is a second of work; a minute means something is
@@ -613,11 +664,12 @@ def _draw_segment(
     as one: *previous*, the segment before, says where one held into this
     segment started, and *following* where the last one ends.
 
-    A live stream's keeps the source's clock instead of a place on a film's:
-    *at* is the time of its first picture there, and its sound's stays.
+    *at* is the time of its first picture, where that is not its place on a
+    film: a live stream's keeps the source's clock. Its sound stays at its own.
     """
     from sestudio import interpolate
 
+    at = index * HLS_SEGMENT_SECONDS if at is None else at
     out = _hls_dir() / f"{raw.stem}-f{fps}{f'-h{hold}' if hold else ''}.ts"
     if out.is_file() and out.stat().st_size > 0:
         out.touch()
@@ -657,7 +709,9 @@ def _draw_segment(
     ]
     encode = [
         *head,
-        *([] if at is None else ["-copyts", "-itsoffset", f"{at:.6f}"]),
+        "-copyts",
+        "-itsoffset",
+        f"{at:.6f}",
         "-f",
         "rawvideo",
         "-pix_fmt",
@@ -665,7 +719,7 @@ def _draw_segment(
         "-s",
         f"{width}x{height}",
         # -r would number the frames from zero, dropping the offset above.
-        "-r" if at is None else "-framerate",
+        "-framerate",
         str(fps),
         "-i",
         "pipe:0",
@@ -675,7 +729,6 @@ def _draw_segment(
         "0:v",
         "-map",
         "1:a?",
-        *(["-t", f"{seconds:.3f}"] if at is None else []),
         "-sn",
         # RGB back to the BT.709 YUV an HD picture is tagged as.
         "-vf",
@@ -692,11 +745,6 @@ def _draw_segment(
         "0",
         "-c:a",
         "copy",
-        *(
-            ["-output_ts_offset", f"{index * HLS_SEGMENT_SECONDS:.3f}"]
-            if at is None
-            else []
-        ),
         "-muxdelay",
         "0",
         "-muxpreload",
@@ -778,7 +826,7 @@ def stream_segment(
     # shortcut: keyed on the URL, which for a host that signs its links changes
     # each time the episode is resolved; key on the embed if re-watches matter.
     key = hashlib.sha1(
-        f"{url}|s{index}|{HLS_SEGMENT_SECONDS}|r{rung}|f{fps}"
+        f"{url}|s{index}|{HLS_SEGMENT_SECONDS}|even|r{rung}|f{fps}"
         f"{'|sdr' if probe.hdr else ''}".encode()
     ).hexdigest()
     maps = ["-map", f"0:v:{probe.video}", "-map", f"0:a:{probe.audio}?"]

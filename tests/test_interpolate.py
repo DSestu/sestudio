@@ -154,6 +154,7 @@ def test_a_higher_rate_segment_is_drawn_from_the_source_rate_s_on_disk(
     monkeypatch.setattr(downloaded, "duration_of", lambda _f: 600.0)
     monkeypatch.setattr(hls_encode, "_hls_dir", lambda: tmp_path / "hls")
     monkeypatch.setattr(hls_encode, "ffmpeg_binary", lambda: "ffmpeg")
+    monkeypatch.setattr(hls_encode, "_drops_packets", lambda: False)
     monkeypatch.setattr(hls_encode, "h264_encoder", lambda: "libx264")
     monkeypatch.setattr(interpolate, "status", lambda: {"gpu": True})
     monkeypatch.setattr(hls_encode, "load_config", lambda: AppConfig(ai_max_hold=0))
@@ -192,12 +193,14 @@ def test_a_higher_rate_segment_is_drawn_from_the_source_rate_s_on_disk(
     # Two frames past the end, so the last ones have a right-hand side.
     assert decode[decode.index("-t") + 1] == f"{6 + 2 / 24:.3f}"
     assert seen["count"] == 360
-    assert encode[encode.index("-r") + 1] == "60"
+    assert encode[encode.index("-framerate") + 1] == "60"
     # Their shape put back: raw frames carry none, and the picture would widen.
     assert encode[encode.index("-vf") + 1].endswith(",setsar=159/160")
     # The audio already made, copied.
     assert encode[encode.index("-c:a") + 1] == "copy"
-    assert encode[encode.index("-output_ts_offset") + 1] == "12.000"
+    # At its place in the film, where that audio already is.
+    assert "-copyts" in encode
+    assert encode[encode.index("-itsoffset") + 1] == "12.000000"
     # Priced up for the extra frames: 2500k at sqrt(60/24).
     assert encode[encode.index("-maxrate") + 1] == "3952k"
 
@@ -216,6 +219,7 @@ def test_with_a_hold_the_segment_before_says_where_a_drawing_started(
     monkeypatch.setattr(downloaded, "duration_of", lambda _f: 600.0)
     monkeypatch.setattr(hls_encode, "_hls_dir", lambda: tmp_path / "hls")
     monkeypatch.setattr(hls_encode, "ffmpeg_binary", lambda: "ffmpeg")
+    monkeypatch.setattr(hls_encode, "_drops_packets", lambda: False)
     monkeypatch.setattr(hls_encode, "h264_encoder", lambda: "libx264")
     monkeypatch.setattr(hls_encode, "_sar_of", lambda _segment: None)
     monkeypatch.setattr(interpolate, "status", lambda: {"gpu": True})
@@ -267,6 +271,7 @@ def test_without_a_gpu_the_source_rate_is_sent(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(downloaded, "duration_of", lambda _f: 600.0)
     monkeypatch.setattr(hls_encode, "_hls_dir", lambda: tmp_path / "hls")
     monkeypatch.setattr(hls_encode, "ffmpeg_binary", lambda: "ffmpeg")
+    monkeypatch.setattr(hls_encode, "_drops_packets", lambda: False)
     monkeypatch.setattr(hls_encode, "h264_encoder", lambda: "libx264")
     monkeypatch.setattr(interpolate, "status", lambda: {"gpu": False})
     monkeypatch.setattr(
@@ -296,6 +301,7 @@ def test_a_lower_rate_only_drops_frames(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(downloaded, "duration_of", lambda _f: 600.0)
     monkeypatch.setattr(hls_encode, "_hls_dir", lambda: tmp_path / "hls")
     monkeypatch.setattr(hls_encode, "ffmpeg_binary", lambda: "ffmpeg")
+    monkeypatch.setattr(hls_encode, "_drops_packets", lambda: False)
     monkeypatch.setattr(hls_encode, "h264_encoder", lambda: "libx264")
     monkeypatch.setattr(
         interpolate, "run_pipeline", lambda *a, **k: pytest.fail("drew frames")
