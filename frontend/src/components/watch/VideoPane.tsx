@@ -333,7 +333,8 @@ export default function VideoPane({
       setBrowserAiShown(shown)
       if (!p.state.seeking && Math.abs(p.currentTime - at) < 3) {
         setLight(was => {
-          const on = shown && (was.on || !p.state.waiting)
+          // Not while a pause's piece is fetched again: the old one is still on screen.
+          const on = shown && (was.on || (!p.state.waiting && !remaking.current))
           const next = { on, jumped: !on && was.jumped, behind: on && ready < BEHIND_S && p.duration - at > 2 * BEHIND_S }
           return next.on === was.on && next.jumped === was.jumped && next.behind === was.behind ? was : next
         })
@@ -816,7 +817,11 @@ export default function VideoPane({
             if (ai) tellNow.current.voices?.()
           }}
           onPause={() => { setPaused(true); pausedAt.current = performance.now() }}
-          onSeeking={() => setLight(was => (was.on ? { on: false, jumped: true, behind: false } : was))}
+          onSeeking={to => {
+            // `replaceHere` seeks to where it is paused: no jump.
+            if (playerRef.current?.paused && Math.abs(to - (remade.current?.at ?? Infinity)) < 0.1) return
+            setLight(was => (was.on ? { on: false, jumped: true, behind: false } : was))
+          }}
           onTimeUpdate={handleTimeUpdate}
           onVolumeChange={() => {
             const p = playerRef.current
