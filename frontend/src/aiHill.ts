@@ -45,3 +45,12 @@ export function aiStartsIn(pieces: AiPiece[], position: number, client: number):
   const next = pieces.find(p => p.end > position && (p.sent ? p.start < position + client : p.start >= position + client))
   return next ? Math.max(0, next.start - position) : null
 }
+
+/** What a row of the timeline says at its end, and in words: the seconds of it
+ *  in the browser, of those AI made. *held* left out: nothing of it is loaded. */
+export function secondsOf(how: string, made?: number | null, held?: number | null): { text: string; words: string } {
+  const n = (s?: number | null) => (s == null ? '–' : String(Math.round(s)))
+  return held === undefined
+    ? { text: `${n(made)} s`, words: `${n(made)} s ${how}` }
+    : { text: `${n(held)}/${n(made)} s`, words: `${n(held)} s loaded, ${n(made)} s ${how}` }
+}

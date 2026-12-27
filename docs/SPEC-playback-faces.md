@@ -24,10 +24,11 @@ the verdict and the buffer. They become part of the panel.
 With AI voices, subtitles or balance on offer, top to bottom:
 
 1. **Verdict.** Also of the voices, see below.
-2. **Buffer**, of both, on the same 30 s: the hill of frames, under it a pill
-   for each phrase, and under that a dash for its subtitle. Under the axis, the
-   seconds of the video, of the frames (loaded, drawn) and of the voices
-   (loaded, made), always two lines tall.
+2. **Buffer**, of both, on the same 30 s, one 18 px row each: "Frames" with the
+   hill, "Voices" with a pill for each phrase and under it a dash for its
+   subtitle. Each row ends with its seconds, loaded of those made: "16/67 s".
+   (Picked 2026-12-27, "One row each": the first one, 142 px tall with an axis
+   and a legend, was too large on phone.)
 3. **Two faces**, tabs that say what is picked. Picture is shown first. They
    share one space as tall as the taller, so the panel keeps its height.
    - **Picture** is the panel as it was: quality, frame rates, held drawings,
@@ -43,7 +44,7 @@ the tracks of a file with several come above the metrics.
   made, filled once in the browser. Where the server can't say when people
   speak (balance alone, an older server), one pill from where it starts to how
   far it is ready.
-- With nothing asked of AI, nobody listened yet: "Original voices".
+- With nothing asked of AI, nobody listened yet: an empty line and "Original".
 - The video's own choices are segments while there are two at most with short
   names, else one select.
 - Subtitles as spoken carry the name of the language once it is heard.

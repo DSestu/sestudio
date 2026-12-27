@@ -57,9 +57,11 @@ remembered.
 ### What it holds, top to bottom
 
 1. **Verdict.** One headline, one line under it, at most one button.
-2. **Frame buffer.** `AiHill`, 52 px tall, with a Now / 10 / 20 / 30 s axis and
-   a key: Video, AI loaded (in the browser), AI drawn (on the server), each in
-   seconds. With no AI frames: the flat bar and "Original frames only".
+2. **Frame buffer.** One 18 px row: "Frames", `AiHill` 10 px tall over the next
+   30 s, and at its end the seconds loaded (in the browser) of those drawn (on
+   the server), as "16/22 s". Faint lines mark 10 s and 20 s; a white one, now.
+   The grey line under the hill is the video. With no AI frames: the grey line
+   alone and "Original".
 3. **Quality.** One segment per choice: Auto, then heights from low to high.
    The last is "Source", untouched, with its height under the word. Past seven choices
    it takes two rows.
