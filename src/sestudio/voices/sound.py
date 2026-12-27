@@ -372,11 +372,13 @@ class Take:
 
     def speech(self, t: float, ask: Ask) -> list[dict[str, Any]]:
         """When people speak around *t*: whether each phrase has the sound and the
-        subtitle asked for, and whether the player was sent it without."""
+        subtitle asked for, and whether the player was sent it without. Such a
+        phrase has its *text* in the dub's language, to be read meanwhile."""
         sounds = replace(ask, subs="")
         whole = ask.sounds and all(self.whole(w) for w in _sounds(ask))
         done = self.made(sounds)
         missed = MISSED.get(self.media.key, set()) if not self.media.live else set()
+        read = "" if ask.subs else ask.voice
         with self.lock:
             return [
                 {
@@ -384,7 +386,10 @@ class Take:
                     "b": round(x["b"], 1),
                     "dub": bool(ask.sounds and (whole or done(s))),
                     "sub": bool(ask.subs and x.get(ask.subs)),
-                    "late": int(x["a"] // hls_encode.HLS_SEGMENT_SECONDS) in missed,
+                    "late": (
+                        late := x["a"] // hls_encode.HLS_SEGMENT_SECONDS in missed
+                    ),
+                    **({"text": x[read]} if late and x.get(read) else {}),
                 }
                 for s in self.spans
                 for x in s.lines
@@ -953,13 +958,14 @@ def segment(
     """Segment *index*, *plain* as it is, with the sound asked for; *plain* itself
     while that is not ready: a player never waits on the GPU.
 
-    With a dub late, its lines are shown in the picture, if those are ready.
+    With a dub late, a screen that only plays what it is sent has its lines in the
+    picture, if those are ready; a player shows them itself (see :meth:`Take.speech`).
     *clock*: the timestamp *start* has in *plain*, where they differ."""
     clock = start if clock is None else clock
     missed = MISSED.setdefault(found.media.key, set())
     sound = found.window(start, seconds, ask) if ask.sounds else None
     late = ask.sounds and sound is None
-    burn = ask.subs if ask.burn else ask.voice if late and not ask.subs else ""
+    burn = (ask.subs or (ask.voice if late else "")) if ask.burn else ""
     if ask.burn and ask.subs and found.reaches(start, lambda s: s.has(ask)) < min(
         start + seconds, found.media.duration
     ) - 0.05:  # fmt: skip

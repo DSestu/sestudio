@@ -439,7 +439,13 @@ def picture(path: Path) -> np.ndarray:
 
 def test_a_late_dub_shows_its_lines_over_the_original_voices(take, plain):
     finish(take, Ask(subs="fr"))  # the lines, no voices: one from 9 to 11 s
-    out = sound.segment(take, Ask("fr"), plain, 1, 6.0, 6.0)
+    # A player is told them, and shows them as it does any subtitles.
+    assert sound.segment(take, Ask("fr"), plain, 1, 6.0, 6.0) == plain
+    late = [x for x in sound.state(take, Ask("fr"), 6.0)["speech"] if x["late"]]
+    assert late and all(x["text"].endswith("(fr)") for x in late)
+    assert not any("text" in x for x in take.speech(6.0, Ask("fr", subs="en")))
+    # A screen that only plays what it is sent has them in the picture.
+    out = sound.segment(take, Ask("fr", burn=True), plain, 1, 6.0, 6.0)
     assert out != plain
     assert picture(plain).max() < 40 < 150 < picture(out).max()
     assert tone(decoded(out)) == pytest.approx(1000, abs=2)

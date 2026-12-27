@@ -809,11 +809,12 @@ export interface VoicesState {
   read?: Span[]
   /** When people speak, from just before the position to half a minute after:
    *  whether the sound and the subtitle asked for are made, and whether the
-   *  player was sent it without. Missing from an older server. */
+   *  player was sent it without, with its *text* then, when only the voices were
+   *  asked for. Missing from an older server. */
   speech?: Phrase[]
 }
 
-export interface Phrase { a: number; b: number; dub: boolean; sub: boolean; late: boolean }
+export interface Phrase { a: number; b: number; dub: boolean; sub: boolean; late: boolean; text?: string }
 
 /** From when to when, in seconds. */
 export type Span = [number, number]
