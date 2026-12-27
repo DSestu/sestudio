@@ -27,6 +27,23 @@ export function piecesSent(mode: PlayMode | null, position: number, ahead: numbe
   return mode === 'ai' && ahead ? [{ start: position, end: position + ahead, sent: true, drawing: null }] : []
 }
 
+/** Which of a video's ten frames lies nearest *position* (`frame_moments` on the server). */
+export function nearestFrame(position: number, duration: number): number {
+  return duration > 0 ? Math.max(0, Math.min(9, Math.round((position / duration - 0.05) * 9 / 0.85))) : 0
+}
+
+/** A picture for the TV on the page: a whole one, or the frame *at* (0 to 9) of ten side by side. */
+export interface TvImage { src: string; at: number | null }
+/** What is on the TV drawn on the page, first that exists. Of a private video
+ *  nobody may see here, nothing but that it is one. */
+export function pictureOf({ locked, frame, still, poster }: {
+  locked: boolean; frame?: TvImage | null; still?: string; poster?: string
+}): TvImage | 'lock' | null {
+  if (locked) return 'lock'
+  const src = still || poster
+  return frame ?? (src ? { src, at: null } : null)
+}
+
 /** *send* at most once every *ms*, and always the last value. */
 export function paced<T>(send: (value: T) => void, ms: number): (value: T) => void {
   let last = -Infinity

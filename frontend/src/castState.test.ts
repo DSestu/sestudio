@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { castNotice, follow, paced, piecesSent, reachOf, sayOfCast } from './castState'
+import { castNotice, follow, nearestFrame, paced, pictureOf, piecesSent, reachOf, sayOfCast } from './castState'
 
 afterEach(() => { vi.useRealTimers() })
 
@@ -22,6 +22,20 @@ it('a DLNA TV has one piece of AI frames, up to the last sent, and none without 
   expect(piecesSent('ai', 100, 18)).toEqual([{ start: 100, end: 118, sent: true, drawing: null }])
   expect(piecesSent('reencoded', 100, 18)).toEqual([])
   expect(piecesSent('ai', 100, null)).toEqual([])
+})
+
+it('the picture is the nearest of the ten frames, which lie at 5 to 90 % of the video', () => {
+  expect([0, 5, 9, 11, 50, 89, 100].map(at => nearestFrame(at, 100))).toEqual([0, 0, 0, 1, 5, 9, 9])
+  expect(nearestFrame(30, 0)).toBe(0)
+})
+
+it('a frame comes before the still, the still before the poster, and a private video shows none', () => {
+  const frame = { src: 'blob:1', at: 3 }
+  expect(pictureOf({ locked: false, frame, still: 's', poster: 'p' })).toBe(frame)
+  expect(pictureOf({ locked: false, still: 's', poster: 'p' })).toEqual({ src: 's', at: null })
+  expect(pictureOf({ locked: false, still: '', poster: 'p' })).toEqual({ src: 'p', at: null })
+  expect(pictureOf({ locked: false })).toBeNull()
+  expect(pictureOf({ locked: true, frame, still: 's' })).toBe('lock')
 })
 
 it('a drag of a second sends six values at most, the last among them', () => {

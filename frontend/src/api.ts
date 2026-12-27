@@ -959,7 +959,11 @@ export interface MediaMetrics {
   /** Seconds ready past the position given, at the source's rate; null when
    *  it cannot be told. For a DLNA TV, what it has been sent past it. */
   ahead: number | null
-  /** The same, drawn by AI. */
+  /** Of those, sent to the player: what a Chromecast holds, which it does not
+   *  say itself. Null for a live stream or a DLNA TV; missing from an older
+   *  server in front of this one. */
+  sent?: number | null
+  /** The same as `ahead`, drawn by AI. */
   ai_ahead: number | null
   /** Seconds of the player's buffer that were sent drawn by AI. */
   client_ai: number | null

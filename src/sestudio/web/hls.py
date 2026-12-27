@@ -214,6 +214,9 @@ RAW = Builds(3, "hls")
 #: each one after the player has gone past it, and none is ever shown.
 DRAWN = Builds(1, "hls-ai")
 
+#: The segment of each media its player asked for last.
+ASKED: dict[str, int] = {}
+
 #: Seconds a segment that could not be built is not tried again.
 RETRY_AFTER = 10.0
 
@@ -330,6 +333,16 @@ def to_draw(
             have.add(k)
             free += each
     return order
+
+
+def sent_ahead(media: str, position: float) -> float:
+    """Seconds past *position* the player was sent from here: it asks for one
+    segment after another, so all up to the last it asked for."""
+    index = ASKED.get(media)
+    if index is None:
+        return 0.0
+    ready = any(index in b.built.get(media, ((), {}))[1] for b in (RAW, DRAWN))
+    return max(0.0, (index + ready) * hls_encode.HLS_SEGMENT_SECONDS - position)
 
 
 def ai_pieces(media: str, position: float) -> list[dict[str, Any]]:
@@ -450,6 +463,7 @@ async def serve_segment(
     so playback does not flick between the two each segment when the GPU barely
     keeps up. One that does not draws only what lands in time (see ``to_draw``).
     """
+    ASKED[media] = index
     last = min(count - 1, index + READ_AHEAD)
     # With the sources of what is drawn further ahead.
     RAW.keep(media, index - 1, max([last, *(j + 1 for j in DRAWN.going(media))]))

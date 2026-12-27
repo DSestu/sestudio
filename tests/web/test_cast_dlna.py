@@ -623,6 +623,8 @@ def test_media_metrics_report_load_and_what_is_ready_ahead(client, monkeypatch):
     built = ((0, 0, 60), {1: seg, 2: seg, 4: seg}, set())
     monkeypatch.setitem(hls.RAW.built, "Film.avi", built)
     monkeypatch.setitem(hls.DRAWN.built, "Film.avi", ((0, 0, 60), {1: seg}, {1}))
+    # Its player asked for 2 last, which is ready: sent up to 18 s.
+    monkeypatch.setitem(hls.ASKED, "Film.avi", 2)
     body = client.get(
         "/api/media/metrics",
         params={
@@ -634,6 +636,10 @@ def test_media_metrics_report_load_and_what_is_ready_ahead(client, monkeypatch):
     assert body["gpu"] == {"load": 87.0, "used": 2048 * 2**20, "total": 24576 * 2**20}
     assert 0 <= body["cpu"] <= 100 and body["memory"]["total"] > 0
     assert body["ahead"] == 11.0
+    assert body["sent"] == 11.0
+    assert hls.sent_ahead("Film.avi", 20) == 0.0
+    monkeypatch.setitem(hls.ASKED, "Film.avi", 3)  # still being made
+    assert hls.sent_ahead("Film.avi", 7) == 11.0
     assert body["ai_ahead"] == 5.0
     assert body["client_ai"] == 5.0
     piece = {"start": 6.0, "end": 12.0, "sent": True, "drawing": None}

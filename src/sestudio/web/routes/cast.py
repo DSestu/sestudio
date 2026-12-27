@@ -397,7 +397,9 @@ async def media_metrics(
 ) -> dict[str, Any]:
     """The machine's load, and how many seconds past *position* the server has
     ready of the media at *url*: ``ahead`` at the source's rate, one segment
-    after another; ``ai_ahead`` drawn by AI, wherever they fall. Of the *buffered* seconds the player holds past *position*,
+    after another; ``sent``, those the player asked for, which a Chromecast
+    does not say itself; ``ai_ahead`` drawn by AI, wherever they fall. Of the
+    *buffered* seconds the player holds past *position*,
     ``client_ai`` were sent drawn; ``ai_pieces``: which segments those are
     (see ``hls.ai_pieces``). ``working``: whether it is making any of it
     now; if not, having none ready is not it being slow. Without *url*, of the DLNA TV: ``ahead`` is
@@ -406,6 +408,7 @@ async def media_metrics(
     that is not one of the server's re-encodings."""
     load = await asyncio.to_thread(metrics.system)
     none = {
+        "sent": None,
         "ai_ahead": None,
         "client_ai": None,
         "ai_pieces": None,
@@ -424,6 +427,7 @@ async def media_metrics(
     return {
         **load,
         "ahead": raw.ahead(media, position),
+        "sent": hls_builds.sent_ahead(media, position),
         "ai_ahead": drawn.beyond(media, position),
         "client_ai": drawn.sent_within(media, position, position + buffered),
         "ai_pieces": hls_builds.ai_pieces(media, position),
