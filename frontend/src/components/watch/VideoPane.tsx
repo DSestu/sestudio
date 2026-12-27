@@ -387,7 +387,9 @@ export default function VideoPane({
         }
       }
       // Nothing asked, or nothing that can be: once is enough to know what may be.
-      if (ai && (!state || 'until' in state || state.setup)) timer = window.setTimeout(() => { void tell() }, 2000)
+      // Each second until the voices are on: they show from the next segment.
+      const late = voicing && state && 'until' in state && state.starts !== 0
+      if (ai && (!state || 'until' in state || state.setup)) timer = window.setTimeout(() => { void tell() }, late ? 1000 : 2000)
     }
     void tell()
     return () => {

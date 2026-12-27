@@ -221,7 +221,7 @@ def test_a_line_goes_on_from_the_actor_until_it_is_clear(monkeypatch):
             self.language, self.how, self.rate = "fr", "", 16000
             self.clear, self.asked = clear, []
 
-        def say(self, text, sample, before=None):
+        def say(self, text, sample, before=None, room=0.0):
             self.asked.append((len(sample), before and before[2]))
             return np.full(16000, len(self.asked) / 10, np.float32)
 
@@ -234,9 +234,10 @@ def test_a_line_goes_on_from_the_actor_until_it_is_clear(monkeypatch):
 
     def ways(clear, tries=1, **original):
         who = Speaker(clear)
-        assert who.line("un deux trois quatre", sample, 2.0, tries, first, **original)[
-            500
-        ] == pytest.approx(min(clear, len(who.asked)) / 10)
+        made = who.line(
+            "un deux trois quatre", sample, 2.0, tries, lambda: first, **original
+        )
+        assert made[500] == pytest.approx(min(clear, len(who.asked)) / 10)
         return who.asked
 
     calm = worker.FIRST_LINE["fr"]

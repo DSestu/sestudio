@@ -29,13 +29,17 @@ def _write(work, at, what, y):
 
 
 def span(media, work, src, at, pre=0.0, last=False, cues=None, cues_in=None,
-         names=None, to=None, text=True, sung=False, into=None):  # fmt: skip
+         names=None, to=None, text=True, sung=False, into=None, edges=()):  # fmt: skip
     y = _read(src)[int(pre * SR) :] // 2
     # A real one ends at a silence: here a second short, unless it is the last.
     n = len(y) if last else len(y) - SR
     end = at + n / SR
-    _write(work, at, "voices", y[:n])
-    _write(work, at, "background", y[:n])
+    # Parted there, and not at the next line as a real one is.
+    cuts = [e for e in edges if e < end - 2]
+    for a, b in zip([at, *cuts], [*cuts, end]):
+        i, j = round((a - at) * SR), round((b - at) * SR)
+        _write(work, a, "voices", y[i:j])
+        _write(work, a, "background", y[i:j])
     if cues is not None:
         said = [(a, b, t) for a, b, t in cues if a >= at and b <= end]
     else:
@@ -52,7 +56,7 @@ def span(media, work, src, at, pre=0.0, last=False, cues=None, cues_in=None,
         }
         for a, b, t in said
     ]
-    return {"to": end, "language": cues_in or "Japanese", "lines": lines}
+    return {"to": end, "cuts": cuts, "language": cues_in or "Japanese", "lines": lines}
 
 
 def say(media, work, at, lines, to, tries=1, how="", cued=False):
@@ -71,6 +75,8 @@ def main():
     for raw in sys.stdin:
         ask = json.loads(raw)
         op = ask.pop("op")
+        if op == "stop":  # has no answer; too late here, all it says is said
+            continue
         try:
             found = {
                 "span": span,
