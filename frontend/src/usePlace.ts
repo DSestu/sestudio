@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 
 /**
  * Where one is on a page: the wall or the sheet that is open. Kept in the history
@@ -42,4 +42,32 @@ export function usePlace(): { place: Place; open: (next: Place) => void; close: 
   // Each place was opened from the one before it, so leaving it is going back.
   const close = useCallback(() => window.history.back(), [])
   return { place, open, close }
+}
+
+/** How far down each place was left. In memory only: a place can name a private folder. */
+const tops = new Map<string, number>()
+const seenHere = () => (window.history.state as { __seen?: string } | null)?.__seen
+
+/**
+ * Coming Back to a place finds it as far down as it was left. *where* names the place.
+ * The history entry remembers which place it showed, so going to the same place anew
+ * starts at the top. Returns what stops keeping it.
+ */
+export function keepTop(where: string): () => void {
+  if (seenHere() === where) {
+    const top = tops.get(where)
+    if (top !== undefined) window.scrollTo(0, top)
+  } else {
+    window.history.replaceState({ ...window.history.state, __seen: where }, '')
+    tops.set(where, window.scrollY)
+  }
+  // On Back the browser scrolls before this page has gone: that is the next entry's place.
+  const keep = () => { if (seenHere() === where) tops.set(where, window.scrollY) }
+  window.addEventListener('scroll', keep, { passive: true })
+  return () => window.removeEventListener('scroll', keep)
+}
+
+/** keepTop, once the place's content is there to scroll. */
+export function useKeptTop(where: string, ready: boolean) {
+  useLayoutEffect(() => (ready ? keepTop(where) : undefined), [where, ready])
 }
