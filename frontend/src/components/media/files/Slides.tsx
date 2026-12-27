@@ -14,10 +14,12 @@ const toBeat = (now: number) => {
 
 /** Ten frames of a file over its cover, over and over (docs/SPEC-media.md §7,
  *  Slideshow). It starts once they are there, and stays out of the way until then. */
-export default function Slides({ path, cropped }: {
+export default function Slides({ path, cropped, marks = true }: {
   path: string
   /** Shown in a 2:3 poster's place, by its middle. */
   cropped: boolean
+  /** The ten marks at its foot, which say the place. */
+  marks?: boolean
 }) {
   const [url, setUrl] = useState('')
   /** How many frames were shown before this one. */
@@ -59,11 +61,11 @@ export default function Slides({ path, cropped }: {
     <span aria-hidden="true" data-playing="" className="absolute inset-0">
       {step > 0 && <span className="absolute inset-0" style={at(step - 1)} />}
       <span key={step} className="absolute inset-0 animate-frame" style={at(step)} />
-      <span className="absolute inset-x-2 bottom-2 flex gap-[3px]">
+      {marks && <span className="absolute inset-x-2 bottom-2 flex gap-[3px]">
         {Array.from({ length: FRAMES }, (_, i) => (
           <span key={i} className={`h-[3px] flex-1 rounded-full shadow-[0_0_2px_#0008] ${i === step % FRAMES ? 'bg-white' : 'bg-white/40'}`} />
         ))}
-      </span>
+      </span>}
     </span>
   )
 }

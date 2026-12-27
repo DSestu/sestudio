@@ -420,6 +420,27 @@ def enrich(title: str, year: int = 0, is_film: bool = False) -> dict[str, Any] |
     return result
 
 
+def season_stills(tv_id: int, season: int) -> dict[int, str]:
+    """The picture TMDB has of each episode of a season, by episode number; the
+    episodes without one are left out. Empty when it has no such season."""
+    key = tmdb_key()
+    if not key:
+        raise TmdbDisabled("No TMDB API key configured")
+    with _client() as client:
+        resp = client.get(
+            f"{_API}/tv/{tv_id}/season/{season}",
+            params={"api_key": key, "language": _LANG},
+        )
+    if resp.status_code == 404:
+        return {}
+    resp.raise_for_status()
+    return {
+        ep["episode_number"]: f"{_IMG}/w500{ep['still_path']}"
+        for ep in resp.json().get("episodes") or []
+        if ep.get("still_path")
+    }
+
+
 def tv_airing(title: str, seasons: list[int] | None = None) -> dict[str, Any] | None:
     """A series' airing status and next episode, or None without a confident match.
 

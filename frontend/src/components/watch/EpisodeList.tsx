@@ -1,11 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import type { EpisodeDetail } from '../../api'
+import { downloadedThumbUrl, type DownloadedFile, type EpisodeDetail } from '../../api'
 import type { ShowSeason } from '../../useShowSeasons'
 import type { SeasonList } from '../../useSeasonLists'
 import LangSwitcher from '../season/LangSwitcher'
 import { clock } from '../../browsePath'
 import { fmtSize } from '../../downloadedLibrary'
+import { episodeSource, useEpisodeLayout } from '../../episodeLayout'
+import { useSeasonStills } from '../../useSeasonStills'
 import EpisodeMist from './EpisodeMist'
+import EpisodePicture from './EpisodePicture'
+import LayoutPicker from './LayoutPicker'
 import { aiSaved } from './mist'
 import { ShuffleIcon } from './PlaylistRail'
 
@@ -43,6 +47,14 @@ interface Props {
   watchOf: (season: number, episode: number) => { watched: boolean; progress?: number }
   /** The rate of the AI frames saved in an episode's file on disk, 0 for none. */
   aiOf?: (season: number, episode: number) => number
+  /** An episode's file on disk, for its picture. */
+  fileOf: (season: number, ep: EpisodeDetail) => Pick<DownloadedFile, 'path' | 'kind' | 'duration'> | undefined
+  /** The show on TMDB, for the pictures of the episodes online; none for a private title. */
+  tmdbId?: number
+  /** The show's artwork, for the episodes with no picture. */
+  art: string
+  /** The list is out of sight though in place: its pictures stay still. */
+  idle?: boolean
   onSelect: (ep: EpisodeDetail) => void
   onLang: (lang: string) => void
   /** Flip an episode's watched flag. Owned by the parent, which holds the playlist. */
@@ -90,16 +102,22 @@ export default function EpisodeList({
   onSelect, onLang, onToggleWatched, onSelectEpisodeLang,
   seasonLists, onLoadSeason, onPlayOther, watchOf, aiOf = () => 0, headerAction, onHeaderClick,
   nextLabel, onNext, shuffle, nextNumber, onShuffle, autoplay, onAutoplay,
+  fileOf, tmdbId, art, idle = false,
 }: Props) {
+  const layout = useEpisodeLayout()
+  const [open, setOpen] = useState<Set<number>>(() => new Set([season]))
   // The list reads as a queue: it opens on the episode playing, with what comes
   // next below it. Only the list scrolls, never the page around it.
   const scroller = useRef<HTMLDivElement>(null)
+  const underHeader = layout !== 'list' && seasons.length > 1
   useEffect(() => {
     const box = scroller.current
     const row = box?.querySelector('[aria-current="true"]')?.closest('li')
     if (!box || !row) return
-    box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - 8
-  }, [currentNumber, episodes, season])
+    // A picture under its season's sticky header would lose its top.
+    const head = !underHeader ? 0 : row.closest('[data-season]')?.querySelector('button')?.offsetHeight ?? 0
+    box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - 8 - head
+  }, [currentNumber, episodes, season, layout, underHeader])
 
   /** Already on disk in the language being shown. */
   const isDownloaded = (num: number) => (downloadedLangs[num] ?? []).includes(activeLang)
@@ -120,6 +138,31 @@ export default function EpisodeList({
     }))
   const rows = [...episodes, ...foreign].sort((a, b) => a.number - b.number)
 
+  /** An open season's episodes, as far as they are known. */
+  const episodesOf = (n: number): EpisodeDetail[] => {
+    if (n === season) return rows
+    const list = seasonLists[n]
+    return list?.status === 'ok' ? list.episodes : []
+  }
+  const stillOf = useSeasonStills(tmdbId, layout === 'list' ? []
+    : [...open].filter(n => episodesOf(n).some(ep => !fileOf(n, ep))))
+  /** What an episode's picture shows, in the picture layouts. */
+  const pictureOf = (n: number, ep: EpisodeDetail, playable: boolean) => {
+    const file = fileOf(n, ep)
+    return {
+      number: ep.number,
+      title: ep.title,
+      source: episodeSource(file, stillOf(n, ep.number)),
+      art,
+      online: !file && playable,
+      playable,
+      length: ep.duration || file?.duration,
+      ai: aiOf(n, ep.number),
+      idle,
+    }
+  }
+  const ulClass = layout === 'cinema' ? 'space-y-2 p-1' : layout === 'grid' ? 'grid grid-cols-2 gap-x-2 gap-y-2.5 p-1' : 'space-y-0.5'
+
   const episodeItems = rows.map(ep => {
     // A file on disk is a source in its own right: a title opened from the
     // downloaded library has no embeds at all, and every episode of it would
@@ -133,6 +176,128 @@ export default function EpisodeList({
     // Listed, but not playable in the active language — either the site
     // said so, or the probe found it in another language only.
     const missingHere = !playable && available.length > 0
+    const hint = playable
+      ? 'Play this episode'
+      : missingHere
+        ? `Only in ${available.join(', ').toUpperCase()} — use its chip`
+        : 'No source for this episode'
+    // Which versions this episode exists in. A new episode is
+    // often vostfr before it is vf, so the missing ones stay
+    // listed — struck through — rather than silently absent.
+    const chips = langs.length > 1 && available.length > 0 && (
+      <div className="flex gap-1 shrink-0">
+        {langs.map(l => {
+          const has = available.includes(l)
+          const on = has && l === activeLang && current
+          // Downloaded state rides on each version's own badge: a
+          // download is per language, so this is the only place it can
+          // be told accurately. Same discreet yellow tick as the row.
+          const stored = (downloadedLangs[ep.number] ?? []).includes(l)
+          const tick = stored && (
+            <svg className="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={4}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+          )
+          if (!has) {
+            return (
+              <span
+                key={l}
+                className={`badge badge-xs font-mono uppercase gap-0.5 ${
+                  stored
+                    ? 'badge-ghost text-warning/70'
+                    : 'badge-ghost text-base-content/65 line-through'
+                }`}
+                title={stored
+                  ? `Downloaded in ${l.toUpperCase()} — no longer listed`
+                  : `No ${l.toUpperCase()} version`}
+              >
+                {l}
+                {tick}
+              </span>
+            )
+          }
+          return (
+            <button
+              key={l}
+              type="button"
+              onClick={() => onSelectEpisodeLang(ep, l)}
+              aria-pressed={on}
+              title={stored
+                ? `Downloaded in ${l.toUpperCase()} — play it`
+                : `Play in ${l.toUpperCase()}`}
+              className={`badge badge-xs font-mono uppercase cursor-pointer gap-0.5 ${
+                on
+                  ? 'badge-primary'
+                  : stored
+                    ? 'badge-outline text-warning/70 hover:badge-primary'
+                    : 'badge-outline hover:badge-primary'
+              }`}
+            >
+              {l}
+              {tick}
+            </button>
+          )
+        })}
+      </div>
+    )
+    // Visible on touch, hover-revealed only where hover exists.
+    // Skipped for an episode this language lacks: there is no
+    // playable item here to mark.
+    const mark = (
+      <div className={`shrink-0 opacity-100 ${layout !== 'list' && watchedNumbers.has(ep.number) ? '' : '[@media(hover:hover)]:opacity-0'} [@media(hover:hover)]:group-hover:opacity-100 focus-within:opacity-100 transition-opacity ${missingHere ? 'hidden' : ''}`}>
+        <button
+          type="button"
+          onClick={() => onToggleWatched(ep)}
+          aria-pressed={watchedNumbers.has(ep.number)}
+          aria-label={
+            watchedNumbers.has(ep.number)
+              ? `Mark ${ep.title} unwatched`
+              : `Mark ${ep.title} watched`
+          }
+          title={watchedNumbers.has(ep.number) ? 'Watched' : 'Mark watched'}
+          className={`btn btn-ghost btn-square btn-sm relative hit ${
+            watchedNumbers.has(ep.number)
+              ? 'text-success'
+              : 'text-base-content/65 hover:text-success'
+          }`}
+        >
+          {/* Filled circle when watched, outline when not, so the state
+              never rests on colour alone. */}
+          <svg
+            className="w-4 h-4"
+            viewBox="0 0 24 24"
+            fill={watchedNumbers.has(ep.number) ? 'currentColor' : 'none'}
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              stroke={watchedNumbers.has(ep.number) ? 'var(--color-base-100)' : 'currentColor'}
+              d="M8 12.5l2.5 2.5L16 9.5"
+            />
+          </svg>
+        </button>
+      </div>
+    )
+    if (layout !== 'list') {
+      return (
+        <li key={ep.number} className="ep-in">
+          <EpisodePicture
+            {...pictureOf(season, ep, playable)}
+            layout={layout}
+            hint={hint}
+            current={current}
+            queued={queued}
+            progress={pct}
+            chips={chips}
+            mark={mark}
+            onPlay={() => onSelect(ep)}
+          />
+        </li>
+      )
+    }
     return (
       <li key={ep.number} className="ep-in">
         <div
@@ -148,13 +313,7 @@ export default function EpisodeList({
               onClick={() => onSelect(ep)}
               aria-current={current ? 'true' : undefined}
               className={`relative hit w-full min-w-0 text-left ${playable ? 'cursor-pointer' : 'cursor-default opacity-50'}`}
-              title={
-                playable
-                  ? 'Play this episode'
-                  : missingHere
-                    ? `Only in ${(epLangs[ep.number] ?? []).join(', ').toUpperCase()} — use its chip`
-                    : 'No source for this episode'
-              }
+              title={hint}
             >
               <div className="flex items-center gap-2">
                 {!isFilm && (
@@ -193,111 +352,20 @@ export default function EpisodeList({
               )}
             </button>
           </div>
-          {/* Which versions this episode exists in. A new episode is
-              often vostfr before it is vf, so the missing ones stay
-              listed — struck through — rather than silently absent. */}
-          {langs.length > 1 && available.length > 0 && (
-            <div className="flex gap-1 shrink-0">
-              {langs.map(l => {
-                const has = available.includes(l)
-                const on = has && l === activeLang && current
-                // Downloaded state rides on each version's own badge: a
-                // download is per language, so this is the only place it can
-                // be told accurately. Same discreet yellow tick as the row.
-                const stored = (downloadedLangs[ep.number] ?? []).includes(l)
-                const tick = stored && (
-                  <svg className="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={4}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                  </svg>
-                )
-                if (!has) {
-                  return (
-                    <span
-                      key={l}
-                      className={`badge badge-xs font-mono uppercase gap-0.5 ${
-                        stored
-                          ? 'badge-ghost text-warning/70'
-                          : 'badge-ghost text-base-content/65 line-through'
-                      }`}
-                      title={stored
-                        ? `Downloaded in ${l.toUpperCase()} — no longer listed`
-                        : `No ${l.toUpperCase()} version`}
-                    >
-                      {l}
-                      {tick}
-                    </span>
-                  )
-                }
-                return (
-                  <button
-                    key={l}
-                    type="button"
-                    onClick={() => onSelectEpisodeLang(ep, l)}
-                    aria-pressed={on}
-                    title={stored
-                      ? `Downloaded in ${l.toUpperCase()} — play it`
-                      : `Play in ${l.toUpperCase()}`}
-                    className={`badge badge-xs font-mono uppercase cursor-pointer gap-0.5 ${
-                      on
-                        ? 'badge-primary'
-                        : stored
-                          ? 'badge-outline text-warning/70 hover:badge-primary'
-                          : 'badge-outline hover:badge-primary'
-                    }`}
-                  >
-                    {l}
-                    {tick}
-                  </button>
-                )
-              })}
-            </div>
-          )}
-          {/* Visible on touch, hover-revealed only where hover exists.
-              Skipped for an episode this language lacks: there is no
-              playable item here to mark. */}
-          <div className={`shrink-0 opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-within:opacity-100 transition-opacity ${missingHere ? 'hidden' : ''}`}>
-            <button
-              type="button"
-              onClick={() => onToggleWatched(ep)}
-              aria-pressed={watchedNumbers.has(ep.number)}
-              aria-label={
-                watchedNumbers.has(ep.number)
-                  ? `Mark ${ep.title} unwatched`
-                  : `Mark ${ep.title} watched`
-              }
-              title={watchedNumbers.has(ep.number) ? 'Watched' : 'Mark watched'}
-              className={`btn btn-ghost btn-square btn-sm relative hit ${
-                watchedNumbers.has(ep.number)
-                  ? 'text-success'
-                  : 'text-base-content/65 hover:text-success'
-              }`}
-            >
-              {/* Filled circle when watched, outline when not, so the state
-                  never rests on colour alone. */}
-              <svg
-                className="w-4 h-4"
-                viewBox="0 0 24 24"
-                fill={watchedNumbers.has(ep.number) ? 'currentColor' : 'none'}
-                stroke="currentColor"
-                strokeWidth={2}
-              >
-                <circle cx="12" cy="12" r="9" />
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  stroke={watchedNumbers.has(ep.number) ? 'var(--color-base-100)' : 'currentColor'}
-                  d="M8 12.5l2.5 2.5L16 9.5"
-                />
-              </svg>
-            </button>
-          </div>
+          {chips}
+          {mark}
         </div>
       </li>
     )
   })
 
+  // The layout tiles show this show: the episode playing and the ones after it.
+  const samples = rows.slice(Math.max(0, rows.findIndex(e => e.number === currentNumber))).slice(0, 4).map(ep => {
+    const source = episodeSource(fileOf(season, ep), stillOf(season, ep.number))
+    return source && 'path' in source ? downloadedThumbUrl(source.path) : source?.still ?? art
+  })
+
   // ---- seasons: one accordion, several open at once --------------------------
-  const [open, setOpen] = useState<Set<number>>(() => new Set([season]))
   /** The pill under the cursor of the last jump; the playing season until one. */
   const [picked, setPicked] = useState(season)
   // A new playing season opens itself and takes the pill (adjusted during
@@ -373,11 +441,26 @@ export default function EpisodeList({
   }
 
   const otherRows = (s: ShowSeason, list: Extract<SeasonList, { status: 'ok' }>) => (
-    <ul className="space-y-0.5">
+    <ul className={ulClass}>
       {list.episodes.map(ep => {
         const w = watchOf(s.season_number, ep.number)
         const playable = Object.keys(ep.embed_urls).length > 0
         const ai = aiOf(s.season_number, ep.number)
+        const hint = playable ? 'Play this episode' : 'No source for this episode'
+        if (layout !== 'list') {
+          return (
+            <li key={ep.number} className="ep-in">
+              <EpisodePicture
+                {...pictureOf(s.season_number, ep, playable)}
+                layout={layout}
+                hint={hint}
+                progress={w.progress}
+                mark={w.watched && <span className="shrink-0 text-xs text-success" role="img" aria-label="Watched">✓</span>}
+                onPlay={() => onPlayOther(s, ep)}
+              />
+            </li>
+          )
+        }
         return (
           <li key={ep.number} className="ep-in">
             <button
@@ -385,7 +468,7 @@ export default function EpisodeList({
               type="button"
               disabled={!playable}
               onClick={() => onPlayOther(s, ep)}
-              title={playable ? 'Play this episode' : 'No source for this episode'}
+              title={hint}
               className={`w-full text-left rounded-[10px] px-2 py-2 transition-colors ${
                 playable ? 'hover:bg-base-300/60 cursor-pointer' : 'opacity-50 cursor-default'
               }`}
@@ -409,7 +492,7 @@ export default function EpisodeList({
   )
 
   const seasonBody = (s: ShowSeason) => {
-    if (s.season_number === season) return <ul className="space-y-0.5">{episodeItems}</ul>
+    if (s.season_number === season) return <ul className={ulClass}>{episodeItems}</ul>
     const list = seasonLists[s.season_number]
     if (!list || list.status === 'loading') {
       return (
@@ -436,9 +519,9 @@ export default function EpisodeList({
         <div
           onClick={onHeaderClick && (e => {
             // Empty space only: the language switch, buttons and chips keep their clicks.
-            if (!(e.target as Element).closest('button,a,input,label,select,[role=button],.badge')) onHeaderClick()
+            if (!(e.target as Element).closest('button,a,input,label,select,[role=button],[role=dialog],.badge')) onHeaderClick()
           })}
-          className={`flex items-center justify-between gap-2 ${
+          className={`relative z-2 flex items-center justify-between gap-2 ${
             onHeaderClick
               ? 'cursor-pointer rounded-[10px] -mx-1.5 px-1.5 -my-1 py-1 hover:bg-white/4 [&:hover_[data-pin]]:bg-primary/14 [&:hover_[data-pin]]:text-primary'
               : ''
@@ -447,10 +530,11 @@ export default function EpisodeList({
           <p className="text-sm font-medium">
             {isFilm ? filmLabel : 'Episodes'}
             <span className="text-base-content/65 ml-2 text-xs">
-              {rows.length} {rows.length === 1 ? 'item' : 'episodes'}
+              {rows.length} {rows.length === 1 ? 'item' : <span className={langs.length > 1 ? 'max-sm:hidden' : ''}>episodes</span>}
             </span>
           </p>
           <div className="flex items-center gap-1">
+            {!isFilm && <LayoutPicker pictures={samples} />}
             <LangSwitcher langs={langs} active={activeLang} onSelect={onLang} />
             {headerAction}
           </div>
@@ -544,7 +628,7 @@ export default function EpisodeList({
       <div ref={scroller} className="relative isolate overflow-y-auto flex-1 min-h-0 px-2 pb-2">
         <EpisodeMist list={scroller} />
         {!multi ? (
-          <ul className="space-y-0.5">{episodeItems}</ul>
+          <ul className={ulClass}>{episodeItems}</ul>
         ) : (
           <>
             {seasons.map(s => {
@@ -555,6 +639,7 @@ export default function EpisodeList({
                 <div
                   key={n}
                   ref={el => { if (el) seasonEls.current.set(n, el); else seasonEls.current.delete(n) }}
+                  data-season=""
                   className="mb-1"
                 >
                   <button

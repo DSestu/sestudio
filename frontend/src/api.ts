@@ -341,6 +341,13 @@ export async function enrichTitle(
   return res.json()
 }
 
+/** The picture TMDB has of a season's episodes, by episode number. */
+export async function fetchSeasonStills(tvId: number, season: number): Promise<Record<number, string>> {
+  const res = await fetch(`${BASE}/tmdb/tv/${tvId}/season/${season}/stills`)
+  if (!res.ok) throw new Error(`No episode pictures (${res.status})`)
+  return res.json()
+}
+
 /** A browsable catalogue (a site's own, or TMDB's). */
 export interface CatalogInfo {
   id: string
