@@ -1,5 +1,6 @@
 import { Component, createRef, useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
 import TabPill from '../../components/TabPill'
+import { SWIPE_PAGE, useSwipeTabs } from '../../components/useSwipeTabs'
 import { EASE, reducedMotion } from '../../motion'
 import { storagesApi, type StorageInfo } from '../../api'
 import { OpenLock } from '../../components/private/LockButton'
@@ -21,7 +22,7 @@ const KIND_LINE: Record<string, string> = {
 }
 
 /* Motion (mockups: .impeccable/mocks/storage-motion). The first paint never animates; what
-   mounts after it (a card on the other side, a row whose text changed) arrives from opacity .4
+   mounts after it (a card just added, a row whose text changed) arrives from opacity .4
    in 140 ms, and a card that stays slides to its new box. Nothing waits. */
 let pageShown = false
 const EXIT_MS = 110
@@ -59,7 +60,7 @@ class Flip extends Component<{ children: ReactNode }> {
       )
     })
   }
-  render() { return <div ref={this.box} className="contents">{this.props.children}</div> }
+  render() { return <div ref={this.box} className="flex flex-col gap-6">{this.props.children}</div> }
 }
 
 /** The analysed meter: follows each count update (420 ms linear), drops to 0 fast on a
@@ -97,6 +98,7 @@ const PLACES: { id: Place; title: string; add: { kind: Kind; label: string } }[]
   { id: 'accounts', title: 'Accounts', add: { kind: 'ytmusic_account', label: 'Add an account' } },
 ]
 
+const SIDES: { id: Side }[] = [{ id: 'video' }, { id: 'music' }]
 const SIDE_KEY = 'sestudio.settings.storageSide'
 
 /** The side opened: the link's `as`, else the one last picked here, else Video. */
@@ -635,20 +637,100 @@ function StoragePage() {
   const { pub, priv } = splitPrivate(list)
   const top = pub.filter(s => s.kind !== 'bridged')
   const on = (x: Side) => top.filter(s => s.roles.includes(x))
-  const shown = on(side)
-  const could = top.filter(s => !s.roles.includes(side) && canHold(s, side))
+  // A page for each side, so the two can be dragged side by side.
+  const page = (side: Side) => {
+    const shown = on(side)
+    const could = top.filter(s => !s.roles.includes(side) && canHold(s, side))
+    return (
+      <Flip>
+        {shown.length === 0 && (
+          <p className="text-sm text-base-content/60 px-1.5">No storage holds {side} yet.</p>
+        )}
+
+        {PLACES.map(place => {
+          const here = shown.filter(s => placeOf(s) === place.id)
+          if (!here.length) return null
+          return (
+            <section key={place.id} aria-label={place.title} className="flex flex-col">
+              <div className="flex items-center gap-1 px-1.5 pb-1.5">
+                <h3 className="flex-1 text-xs font-semibold text-base-content/50">{place.title}</h3>
+                {place.id === 'network' && side === 'video' && (
+                  <button type="button" onClick={() => setAdding({ kind: 'nearby' })} className="btn btn-ghost btn-xs text-primary font-medium">Look around</button>
+                )}
+                <button type="button" onClick={() => setAdding({ kind: place.add.kind, holds: side })} className="btn btn-ghost btn-xs text-primary font-medium gap-1">
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true"><path strokeLinecap="round" d="M12 5v14M5 12h14" /></svg>
+                  {place.add.label}
+                </button>
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                {here.map(s => (
+                  <DiskCard
+                    key={`${s.id}:${s.label}`}
+                    s={s}
+                    side={side}
+                    titles={counts.get(s.id) ?? 0}
+                    tracks={libs.get(s.id)?.count}
+                    lib={libs.get(s.id)}
+                    onLookAround={() => setAdding({ kind: 'nearby', from: s.id })}
+                    onSide={openSide}
+                    opened={list.filter(o => o.kind === 'bridged' && o.via === s.id)}
+                    titleCounts={counts}
+                  />
+                ))}
+              </div>
+              {place.id === 'devices' && (
+                <p className="text-xs leading-relaxed text-base-content/50 px-2 pt-1.5">
+                  Pair and trust them in <a href="#/settings?s=servers" className="link">Settings › Remote sestudio servers</a>.
+                </p>
+              )}
+            </section>
+          )
+        })}
+
+        {could.length > 0 && (
+          <section aria-label={`Could hold ${side}`} className="flex flex-col">
+            <h3 className="text-xs font-semibold text-base-content/50 px-1.5 pb-1.5">Could hold {side}</h3>
+            <ul className="rounded-[14px] bg-base-200">
+              {could.map(s => <CouldHoldRow key={`${s.id}:${side}`} s={s} side={side} />)}
+            </ul>
+          </section>
+        )}
+
+        <PrivateMode
+          onAdd={() => setAdding({ kind: 'folder', holds: 'video', priv: true })}
+          cards={priv.length > 0 && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              {priv.map(s => (
+                <DiskCard key={`${s.id}:${s.label}`} s={s} side="video" titles={counts.get(s.id) ?? 0} onLookAround={() => {}} onSide={openSide} />
+              ))}
+            </div>
+          )}
+        />
+
+        <button
+          onClick={() => setAdding({ holds: side })}
+          className="self-start flex items-center gap-2 min-h-12 px-1.5 text-[15px] font-medium text-primary"
+        >
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true"><path strokeLinecap="round" d="M12 5v14M5 12h14" /></svg>
+          Add {side} storage
+        </button>
+      </Flip>
+    )
+  }
+  const { pager, pick, pill } = useSwipeTabs({ tabs: SIDES, tab: side, onTab: setSide, page, keep: false, className: SWIPE_PAGE })
+  function openSide(next: Side) { pick(next) }
 
   return (
-    <Flip>
+    <>
       <div role="tablist" aria-label="Storage for" className="relative flex gap-1 p-1 rounded-xl bg-base-200">
-        <TabPill at={side === 'music' ? 1 : 0} of={2} className="rounded-[9px] bg-base-300 [--pad:4px] [--gap:4px]" />
+        <TabPill ref={pill} at={side === 'music' ? 1 : 0} of={2} className="rounded-[9px] bg-base-300 [--pad:4px] [--gap:4px]" />
         {(['video', 'music'] as const).map(x => (
           <button
             key={x}
             type="button"
             role="tab"
             aria-selected={side === x}
-            onClick={() => setSide(x)}
+            onClick={() => pick(x)}
             className={`relative flex-1 flex items-center justify-center gap-2 min-h-10 rounded-[9px] text-sm font-semibold transition-colors duration-160 ${
               side === x ? 'text-base-content' : 'text-base-content/60 hover:text-base-content'
             }`}
@@ -659,79 +741,8 @@ function StoragePage() {
           </button>
         ))}
       </div>
-
-      {shown.length === 0 && (
-        <p className="text-sm text-base-content/60 px-1.5">No storage holds {side} yet.</p>
-      )}
-
-      {PLACES.map(place => {
-        const here = shown.filter(s => placeOf(s) === place.id)
-        if (!here.length) return null
-        return (
-          <section key={place.id} aria-label={place.title} className="flex flex-col">
-            <div className="flex items-center gap-1 px-1.5 pb-1.5">
-              <h3 className="flex-1 text-xs font-semibold text-base-content/50">{place.title}</h3>
-              {place.id === 'network' && side === 'video' && (
-                <button type="button" onClick={() => setAdding({ kind: 'nearby' })} className="btn btn-ghost btn-xs text-primary font-medium">Look around</button>
-              )}
-              <button type="button" onClick={() => setAdding({ kind: place.add.kind, holds: side })} className="btn btn-ghost btn-xs text-primary font-medium gap-1">
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true"><path strokeLinecap="round" d="M12 5v14M5 12h14" /></svg>
-                {place.add.label}
-              </button>
-            </div>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-              {here.map(s => (
-                <DiskCard
-                  key={`${s.id}:${s.label}`}
-                  s={s}
-                  side={side}
-                  titles={counts.get(s.id) ?? 0}
-                  tracks={libs.get(s.id)?.count}
-                  lib={libs.get(s.id)}
-                  onLookAround={() => setAdding({ kind: 'nearby', from: s.id })}
-                  onSide={setSide}
-                  opened={list.filter(o => o.kind === 'bridged' && o.via === s.id)}
-                  titleCounts={counts}
-                />
-              ))}
-            </div>
-            {place.id === 'devices' && (
-              <p className="text-xs leading-relaxed text-base-content/50 px-2 pt-1.5">
-                Pair and trust them in <a href="#/settings?s=servers" className="link">Settings › Remote sestudio servers</a>.
-              </p>
-            )}
-          </section>
-        )
-      })}
-
-      {could.length > 0 && (
-        <section aria-label={`Could hold ${side}`} className="flex flex-col">
-          <h3 className="text-xs font-semibold text-base-content/50 px-1.5 pb-1.5">Could hold {side}</h3>
-          <ul className="rounded-[14px] bg-base-200">
-            {could.map(s => <CouldHoldRow key={`${s.id}:${side}`} s={s} side={side} />)}
-          </ul>
-        </section>
-      )}
-
-      <PrivateMode
-        onAdd={() => setAdding({ kind: 'folder', holds: 'video', priv: true })}
-        cards={priv.length > 0 && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-            {priv.map(s => (
-              <DiskCard key={`${s.id}:${s.label}`} s={s} side="video" titles={counts.get(s.id) ?? 0} onLookAround={() => {}} onSide={setSide} />
-            ))}
-          </div>
-        )}
-      />
-
-      <button
-        onClick={() => setAdding({ holds: side })}
-        className="self-start flex items-center gap-2 min-h-12 px-1.5 text-[15px] font-medium text-primary"
-      >
-        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true"><path strokeLinecap="round" d="M12 5v14M5 12h14" /></svg>
-        Add {side} storage
-      </button>
+      {pager}
       {adding && <AddStorage initial={adding} priv={adding.priv} onClose={() => setAdding(null)} onAdded={() => void refreshAll()} />}
-    </Flip>
+    </>
   )
 }
