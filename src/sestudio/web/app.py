@@ -330,6 +330,8 @@ def create_app(live_domain: str | None = None) -> FastAPI:
     app.state.site_health = {}  # site id -> (monotonic, entry): routes/health.py
     app.state.dlna_renderers = {}  # udn -> control location, populated by discovery
     app.state.dlna_dmr = None  # active DmrDevice for the current cast session
+    #: The last a TV said of how it plays: (its device, the answer, when).
+    app.state.dlna_said = (None, {}, 0.0)
     app.state.dlna_title = ""
     app.state.dlna_pt = ""  # the pass its TV reads a private file with
     app.state.dlna_stopped_at = None

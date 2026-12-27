@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sestudio import downloaded
+from sestudio.web import tv
 from sestudio.web.app import create_app
 from sestudio.web.proxy import sign
 from sestudio.web.routes import cast, plan
@@ -725,7 +726,6 @@ def test_a_cast_s_voice_and_captions_change_in_place(client, monkeypatch):
     """Listed from the file being cast, with those playing; changed as its
     quality is, the next segments or the next part of the TV's stream coming
     with them, and kept when the quality changes after."""
-    from sestudio.web import tv
     from sestudio.web.routes import downloaded as route
 
     async def tracks(path, *_):
@@ -826,3 +826,108 @@ def test_status_without_a_session_looks_for_one_without_waiting(client, monkeypa
     assert client.get("/api/cast/dlna/status").json() == {"connected": False}
     assert client.get("/api/cast/dlna/status").json() == {"connected": False}
     assert len(started) == 1
+
+
+def test_a_tv_that_stops_answering_keeps_its_cast(client, monkeypatch):
+    """One that says nothing may well be playing on: the remote stays, with the
+    last it said, until it has been silent for long."""
+    tv = _playing_tv("http://127.0.0.1:8080/api/stream/tv?token=abc&live=dlna")
+    try:
+        client.app.state.dlna_renderers = {"uuid:tv-1": tv.location}
+        monkeypatch.setattr(cast, "_local_ip_for", lambda host: "127.0.0.1")
+        asyncio.run(cast.adopt_lost_cast(client.app))
+        client.app.state.dlna_play = cast.DlnaPlayRequest(
+            renderer_udn="uuid:tv-1", proxy_url="/x", quality=720, fps=48
+        )
+        client.app.state.live["dlna"] = {"fallen": True}
+        said = client.get("/api/cast/dlna/status").json()
+    finally:
+        tv.close()
+    assert said["answering"] is True and said["device"]
+    assert (said["quality"], said["fps"], said["fallen"]) == (720, 48, True)
+
+    monkeypatch.setattr(cast, "_ANSWER_WITHIN", 0.2)
+    client.app.state.dlna_title = "Ep 1"
+    lost = client.get("/api/cast/dlna/status").json()
+    assert (lost["connected"], lost["answering"]) == (True, False)
+    assert (lost["title"], lost["state"]) == ("Ep 1", said["state"])
+
+    # What it said is another's once another TV, or cast, has taken over.
+    dmr, plays, at = client.app.state.dlna_said
+    client.app.state.dlna_said = (dmr, plays, at - cast._SILENT_FOR - 1)
+    assert client.get("/api/cast/dlna/status").json() == {"connected": False}
+    assert client.app.state.dlna_dmr is None
+
+
+def test_a_tv_slow_to_say_how_it_plays_is_not_waited_for(client, monkeypatch):
+    class Slow:
+        media_title = "Ep 1"
+
+        async def async_update(self):
+            await asyncio.sleep(60)
+
+    monkeypatch.setattr(cast, "_ANSWER_WITHIN", 0.05)
+    client.app.state.dlna_dmr = Slow()
+    said = client.get("/api/cast/dlna/status").json()
+    assert (said["connected"], said["answering"], said["title"]) == (
+        True, False, "Ep 1",
+    )  # fmt: skip
+
+
+def test_a_command_the_tv_refuses_is_said_without_its_code(client):
+    class Refuses:
+        async def async_pause(self):
+            raise RuntimeError("UPnP error 701: Transition not available")
+
+    client.app.state.dlna_dmr = Refuses()
+    resp = client.post("/api/cast/dlna/pause")
+    assert resp.status_code == 502
+    assert resp.json()["detail"] == "The TV did not take it"
+
+
+def test_a_search_that_could_not_be_sent_is_not_an_empty_network(client, monkeypatch):
+    async def no_network(*_args, **_kw):
+        raise OSError("Network is unreachable")
+
+    monkeypatch.setattr(cast.dlna, "async_search", no_network)
+    assert client.get("/api/cast/dlna/renderers").status_code == 502
+
+
+class _NoProcess:
+    def __init__(self):
+        self.stdout = self.stdin = self
+        self.write = lambda _data: None
+
+    def close(self): ...
+
+
+@pytest.mark.parametrize(
+    ("draw", "source", "expected"),
+    [(0.002, 0.0, "fast"), (0.05, 0.0, "slow"), (0.002, 0.03, "fast")],
+)
+def test_how_fast_a_tvs_frames_are_drawn(monkeypatch, draw, source, expected):
+    """At 25 frames a second there are 40 ms for each. A slow source is not
+    drawing's doing."""
+    import numpy as np
+
+    from sestudio import interpolate
+
+    def read(_stdout, *_size):
+        for _ in range(35):
+            time.sleep(source)
+            yield np.zeros(1)
+
+    def drawn(frames, *_args):
+        for frame in frames:
+            time.sleep(draw)
+            yield frame
+
+    monkeypatch.setattr(interpolate, "read_frames", read)
+    monkeypatch.setattr(interpolate, "frames_at", drawn)
+    run = tv._TvRun.__new__(tv._TvRun)
+    run._fps, run._hold, run._starved, run._waited = 25, 0, 0.0, 0.0
+    run.speed = None
+    run._dec = run._enc = _NoProcess()
+    run._feed((1, 1), 25.0)
+    assert run.speed is not None
+    assert (run.speed > 1.2) if expected == "fast" else (run.speed < 1)

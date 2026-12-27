@@ -95,9 +95,9 @@ interface Props {
 async function seekTv(mode: 'dlna' | 'chromecast', at: number) {
   if (mode === 'dlna') {
     await new Promise(r => setTimeout(r, 1500)) // let the renderer load
-    await dlnaSeek(at).catch(() => {})
+    await dlnaSeek(at)
   } else {
-    castSeek(at)
+    await castSeek(at)
   }
 }
 

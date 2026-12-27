@@ -9,6 +9,7 @@ import {
   dlnaPause, dlnaResume, dlnaSeek, dlnaSeekBy, dlnaSetVolume, dlnaStop, dlnaToggleMute,
   dlnaVolumeBy, useDlnaState,
 } from '../../dlnaControl'
+import { useCastNotice } from '../../castState'
 import { useBrowserPlayerControls } from '../../browserPlayerControls'
 import { useBarsHidden } from '../../barsHidden'
 import { castLive, castTracks, mediaMetrics, mediaPlan } from '../../api'
@@ -77,6 +78,7 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
   const track = useTrackInfo(q)(q.items[q.current]?.track_id ?? '')
   const musicPosition = usePosition(q, track?.duration ?? 0)
   const [open, setOpen] = useState(false)
+  const notice = useCastNotice()
   const away = useBarsHidden()
   // While dragging the timeline, show the local value instead of live updates.
   const [seeking, setSeeking] = useState<number | null>(null)
@@ -197,6 +199,7 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
     : ep
     ? (ep.season === 0 ? ep.title : `S${pad(ep.season)}·E${pad(ep.number)} — ${ep.title}`)
     : (target === 'dlna' ? 'On your TV' : 'On Chromecast')
+  const lost = target !== 'dlna' || dlna.reach === 'ok' ? null : dlna.reach === 'tv' ? `${dlna.device || 'The TV'} isn’t answering` : 'The server isn’t answering'
   const pct = live.duration > 0 ? Math.min(100, (live.position / live.duration) * 100) : 0
   const seekTime = seeking ?? live.position
   function commitSeek() {
@@ -511,7 +514,7 @@ export default function NowCastingBar({ navigate }: { navigate: Navigate }) {
           {/* Title / now-playing info — part of the bar's click target. */}
           <div className="min-w-0 flex-1">
             <span className="block font-medium truncate">{heading}</span>
-            <span className="block text-xs text-base-content/50 truncate">{sub}</span>
+            <span className={`block text-xs truncate ${lost || notice ? 'text-warning' : 'text-base-content/50'}`} role={lost || notice ? 'status' : undefined}>{lost ?? notice ?? sub}</span>
           </div>
 
           <span className="hidden sm:block text-xs font-mono text-base-content/50 tabular-nums whitespace-nowrap shrink-0">
