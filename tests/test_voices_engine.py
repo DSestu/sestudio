@@ -2,7 +2,9 @@
 
 import subprocess
 import sys
+import threading
 import time
+from functools import partial
 from types import SimpleNamespace
 
 import httpx
@@ -199,6 +201,118 @@ def test_the_worker_leaves_with_the_server_even_in_the_middle_of_a_job():
         proc.kill()
 
 
+#: The real worker's loop, saying lines that never end unless they are given up.
+ENDLESS = f"""
+import sys, time
+sys.path.insert(0, {str(engine.WORKER.parent)!r})
+import worker as w
+def say(media, lines, **_):
+    while lines:
+        w.go_on()
+        time.sleep(0.01)
+    return {{}}
+w.OPS["say"] = say
+w.OPS["forget"] = lambda media: {{"media": media}}
+w.main()
+"""
+
+
+def test_what_it_says_is_left_for_something_wanted_sooner(worker, monkeypatch):
+    engine.WORKER.write_text(ENDLESS)
+    lines = [{"a": 1.0, "b": 3.5}]
+    ended = []
+
+    def say():
+        with pytest.raises(engine.Stopped):
+            worker.ask("say", media="k", at=12.0, lines=lines)
+        ended.append(True)
+
+    def stopped(needed):
+        until = time.monotonic() + 10
+        while not worker._saying and time.monotonic() < until:
+            time.sleep(0.01)
+        worker.interrupt(needed)
+        saying.join(0.3 if needed(worker._saying or {}) else 10)
+        return bool(ended)
+
+    saying = threading.Thread(target=say)
+    saying.start()
+    assert not stopped(lambda said: said.get("at") == 12.0)
+    assert stopped(lambda said: False)
+    # It goes on, each request with an answer of its own.
+    assert worker.ask("forget", media="k")["media"] == "k"
+    # Told too late, it is not the next lines that are left.
+    monkeypatch.setattr(worker, "_cut", float("-inf"))
+    monkeypatch.setattr(worker, "_saying", {"at": 0.0})
+    worker.interrupt(lambda said: False)
+    assert worker.ask("say", media="k", at=24.0, lines=[]) == {}
+    log = (engine.home() / "worker.log").read_text()
+    assert "took say" in log and "at 12.0, 1 lines of 2.5 s" in log
+
+
+def test_the_voice_is_compiled_for_the_memory_it_is_given(tmp_path, monkeypatch):
+    done = []
+
+    class Layer:
+        def reset_parameters(self):
+            done.append("filled")
+
+    class Part:
+        kv_cache = SimpleNamespace(kv_cache=SimpleNamespace(device="cuda", dtype="b"))
+
+        def setup_cache(self, *how):
+            done.append(how)
+
+    class Vox:
+        base_lm = residual_lm = Part()
+        optimize = staticmethod(lambda: done.append("compiled"))
+        generate = staticmethod(lambda **_: done.append("spoke"))
+
+        @classmethod
+        def from_pretrained(cls, *_, optimize, **__):
+            assert not optimize
+            Layer().reset_parameters()
+            return SimpleNamespace(tts_model=cls)
+
+    nn = SimpleNamespace(Linear=Layer, Embedding=type("E", (Layer,), {}))
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(nn=nn))
+    monkeypatch.setitem(sys.modules, "voxcpm", SimpleNamespace(VoxCPM=Vox))
+    monkeypatch.setattr(worker_of_models, "_models", {})
+    a = SimpleNamespace(models=tmp_path)
+    monkeypatch.setattr(worker_of_models, "A", a, raising=False)
+    worker_of_models.voice()
+    memory = (1, worker_of_models.MEMORY, "cuda", "b")
+    assert done == [memory, memory, "compiled", "spoke"]
+    Layer().reset_parameters()
+    assert done[-1] == "filled"  # as it was, for the other models
+
+
+def test_lines_given_up_leave_what_ran_over_into_them(tmp_path, monkeypatch):
+    w = worker_of_models
+    media, sr = w.Media(), w.SR
+    media.speakers = [np.array([1.0])]
+    media.tails["fr"] = (12.0, np.full(sr, 0.25, np.float32))
+    monkeypatch.setattr(w, "sample_of", lambda *a: None)
+    monkeypatch.setattr(w, "_given_up", [0])
+
+    class Speaker:
+        def __init__(self, *_):
+            pass
+
+        def line(self, *_):
+            w.go_on()
+
+    monkeypatch.setattr(w, "Speaker", Speaker)
+    sound = np.full((2, 4 * sr), 0.1, np.float32)
+    line = {"a": 2.0, "b": 3.0, "who": 0, "fr": "Oui.", "src": "Yes.", "clip": None}
+    said = (media, 12.0, [line], "fr", sound, sound, 1, tmp_path, "")
+    with pytest.raises(w.GivenUp):
+        w.dubbed(*said)
+    monkeypatch.setattr(w, "_given_up", [-1])
+    assert w.dubbed(*said)[0, sr // 2] == pytest.approx(0.35)
+    assert "fr" not in media.tails
+
+
 def test_a_character_heard_as_two_people_is_one_again_with_one_voice(tmp_path):
     said = worker_of_models.Media()
     # Two halves of one person, and somebody else.
@@ -265,7 +379,9 @@ def test_a_voice_says_its_first_line_once_and_goes_on_from_it(tmp_path, monkeypa
         media.samples[0] = sample
         who = worker_of_models.Speaker("fr", tmp_path, "calm")
         for text in ("La ferme.", "Je vais bien, merci."):
-            first = worker_of_models.first_line(media, 0, who, sample, tmp_path)
+            first = partial(
+                worker_of_models.first_line, media, 0, who, sample, tmp_path
+            )
             who.line(text, sample, 5.0, 1, first)
     assert [x["text"] for x in asked] == [
         "(calm)" + worker_of_models.FIRST_LINE["fr"],
@@ -273,3 +389,11 @@ def test_a_voice_says_its_first_line_once_and_goes_on_from_it(tmp_path, monkeypa
     ]
     assert "prompt_text" not in asked[0]
     assert asked[1]["prompt_text"] == asked[0]["text"]
+    # Right as it goes on from the actor's own line, it needs no other; and it is
+    # listened to, so the model is not to say it again itself.
+    asked.clear()
+    heard["text"] = "La ferme."
+    spare = partial(pytest.fail, "said for nothing")
+    who.line("La ferme.", sample, 2.0, 1, spare, sample[:16000], "Shut up.")
+    assert [x["prompt_text"] for x in asked] == ["(calm)Shut up."]
+    assert not asked[0]["retry_badcase"] and 2 < asked[0]["max_len"] * 0.16 < 8

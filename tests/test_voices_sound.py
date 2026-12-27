@@ -130,6 +130,55 @@ def test_live_lines_come_before_voices_and_late_spans_are_left(take, monkeypatch
     assert not any(s.said for s in take.spans)
 
 
+def test_voices_do_not_wait_for_lines_nobody_needs_yet(take, monkeypatch):
+    monkeypatch.setattr(sound, "_rate", [0.6])
+    while not any(s.said for s in take.spans):
+        assert sound.step(take, Ask("fr"), 5.0)
+    # The first is too near to be said in time, the second is not.
+    assert [bool(s.said) for s in take.spans] == [False, True]
+
+
+def test_a_jump_stops_what_is_said_unless_it_is_what_is_waited_for(take, monkeypatch):
+    ask, asked = Ask("fr"), []
+    take.media.duration = 72.0
+    take.spans = [sound.Span(a, a + 12.0, True, to=["fr"]) for a in range(0, 72, 12)]
+    said = {"media": "k", "to": "fr", "at": 12.0, "tries": 1}
+    monkeypatch.setattr(sound, "_run", lambda: None)
+    monkeypatch.setattr(
+        engine.ENGINE, "interrupt", lambda needed: asked.append(needed(said))
+    )
+    sound.want(take, ask, 0.0)  # opened: soon there
+    assert asked == [True]
+    sound.want(take, ask, 1.0)  # plays on
+    assert len(asked) == 1
+    sound.want(take, ask, 21.0)  # past it
+    assert asked == [True, False]
+    said["tries"] = 5  # begun with plenty of time, which is no more
+    sound.want(take, ask, 0.0)
+    assert asked == [True, False, False]
+    said.update(tries=1, media="other")
+    sound.want(take, ask, 40.0)
+    assert asked == [True, False, False, False]
+    for span in take.spans:
+        span.said["fr"] = 1
+    sound.want(take, ask, 0.0)  # nothing left to make: others may go on
+    assert len(asked) == 4
+
+
+def test_lines_left_half_way_are_said_later(take, monkeypatch):
+    real, left = engine.ENGINE.ask, []
+
+    def ask(op, **with_):
+        if op == "say" and not left:
+            left.append(with_["at"])
+            raise engine.Stopped
+        return real(op, **with_)
+
+    monkeypatch.setattr(engine.ENGINE, "ask", ask)
+    finish(take, Ask("fr"))
+    assert left and take.reaches(0.0, take.made(Ask("fr"))) == pytest.approx(SECONDS)
+
+
 def test_the_speed_told_counts_all_the_work_and_not_the_models_loading(
     take, monkeypatch
 ):

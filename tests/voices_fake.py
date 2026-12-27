@@ -71,6 +71,8 @@ def main():
     for raw in sys.stdin:
         ask = json.loads(raw)
         op = ask.pop("op")
+        if op == "stop":  # has no answer; too late here, all it says is said
+            continue
         try:
             found = {
                 "span": span,

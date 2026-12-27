@@ -21,6 +21,7 @@ import tarfile
 import threading
 import time
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -93,6 +94,9 @@ ROOM_GB = 13.5
 #: computer's memory (``ai_voices_ready``), and the card's given back to games
 #: and AI frames.
 IDLE = 300.0
+#: Seconds between two times it is stopped in the middle of its lines: two who play
+#: one video in two places would have none ever said.
+STOP_EVERY = 10.0
 
 WORKER = Path(__file__).with_name("worker.py")
 #: All of its models, in the order a video needs them.
@@ -389,6 +393,10 @@ class EngineError(RuntimeError):
     """The process answered that it could not, or is gone."""
 
 
+class Stopped(EngineError):
+    """It was told to leave that for something wanted sooner."""
+
+
 class Engine:
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -403,6 +411,13 @@ class Engine:
         #: Whether it has said nothing yet since its models came back to the card.
         self._back = False
         self._waking = threading.Lock()
+        #: Held to write to it: a request, or a word that stops one.
+        self._pipe = threading.Lock()
+        #: How many requests it had, what it was asked to say when it is at that,
+        #: and when it was last stopped.
+        self._asked = 0
+        self._saying: dict[str, Any] | None = None
+        self._cut = float("-inf")
         atexit.register(self.stop)
 
     def running(self) -> bool:
@@ -416,9 +431,12 @@ class Engine:
 
         # Its session holds gigabytes, and is made again when next asked for.
         interpolate.release()
-        self.parked, self.loading = False, True
+        self.parked, self.loading, self._asked = False, True, 0
         work = home() / "work"
         work.mkdir(parents=True, exist_ok=True)
+        # The one before says how long it all took, or why it is no more.
+        with contextlib.suppress(OSError):
+            (home() / "worker.log").replace(home() / "worker.log.old")
         log = (home() / "worker.log").open("wb")
         try:
             self._proc = subprocess.Popen(
@@ -493,6 +511,8 @@ class Engine:
                 self.parked, self._back = False, True
             try:
                 found = self._ask(op, **said)
+            except Stopped:
+                raise
             except EngineError:
                 if self._back:  # they did not come back well: loaded afresh
                     self._kill()
@@ -510,8 +530,11 @@ class Engine:
         try:
             proc = self._proc if self.running() else self._start()
             assert proc is not None and proc.stdin and proc.stdout
-            proc.stdin.write(json.dumps({"op": op, **said}).encode() + b"\n")
-            proc.stdin.flush()
+            with self._pipe:
+                self._asked += 1
+                self._saying = said if op == "say" else None
+                proc.stdin.write(json.dumps({"op": op, **said}).encode() + b"\n")
+                proc.stdin.flush()
             answer = proc.stdout.readline()
             if not answer:
                 self._kill()
@@ -521,10 +544,28 @@ class Engine:
             self._kill()
             raise EngineError(str(exc)) from exc
         finally:
-            self._used = time.monotonic()
+            self._used, self._saying = time.monotonic(), None
+        if "stopped" in found:
+            raise Stopped("something else is wanted sooner")
         if "error" in found:
             raise EngineError(found["error"])
         return found["ok"]
+
+    def interrupt(self, needed: Callable[[dict[str, Any]], bool]) -> None:
+        """Have it stop saying lines that are not *needed*, told what was asked.
+        It does before the next try of a line, and :class:`Stopped` is raised where
+        it was asked."""
+        with self._pipe:
+            proc, said, now = self._proc, self._saying, time.monotonic()
+            if said is None or now - self._cut < STOP_EVERY or needed(said):
+                return
+            if proc is None or proc.stdin is None:
+                return
+            self._cut = now
+            stop = json.dumps({"op": "stop", "n": self._asked})
+            with contextlib.suppress(OSError, ValueError):
+                proc.stdin.write(stop.encode() + b"\n")
+                proc.stdin.flush()
 
     def _kill(self) -> None:
         proc, self._proc = self._proc, None

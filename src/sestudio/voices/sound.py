@@ -41,8 +41,11 @@ RATE = 44100
 DUBS = ("fr", "en")
 #: Seconds of sound taken apart at once, and the first time, to have it sooner.
 SPAN, FIRST_SPAN = 24.0, 12.0
-#: Seconds of lines written ahead of what plays before voices are made too.
-TEXT_FIRST = 20.0
+#: Seconds of lines written ahead of what plays before voices are made too. With
+#: more the dub starts later; with none, it is begun too near to be ready in time.
+TEXT_FIRST = 14.0
+#: Seconds a player is from where it would have played to by now, to have jumped.
+JUMP = 5.0
 #: Seconds made ahead of what plays, and no more: a film left after ten minutes
 #: is not dubbed to its end, and the GPU rests.
 LEAD = 240.0
@@ -537,11 +540,32 @@ def want(found: Take, ask: Ask | None, position: float, playing: bool = True) ->
         if ask is None:
             WANTS.pop(found.media.key, None)
             return
+        was = WANTS.get(found.media.key)
         WANTS[found.media.key] = Want(found, ask, position, time.monotonic(), playing)
         if not _thread or not _thread[0].is_alive():
             _thread[:] = [threading.Thread(target=_run, name="voices", daemon=True)]
             _thread[0].start()
         _wake.notify()
+    if (
+        was is None or was.ask.voice != ask.voice or abs(position - was.now()) > JUMP
+    ) and _next(found, ask, position) is not None:
+        engine.ENGINE.interrupt(lambda said: _needed(found, ask, position, said))
+
+
+def _needed(found: Take, ask: Ask, position: float, said: dict[str, Any]) -> bool:
+    """Whether the lines being *said* are still what a player who jumped to
+    *position* waits for, and in no more tries than there is time for."""
+    a = said["at"]
+    if (said["media"], said["to"]) != (found.media.key, ask.voice):
+        return False
+    with found.lock:
+        span = next((s for s in found.spans if s.a == a), None)
+    return (
+        span is not None
+        and position < span.b - hls_encode.HLS_SEGMENT_SECONDS
+        and said["tries"] <= _tries(a - position)
+        and (a - position < 30 or found.reaches(position, found.made(ask)) > a - 0.01)
+    )
 
 
 def watched() -> bool:
@@ -583,12 +607,27 @@ def step(
 
     *tries* is how often a line is said again until it is right; 0 for as many
     as the time before it plays allows, less being heard on the first try."""
-    media = found.media
-    if media.beside and is_kept(media.beside, ask):
-        return False
     if found.recalled and ask.voice and not found.whole(ask.voice):
         # A dub it does not have is made of sounds no longer there.
         found.recalled, found.spans = False, []
+    piece = _next(found, ask, position, tries, lead)
+    if piece is None:
+        return False
+    if isinstance(piece, Span):
+        _say(found, piece, ask.voice, tries or _tries(piece.a - position))
+    else:
+        _take_apart(found, ask, piece)
+    return True
+
+
+def _next(
+    found: Take, ask: Ask, position: float, tries: int = 0, lead: float = LEAD
+) -> Span | float | None:
+    """What :func:`step` makes next: the voices of a span, or a piece taken apart
+    from some second on; None when there is nothing to do."""
+    media = found.media
+    if media.beside and is_kept(media.beside, ask):
+        return None
     written = found.reaches(position, lambda s: s.has(ask))
     if ask.voice:
         with found.lock:
@@ -608,13 +647,11 @@ def step(
                 or written - position >= TEXT_FIRST
                 or not media.open_from(written)
             ):
-                _say(found, span, ask.voice, tries or _tries(span.a - position))
-                return True
+                return span
             break
     if written < position + lead and media.open_from(written):
-        _take_apart(found, ask, written)
-        return True
-    return False
+        return written
+    return None
 
 
 #: What is kept of songs not played lately, in bytes: some three hundred.
@@ -777,10 +814,13 @@ def _take_apart(found: Take, ask: Ask, at: float) -> None:
 
 def _say(found: Take, span: Span, language: str, tries: int) -> None:
     began, how = time.monotonic(), _prompt("voice", language)
-    answer = engine.ENGINE.ask(
-        "say", media=found.media.key, work=str(found.folder), at=span.a,
-        lines=span.lines, to=language, tries=tries, how=how, cued=span.cued,
-    )  # fmt: skip
+    try:
+        answer = engine.ENGINE.ask(
+            "say", media=found.media.key, work=str(found.folder), at=span.a,
+            lines=span.lines, to=language, tries=tries, how=how, cued=span.cued,
+        )  # fmt: skip
+    except engine.Stopped:
+        return  # somebody plays elsewhere: what they need comes first
     if how != _prompt("voice", language) or language not in span.to:
         return  # changed meanwhile: said again
     # Less the models' loading, or it would seem too slow to make what is near.

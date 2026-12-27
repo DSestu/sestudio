@@ -78,6 +78,45 @@ _models: dict[str, Any] = {}
 _loading = [0.0]
 #: Whether the models wait in the computer's memory, off the graphics card.
 _parked = [False]
+#: Per step of the request at work, how many times it was taken and its seconds.
+_spent: dict[str, tuple[int, float]] = {}
+#: The request at work, by its place among all asked; and the last to be given up.
+_now, _given_up = [0], [-1]
+
+#: Seconds of speech in one step of the voice model.
+STEP = 0.16
+#: Steps its memory holds: a voice's sample (12 s), the line gone on from, the words
+#: and what is said, five minutes in all. It comes with 8192, and each step looks at
+#: every one of them.
+MEMORY = 2048
+
+
+class GivenUp(Exception):
+    """The server wants something else sooner."""
+
+
+def go_on() -> None:
+    """Between two tries of a line: stop there if the server said so."""
+    if _given_up[0] == _now[0]:
+        raise GivenUp
+
+
+def counted(step: str) -> Callable[[Callable], Callable]:
+    """Count a function's calls and seconds in :data:`_spent`, as *step*."""
+
+    def wrap(work: Callable) -> Callable:
+        @functools.wraps(work)
+        def timed(*args: Any, **named: Any) -> Any:
+            began = time.monotonic()
+            try:
+                return work(*args, **named)
+            finally:
+                n, seconds = _spent.get(step, (0, 0.0))
+                _spent[step] = n + 1, seconds + time.monotonic() - began
+
+        return timed
+
+    return wrap
 
 
 def bare(text: str) -> str:
@@ -170,14 +209,42 @@ def listener() -> Any:
     return _models["listen"]
 
 
+@contextlib.contextmanager
+def unfilled() -> Iterator[None]:
+    """Have PyTorch leave new layers as they come: it fills them at random, ten
+    seconds of it for the voice, just before their weights are read."""
+    from torch import nn
+
+    kinds = (nn.Linear, nn.Embedding)
+    fill = [kind.reset_parameters for kind in kinds]
+    for kind in kinds:
+        kind.reset_parameters = lambda self: None
+    try:
+        yield
+    finally:
+        for kind, was in zip(kinds, fill):
+            kind.reset_parameters = was
+
+
 @loads
 def voice() -> Any:
     if "speak" not in _models:
         from voxcpm import VoxCPM
 
-        _models["speak"] = VoxCPM.from_pretrained(
-            str(A.models / "vox"), load_denoiser=False, optimize=True
+        with unfilled():
+            speaks = VoxCPM.from_pretrained(
+                str(A.models / "vox"), load_denoiser=False, optimize=False
+            )
+        model = speaks.tts_model
+        for part in (model.base_lm, model.residual_lm):
+            was = part.kv_cache.kv_cache
+            part.setup_cache(1, MEMORY, was.device, was.dtype)
+        # Compiled as it first speaks, for the memory it has by then.
+        model.optimize()
+        model.generate(
+            target_text="Hello, this is the first test sentence.", max_len=10
         )
+        _models["speak"] = speaks
     return _models["speak"]
 
 
@@ -301,6 +368,7 @@ def unpark() -> None:
         _parked[0] = False
 
 
+@counted("print")
 def print_of(clip: np.ndarray) -> np.ndarray:
     """What *clip* (16 kHz) sounds like: two of one speaker are close."""
     import torch
@@ -388,6 +456,7 @@ def remember(known: Media, work: str) -> None:
     part.replace(Path(work) / "speakers.npy")
 
 
+@counted("separate")
 def separate(mix: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """The voices of *mix* (2×n), and the rest."""
     import torch
@@ -509,6 +578,7 @@ def spoken_in(texts: list[tuple[str, str, float]]) -> tuple[str | None, float]:
     return best, said.get(best or "", 0.0)
 
 
+@counted("listen")
 def heard(
     media: Media, v16: np.ndarray, names: list[str], sung: bool = False
 ) -> list[list]:
@@ -770,6 +840,7 @@ def translate(
     return said
 
 
+@counted("translate")
 def _translate(
     text: str, before: list[str], language: str, names: dict[str, str], few: int = 0
 ) -> str:
@@ -816,12 +887,17 @@ class Speaker:
         self.sample = work / f"sample-{os.getpid()}.wav"
         self.first = work / f"first-{os.getpid()}.wav"
 
+    @counted("speak")
     def say(
         self, text: str, sample: np.ndarray,
-        before: tuple[np.ndarray, int, str] | None = None,
+        before: tuple[np.ndarray, int, str] | None = None, room: float = 0.0,
     ) -> np.ndarray:  # fmt: skip
         """*text* in the voice of *sample* (16 kHz), as one who goes on from what
-        was said *before*: its sound, the rate of it, and its words."""
+        was said *before*: its sound, the rate of it, and its words.
+
+        A line listened to after says the *room* it is for: one that runs on, far
+        past it, is cut there and heard to be wrong. Of another, the model itself
+        says again what runs on."""
         import soundfile as sf
 
         sf.write(self.sample, sample, 16000)
@@ -833,7 +909,8 @@ class Speaker:
         made = self.model.generate(
             text=" " + text if before else self.how + text,
             reference_wav_path=str(self.sample),
-            cfg_value=2.0, inference_timesteps=10, **after,
+            cfg_value=2.0, inference_timesteps=10, retry_badcase=not room,
+            max_len=int((2.5 * room + 2) / STEP) if room else MEMORY * 2 // 3, **after,
         )  # fmt: skip
         return np.asarray(made, np.float32).reshape(-1)
 
@@ -850,6 +927,7 @@ class Speaker:
             y[-n:] *= np.linspace(1, 0, n)
         return y
 
+    @counted("hear")
     def hear(self, y: np.ndarray, marks: bool = False, told: bool = True) -> Any:
         """What is said in *y*; not *told* the language, it says which it hears."""
         heard = np.pad(resample(y, self.rate, 16000), 4800)
@@ -871,11 +949,13 @@ class Speaker:
         known = not guess or got.language == LANGUAGES[self.language]
         return self.match(text, got.text) * (1.0 if known else 0.7)
 
-    def led(self, text: str, sample: np.ndarray) -> tuple[np.ndarray | None, float]:
+    def led(
+        self, text: str, sample: np.ndarray, room: float
+    ) -> tuple[np.ndarray | None, float]:
         """*text* said after :data:`LEAD_IN`, which is then cut off at the
         quietest point between the two."""
         lead = LEAD_IN[self.language]
-        y = self.say(f"{lead} {text}", sample)
+        y = self.say(f"{lead} {text}", sample, room=room)
         marks = [k for k in self.hear(y, True).time_stamps or [] if words(k.text)]
         n = len(words(lead))
         if len(marks) <= n:
@@ -894,7 +974,8 @@ class Speaker:
 
     def line(
         self, text: str, sample: np.ndarray, room: float, tries: int,
-        first: np.ndarray | None = None, own: np.ndarray | None = None, said: str = "",
+        first: Callable[[], np.ndarray | None] = lambda: None,
+        own: np.ndarray | None = None, said: str = "",
     ) -> np.ndarray | None:  # fmt: skip
         """*text* in the voice of *sample* (16 kHz), to fit in *room* seconds: the
         best of several, each listened to again.
@@ -902,7 +983,7 @@ class Speaker:
         It goes on from the original line, its sound *own* (16 kHz) and what is
         *said* in it, which is how it gets the actor's voice and tone. When that
         comes out wrong *tries* times or so, it goes on from the *first* line of
-        that voice; without either, from nothing."""
+        that voice, said only then; without either, from nothing."""
         short = len(words(text)) <= 3
         acted = own is not None and bool(bare(said))
         # In the voice of that very line, then of all the actor says.
@@ -919,16 +1000,21 @@ class Speaker:
         for n, voice_of in enumerate(plan):
             if n == len(plan) - 1 and best is not None:
                 break  # only there for when nothing came out at all
+            go_on()
             ok = 1.0
             if own is not None and voice_of is not None:
-                y = self.trim(self.say(text, voice_of, (own, 16000, said)))
+                y = self.trim(self.say(text, voice_of, (own, 16000, said), room))
                 ok = self.right(y, text, guess) if len(y) else 0.0
             # Alone, a word or two comes out garbled: it needs a line before it.
-            elif short and first is None and (n - plain) % 2 == 0:
-                y, ok = self.led(text, sample)
+            elif (begun := first()) is None and short and (n - plain) % 2 == 0:
+                y, ok = self.led(text, sample, room)
             else:
-                before = (first, self.rate, FIRST_LINE[self.language])
-                y = self.trim(self.say(text, sample, None if first is None else before))
+                before = (begun, self.rate, FIRST_LINE[self.language])
+                y = self.say(
+                    text, sample, None if begun is None else before,
+                    room if checked else 0.0,
+                )  # fmt: skip
+                y = self.trim(y)
                 if checked and len(y):
                     ok = self.right(y, text, guess)
             if y is None or len(y) < 0.12 * self.rate:
@@ -946,6 +1032,7 @@ class Speaker:
                 return y
         return None if best is None else best[1]
 
+    @counted("fit")
     def fitted(self, y: np.ndarray, own: float, room: float) -> np.ndarray:
         """*y* at 44.1 kHz, said faster when it is longer than the *own* seconds
         the line took, or than the *room* there is, and slower when shorter."""
@@ -983,7 +1070,7 @@ def dubbed(
     n = voices.shape[1]
     out = np.zeros((2, n + 20 * SR), np.float32)
     keep = np.ones(n, np.float32)
-    left = media.tails.pop(language, None)
+    left = media.tails.get(language)
     if left and abs(left[0] - at) < 0.05:
         out[:, : len(left[1])] += left[1][: out.shape[1]]
     who = Speaker(language, work, how)
@@ -995,7 +1082,9 @@ def dubbed(
         until = lines[i + 1]["a"] if i + 1 < len(lines) else n / SR + 0.3
         room = max(line["b"] - line["a"], until - line["a"] - 0.05)
         sample = sample_of(media, line, work)
-        first = first_line(media, media.first(line["who"]), who, sample, work)
+        first = functools.partial(
+            first_line, media, media.first(line["who"]), who, sample, work
+        )
         # Not of a song, where nobody is told apart: it would go on singing.
         acted = line["clip"] if media.first(line["who"]) < len(media.speakers) else None
         y = who.line(line[language], sample, room, tries, first, acted, line["src"])
@@ -1010,6 +1099,8 @@ def dubbed(
     window = np.hanning(883)
     keep = np.convolve(keep, window / window.sum(), "same").astype(np.float32)
     out[:, :n] += voices * keep
+    # Only now: given up half way, this is all to be said again.
+    media.tails.pop(language, None)
     tail = out[0, n:]
     if np.abs(tail).max() > 1e-4:
         media.tails[language] = (
@@ -1216,10 +1307,11 @@ OPS = {
 }
 
 
-def requests() -> Iterator[bytes]:
+def requests() -> Iterator[dict[str, Any]]:
     """What the server asks, until it is gone: a span takes long enough that
-    the GPU cannot wait for its end to be free."""
-    asked: queue.SimpleQueue[bytes] = queue.SimpleQueue()
+    the GPU cannot wait for its end to be free. Nor can who is to be answered
+    sooner: "stop" is heard at once, and has no answer of its own."""
+    asked: queue.SimpleQueue[dict[str, Any]] = queue.SimpleQueue()
     # Not left as stdin: Windows holds up whatever looks at a pipe being read, as
     # the libraries of the models do when they load, and neither would ever end.
     server = os.fdopen(os.dup(0), "rb")
@@ -1227,13 +1319,34 @@ def requests() -> Iterator[bytes]:
 
     def listen() -> None:
         for raw in server:
-            asked.put(raw)
+            request = json.loads(raw)
+            if request["op"] == "stop":
+                _given_up[0] = request["n"]
+            else:
+                asked.put(request)
         stop_translator()
         os._exit(0)
 
     threading.Thread(target=listen, daemon=True).start()
     while True:
         yield asked.get()
+
+
+def _tell(op: str, request: dict[str, Any], took: float) -> None:
+    """A request in the log: what it was, and where its time went."""
+    what = [f"{k} {request[k]}" for k in ("at", "tries", "parts") if k in request]
+    if op == "say":
+        lines = request["lines"]
+        what.append(
+            f"{len(lines)} lines of {sum(x['b'] - x['a'] for x in lines):.1f} s"
+        )
+    steps = [f"{k} {n}x {s:.1f}" for k, (n, s) in _spent.items()]
+    print(
+        f"took {op} {took:.1f} s, loading {_loading[0]:.1f}: "
+        + ", ".join(what + steps),
+        file=sys.stderr,
+        flush=True,
+    )
 
 
 def main() -> None:
@@ -1249,22 +1362,25 @@ def main() -> None:
     answers = os.fdopen(os.dup(1), "w", encoding="utf-8", buffering=1)
     os.dup2(2, 1)
     try:
-        for raw in requests():
-            request = json.loads(raw)
+        for _now[0], request in enumerate(requests(), 1):
             _loading[0] = 0.0
+            _spent.clear()
+            began, op = time.monotonic(), request.pop("op")
             try:
-                op = request.pop("op")
                 if op not in ("park", "forget"):
                     unpark()
                 found = OPS[op](**request)
                 if _loading[0] > 0.1:
                     found["loading"] = round(_loading[0], 1)
                 answers.write(json.dumps({"ok": found}) + "\n")
+            except GivenUp:
+                answers.write(json.dumps({"stopped": True}) + "\n")
             except Exception as exc:  # noqa: BLE001 — said to the server, which goes on
                 traceback.print_exc()
                 answers.write(
                     json.dumps({"error": f"{type(exc).__name__}: {exc}"}) + "\n"
                 )
+            _tell(op, request, time.monotonic() - began)
     finally:
         stop_translator()
 
