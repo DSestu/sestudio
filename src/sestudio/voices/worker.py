@@ -1159,6 +1159,9 @@ def dubbed(
         own = voices[:, a:b].mean(0)
         if loudness(own) < -50:  # nobody speaks here
             continue
+        # No line anybody says: past its memory, the voice model takes the card down.
+        if len(line[language]) + len(line["src"]) > MEMORY // 2:
+            continue
         until = lines[i + 1]["a"] if i + 1 < len(lines) else n / SR + 0.3
         room = max(line["b"] - line["a"], until - line["a"] - 0.05)
         sample = sample_of(media, line, work)
