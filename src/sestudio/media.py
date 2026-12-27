@@ -1,10 +1,18 @@
 from __future__ import annotations
 
 import logging
+import os
 import shutil
+import sys
 from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
+
+if sys.platform == "linux":
+    # The bundled ffmpeg is static: it crashes loading the character tables of a newer
+    # system (Ubuntu 26.04), to read the service name of an MPEG-TS. Finding none, it goes on.
+    # Set for every process started from here, yt-dlp's own ffmpeg included.
+    os.environ.setdefault("GCONV_PATH", "/nonexistent")
 
 
 def is_hls(url: str) -> bool:

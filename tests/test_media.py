@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import subprocess
 import sys
 import types
 
@@ -35,3 +36,14 @@ def test_no_ffmpeg_anywhere(monkeypatch):
 
     monkeypatch.setattr("builtins.__import__", _no_imageio)
     assert media.ffmpeg_location() is None
+
+
+def test_a_ts_with_a_plain_service_name_is_read(tmp_path):
+    """The bundled ffmpeg crashed on it under Ubuntu 26.04, which CI runs on."""
+    ffmpeg, ts = media.ffmpeg_binary(), str(tmp_path / "a.ts")
+    make = ["-f", "lavfi", "-i", "color=red:s=64x36:d=1", "-metadata"]
+    subprocess.run(
+        [ffmpeg, "-v", "error", *make, "service_name=Service01", ts], check=True
+    )
+    done = subprocess.run([ffmpeg, "-v", "error", "-i", ts, "-f", "null", "-"])
+    assert done.returncode == 0
