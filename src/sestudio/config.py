@@ -10,6 +10,7 @@ import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import TypeVar
 
 from sestudio.util import write_json_atomic
 
@@ -153,9 +154,10 @@ class AppConfig:
     # Frame rates above the source's, drawn by AI on the GPU. Off by default:
     # on, the first video fetches GBs of GPU runtime and times the GPU.
     frame_interpolation: bool = False
-    # Anime holds each drawing for a few frames: with this above 0, a drawing
-    # repeated for up to that many frames is drawn across as one, so AI frames
-    # smooth it out; held longer, it is a pause and stays still. 0, off.
+    # Anime holds each drawing for a few frames, and 24 fps video in a 30 fps
+    # file repeats one in five: with this above 0, a picture repeated for up to
+    # that many frames is drawn across as one, so AI frames smooth it out; held
+    # longer, it is a pause and stays still. One of AI_MAX_HOLDS; 0, off.
     ai_max_hold: int = 4
     # AI voices (docs/SPEC-ai-voices.md), each off by default: the first one
     # switched on fetches 25 GB of models. A dub in the speakers' own voices,
@@ -216,9 +218,13 @@ class AppConfig:
 THEORY_LEVELS = ("plain", "tap", "theory")
 HARMONY_RULES = ("same", "close", "any")
 AUTOPILOT_ARCS = ("warmup", "slow-burn", "dubstep", "flat-out")
+#: A saved 2 or 3, offered once, reads as 4: it does all they did.
+AI_MAX_HOLDS = (4, 0, 8)
+
+T = TypeVar("T")
 
 
-def _choice(data: dict, key: str, allowed: tuple[str, ...]) -> str:
+def _choice(data: dict, key: str, allowed: tuple[T, ...]) -> T:
     """The stored value when it is one of the allowed ones, else the first (the default)."""
     return data[key] if data.get(key) in allowed else allowed[0]
 
@@ -311,7 +317,7 @@ def load_config() -> AppConfig:
             sources_through_warp=bool(data.get("sources_through_warp", False)),
             allow_file_deletion=bool(data.get("allow_file_deletion", False)),
             frame_interpolation=bool(data.get("frame_interpolation", False)),
-            ai_max_hold=int(data.get("ai_max_hold", 4)),
+            ai_max_hold=_choice(data, "ai_max_hold", AI_MAX_HOLDS),
             ai_dubbing=bool(data.get("ai_dubbing", False)),
             ai_subtitles=bool(data.get("ai_subtitles", False)),
             ai_balance=bool(data.get("ai_balance", False)),

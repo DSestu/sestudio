@@ -326,7 +326,7 @@ hide for some sources.
 
 1. **Quality:** Source, then every height, for every source. Auto in the browser only.
 2. **Frame rate:** the source's own, then every rate offered, with the AI mark.
-3. **AI frames:** the held-drawing choice, whenever an AI rate is offered.
+3. ~~**AI frames:** the held-drawing choice~~: in Settings › Playback only since 2026-12-27.
 4. **What is playing now:** untouched, re-encoded or AI frames, from `mode` and the
    LIVE mark, so a fallback is visible.
 5. When no AI rate is offered the frame rate picker says why: no GPU, being prepared,

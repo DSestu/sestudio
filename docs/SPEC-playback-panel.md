@@ -68,7 +68,7 @@ remembered.
 4. **Frame rate**, and **Smoother, drawn by AI**, side by side: the original
    rates, then AI's. Widths follow how many choices each has. While AI frames
    are on their way, the chosen segment fills up to the moment they show.
-5. **Anime, held drawings.** The existing setting, disabled when AI is off.
+5. ~~Anime, held drawings.~~ In Settings › Playback only since 2026-12-27, as **Smooth repeated frames**: Off, 4 or 8. It is the server's, not this video's.
 6. **Metrics**, 2 × 2: Source (CPU), AI speed (GPU, with the real-time mark),
    Connection (what this choice needs), Dropped frames (last minute, counted
    from when the panel opened).

@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import AiHeldFrames from '../../components/AiHeldFrames'
 import AiSetupProgress from '../../components/AiSetupProgress'
 import { getVoicesSetup, runAiSetup, runVoicesSetup } from '../../api'
 import { setBrowserQuality } from '../../browserFps'
@@ -13,6 +12,11 @@ const LANGS = [
   { value: 'vf', label: 'VF' },
   { value: 'vostfr', label: 'VOSTFR' },
   { value: 'vo', label: 'VO' },
+]
+const HOLDS = [
+  { value: 0, label: 'Off' },
+  { value: 4, label: '4' },
+  { value: 8, label: '8' },
 ]
 
 /** Settings › Playback: language, quality, play on open, and AI frame rates. */
@@ -139,15 +143,14 @@ function AiSection({ settings, onUpdate }: SettingsProps) {
       />
       {enabled && (
         <SettingRow
-          label="Anime: smooth held drawings"
-          keywords="fps interpolation"
-          htmlFor="set-ai-max-hold"
-          help="AI frames glide between drawings instead of repeating them. No effect on live action"
+          label="Smooth repeated frames"
+          keywords="fps interpolation anime held drawings duplicate skip"
+          help="For anime, and any video that shows a picture several times in a row, up to this many. Longer pauses stay still"
         >
-          <AiHeldFrames
-            id="set-ai-max-hold"
-            className="select select-sm w-auto max-w-[55%] shrink-0 bg-base-100 border-0 text-sm"
+          <Choice
+            label="Smooth repeated frames"
             value={settings.ai_max_hold ?? 0}
+            options={HOLDS}
             onChange={hold => void onUpdate({ ai_max_hold: hold })}
           />
         </SettingRow>

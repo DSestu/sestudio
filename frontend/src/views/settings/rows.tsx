@@ -113,7 +113,7 @@ export function ToggleRow({ label, help, keywords, checked, onChange, danger = f
 }
 
 /** A choice of two or three short values, all in sight: a radio group drawn as a segmented control. */
-export function Choice<T extends string>({ label, value, options, onChange }: {
+export function Choice<T extends string | number>({ label, value, options, onChange }: {
   /** Names the group for screen readers; the row shows the visible label. */
   label: string
   value: T
