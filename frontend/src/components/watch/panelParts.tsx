@@ -39,25 +39,6 @@ export function Metric({ name, value, unit, sub, share, mark, bad, dim }: {
   )
 }
 
-/** What a colour of the buffer stands for, and how far it goes. */
-export const Key = ({ swatch, name, secs, loaded, made }: {
-  swatch: string
-  name: string
-  secs?: number | null
-  loaded?: boolean
-  /** What the server has of it, after what is loaded. */
-  made?: { secs?: number | null; how: string }
-}) => (
-  <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-    <i aria-hidden="true" className={`w-3.5 ${swatch}`} />
-    {name}
-    {(!made || loaded) && <Secs of={secs} />}
-    {loaded && 'loaded,'}
-    {made && <><Secs of={made.secs} />{made.how}</>}
-  </span>
-)
-const Secs = ({ of }: { of?: number | null }) => <b className="font-semibold tabular-nums text-base-content">{of == null ? '–' : `${Math.round(of)} s`}</b>
-
 export function Mark({ tone, paused, label }: { tone: Verdict['tone']; paused: boolean; label?: string }) {
   if (tone === 'ai') return <span className="mt-0.5 shrink-0"><AiBadge waiting label={label} /></span>
   const [colour, d] = tone === 'ok' ? ['text-success', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8 12.300l2.800 2.800L16.200 9.500']

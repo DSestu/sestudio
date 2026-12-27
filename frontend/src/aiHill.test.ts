@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AiPiece } from './api'
-import { aiStartsIn, pour, targets } from './aiHill'
+import { aiStartsIn, pour, secondsOf, targets } from './aiHill'
 
 const piece = (start: number, sent = false, drawing: number | null = null): AiPiece => ({ start, end: start + 6, sent, drawing })
 
@@ -40,5 +40,19 @@ describe('aiStartsIn', () => {
     // Drawn, but the source's frames are already loaded there.
     expect(aiStartsIn([piece(12)], 5, 22)).toBeNull()
     expect(aiStartsIn([], 5, 22)).toBeNull()
+  })
+})
+
+describe('secondsOf', () => {
+  it('says what is loaded of what is made', () => {
+    expect(secondsOf('drawn', 22.4, 15.7)).toEqual({ text: '16/22 s', words: '16 s loaded, 22 s drawn' })
+    expect(secondsOf('made', 23, 0).text).toBe('0/23 s')
+  })
+  it('says only what is made when nothing of it is loaded', () => {
+    expect(secondsOf('made', 67)).toEqual({ text: '67 s', words: '67 s made' })
+  })
+  it('leaves a dash for what the server has not said', () => {
+    expect(secondsOf('drawn', null, null).text).toBe('–/– s')
+    expect(secondsOf('made', null).text).toBe('– s')
   })
 })
