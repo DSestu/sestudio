@@ -528,11 +528,13 @@ def test_a_tv_s_sound_is_as_long_as_its_video_whatever_it_is_made_of(take, unmad
     tv = Tv(take, Ask("fr"), 7.0)
     tv.at = 1e9  # it runs dry: nothing is waited for
     got = tv.read(3)
-    threading.Thread(target=finish, args=(take, Ask("fr"))).start()
+    making = threading.Thread(target=finish, args=(take, Ask("fr")))
+    making.start()
     while piece := tv.sock.recv(1 << 16):
         got += piece
         time.sleep(0.001)
     assert len(got) == round((SECONDS - 7) * sound.RATE) * 4
+    making.join()  # or it goes on in the next test, whose media has the same key
     assert tone(got[: sound.RATE * 4]) == pytest.approx(220, abs=1)
 
 
