@@ -13,7 +13,7 @@ import { canSendFrom, deletable, folderEntries, parentOf, pickedEntries, relOf, 
 import type { DownloadJobsApi } from '../../../useDownloadJobs'
 import { useFolder } from '../../../useFolder'
 import { useLengths } from '../../../useLengths'
-import { usePlace } from '../../../usePlace'
+import { useKeptTop, usePlace } from '../../../usePlace'
 import { useWatchState } from '../../../watchState'
 import EmptyState from '../../EmptyState'
 import TransferMenu, { type FolderPlay, type MenuExtra } from '../../storage/TransferMenu'
@@ -133,6 +133,7 @@ export default function FilesMode({ downloads, forDownloads, canDelete, onSearch
   }
 
   const where = `${choice}|${view}|${at}`
+  useKeptTop(`files|${where}|${place.manage ?? ''}`, unscanned ? folder.shown !== null : listed.length > 0)
   const [, retype] = useState(0)
   const find = typed.get(where) ?? ''
   const onFind = (next: string) => { typed.set(where, next); retype(n => n + 1) }

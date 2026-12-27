@@ -12,6 +12,7 @@ import CreatorLinks from './CreatorLinks'
 import { ActivityBell, SettingsButton, TopCard, ViaChip } from './PageHeader'
 import ServerDown from './ServerDown'
 import LockButton from './private/LockButton'
+import ToTop from './ToTop'
 import CastLock from './private/CastLock'
 import PrivateSheet from './private/PrivateSheet'
 import { deskSlotRef, setBell, usePageHeaderMounted } from '../pageHeader'
@@ -250,6 +251,8 @@ export default function AppShell({ view, onNavigate, downloadBadge = 0, unreadBa
         <CastLock />
         <div className="w-full">{children}</div>
       </main>
+
+      {view === 'media' && <ToTop overBar={bottomBar} />}
 
       {/* Phone dock — hidden while the selection bar occupies this slot. */}
       {!selecting && (

@@ -15,7 +15,7 @@ import {
 import { canSendFrom, commonDir, deletable, relOf, type TransferRequest } from '../../transfers'
 import { matchKey } from '../../topMatch'
 import { useFolder } from '../../useFolder'
-import { isReturning, usePlace, type Place } from '../../usePlace'
+import { isReturning, useKeptTop, usePlace, type Place } from '../../usePlace'
 import { fileKey, useWatchState, type WatchEntry } from '../../watchState'
 import { StorageGlyph } from '../downloaded/StorageSwitcher'
 import EmptyState from '../EmptyState'
@@ -183,6 +183,7 @@ export default function WatchMode({ onPlay, onPlayFile, onPlayFolder, onListen, 
   )
 
   const folderView = here && (here.browse_only || (isPrivate && folder.path && !find.trim()))
+  useKeptTop(`watch|${choice}|${place.see ?? ''}|${folder.path}`, folderView ? folder.shown !== null : items.length + audio.length > 0)
   let body
   if (folderView) {
     const known = new Map(items.flatMap(i => i.episodes.flatMap(e => e.copies.map(c => [c.file.path, c] as const))))
