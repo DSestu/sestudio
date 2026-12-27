@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { downloadedFrames, mediaFrame } from './api'
+import { mediaKey } from './browsePath'
 import { nearestFrame, pictureOf, type TvImage } from './castState'
 import type { PlayableEpisode } from './providers'
 import { useSeasonStills } from './useSeasonStills'
@@ -19,7 +20,8 @@ export function useTvPicture({ url, position, duration, ep, locked }: {
   locked: boolean
 }): TvImage | 'lock' | null {
   const parsed = url && !locked ? new URL(url, 'http://here') : null
-  const file = parsed?.pathname.startsWith('/api/downloaded/') ? parsed.searchParams.get('path') ?? '' : ''
+  const path = parsed?.pathname.startsWith('/api/downloaded/') ? parsed.searchParams.get('path') : null
+  const file = path ? mediaKey(parsed!.searchParams.get('storage') ?? 'local', path) : ''
   // A live stream has no length, and no frames.
   const online = parsed?.pathname.startsWith('/api/stream/') && duration > 0 ? url : ''
   const n = nearestFrame(position, duration)

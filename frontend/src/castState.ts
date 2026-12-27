@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { AiPiece, PlayMode } from './api'
+import { verdictOf, type Fix, type Situation } from './perfMatrix'
 
 // What the page may say of a cast (docs/SPEC-casting.md): pure rules, and the
 // one line on the last thing the TV did not do.
@@ -59,6 +60,75 @@ export function paced<T>(send: (value: T) => void, ms: number): (value: T) => vo
   }
 }
 
+/** A verdict's button: a choice to pick, or something to do. */
+export type CastFix = Exclude<Fix, { to: 'source' }> | { to: 'here' } | { to: 'again' } | { to: 'place'; at: number } | { to: 'subs' }
+export interface CastVerdict {
+  kind: string
+  tone: 'ok' | 'warn' | 'ai' | 'rest'
+  title: string
+  line: string
+  fix?: CastFix
+}
+
+/** How the cast goes and what to do about it: `verdictOf`, behind what only a
+ *  TV can do. The first that is true is said. */
+export function castVerdict(s: {
+  /** The TV's name. */
+  tv: string
+  reach: Reach
+  /** It has not answered for a while. */
+  long: boolean
+  /** What the TV did not do, just now. */
+  notice: string | null
+  /** Where it should have gone on from, after a start or a restart. */
+  place: number | null
+  refused: { asked: string; still: string } | null
+  /** Accepted, and shown once the TV has played what it holds. */
+  changed: { to: string; secs: number | null } | null
+  /** What it waits for before there is anything on it. */
+  waiting: 'tv' | 'frames' | null
+  /** × real time its AI frames are drawn at, while they still are. */
+  slow: number | null
+  /** Whether AI's subtitles can stand in for voices that are late. */
+  subtitles: boolean
+  playing: Situation
+}): CastVerdict {
+  const { playing } = s
+  if (s.reach !== 'ok') {
+    return {
+      kind: 'silent', tone: 'warn', title: `${s.reach === 'tv' ? s.tv : 'The server'} isn’t answering`,
+      line: 'Trying again. It may still be playing.', fix: s.long ? { to: 'here' } : undefined,
+    }
+  }
+  if (s.place !== null) return { kind: 'place', tone: 'warn', title: 'Started from the beginning', line: 'The TV did not jump.', fix: { to: 'place', at: s.place } }
+  if (s.refused) return { kind: 'refused', tone: 'warn', title: `Still ${s.refused.still}`, line: `The TV refused ${s.refused.asked}.`, fix: { to: 'again' } }
+  if (s.notice) return { kind: 'notice', tone: 'warn', title: s.notice, line: 'Everything else goes on as before.' }
+  if (s.changed) {
+    const { to, secs } = s.changed
+    return { kind: 'changed', tone: 'rest', title: `Changed to ${to}`, line: secs && secs >= 1 ? `On the TV in about ${Math.round(secs)} s.` : 'On the TV in a moment.' }
+  }
+  // Behind, the server has little ready too: the frames are what to change.
+  const v = verdictOf(playing.behind ? { ...playing, serverAhead: null } : playing)
+  if (v.kind === 'paused' || v.kind === 'clash') return { ...v, fix: undefined }
+  if (s.waiting) {
+    return s.waiting === 'tv'
+      ? { kind: 'starting', tone: 'rest', title: 'Waiting for the TV to start', line: 'This can take half a minute.' }
+      : { kind: 'starting', tone: 'ai', title: 'Drawing the first frames', line: `${Math.round(playing.sourceFps)} fps until then.` }
+  }
+  if (v.kind === 'gpu') {
+    return {
+      ...v, line: s.slow !== null ? `Drawn at ${s.slow.toFixed(1)}×, slower than it plays.` : v.line,
+      fix: v.fix as CastFix ?? { to: 'rate', rate: playing.sourceFps },
+    }
+  }
+  if (playing.voices?.say?.behind && v.kind === 'voices-warn' && s.subtitles) return { ...v, fix: { to: 'subs' } }
+  return v as CastVerdict
+}
+
+let place: number | null = null
+/** The TV plays from the start, not from *at* seconds in as asked. */
+export function sayLostPlace(at: number | null): void { place = at; listeners.forEach(l => l()) }
+
 let notice: string | null = null
 let clearing: ReturnType<typeof setTimeout> | undefined
 const listeners = new Set<() => void>()
@@ -70,4 +140,6 @@ export function sayOfCast(text: string | null): void {
   listeners.forEach(l => l())
 }
 export const castNotice = () => notice
-export const useCastNotice = () => useSyncExternalStore(l => { listeners.add(l); return () => { listeners.delete(l) } }, castNotice)
+const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }
+export const useCastNotice = () => useSyncExternalStore(subscribe, castNotice)
+export const useLostPlace = () => useSyncExternalStore(subscribe, () => place)

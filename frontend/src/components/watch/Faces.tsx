@@ -8,8 +8,9 @@ export interface Face {
   content: ReactNode
 }
 
-/** Two tabs and their panels; the first is shown on opening. */
-export default function Faces({ faces, idPrefix }: { faces: readonly [Face, Face]; idPrefix: string }) {
+/** Two tabs and their panels; the first is shown on opening. *column*: the last
+ *  part of a column of a set height, in which only their content scrolls. */
+export default function Faces({ faces, idPrefix, column }: { faces: readonly [Face, Face]; idPrefix: string; column?: boolean }) {
   const [face, setFace] = useState(faces[0].id)
   const turn = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
@@ -22,7 +23,7 @@ export default function Faces({ faces, idPrefix }: { faces: readonly [Face, Face
     <>
       <div
         role="tablist" aria-label="Picture and sound" onKeyDown={turn}
-        className="relative -mx-3.5 max-lg:-mx-4 mt-2.5 grid grid-cols-2 border-b border-base-content/12 px-3.5 max-lg:px-4"
+        className={`relative grid grid-cols-2 border-b border-base-content/12 ${column ? 'shrink-0' : '-mx-3.5 max-lg:-mx-4 mt-2.5 px-3.5 max-lg:px-4'}`}
       >
         {faces.map(f => (
           <button
@@ -36,13 +37,13 @@ export default function Faces({ faces, idPrefix }: { faces: readonly [Face, Face
         ))}
         <i
           aria-hidden="true"
-          className={`absolute -bottom-px left-3.5 max-lg:left-4 h-0.5 w-[calc(50%-0.875rem)] max-lg:w-[calc(50%-1rem)] rounded-full bg-primary transition-transform duration-180 ease-smooth motion-reduce:transition-none ${face === faces[1].id ? 'translate-x-full' : ''}`}
+          className={`absolute -bottom-px h-0.5 ${column ? 'left-0 w-1/2' : 'left-3.5 max-lg:left-4 w-[calc(50%-0.875rem)] max-lg:w-[calc(50%-1rem)]'} rounded-full bg-primary transition-transform duration-180 ease-smooth motion-reduce:transition-none ${face === faces[1].id ? 'translate-x-full' : ''}`}
         />
       </div>
       {/* Both in one place, as tall as the taller, so the panel keeps its height. */}
-      <div className="grid">
+      <div className={column ? 'min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain pb-3 low:max-md:flex-none low:max-md:overflow-visible' : 'grid'}>
         {faces.map(f => (
-          <div key={f.id} role="tabpanel" id={`${idPrefix}-face-${f.id}`} aria-labelledby={`${idPrefix}-tab-${f.id}`} className={`[grid-area:1/1] min-w-0 ${face === f.id ? '' : 'invisible'}`}>
+          <div key={f.id} role="tabpanel" id={`${idPrefix}-face-${f.id}`} aria-labelledby={`${idPrefix}-tab-${f.id}`} className={column ? (face === f.id ? '' : 'hidden') : `[grid-area:1/1] min-w-0 ${face === f.id ? '' : 'invisible'}`}>
             {f.content}
           </div>
         ))}

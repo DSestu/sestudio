@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { castNotice, follow, nearestFrame, paced, pictureOf, piecesSent, reachOf, sayOfCast } from './castState'
+import { castNotice, castVerdict, follow, nearestFrame, paced, pictureOf, piecesSent, reachOf, sayOfCast } from './castState'
 
 afterEach(() => { vi.useRealTimers() })
 
@@ -56,4 +56,48 @@ it('what the TV did not do is said for a while', () => {
   expect(castNotice()).toBe('The TV did not pause')
   vi.advanceTimersByTime(5000)
   expect(castNotice()).toBeNull()
+})
+
+const cell = (rate: number, speed: number | null) => ({ height: 1080, rate, drawn: speed !== null, bps: 4e6, speed })
+const calm: Parameters<typeof castVerdict>[0] = {
+  tv: 'LG', reach: 'ok', long: false, notice: null, place: null, refused: null, changed: null, waiting: null, slow: null, subtitles: true,
+  playing: {
+    failed: false, paused: false, cells: [cell(24, null), cell(48, 1.6)], current: cell(48, 1.6), height: 1080, best: true, link: null, behind: false,
+    aiShown: true, aiIn: null, serverAhead: 18, working: null, clientAhead: 99, sourceFps: 24, shown: null, dropped: { lately: 0, minute: 0 },
+    voices: { clash: false, say: null, dub: 'French voices' },
+  },
+}
+
+it('the first trouble of a cast is said, in the order of the spec', () => {
+  // From the least to the most: each added one takes the place of the last.
+  const say = { tone: 'warn' as const, title: 'French voices fell behind', line: '', behind: true }
+  const steps: [Partial<typeof calm>, Partial<typeof calm.playing>, string][] = [
+    [{}, {}, 'Playing smoothly'],
+    [{}, { voices: { clash: false, say, dub: null } }, 'French voices fell behind'],
+    [{}, { serverAhead: 3 }, 'The server can’t keep up'],
+    [{}, { behind: true, aiShown: false }, '48 fps is too heavy'],
+    [{ waiting: 'frames' }, {}, 'Drawing the first frames'],
+    [{}, { voices: { clash: true, say, dub: null } }, 'This graphics card can’t do both'],
+    [{}, { paused: true }, 'Paused'],
+    [{ refused: { asked: '720p', still: 'at 1080p' } }, {}, 'Still at 1080p'],
+    [{ reach: 'tv' }, {}, 'LG isn’t answering'],
+  ]
+  let now = calm
+  for (const [cast, playing, title] of steps) {
+    now = { ...now, ...cast, playing: { ...now.playing, ...playing } }
+    expect(castVerdict(now).title).toBe(title)
+  }
+})
+
+it('each trouble of a cast has its way out', () => {
+  const fix = (cast: Partial<typeof calm>, playing: Partial<typeof calm.playing> = {}) =>
+    castVerdict({ ...calm, ...cast, playing: { ...calm.playing, ...playing } }).fix
+  expect(fix({ reach: 'tv' })).toBeUndefined()
+  expect(fix({ reach: 'server', long: true })).toEqual({ to: 'here' })
+  expect(fix({ refused: { asked: '720p', still: 'at 1080p' } })).toEqual({ to: 'again' })
+  expect(fix({ place: 572 })).toEqual({ to: 'place', at: 572 })
+  expect(fix({}, { behind: true })).toEqual({ to: 'rate', rate: 24 })
+  const say = { tone: 'warn' as const, title: '', line: '', behind: true }
+  expect(fix({}, { voices: { clash: false, say, dub: null } })).toEqual({ to: 'subs' })
+  expect(castVerdict({ ...calm, changed: { to: '720p', secs: 18 } }).line).toBe('On the TV in about 18 s.')
 })

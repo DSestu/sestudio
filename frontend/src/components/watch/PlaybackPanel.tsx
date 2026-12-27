@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { aiStartsIn, WINDOW } from '../../aiHill'
 import { voicesAhead } from '../../aiPhrases'
-import { LANGUAGE, readAsk, tracksOf, voicesPhase, voicesSay, type PanelVoices } from '../../aiVoices'
+import { LANGUAGE, readAsk, soundPicked, tracksOf, voicesPhase, voicesSay, type PanelVoices } from '../../aiVoices'
 import { mediaMetrics, type AiPiece, type MediaMetrics, type StreamSource } from '../../api'
 import { setBrowserFps, setBrowserQuality, useBrowserAiShown, useBrowserFps, useBrowserQuality } from '../../browserFps'
 import { useBrowserPlayerControls, type BrowserPlayerControls } from '../../browserPlayerControls'
@@ -270,9 +270,7 @@ export default function PlaybackPanel({ source, failed, hold, onHold, onChooseSo
       )}
     </>
   )
-  const caption = voices.captions.find(x => x.on)?.label
-  const spoken = can.dub && ask.dub ? LANGUAGE[ask.dub] : tracksOf(voices, false).find(t => t.on)?.text ?? ''
-  const written = !can.subtitles || !ask.subs ? caption : ask.subs === 'src' ? state?.language ?? 'spoken' : LANGUAGE[ask.subs]
+  const written = (can.subtitles && ask.subs !== '') || voices.captions.some(x => x.on)
   const faces = [
     {
       id: 'picture', name: 'Picture', content: picture,
@@ -280,7 +278,7 @@ export default function PlaybackPanel({ source, failed, hold, onHold, onChooseSo
     },
     {
       id: 'sound', name: 'Sound',
-      picked: !written ? `${spoken}, no subtitles` : written === spoken ? `${spoken} voices and subtitles` : `${spoken}, ${written} subtitles`,
+      picked: soundPicked(voices, can),
       content: (
         <>
           <SoundChoices voices={voices} can={can} fill={voiced} />
@@ -299,7 +297,7 @@ export default function PlaybackPanel({ source, failed, hold, onHold, onChooseSo
         status={verdict.kind === 'ai-wait' ? `${Math.round(rate)} fps on its way` : verdict.kind === 'voices-ai' ? 'AI voices on their way' : verdict.title}
         fix={verdict.fix ? {
           text: verdict.fix.to === 'source' ? 'Choose source' : `Use ${verdict.fix.to === 'height' ? `${verdict.fix.height}p` : `${Math.round(verdict.fix.rate)} fps`}`,
-          onPick: () => fix(verdict.fix!),
+          onPick: () => fix(verdict.fix!), tint: verdict.fix.to === 'source' ? 'btn-primary' : undefined,
         } : null}
         clash={verdict.kind === 'clash' ? [
           { text: `Keep ${Math.round(rate)} fps`, onPick: () => voices.onAsk({ dub: '', balance: 0 }) },

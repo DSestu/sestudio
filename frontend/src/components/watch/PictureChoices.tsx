@@ -21,7 +21,7 @@ export default function PictureChoices({ choices, setup, waiting, fill }: {
       <Label>Quality</Label>
       <Segments label="Quality" choices={qualities} onPeek={setPeek} />
 
-      <div className="grid gap-2" style={{ gridTemplateColumns: withAi ? `minmax(0,${Math.max(1.8, plain.length)}fr) minmax(0,${Math.max(drawn.length, 2)}fr)` : 'minmax(0,1fr)' }}>
+      <div className="grid gap-2" style={{ gridTemplateColumns: withAi ? `minmax(0,${Math.max(1.8, plain.length)}fr) minmax(11rem,${Math.max(drawn.length, 2)}fr)` : 'minmax(0,1fr)' }}>
         <div>
           <Label>Frame rate</Label>
           <Segments label="Frame rate" choices={plain.map(rateChoice)} onPeek={setPeek} />
