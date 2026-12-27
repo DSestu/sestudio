@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 /** Back to the top of a long page, once more than a screen of it is above. */
-export default function ToTop({ overBar }: { /** A playing or casting bar is up. */ overBar: boolean }) {
+export default function ToTop({ overBar }: { /** A playing, casting or selection bar is up. */ overBar: boolean }) {
   const [far, setFar] = useState(false)
   useEffect(() => {
     const look = () => setFar(window.scrollY > window.innerHeight)
@@ -18,7 +18,7 @@ export default function ToTop({ overBar }: { /** A playing or casting bar is up.
       title="Back to the top"
       className={`fixed z-30 right-3 md:right-6 grid place-items-center size-12 rounded-full glass text-base-content/80 hover:text-base-content active:scale-92 transition-[opacity,scale,color] duration-150 motion-reduce:transition-none ${
         overBar
-          ? 'bottom-[calc(var(--dock-clear)+4.75rem+var(--music-bar,0rem))] md:bottom-[calc(6rem+var(--music-bar,0rem))]'
+          ? 'bottom-[calc(var(--dock-clear)+4.75rem+var(--music-bar,0rem))] md:bottom-[calc(8.5rem+var(--music-bar,0rem))]'
           : 'bottom-[calc(var(--dock-clear)+0.5rem+var(--music-bar,0rem))] md:bottom-[calc(1.5rem+var(--music-bar,0rem))]'
       } ${far ? '' : 'opacity-0 pointer-events-none'}`}
     >
