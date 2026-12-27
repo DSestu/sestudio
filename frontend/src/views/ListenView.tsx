@@ -3,9 +3,9 @@ import { LANGUAGE } from '../aiVoices'
 import { segments } from '../browsePath'
 import { playNext, useLockedNext } from '../castQueue'
 import { covered } from '../covered'
-import { bandsOf, coloursOf, levels, lineAt, rowsOf, shownOf, tongues, tonguesOf, type Shown } from '../listen'
+import { NUDGE, bandsOf, coloursOf, levels, lineAt, rowsOf, shownOf, tongues, tonguesOf, type Shown } from '../listen'
 import {
-  again, askShape, listenTo, listening, retryVoices, sayOf, sayOnce, seek, step, toggle, usePlace, useListening, type Listening,
+  again, askShape, faster, listenTo, listening, nudge, retryVoices, sayOf, sayOnce, seek, step, toggle, usePlace, useListening, type Listening,
 } from '../listenPlayer'
 import { colourOf } from '../components/media/listen/draw'
 import Dock from '../components/media/listen/Dock'
@@ -15,7 +15,6 @@ import ReadAlong from '../components/media/listen/ReadAlong'
 import Ribbon from '../components/media/listen/Ribbon'
 import SendMenu from '../components/media/listen/SendMenu'
 import { replaceParams, type Navigate } from '../nav'
-import TransferMenu, { AI_ICON } from '../components/storage/TransferMenu'
 import { useVoicesSetup } from '../useAiSetup'
 import { useStorages } from '../storageChoice'
 
@@ -46,7 +45,7 @@ export default function ListenView({ params, first, navigate, onQueued }: {
     if (e.ctrlKey || e.metaKey || e.altKey || covered()) return
     const target = e.target as HTMLElement
     if (target.closest('input, textarea, select')) return
-    const act = { ' ': toggle, ArrowUp: () => step(-1), ArrowDown: () => step(1), r: again, R: again, Escape: back }[e.key]
+    const act = { ' ': toggle, ArrowUp: () => step(-1), ArrowDown: () => step(1), ArrowLeft: () => nudge(-NUDGE), ArrowRight: () => nudge(NUDGE), '<': () => faster(-1), '>': () => faster(1), r: again, R: again, Escape: back }[e.key]
     // A button reached with the keyboard keeps its own Space.
     if (!act || (e.key === ' ' && target.matches('button:focus-visible'))) return
     e.preventDefault()
@@ -73,6 +72,7 @@ function Page({ file, onBack, onQueued }: { file: Listening; onBack: () => void;
   const [setup] = useVoicesSetup()
   const parts = setup?.parts ?? []
   const [preparing, setPreparing] = useState<{ paths?: string[] } | null>(null)
+  const paths = useMemo(() => [file.path], [file.path])
   const whole = parts.length > 0 && file.files.length > 1 ? () => setPreparing({}) : undefined
   const rows = useMemo(() => rowsOf(lines, read, duration, line => tonguesOf({ choice, language, dubbed }, line)), [lines, read, duration, choice, language, dubbed])
   const colours = useMemo(() => coloursOf(lines), [lines])
@@ -111,13 +111,7 @@ function Page({ file, onBack, onQueued }: { file: Listening; onBack: () => void;
         </div>
         <SendMenu file={file} />
         {parts.length > 0 && (
-          <TransferMenu
-            name={file.title} className="[&>summary]:size-11"
-            extra={[
-              { label: 'Prepare this file…', icon: AI_ICON, onClick: () => setPreparing({ paths: [file.path] }) },
-              ...(whole ? [{ label: 'Prepare the folder…', icon: AI_ICON, onClick: whole }] : []),
-            ]}
-          />
+          <button type="button" aria-haspopup="dialog" onClick={() => setPreparing({ paths })} className="h-11 shrink-0 rounded-xl px-3 text-sm font-medium hover:bg-white/8">Prepare</button>
         )}
       </header>
 
@@ -143,7 +137,7 @@ function Page({ file, onBack, onQueued }: { file: Listening; onBack: () => void;
       <Dock file={file} bands={bands} shown={shown} say={say} />
       {preparing && (
         <PrepareSheet
-          of={{ storage: file.storage, folder: file.folder, paths: preparing.paths, private: file.private, choice }} parts={parts}
+          of={{ storage: file.storage, folder: file.folder, paths: preparing.paths, private: file.private, choice }} wider={!!preparing.paths && !!whole} parts={parts}
           onQueued={onQueued} onClose={() => setPreparing(null)}
         />
       )}

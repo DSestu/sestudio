@@ -12,6 +12,8 @@ export const LISTEN_SOURCE = 'listen'
 export const SILENCE = 5
 /** Seconds the arrows move by where no line is known. */
 export const STEP = 15
+/** And those the keys to the left and right do, here and on the seek bar. */
+export const NUDGE = 5
 /** Voices with a colour of their own; the others share the one after them. */
 export const VOICES = 6
 /** Points of a ribbon, along the whole of a file: the server's `POINTS`. */

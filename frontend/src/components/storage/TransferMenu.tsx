@@ -17,7 +17,7 @@ export interface FolderPlay {
 }
 
 /** Another thing to do, above the usual ones. */
-export interface MenuExtra { label: string; icon: string; onClick: () => void; className?: string }
+export interface MenuExtra { label: string; icon: string; onClick: () => void }
 
 export function TransferIcon({ d, className = 'w-4 h-4' }: { d: string; className?: string }) {
   return (
@@ -66,7 +66,7 @@ export default function TransferMenu({ name, extra = [], onPick, play, saveUrl, 
       </summary>
       <ul className={`menu dropdown-content z-30 mt-1 p-1 ${extra.length || play || saveUrl || onFix || onDelete ? 'w-56' : 'w-40'} bg-base-200 rounded-box shadow-xl border border-base-300 max-lg:[&>li>*]:min-h-11`}>
         {extra.map(e => (
-          <li key={e.label} className={e.className}><button type="button" onClick={() => { close(); e.onClick() }}><TransferIcon d={e.icon} /> {e.label}</button></li>
+          <li key={e.label}><button type="button" onClick={() => { close(); e.onClick() }}><TransferIcon d={e.icon} /> {e.label}</button></li>
         ))}
         {play && (
           <>

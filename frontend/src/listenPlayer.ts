@@ -6,7 +6,7 @@ import {
 import { LANGUAGE, writeAsk, type Dub } from './aiVoices'
 import { folderOf, mediaKey, segments } from './browsePath'
 import {
-  LISTEN_SOURCE, PLAIN, againFrom, aiSay, choiceKey, dubbedOf, inOrder, pageAsk, readChoice, sooner, soundAsk, stepFrom,
+  LISTEN_SOURCE, PLAIN, SPEEDS, againFrom, aiSay, choiceKey, dubbedOf, inOrder, pageAsk, readChoice, sooner, soundAsk, stepFrom,
   lineAt, titleOf, tonguesOf, type AiSay, type Choice, type Dubbed,
 } from './listen'
 import { askCast } from './castLock'
@@ -400,6 +400,12 @@ export function seek(t: number) {
   void ask()
 }
 export const step = (by: 1 | -1) => { if (now) seek(stepFrom(now.lines, now.read, position(), by)) }
+export const nudge = (seconds: number) => { if (now) seek(position() + seconds) }
+/** The next speed up or down; a TV plays at its own. */
+export function faster(by: 1 | -1) {
+  const speed = now && !now.screen && SPEEDS[SPEEDS.indexOf(now.choice.speed) + by]
+  if (speed) choose({ speed })
+}
 export const again = () => { if (now) { seek(againFrom(now.lines, now.read, position())); if (now.screen ? !now.playing : el?.paused) goOn() } }
 
 export function next() {

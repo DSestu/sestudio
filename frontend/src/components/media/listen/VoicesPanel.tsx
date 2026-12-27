@@ -67,7 +67,7 @@ export function Choices({ file, title, quiet }: { file: Listening; title: string
       </>}
       {state?.balance && <Balance value={choice.balance} onChange={balance => choose({ balance })} />}
       {/* The title says it where it is the only choice. */}
-      {(state?.dub || words || state?.balance) && !file.screen && <Label>Speed</Label>}
+      {(state?.dub || words || state?.balance) && !file.screen && <Label>Speed<kbd className="ml-auto font-sans text-xs max-md:hidden [@media(hover:none)]:hidden">&lt; and &gt; keys</kbd></Label>}
       {/* A TV plays at its own. */}
       {!file.screen && <Segments label="Speed" className="bg-base-100 mt-2" choices={SPEEDS.map(s => ({ id: String(s), text: `${s}×`, on: choice.speed === s, pick: () => choose({ speed: s }) }))} />}
       {say && <Cost file={file} say={say} dubbed={hear !== 'src'} />}

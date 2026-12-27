@@ -38,11 +38,11 @@ export default function Dock({ file, bands, shown, say }: {
       {say && <DubState file={file} say={say} />}
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-1 md:flex md:gap-4">
         <div className="col-start-2 row-start-2 flex items-center justify-self-center md:gap-1">
-          <IconButton name="prev" label={words ? 'Previous line' : 'Back 15 s'} onClick={() => step(-1)} />
+          <IconButton name="prev" label={words ? 'Previous line' : 'Back 15 s'} keys="↑" onClick={() => step(-1)} />
           <PlayButton playing={file.playing} onClick={toggle} className="size-15 md:size-13" />
-          <IconButton name="next" label={words ? 'Next line' : 'Forward 15 s'} onClick={() => step(1)} />
+          <IconButton name="next" label={words ? 'Next line' : 'Forward 15 s'} keys="↓" onClick={() => step(1)} />
         </div>
-        <IconButton name="again" label={words ? 'Say it again' : 'Again, from 15 s before'} onClick={again} className="col-start-3 row-start-2 justify-self-end" />
+        <IconButton name="again" label={words ? 'Say it again' : 'Again, from 15 s before'} keys="R" onClick={again} className="col-start-3 row-start-2 justify-self-end" />
         <div className="col-span-3 row-start-1 mb-2.5 flex min-w-0 flex-wrap items-center justify-between gap-y-1.5 text-[12.5px] tabular-nums md:mb-0 md:flex-1 md:flex-nowrap md:gap-3">
           <span className="min-w-9">{clock(at)}</span>
           <div className="order-first basis-full md:order-none md:min-w-0 md:flex-1 md:basis-0">{ribbon}</div>
@@ -62,6 +62,8 @@ export default function Dock({ file, bands, shown, say }: {
             </span>
           ) : `${file.choice.speed}×`}
         </button>}
+        {/* The keys change it with nothing else said. */}
+        <span role="status" className="sr-only">{file.choice.speed}×</span>
         <VoicesPanel open={open} onClose={() => setOpen(false)} anchor={button} file={file} />
       </div>
     </div>

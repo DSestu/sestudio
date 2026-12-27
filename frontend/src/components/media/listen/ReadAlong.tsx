@@ -103,7 +103,7 @@ const Part = memo(function Part({ rows, at, before, aside, waiting, both, colour
           >
             <button
               type="button" tabIndex={on ? 0 : -1} onClick={() => onGo(line.a)}
-              className={`block w-full text-left text-pretty transition-colors duration-180 md:col-start-2 md:row-start-1 ${on && !aside ? lit : past ? 'text-base-content/62 hover:text-base-content' : 'text-base-content/75 hover:text-base-content'}`}
+              className={`relative block w-full text-left text-pretty before:absolute before:inset-x-0 before:-top-3.75 before:bottom-0 transition-colors duration-180 md:col-start-2 md:row-start-1 ${on && !aside ? lit : past ? 'text-base-content/62 hover:text-base-content' : 'text-base-content/75 hover:text-base-content'}`}
             >
               {said(line, hear)}
             </button>
@@ -111,7 +111,7 @@ const Part = memo(function Part({ rows, at, before, aside, waiting, both, colour
               <button
                 type="button" tabIndex={on ? 0 : -1} onClick={() => onOther(r)}
                 title={other === 'src' ? 'Hear this line in the original' : `Hear this line in ${LANGUAGE[other as Dub]}`}
-                className={`mt-1 block w-full text-left text-[14.5px]/[1.5] tracking-normal text-pretty transition-colors duration-180 md:col-start-1 md:row-start-1 md:mt-0 md:pt-[3px] md:text-right md:text-[17px]/[1.5] ${on && aside ? lit : on ? 'text-base-content/90' : 'text-base-content/60 hover:text-base-content'} ${on && aside && waiting ? 'animate-pulse motion-reduce:animate-none' : ''}`}
+                className={`relative mt-2.5 block w-full before:absolute before:inset-x-0 before:-top-2.5 before:-bottom-3.25 md:before:-inset-y-2.5 text-left text-[14.5px]/[1.5] tracking-normal text-pretty transition-colors duration-180 md:col-start-1 md:row-start-1 md:mt-0 md:pt-[3px] md:text-right md:text-[17px]/[1.5] ${on && aside ? lit : on ? 'text-base-content/90' : 'text-base-content/60 hover:text-base-content'} ${on && aside && waiting ? 'animate-pulse motion-reduce:animate-none' : ''}`}
               >
                 {beside}
               </button>

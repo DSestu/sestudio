@@ -7,14 +7,17 @@ import { useMadeAlready } from '../../../useDownloadChoices'
 import { useModalBack } from '../../../useModalBack'
 import PrepareChoices from '../../download/PrepareChoices'
 import ResponsiveModal from '../../ResponsiveModal'
+import Segments from '../../Segments'
 
 /** What of an audio folder is to be made ahead: its files, or *paths* of them. */
 export interface Preparing { storage: string; folder: string; paths?: string[]; private: boolean; choice: Choice }
 
 /** The same choices as for videos, with the languages the folder is listened to in
  *  chosen (docs/SPEC-media-listen.md §10). The files go to the queue of downloads. */
-export default function PrepareSheet({ of, parts, onQueued, onClose }: {
+export default function PrepareSheet({ of, wider, parts, onQueued, onClose }: {
   of: Preparing
+  /** The whole folder may be picked in place of its paths. */
+  wider?: boolean
   /** What this server can make. */
   parts: PreparePart[]
   onQueued: () => void
@@ -22,6 +25,8 @@ export default function PrepareSheet({ of, parts, onQueued, onClose }: {
 }) {
   useModalBack(true, onClose)
   const { storage, folder, choice } = of
+  const [all, setAll] = useState(false)
+  const paths = all ? undefined : of.paths
   const [files, setFiles] = useState<{ path: string; duration: number }[] | null>(null)
   const [picked, setPicked] = useState<PreparePart[] | null>(null)
   const [state, setState] = useState<'' | 'sending' | 'failed'>('')
@@ -31,7 +36,7 @@ export default function PrepareSheet({ of, parts, onQueued, onClose }: {
     return () => { gone = true }
   }, [storage, folder])
 
-  const wanted = useMemo(() => (files ?? []).filter(f => !of.paths || of.paths.includes(f.path)), [files, of.paths])
+  const wanted = useMemo(() => (files ?? []).filter(f => !paths || paths.includes(f.path)), [files, paths])
   const items: DownloadItem[] = wanted.map(f => ({
     embed_url: '', provider: '', episode_name: titleOf(f.path), series_name: segments(folder).pop() ?? '', season: 0, lang: '', all_providers: {},
     original: mediaKey(storage, f.path), ...(of.private && { storage }),
@@ -60,6 +65,14 @@ export default function PrepareSheet({ of, parts, onQueued, onClose }: {
       <p className="mt-0.5 mb-4 text-sm text-base-content/75">
         {seconds ? `${long(seconds)} of sound. ` : ''}Read and made ahead, it plays at once and in full.
       </p>
+      {wider && (
+        <div className="mb-4">
+          <Segments label="What to prepare" choices={[
+            { id: 'file', text: 'This file', on: !all, pick: () => setAll(false) },
+            { id: 'folder', text: 'The whole folder', on: all, pick: () => setAll(true) },
+          ]} />
+        </div>
+      )}
       <PrepareChoices choices={{ items, parts, prepare, setPrepare: setPicked }} />
       {made && made.size > 0 && <p className="mt-2 text-[13px] text-base-content/75">{left.length ? `${count(items.length - left.length, 'file')} ready already.` : 'All of it is ready already.'}</p>}
       {state === 'failed' && <p role="alert" className="mt-2 text-sm text-error">It could not be queued. Try again.</p>}

@@ -57,7 +57,13 @@ Built as the Playback panel's *Sound* face: the headline, the original beside *D
 *Written by AI* over what is read, the balance, the speed. Below, once a dub or a balance is asked:
 the AI voices' speed against the one listened at, and how much is made.
 
-## Not in this change
+## Also fixed on the page
 
-*Prepare* out of the "…" menu on phones, keys for seconds and speed, the height of translation
-lines on phones, Tab leaving the page.
+- **Prepare** is a button at the top of the page, not an entry under "…". Its sheet asks *This file* or
+  *The whole folder* when there are several files. In a folder on a phone, *Prepare 6 files* is above
+  the list.
+- **Keys:** left and right move by 5 s, as on the seek bar; `<` and `>` change the speed, except on a
+  TV. The line buttons' tooltips show their key, and *Speed* shows its two on a computer.
+- **Lines:** each line and each translation answers a tap over 44 px on a phone. A translation sits 6 px lower for it.
+- **Tab** stays on the page and, on a computer, the rail. The bars the page covers cannot be reached.
+  *Search* on the rail opens the search page, as its field is covered here.
