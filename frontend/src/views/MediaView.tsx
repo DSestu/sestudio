@@ -4,6 +4,7 @@ import StorageSwitcher from '../components/downloaded/StorageSwitcher'
 import FilesMode from '../components/media/files/FilesMode'
 import WatchMode from '../components/media/WatchMode'
 import PageHeader from '../components/PageHeader'
+import { SWIPE_PAGE, useSwipeTabs } from '../components/useSwipeTabs'
 import { currentParams, patchParams, type View } from '../nav'
 import { privateOpenNow } from '../privateMode'
 import type { DownloadJobsApi } from '../useDownloadJobs'
@@ -66,6 +67,16 @@ export default function MediaView({ downloads, onNavigate, canDelete, ...play }:
   }
 
   const { activeCount } = downloads
+  const { pager, pick, pill } = useSwipeTabs({
+    tabs: TABS, tab: at.tab, onTab: changeTab, keep: false, className: SWIPE_PAGE,
+    page: id => (
+      <div role="tabpanel" id={`media-panel-${id}`} aria-label={TABS.find(t => t.id === id)?.label}>
+        {id === 'watch'
+          ? <WatchMode {...play} canDelete={canDelete} onShowInFiles={showInFiles} />
+          : <FilesMode {...play} canDelete={canDelete} downloads={downloads} forDownloads={at.forDownloads} onSearch={() => onNavigate('search')} />}
+      </div>
+    ),
+  })
   return (
     <div className="flex flex-col gap-5">
       {/* The page name and its tabs live in the top card. */}
@@ -76,14 +87,11 @@ export default function MediaView({ downloads, onNavigate, canDelete, ...play }:
           : undefined}
         tabs={TABS.map(t => ({ ...t, count: t.id === 'files' && activeCount > 0 ? activeCount : undefined }))}
         tab={at.tab}
-        onTab={changeTab}
+        onTab={pick}
+        pillRef={pill}
         scope={<StorageSwitcher />}
       />
-      <div role="tabpanel" id={`media-panel-${at.tab}`} aria-label={TABS.find(t => t.id === at.tab)?.label}>
-        {at.tab === 'watch'
-          ? <WatchMode {...play} canDelete={canDelete} onShowInFiles={showInFiles} />
-          : <FilesMode {...play} canDelete={canDelete} downloads={downloads} forDownloads={at.forDownloads} onSearch={() => onNavigate('search')} />}
-      </div>
+      {pager}
     </div>
   )
 }

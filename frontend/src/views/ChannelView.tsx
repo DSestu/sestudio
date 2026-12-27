@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { ChannelInfo, SeasonCard, VideoInfo } from '../api'
 import { downloadVideo, fetchChannel, videoSeasonCard } from '../api'
 import EmptyState from '../components/EmptyState'
-import PageHeader from '../components/PageHeader'
+import PageHeader, { Segmented } from '../components/PageHeader'
+import { SWIPE_PAGE, useSwipeTabs } from '../components/useSwipeTabs'
 import { goBack } from '../pageHeader'
 import FollowButton from '../components/FollowButton'
 import VideoGrid from '../components/VideoGrid'
@@ -34,6 +35,8 @@ export default function ChannelView({ url, tab, onOpen }: Props) {
   const [attempt, setAttempt] = useState(0)
   // Every video loaded on any tab so far, which the search box looks through.
   const [seen, setSeen] = useState<{ url: string; videos: VideoInfo[] }>({ url: '', videos: [] })
+  // What each tab lists, so one dragged into sight again is already there.
+  const [lists, setLists] = useState<Record<string, VideoInfo[]>>({})
   const [search, setSearch] = useState('')
 
   useEffect(() => {
@@ -42,6 +45,7 @@ export default function ChannelView({ url, tab, onOpen }: Props) {
       channel => {
         if (!live) return
         setFetched({ url, tab, channel })
+        setLists(prev => ({ ...prev, [channel.tab]: channel.videos }))
         setSeen(prev => {
           const known = prev.url === url ? prev.videos : []
           const urls = new Set(known.map(v => v.page_url))
@@ -100,7 +104,7 @@ export default function ChannelView({ url, tab, onOpen }: Props) {
           <h2 className="text-xl sm:text-2xl font-semibold tracking-tight truncate">{channel.name}</h2>
           <p className="mt-0.5 flex items-center gap-1.5 text-xs text-base-content/50">
             {icon && <img src={icon} alt="" className="h-3.5 w-3.5" />}
-            {[site, listReady && uploadCadence(channel.videos, channel.tab === 'highlights' ? 'highlight' : channel.tab === 'streams' || channel.source === 'twitch' ? 'stream' : 'video')].filter(Boolean).join(' · ')}
+            {site}
           </p>
         </div>
         <FollowButton channel={channel} autoDownload />
@@ -126,58 +130,73 @@ export default function ChannelView({ url, tab, onOpen }: Props) {
         </section>
       )}
 
-      <div className="flex flex-wrap items-end gap-x-6 gap-y-3 border-b border-base-300">
-      <div role="tablist" aria-label="Channel" className="flex gap-5 text-sm">
-        {channel.tabs.map(t => {
-          const on = t.id === (tab || channel.tabs[0]?.id)
-          return (
-            <a
-              key={t.id}
-              role="tab"
-              aria-selected={on}
-              href={`${channelHref(url, channel.source)}&tab=${t.id}`}
-              className={`-mb-px pb-2 border-b-2 transition-colors ${on ? 'border-primary text-base-content font-medium' : 'border-transparent text-base-content/60 hover:text-base-content'}`}
-            >
-              {t.label}
-            </a>
+      <ChannelTabs
+        tabs={channel.tabs}
+        tab={listReady ? channel.tab : tab || channel.tabs[0]?.id}
+        onTab={id => { window.location.hash = `${channelHref(url, channel.source)}&tab=${id}` }}
+        search={
+          <label className="input input-sm input-bordered sm:ml-auto flex items-center gap-2 w-full sm:w-64 bg-base-200 border-base-300">
+            <svg className="w-4 h-4 shrink-0 opacity-60" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+              <circle cx="11" cy="11" r="7" /><path strokeLinecap="round" d="M20 20l-3.5-3.5" />
+            </svg>
+            <input
+              type="search"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Escape') setSearch('') }}
+              placeholder={`Search ${channel.name}`}
+              aria-label={`Search ${channel.name}'s videos`}
+              className="grow min-w-0"
+            />
+          </label>
+        }
+        found={query ? (
+          found.length ? (
+            <>
+              <p className="text-xs text-base-content/50">{found.length} of the {seen.videos.length} videos loaded so far</p>
+              <VideoGrid videos={found} onOpen={onOpen} />
+            </>
+          ) : (
+            <EmptyState title={`Nothing matches “${search.trim()}”`} message={`Only the ${seen.videos.length} videos loaded so far are searched. Open another tab to add its videos.`} />
           )
-        })}
-      </div>
-      <label className="input input-sm input-bordered mb-2 sm:ml-auto flex items-center gap-2 w-full sm:w-64 bg-base-200 border-base-300">
-        <svg className="w-4 h-4 shrink-0 opacity-60" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-          <circle cx="11" cy="11" r="7" /><path strokeLinecap="round" d="M20 20l-3.5-3.5" />
-        </svg>
-        <input
-          type="search"
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Escape') setSearch('') }}
-          placeholder={`Search ${channel.name}`}
-          aria-label={`Search ${channel.name}'s videos`}
-          className="grow min-w-0"
-        />
-      </label>
-      </div>
-
-      {query ? (
-        found.length ? (
+        ) : null}
+        page={id => !lists[id] ? (
+          <div aria-busy="true" aria-label="Loading videos" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            {Array.from({ length: 8 }, (_, i) => <div key={i} className="aspect-video rounded-box bg-base-300 animate-pulse" />)}
+          </div>
+        ) : lists[id].length ? (
           <>
-            <p className="text-xs text-base-content/50">{found.length} of the {seen.videos.length} videos loaded so far</p>
-            <VideoGrid videos={found} onOpen={onOpen} />
+            <p className="mb-3 text-xs text-base-content/50 empty:hidden first-letter:uppercase">
+              {uploadCadence(lists[id], id === 'highlights' ? 'highlight' : id === 'streams' || channel.source === 'twitch' ? 'stream' : 'video')}
+            </p>
+            <VideoGrid videos={lists[id]} onOpen={onOpen} />
           </>
         ) : (
-          <EmptyState title={`Nothing matches “${search.trim()}”`} message={`Only the ${seen.videos.length} videos loaded so far are searched. Open another tab to add its videos.`} />
-        )
-      ) : !listReady ? (
-        <div aria-busy="true" aria-label="Loading videos" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {Array.from({ length: 8 }, (_, i) => <div key={i} className="aspect-video rounded-box bg-base-300 animate-pulse" />)}
-        </div>
-      ) : channel.videos.length ? (
-        <VideoGrid videos={channel.videos} onOpen={onOpen} />
-      ) : (
-        <EmptyState title="Nothing here yet" message={`${channel.name} has nothing on this tab for now.`} />
-      )}
+          <EmptyState title="Nothing here yet" message={`${channel.name} has nothing on this tab for now.`} />
+        )}
+      />
     </div>
+  )
+}
+
+/** The channel's tabs over their videos, which make way for what the search box finds. */
+function ChannelTabs({ tabs, tab, onTab, search, found, page }: {
+  tabs: ChannelInfo['tabs']
+  tab: string
+  onTab: (id: string) => void
+  search: ReactNode
+  found: ReactNode
+  page: (id: string) => ReactNode
+}) {
+  const { pager, pick, pill } = useSwipeTabs({ tabs, tab, onTab, page, className: SWIPE_PAGE })
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        {tabs.length > 1 && <div className="w-full sm:w-auto sm:min-w-72"><Segmented tabs={tabs} tab={tab} onTab={pick} pillRef={pill} /></div>}
+        {search}
+      </div>
+      {found ?? pager}
+    </>
   )
 }
 

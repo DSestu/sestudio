@@ -1,7 +1,8 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { voicesLine, writeAsk } from '../../aiVoices'
 import type { QueueState, TrackInfo } from '../../musicQueue'
-import { reducedMotion, usePosition } from './player'
+import { reducedMotion } from '../../motion'
+import { usePosition } from './player'
 import { seekTo } from './scrub'
 import { askSong, lineAt, showLyrics, songAsk, useSong, useSongFlags, type SongLine } from './songVoices'
 

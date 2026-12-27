@@ -1,4 +1,5 @@
 import { memo, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { reducedMotion } from '../../../motion'
 import type { Dub } from '../../../aiVoices'
 import { LANGUAGE } from '../../../aiVoices'
 import { rowAt, said, type Row, type Tongue } from '../../../listen'
@@ -171,7 +172,7 @@ export default function ReadAlong({ rows, aside, held, onHeld, ...shared }: Shar
     if (!el || !found) return
     cancelAnimationFrame(moving.current)
     const from = el.scrollTop, target = () => (placeOf()?.top ?? 0) - el.clientHeight * STAND
-    if (jump || Math.abs(target() - from) > el.clientHeight * 1.5 || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (jump || Math.abs(target() - from) > el.clientHeight * 1.5 || reducedMotion()) {
       el.scrollTop = target()
       // Parts it lands on take their real height, which moves the line.
       moving.current = requestAnimationFrame(() => { el.scrollTop = target() })

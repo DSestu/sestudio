@@ -187,7 +187,7 @@ export function Nodes({ nodes, depth, prefix, h, filter }: { nodes: GroupNode[];
               drag={carryProps(n.all, n.name)}
             />
             {on && (
-              <div className="xp-kids">
+              <div className="*:arrive [--arrive-y:-3px]">
                 {n.kids && <Nodes nodes={n.kids} depth={depth + 1} prefix={n.key} h={h} filter={filter} />}
                 {tracks.slice(0, shown).map(t => <TrackRow key={t.id} t={t} depth={depth + 1} list={tracks} file={!!files} h={h} terms={filter?.words} />)}
                 {tracks.length > shown && <More depth={depth + 1} n={tracks.length - shown} onClick={() => grow(n.key)} />}

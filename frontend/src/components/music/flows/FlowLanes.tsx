@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode } from 'react'
+import TabPill from '../../TabPill'
 import type { Setting } from '../../../blend'
 import { playFlow, refreshFlows, saveFlow, useFlows, type Flow } from '../../../musicFlows'
 import type { MusicTrack } from '../../../musicLibrary'
@@ -444,6 +445,7 @@ export default function FlowLanes({ flowId, byId, onOpen }: { flowId: string; by
       <div className="fl-body">
         <aside className="fl-card fl-pal" aria-label="Bricks">
           <div className="fl-tabs" role="tablist">
+            <TabPill at={KINDS.indexOf(tab)} of={KINDS.length} className="rounded-[9px] bg-base-300 [--gap:2px]" />
             {KINDS.map(k => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{LABEL[k]}</button>)}
           </div>
           {tab === 'energy' && <>

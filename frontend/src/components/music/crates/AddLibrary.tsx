@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { Segmented } from '../../PageHeader'
+import { FORM_PAGE, useSwipeTabs } from '../../useSwipeTabs'
 import ResponsiveModal from '../../ResponsiveModal'
 import FolderPicker from './FolderPicker'
 import { librariesApi, type NewLibrary } from '../../../musicLibraries'
@@ -44,16 +46,11 @@ export default function AddLibrary({ onClose }: { onClose: () => void }) {
   }
 
   const field = 'input input-bordered w-full'
-  return (
-    <ResponsiveModal onClose={onClose}>
-      <h3 className="font-semibold mb-3">Add a library</h3>
-      <div role="tablist" className="tabs tabs-box mb-4">
-        {KINDS.map(k => (
-          <button key={k.id} role="tab" aria-selected={kind === k.id} onClick={() => setKind(k.id)} className={`tab flex-1 ${kind === k.id ? 'tab-active' : ''}`}>{k.label}</button>
-        ))}
-      </div>
-      <form onSubmit={e => { e.preventDefault(); if (ready && !busy) void submit() }} className="flex flex-col gap-3">
-        {kind === 'local_folder' && (
+  const { pager, pick, pill } = useSwipeTabs<Kind>({
+    tabs: KINDS, tab: kind, onTab: setKind, keep: false, className: FORM_PAGE,
+    page: id => (
+      <div className="flex flex-col gap-3">
+        {id === 'local_folder' && (
           <>
             <span className="text-sm text-base-content/60">Folder on this server</span>
             <FolderPicker onPick={(p, name) => { setPath(p); setLabel(name) }} />
@@ -68,7 +65,7 @@ export default function AddLibrary({ onClose }: { onClose: () => void }) {
             )}
           </>
         )}
-        {kind === 'remote_sestudio' && (
+        {id === 'remote_sestudio' && (
           <>
             <label className="block">
               <span className="text-sm text-base-content/60">Server address</span>
@@ -81,13 +78,22 @@ export default function AddLibrary({ onClose }: { onClose: () => void }) {
             </label>
           </>
         )}
-        {kind === 'ytmusic_account' && (
+        {id === 'ytmusic_account' && (
           <label className="block">
             <span className="text-sm text-base-content/60">Cookies file of a signed-in YouTube session (optional here)</span>
             <input value={cookies} onChange={e => setCookies(e.target.value)} className={`${field} font-mono`} placeholder="C:\path\to\cookies.txt" />
             <span className="text-xs text-base-content/50">Lists your liked songs. Without the file, the library waits for a sign-in; it can be set later in Settings.</span>
           </label>
         )}
+      </div>
+    ),
+  })
+  return (
+    <ResponsiveModal onClose={onClose}>
+      <h3 className="font-semibold mb-3">Add a library</h3>
+      <div className="mb-4"><Segmented tabs={[...KINDS]} tab={kind} onTab={pick} pillRef={pill} /></div>
+      <form onSubmit={e => { e.preventDefault(); if (ready && !busy) void submit() }} className="flex flex-col gap-3">
+        {pager}
         {error && <p role="alert" className="text-sm text-error">{error}</p>}
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" onClick={onClose} className="btn btn-ghost">Cancel</button>
