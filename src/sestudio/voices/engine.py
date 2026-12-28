@@ -397,6 +397,11 @@ class Stopped(EngineError):
     """It was told to leave that for something wanted sooner."""
 
 
+class Broken(EngineError):
+    """The graphics card refused all it is asked since an error, for as long as
+    that process lives: another is started next time."""
+
+
 class Engine:
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -547,6 +552,10 @@ class Engine:
             self._used, self._saying = time.monotonic(), None
         if "stopped" in found:
             raise Stopped("something else is wanted sooner")
+        if "CUDA error" in found.get("error", ""):  # not "CUDA out of memory"
+            logger.warning("AI voices start again: %s", found["error"])
+            self._kill()
+            raise Broken("The graphics card had an error. The voices load again.")
         if "error" in found:
             raise EngineError(found["error"])
         return found["ok"]

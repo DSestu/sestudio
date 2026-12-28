@@ -91,7 +91,7 @@ def _best(
         key=lambda t: _short(t[0]) not in sound.DUBS,
     )
     for lang, _name, read in order:
-        cues = sound.vtt_cues(read() or "")
+        cues = sound.spoken_cues(sound.vtt_cues(read() or ""))
         if len(cues) >= duration / _SPARSE:
             return cues, _short(lang)
     return None

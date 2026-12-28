@@ -35,6 +35,7 @@ from sestudio import tv_encode
 from sestudio import remotefs
 from sestudio import transfers
 from sestudio import storage as storages
+from sestudio.providers.subtitles import without_shapes
 from sestudio.voices import kept
 from sestudio.voices.sound import Ask
 from sestudio.web import voices
@@ -1107,7 +1108,10 @@ async def get_downloaded_tracks(
     subtitles = [
         {
             **_track_payload(track),
-            "url": f"/api/downloaded/subtitle?path={quote(path)}{_on(storage_id)}&index={track.index}",
+            "url": f"/api/downloaded/subtitle?path={quote(path)}{_on(storage_id)}&index={track.index}"
+            # Browsers keep it for a year: another address once it is served
+            # differently (2: without shapes).
+            "&v=2",
             "embedded": True,
         }
         for track in tracks.subtitles
@@ -1149,10 +1153,9 @@ async def get_downloaded_subtitle(
     sidecar: str | None = None,
     storage_id: str = Query(storages.LOCAL, alias="storage"),
     private: bool = Depends(media_gate),
-) -> FileResponse:
-    """One subtitle track as WebVTT, ready for a `<track>` element.
-
-    A sidecar is served as it lies; an embedded track is extracted and cached.
+) -> Response:
+    """One subtitle track as WebVTT, ready for a `<track>` element: a sidecar, or
+    an embedded track, extracted and cached. Shapes are left out of both.
     """
     target = await asyncio.to_thread(_resolved, path, storage_id, private)
 
@@ -1169,10 +1172,8 @@ async def get_downloaded_subtitle(
         )
         if match is None:
             raise HTTPException(status_code=404, detail="No such subtitle file")
-        if isinstance(match, remotefs.RemoteFile):  # beside a file on a server
-            body = await asyncio.to_thread(match.read_bytes)
-            return Response(body, media_type="text/vtt", headers=dict(_CORS_HEADERS))
-        return FileResponse(match, media_type="text/vtt", headers=dict(_CORS_HEADERS))
+        body = await asyncio.to_thread(lambda: without_shapes(match.read_bytes()))
+        return Response(body, media_type="text/vtt", headers=dict(_CORS_HEADERS))
 
     if index is None:
         raise HTTPException(status_code=400, detail="Pass index= or sidecar=")
@@ -1188,8 +1189,8 @@ async def get_downloaded_subtitle(
                 "(PGS or VOBSUB) can only be burnt into the video."
             ),
         )
-    return FileResponse(
-        vtt,
+    return Response(
+        await asyncio.to_thread(lambda: without_shapes(vtt.read_bytes())),
         media_type="text/vtt",
         headers={
             **_CORS_HEADERS,

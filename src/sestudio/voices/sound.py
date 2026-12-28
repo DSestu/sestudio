@@ -32,6 +32,7 @@ import numpy as np
 from sestudio import hls_encode
 from sestudio.config import AI_PROMPTS, config_dir, load_config
 from sestudio.downloaded import ffmpeg_binary
+from sestudio.providers.subtitles import SHAPE_RE
 from sestudio.voices import engine
 
 logger = logging.getLogger(__name__)
@@ -203,6 +204,25 @@ def vtt_cues(text: str) -> list[list[Any]]:
     ]
 
 
+def spoken_cues(cues: list[list[Any]]) -> list[list[Any]]:
+    """*cues* less what nobody says: shapes, and the copies of a text laid over
+    itself for its outline or its glow."""
+    kept: list[list[Any]] = []
+    last: dict[str, list[Any]] = {}
+    for a, b, text in cues:
+        text = SHAPE_RE.sub("", text).strip()
+        bare = re.sub(r"<[^>]*>|\{[^}]*\}", "", text).strip()
+        if not re.search(r"\w", bare):
+            continue
+        under = last.get(bare)
+        if under and a < under[1]:
+            under[1] = max(under[1], b)
+            continue
+        last[bare] = [a, b, text]
+        kept.append(last[bare])
+    return kept
+
+
 def _clock(t: float) -> str:
     ms = max(0, round(t * 1000))
     return (
@@ -254,7 +274,7 @@ def is_kept(beside: Path, ask: Ask) -> bool:
 
 #: Raised when lines come out better than those in the cache, which are then made
 #: again.
-MADE = 4
+MADE = 5
 
 
 class Take:
@@ -274,6 +294,9 @@ class Take:
         #: Seconds spans took to take apart, by their start: a dub's speed counts
         #: them too.
         self.apart: dict[float, float] = {}
+        #: Spans whose lines broke the models, by their start: not said again to a
+        #: player, or loading them all again would never end.
+        self.broke: set[float] = set()
         with contextlib.suppress(OSError, ValueError, TypeError, KeyError):
             kept = json.loads((self.folder / "spans.json").read_text(encoding="utf-8"))
             if kept.get("made") != MADE:
@@ -625,7 +648,7 @@ def _run() -> None:
             current.take.failed = None
         except Exception as exc:  # noqa: BLE001 — said to the player; tried again
             logger.warning("AI voices: %s", exc)
-            current.take.failed = str(exc)[-300:]
+            current.take.failed = str(exc).partition("\n")[0][-300:]
             time.sleep(5)  # then again, for as long as somebody plays it
             worked = True
         if not worked:
@@ -694,6 +717,8 @@ def _next(
             then = after + 2 * hls_encode.HLS_SEGMENT_SECONDS
             todo.sort(key=lambda s: 1 if s.b <= after else 0 if s.a < then else 2)
         for span in todo:
+            if span.a in found.broke and not tries:
+                continue
             late = _spare(media, span, position, _quick[0]) < 0
             if late and playing and not tries:
                 continue
@@ -898,6 +923,9 @@ def _say(
         )  # fmt: skip
     except engine.Stopped:
         return  # somebody plays elsewhere: what they need comes first
+    except engine.Broken:
+        found.broke.add(span.a)
+        raise
     if how != _prompt("voice", language) or language not in span.to:
         return  # changed meanwhile: said again
     # Less the models' loading, or it would seem too slow to make what is near.

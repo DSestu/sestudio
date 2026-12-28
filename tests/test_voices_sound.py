@@ -287,6 +287,28 @@ def test_lines_left_half_way_are_said_later(take, monkeypatch):
     assert left and take.reaches(0.0, take.made(Ask("fr"))) == pytest.approx(SECONDS)
 
 
+def test_lines_that_break_the_models_are_not_said_again_to_a_player(take, monkeypatch):
+    real, asked = engine.ENGINE.ask, []
+
+    def ask(op, **with_):
+        if op == "say":
+            asked.append(with_["at"])
+            if with_["at"] == asked[0]:
+                raise engine.Broken("The graphics card had an error.")
+        return real(op, **with_)
+
+    monkeypatch.setattr(engine.ENGINE, "ask", ask)
+    monkeypatch.setattr(sound, "_spare", lambda *_: 100.0)
+    ask_for = Ask("fr")
+    with pytest.raises(engine.Broken):
+        finish(take, ask_for, tries=0)
+    finish(take, ask_for, tries=0)
+    assert asked.count(asked[0]) == 1
+    assert [s.a for s in take.spans if "fr" not in s.said] == [asked[0]]
+    with pytest.raises(engine.Broken):  # prepared, it is to be whole
+        finish(take, ask_for, tries=1)
+
+
 def test_the_speed_told_counts_all_the_work_and_not_the_models_loading(
     take, monkeypatch
 ):
@@ -574,6 +596,25 @@ def test_a_vtt_file_is_read_and_written():
         [{"a": 1.5, "b": 2, "fr": "a < b --> c"}, {"a": 3, "b": 4}], "fr"
     )
     assert out.count(" --> ") == 1 and "a &lt; b → c" in out
+
+
+def test_what_nobody_says_in_subtitles_is_left_out():
+    drawn = "m 77.125 67 l 77.125 67 78 63 b 79 56.125 81 58 85 49"
+    cues = [
+        [1.0, 2.0, "ki " + drawn],
+        [1.0, 2.0, "{=0}" + drawn],
+        [3.0, 4.0, "<b>ma</b>"],
+        [3.1, 4.2, "ma"],  # its outline
+        [4.2, 5.0, "ma"],
+        [6.0, 7.0, "Je m'appelle\nM 16 l'agent"],
+        [8.0, 9.0, "♪♪"],
+    ]
+    assert sound.spoken_cues(cues) == [
+        [1.0, 2.0, "ki"],
+        [3.0, 4.2, "<b>ma</b>"],
+        [4.2, 5.0, "ma"],
+        [6.0, 7.0, "Je m'appelle\nM 16 l'agent"],
+    ]
 
 
 class Tv:
