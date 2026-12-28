@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.42.0](https://github.com/DSestu/sestudio/compare/v1.41.0...v1.42.0) (2026-12-28)
+
+
+### New features
+
+* **private:** locking leaves private mode at once, under a big lock ([#899](https://github.com/DSestu/sestudio/issues/899)) ([2d81e54](https://github.com/DSestu/sestudio/commit/2d81e54c9139b025cb09b4f24ed10c378c23cac5))
+
+
+### Bug fixes
+
+* **voices:** shapes in fansub subtitles no longer stop a dub or show as text ([#901](https://github.com/DSestu/sestudio/issues/901)) ([287bed9](https://github.com/DSestu/sestudio/commit/287bed9a1b583ae6a068c377bb236bb0531cf077))
+
 ## [1.41.0](https://github.com/DSestu/sestudio/compare/v1.40.0...v1.41.0) (2026-12-27)
 
 
