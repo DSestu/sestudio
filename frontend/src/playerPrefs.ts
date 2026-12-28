@@ -2,7 +2,7 @@ import { putPreference } from './api'
 // Type-only, so the mutual import with subtitleStyle.ts is erased at build.
 import type { SubtitleStyle } from './subtitleStyle'
 
-// Player preferences (volume, mute, playback rate). Persisted to a server-side
+// Player preferences (volume, mute, subtitles, quality). Persisted to a server-side
 // `preferences` row (#24) so they follow you across devices, with localStorage
 // as an instant offline cache. Reads stay synchronous via the in-memory cache
 // (VideoPane restores them the moment a source can play).
@@ -12,7 +12,6 @@ const STORAGE_KEY = 'sestudio.player.v1'
 export interface PlayerPrefs {
   volume: number
   muted: boolean
-  rate: number
   /**
    * Subtitle language to re-select on each new source, so a choice made on one
    * episode carries to the next (tracks are recreated per source, so the
@@ -57,7 +56,7 @@ export function qualityPref(value: string): number | undefined {
   return value === 'source' ? undefined : value === 'auto' ? 0 : Number(value)
 }
 
-const DEFAULTS: PlayerPrefs = { volume: 1, muted: false, rate: 1 }
+const DEFAULTS: PlayerPrefs = { volume: 1, muted: false }
 
 function read(): PlayerPrefs {
   try {
