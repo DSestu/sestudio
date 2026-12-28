@@ -2,7 +2,7 @@ import Hls from 'hls.js'
 import hlsWorker from 'hls.js/dist/hls.worker.js?url'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type VideoHTMLAttributes } from 'react'
 import {
-  isHLSProvider, MediaPlayer, MediaProvider, TextTrack, Track, useMediaState, type MediaPlayerInstance, type VideoQuality,
+  isHLSProvider, MEDIA_KEY_SHORTCUTS, MediaPlayer, MediaProvider, TextTrack, Track, useMediaState, type MediaPlayerInstance, type VideoQuality,
 } from '@vidstack/react'
 import { defaultLayoutIcons, DefaultVideoLayout } from '@vidstack/react/player/layouts/default'
 import '@vidstack/react/player/styles/default/theme.css'
@@ -34,6 +34,9 @@ import BufferingInfo, { bufferedAhead } from './BufferingInfo'
 const SAVE_INTERVAL = 5000
 /** No cast nor AirPlay by the browser itself. */
 const NO_REMOTE = { disableRemotePlayback: true, controlsList: 'noremoteplayback', 'x-webkit-airplay': 'deny' } as VideoHTMLAttributes<HTMLMediaElement>
+
+/** The player's own keys without `<` and `>`: one stray press slowed every video. */
+const SHORTCUTS = { ...MEDIA_KEY_SHORTCUTS, speedUp: undefined, slowDown: undefined }
 
 /** Times a source is loaded again after an error before it counts as dead. */
 const RELOADS = 2
@@ -681,7 +684,6 @@ export default function VideoPane({
     const prefs = loadPlayerPrefs()
     p.volume = prefs.volume
     p.muted = prefs.muted
-    p.playbackRate = prefs.rate
     // vidstack matches `preferredLang` against the track languages itself, so
     // this re-selects the chosen subtitles on each new source. Left alone when
     // the user has never picked, so the host's own `default` track still wins.
@@ -808,6 +810,7 @@ export default function VideoPane({
           // straight after page load; with two players mounted vidstack routes
           // input to the most recently active one, so the mini-player is safe.
           keyTarget="document"
+          keyShortcuts={SHORTCUTS}
           onQualitiesChange={handleQualitiesChange}
           onCanPlay={handleCanPlay}
           onPlay={() => {
@@ -828,10 +831,6 @@ export default function VideoPane({
           onVolumeChange={() => {
             const p = playerRef.current
             if (p) savePlayerPrefs({ volume: p.volume, muted: p.muted })
-          }}
-          onRateChange={() => {
-            const p = playerRef.current
-            if (p) savePlayerPrefs({ rate: p.playbackRate })
           }}
           onEnded={handleEnded}
           onAutoPlayFail={handleAutoPlayFail}
