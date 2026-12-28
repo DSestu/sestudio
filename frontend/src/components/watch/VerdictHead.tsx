@@ -32,7 +32,7 @@ export default function VerdictHead({ verdict, paused, status, fix, clash, besid
       {fix.text}
     </button>
   )
-  const mark = <Mark tone={verdict.tone} paused={paused} label={verdict.tone === 'made' || verdict.kind === 'voices-ai' ? verdict.title : undefined} />
+  const mark = <Mark tone={verdict.tone} paused={paused} label={(verdict.tone === 'made' && verdict.kind !== 'slow') || verdict.kind === 'voices-ai' ? verdict.title : undefined} />
   const told = <span role="status" className="sr-only">{status}</span>
   if (beside) {
     return (

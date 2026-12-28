@@ -71,7 +71,7 @@ export function ownKey(e: EpisodeDetail, source: string, isFilm: boolean): strin
 
 /** The key an episode's progress lives under: its own, else series/season/number. */
 export function episodeKey(ep: PlayableEpisode): string {
-  return ep.file_key ?? watchKey(ep.series_name, ep.season, ep.number)
+  return (ep.file_key ?? watchKey(ep.series_name, ep.season, ep.number)) + (ep.slowed ? '|slowed' : '')
 }
 
 const keyOf = episodeKey
@@ -190,7 +190,7 @@ function commit(key: string, entry: WatchEntry): void {
  * has explicitly un-watched it and playback hasn't returned below the threshold.
  */
 export function saveProgress(ep: PlayableEpisode, position: number, duration: number): void {
-  if (!isFinite(position) || position < MIN_POSITION) return
+  if (ep.slowed || !isFinite(position) || position < MIN_POSITION) return
   const key = keyOf(ep)
   const prev = view[key]
   const atEnd = duration > 0 && position / duration >= WATCHED_THRESHOLD
@@ -212,6 +212,7 @@ export function saveProgress(ep: PlayableEpisode, position: number, duration: nu
  * the point of it is to offer the episode up again.
  */
 export function setWatched(ep: PlayableEpisode, watched: boolean): void {
+  if (ep.slowed) return
   const key = keyOf(ep)
   const prev = view[key]
   const duration = prev?.duration ?? 0

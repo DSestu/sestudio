@@ -4,7 +4,7 @@ import AiBadge from '../AiBadge'
 
 /** Where real time falls on the AI speed's bar. */
 export const REAL_TIME = 1 / 2.2
-export const METRICS = 'mt-3.5 grid gap-x-4.5 gap-y-3 border-t border-base-content/12 pt-3'
+export const METRICS = 'grid gap-x-4.5 gap-y-3 border-t border-base-content/12 pt-3'
 
 export function Metric({ name, value, unit, sub, share, mark, bad, dim }: {
   name: string

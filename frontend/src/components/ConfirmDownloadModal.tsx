@@ -166,7 +166,7 @@ export default function ConfirmDownloadModal({
             <div role="radiogroup" aria-label="Version" className={`grid gap-2 ${canPrepare ? 'sm:grid-cols-3' : 'grid-cols-2'}`}>
               {([
                 ['original', 'Original', originalHere ? 'As it is' : 'Already on the server'],
-                ['improved', 'Improved', improve?.fps ? 'A new, smoother file' : 'A new, smaller file'],
+                ['improved', 'Improved', improve?.speed ? 'A new, slower file' : improve?.fps ? 'A new, smoother file' : 'A new, smaller file'],
                 ...(canPrepare ? [['prepare', 'Prepare', 'Dubs and subtitles made ahead'] as const] : []),
               ] as const).map(([id, name, line]) => {
                 const on = id === (prepare ? 'prepare' : improve ? 'improved' : 'original'), off = id === 'original' && !originalHere

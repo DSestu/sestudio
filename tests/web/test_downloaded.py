@@ -1094,6 +1094,50 @@ def test_paused_the_segment_playing_is_drawn_too_once_what_follows_is(tmp_path):
         finish()
 
 
+def test_slowed_down_the_segment_playing_is_drawn_first_and_put_in(tmp_path):
+    """At a tenth of the speed it lasts a minute: too long to wait for the next."""
+    import asyncio
+
+    from sestudio.web import hls
+
+    path = tmp_path / "ts"
+    path.write_bytes(b"ts")
+    drawn: list[int] = []
+
+    def draw(i: int) -> Path:
+        drawn.append(i)
+        return path
+
+    def serve(index: int) -> None:
+        asyncio.run(
+            hls.serve_segment(
+                "slow", 20, index, (0, 0, 600), True, lambda i: path, draw
+            )
+        )
+
+    def finish() -> None:
+        while hls.DRAWN.pending:
+            for future, _stop in list(hls.DRAWN.pending.values()):
+                future.result(timeout=10)
+
+    try:
+        hls.playhead("slow", 18.5, speed=0.1)
+        serve(3)
+        finish()
+        assert drawn[0] == 3 and drawn[1] == 4
+        assert hls.remade_slowly("slow", 18.5)
+        # As fast as the picture goes: twice real time is twenty times this one.
+        hls.DRAW_SPEED["slow"] = (2.0, time.monotonic(), (0, 0, 600))
+        assert hls.draw_speed("slow") == pytest.approx(20.0)
+        serve(3)
+        assert hls.playhead("slow", 18.6, speed=0.1)[2] is True
+        assert not hls.remade_slowly("slow", 18.6)
+    finally:
+        finish()
+        hls.PLAYHEAD.clear()
+        hls.DRAW_SPEED.clear()
+
+
 def test_paused_nothing_is_skipped_and_what_is_begun_is_finished():
     from sestudio.web import hls
 

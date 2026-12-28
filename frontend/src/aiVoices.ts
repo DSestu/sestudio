@@ -275,10 +275,11 @@ export function tracksOf({ audio, state, onAsk, onAudio, coming }: PanelVoices, 
 }
 
 /** What is heard and read, in a few words. */
-export function soundPicked(voices: PanelVoices, can: { dub: boolean; subtitles: boolean }): string {
+export function soundPicked(voices: PanelVoices, can: { dub: boolean; subtitles: boolean }, slowed = false): string {
   const ask = readAsk(voices.ask)
   const caption = voices.captions.find(x => x.on)?.label
   const spoken = can.dub && ask.dub ? LANGUAGE[ask.dub] : tracksOf(voices, false).find(t => t.on)?.text ?? ''
   const written = !can.subtitles || !ask.subs ? caption : ask.subs === 'src' ? voices.state?.language ?? 'spoken' : LANGUAGE[ask.subs]
+  if (slowed) return `Slowed, ${written ? `${written} subtitles` : 'no subtitles'}`
   return !written ? `${spoken}, no subtitles` : written === spoken ? `${spoken} voices and subtitles` : `${spoken}, ${written} subtitles`
 }

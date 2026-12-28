@@ -55,6 +55,23 @@ export function useBrowserFps(): number {
   )
 }
 
+// The speed the browser player plays at. For the video playing only: never
+// saved, and back to 1 with the next one.
+let speed = 1
+
+export function setBrowserSpeed(next: number): void {
+  if (next === speed) return
+  speed = next
+  listeners.forEach(l => l())
+}
+
+export function useBrowserSpeed(): number {
+  return useSyncExternalStore(
+    cb => { listeners.add(cb); return () => listeners.delete(cb) },
+    () => speed,
+  )
+}
+
 // The same two for a TV, both 0 for the source's own. Read where they are saved: a
 // cast is sent with those, and on a new device they come from the server after the page.
 onPrefsArrived(() => listeners.forEach(l => l()))

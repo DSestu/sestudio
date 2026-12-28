@@ -21,6 +21,7 @@ from sestudio.web.routes.downloaded import (
     _on,
     _resolved,
     check_fps,
+    check_speed,
     media_key,
     offered_rung,
     private_key,
@@ -60,6 +61,8 @@ class PlanRequest(BaseModel):
     auto: bool = False
     #: A frame rate; 0 for the source's own, which one not offered counts as.
     fps: int = 0
+    #: How fast a browser plays it; any other screen always at 1.
+    speed: float = 1
     #: The audio track of a stored file; the URL's own when left out.
     audio: int | None = Field(default=None, ge=0)
     #: The language of captions to burn in, for a TV.
@@ -81,7 +84,8 @@ class MediaPlan(Playable):
 
     mode: Literal["untouched", "reencoded", "ai"] = "untouched"
     duration: float | None = None
-    #: The frame rate it is re-encoded at; 0 for the source's own.
+    #: The frame rate it is re-encoded at, per second of film: more than was asked
+    #: for a slowed video (`hls_encode.film_rate`). 0 for the source's own.
     fps: int = 0
     #: The rate of the AI frames saved in the file itself, 0 for none.
     saved_fps: int = 0
@@ -132,6 +136,10 @@ async def plan_media(body: PlanRequest, request: Request) -> MediaPlan:
     4. Anything else: re-encoded.
     """
     check_fps(body.fps)
+    check_speed(body.speed)
+    speed = body.speed if body.screen == "browser" else 1
+    fps = hls_encode.film_rate(body.fps, speed)
+    body = body.model_copy(update={"fps": fps, "speed": speed})
     path = urllib.parse.urlparse(body.url).path
     if path.startswith("/api/downloaded/"):
         return await _plan_stored(body, request)
@@ -183,7 +191,7 @@ async def _plan_stored(body: PlanRequest, request: Request) -> MediaPlan:
         variants = hls_encode.hls_variants(target)
         rung = offered_rung(variants, body.quality) if body.quality else 0
         size = tv_encode.tv_frame(rung) if tv else size_at(variants, rung)
-        rate = interpolate.offered(body.fps, tracks.base_fps, *size)
+        rate = interpolate.offered(body.fps, tracks.base_fps, *size, body.speed)
         return plays, burn, rung, rate, tracks, downloaded.duration_of(target)
 
     plays, burn, rung, rate, tracks, duration = await asyncio.to_thread(look)
@@ -324,7 +332,7 @@ async def _plan_stream(body: PlanRequest, request: Request) -> MediaPlan:
         if body.quality and not (height and tv):
             rung = offered_rung(variants, body.quality)
         size = tv_encode.tv_frame(rung) if tv else size_at(variants, rung)
-        return rung, interpolate.offered(body.fps, probe.fps, *size)
+        return rung, interpolate.offered(body.fps, probe.fps, *size, body.speed)
 
     rung, rate = await asyncio.to_thread(judge)
     source_fps = probe.fps if probe else 0.0

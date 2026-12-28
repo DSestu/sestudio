@@ -984,6 +984,7 @@ def _peer_files(s: dict[str, Any]) -> list[Any]:
             mtime=float(f.get("mtime") or 0),
             ai_fps=int(f.get("ai_fps") or 0),
             height=int(f.get("height") or 0),
+            speed=float(f.get("speed") or 1),
             duration=f.get("duration"),
             kind="audio" if t.get("kind") == "audio" else "video",
             artist=f.get("artist") or "",

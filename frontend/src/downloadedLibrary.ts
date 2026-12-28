@@ -143,6 +143,7 @@ export const UNKNOWN_LANG = 'other'
  * its name carries no episode number to match on. A file of unknown language
  * stands in for any language: a site calls the same episode "VF", and treating
  * that as a different version made the copy on disk vanish on switching sites.
+ * A slowed copy only plays when *version* asks for it.
  */
 export function fileFor(
   all: DownloadedTitle[],
@@ -156,13 +157,19 @@ export function fileFor(
   if (!title) return undefined
   const episode = title.files.filter(f => title.is_film || f.number === number)
   // The server lists the version to play first (docs/SPEC-improved-downloads.md, D6.2).
-  const file = episode.find(f => f.lang === lang) ?? episode.find(f => f.lang === UNKNOWN_LANG)
-  return (version && file && versionsOf(title, file).find(f => sameVersion(f, version))) || file
+  const inLang = (files: DownloadedFile[]) => files.find(f => f.lang === lang) ?? files.find(f => f.lang === UNKNOWN_LANG)
+  const file = inLang(episode.filter(f => !isSlowed(f)))
+  if (!version) return file
+  return (file && versionsOf(title, file).find(f => sameVersion(f, version)))
+    ?? (isSlowed(version) ? inLang(episode.filter(f => sameVersion(f, version))) : undefined) ?? file
 }
 
 /** What a version changed from its original, 0 for what it kept. */
-export type Version = Pick<DownloadedFile, 'ai_fps' | 'height'>
-const sameVersion = (a: Version, b: Version) => (a.ai_fps ?? 0) === (b.ai_fps ?? 0) && (a.height ?? 0) === (b.height ?? 0)
+export type Version = Pick<DownloadedFile, 'ai_fps' | 'height' | 'speed'>
+const sameVersion = (a: Version, b: Version) =>
+  (a.ai_fps ?? 0) === (b.ai_fps ?? 0) && (a.height ?? 0) === (b.height ?? 0) && (a.speed ?? 1) === (b.speed ?? 1)
+/** Whether a file is a copy played slower than the video (docs/SPEC-slow-motion.md). */
+export const isSlowed = (f: Version) => (f.speed ?? 1) < 1
 
 /** The files that are the same video as *file*, itself included: beside each
  *  other, their names differing only by what was changed. */
@@ -176,7 +183,7 @@ function stemOf(f: DownloadedFile): string {
   const name = f.path.replace(/\.\w+$/, '')
   return changed(f) ? name.replace(/ \([^()]*\)$/, '') : name
 }
-const changed = (f: Version) => Boolean(f.ai_fps || f.height)
+const changed = (f: Version) => Boolean(f.ai_fps || f.height || isSlowed(f))
 
 /** A title's videos, each once: the version that plays. */
 export function videosOf(title: DownloadedTitle): DownloadedFile[] {
@@ -185,16 +192,16 @@ export function videosOf(title: DownloadedTitle): DownloadedFile[] {
   return title.files.filter(f => !seen.has(stemOf(f)) && seen.add(stemOf(f)))
 }
 
-/** "60 fps, 720p": what a version changed; '' for an original. */
+/** "60 fps, 720p, 0.25×": what a version changed; '' for an original. */
 export const versionName = (f: Version): string =>
-  [f.ai_fps && `${f.ai_fps} fps`, f.height && `${f.height}p`].filter(Boolean).join(', ')
+  [f.ai_fps && `${f.ai_fps} fps`, f.height && `${f.height}p`, isSlowed(f) && `${f.speed}×`].filter(Boolean).join(', ')
 
 /** The version a link opens at, and back; undefined for a title with only originals. */
 export const versionParam = (title: DownloadedTitle, file: DownloadedFile): string | undefined =>
-  title.files.some(changed) ? `${file.ai_fps ?? 0}x${file.height ?? 0}` : undefined
+  title.files.some(changed) ? `${file.ai_fps ?? 0}x${file.height ?? 0}${isSlowed(file) ? `x${file.speed}` : ''}` : undefined
 export function versionOf(param: string | undefined): Version | null {
-  const [, fps, height] = /^(\d+)x(\d+)$/.exec(param ?? '') ?? []
-  return fps ? { ai_fps: Number(fps), height: Number(height) } : null
+  const [, fps, height, speed] = /^(\d+)x(\d+)(?:x(0\.\d+))?$/.exec(param ?? '') ?? []
+  return fps ? { ai_fps: Number(fps), height: Number(height), ...(speed && { speed: Number(speed) }) } : null
 }
 
 /** Whether the watch page, given *file*'s number, language and version, plays that very file. */
@@ -202,12 +209,12 @@ export const playsAs = (title: DownloadedTitle, file: DownloadedFile): boolean =
   fileFor([title], title.series, title.season, file.number, file.lang, versionOf(versionParam(title, file)))?.path === file.path
 
 /** The original of a video on disk: what an improved one is made from. Its own
- *  language first, and a version only when the original is gone. */
+ *  language first, and a version only when the original is gone, never a slowed one. */
 export function originalFor(
   all: DownloadedTitle[], series: string, season: number, number: number, lang: string,
 ): DownloadedFile | undefined {
   const title = titleFor(all, series, season)
-  const files = title?.files.filter(f => (title.is_film || f.number === number) && [lang, UNKNOWN_LANG].includes(f.lang)) ?? []
+  const files = title?.files.filter(f => (title.is_film || f.number === number) && [lang, UNKNOWN_LANG].includes(f.lang) && !isSlowed(f)) ?? []
   const best = (f: DownloadedFile) => (f.lang === lang ? 0 : 1) + (f.ai_fps || f.height ? 2 : 0)
   return files.sort((a, b) => best(a) - best(b))[0]
 }
@@ -220,7 +227,7 @@ export function langsFor(
 ): string[] {
   if (!title) return []
   const langs = title.files
-    .filter(f => (title.is_film || f.number === number) && f.lang)
+    .filter(f => (title.is_film || f.number === number) && f.lang && !isSlowed(f))
     .map(f => f.lang)
   return current && langs.includes(UNKNOWN_LANG) && !langs.includes(current)
     ? [...langs, current]

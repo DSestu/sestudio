@@ -258,7 +258,7 @@ class Said:
 def _stem(file: DownloadedFile) -> str:
     name = PurePosixPath(file.path).name
     stem = name.rsplit(".", 1)[0]
-    if file.ai_fps or file.height:
+    if file.ai_fps or file.height or file.speed != 1:
         stem = downloaded.version_of(stem)[0]
     return stem
 

@@ -37,15 +37,15 @@ export interface Hls {
   config: { loader: any; fLoader?: any }
 }
 
-/** The addresses of the piece playing at *at* and of the two after it. */
-export function piecesFrom(hls: Hls, at: number): string[] {
+/** The addresses of the piece playing at *at* and of those after it, *count* in all. */
+export function piecesFrom(hls: Hls, at: number, count = 3): string[] {
   const all = hls.levels[hls.loadLevel]?.details?.fragments ?? []
   const first = all.findIndex(f => at < f.start + f.duration)
-  return first < 0 ? [] : all.slice(first, first + 3).map(f => f.url)
+  return first < 0 ? [] : all.slice(first, first + count).map(f => f.url)
 }
 
 /** Has hls.js drop all it buffered and fetch it again from where the video is
- *  paused: the level picked, asked for again, which it takes as a
+ *  paused, or plays slowed: the level picked, asked for again, which it takes as a
  *  switch. Then has the browser go to where it is: it plays on otherwise with
  *  what it had taken out of the buffer, up to the next key frame. */
 export function replaceHere(hls: Hls): void {
@@ -55,7 +55,8 @@ export function replaceHere(hls: Hls): void {
   const heard: OnBuffered = (_, { frag }) => {
     if (at >= frag.start + frag.duration) return
     hls.off(Events.FRAG_BUFFERED, heard)
-    if (media.paused && media.currentTime === at) media.currentTime = at
+    const now = media.currentTime
+    if (media.paused ? now === at : media.playbackRate < 1) media.currentTime = now
   }
   hls.on(Events.FRAG_BUFFERED, heard)
   hls.currentLevel = hls.manualLevel

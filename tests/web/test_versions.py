@@ -63,6 +63,23 @@ def test_versions_are_one_film_and_ai_frames_come_first(client, root):
     ]
 
 
+def test_a_slowed_version_is_never_the_one_to_play_first(client, root):
+    put(root, "Heat.mp4", "Heat (60 fps AI, 0.25x).mp4", "Heat (480p).mp4")
+    assert listed(client) == {
+        "Heat": ["Heat.mp4", "Heat (480p).mp4", "Heat (60 fps AI, 0.25x).mp4"]
+    }
+    [film] = client.get("/api/downloaded").json()
+    assert [f["speed"] for f in film["files"]] == [1, 1, 0.25]
+
+
+@pytest.mark.parametrize(
+    "asked", [(60, 0, 1), (0, 720, 1), (60, 720, 0.25), (60, 0, 0.1), (0, 0, 0.5)]
+)
+def test_a_version_s_name_says_what_was_changed(asked):
+    name = "Heat (1995)" + downloaded.version_suffix(*asked)
+    assert downloaded.version_of(name) == ("Heat (1995)", *asked)
+
+
 def test_an_episode_and_its_versions_share_a_number(client, root):
     base = "Show/Season 01/VF/S01E0"
     put(root, f"{base}1 - A.mp4", f"{base}1 - A (60 fps AI).mkv", f"{base}2 - B.mp4")

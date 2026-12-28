@@ -31,6 +31,8 @@ class Improve:
     #: The rate to draw up to and the height to scale down to, 0 for its own.
     fps: int
     height: int
+    #: How fast it plays, 1 as the original does.
+    speed: float
     #: The new file's name without what was changed: "S01E02 - Title".
     stem: str
     #: The original when it is on disk already. Only ever read.
@@ -438,7 +440,7 @@ class JobStore:
                 return None
             if interpolate.info()["step"] == "failed":
                 break
-        work = improve.work_for(original, asked.fps, asked.height)
+        work = improve.work_for(original, asked.fps, asked.height, asked.speed)
         if work.nothing:
             return self._keep_original(job, original)
         # Named by what is really done: a source may have the rate asked already.

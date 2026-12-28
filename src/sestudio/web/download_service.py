@@ -52,8 +52,9 @@ class DownloadSpec:
     # checks the session before it gets here (SPEC-private-mode P7).
     storage: str | None = None
     # The frame rate to draw up to with AI and the height to scale down to, 0 for
-    # the source's own; None keeps the video as it is (SPEC-improved-downloads).
-    improve: tuple[int, int] | None = None
+    # the source's own, and the speed to play at; None keeps the video as it is
+    # (SPEC-improved-downloads, SPEC-slow-motion).
+    improve: tuple[int, int, float] | None = None
     # The video on disk already, by its key in the listing: improved from there.
     original: str = ""
     # Which AI voices and subtitles to make of it (`voices.PARTS`), once it is here.
@@ -89,7 +90,9 @@ def episode_path(root: str, spec: DownloadSpec, site: ContentSite) -> Path:
     return Path(*parts) / safe_ep
 
 
-def improved_name(name: str, improve: tuple[int, int], keep_mkv: bool = False) -> str:
+def improved_name(
+    name: str, improve: tuple[int, int, float], keep_mkv: bool = False
+) -> str:
     """What the improved version of the file *name* is called: "Film (60 fps AI).mp4"."""
     path = Path(name)
     stem = path.stem if path.suffix.lower() in downloaded._VIDEO_SUFFIXES else name
@@ -238,7 +241,9 @@ def on_disk(
     return target, path.relative_to(target["path"]).as_posix(), path
 
 
-def improved_path(target: dict, rel: str, file: Any, improve: tuple[int, int]) -> Path:
+def improved_path(
+    target: dict, rel: str, file: Any, improve: tuple[int, int, float]
+) -> Path:
     """Where the improved version of the file *rel* of *target* is written: beside
     it, or for a server in the same folder of the staging one."""
     name = improved_name(file.name, improve, keep_mkv=True)
@@ -280,7 +285,6 @@ def _queue_from_disk(
         kept = library.downloaded_files(True).get(f"{prefix}{rel}")
         if kept:  # the same title, poster and page as the original
             library.set_downloaded_file(f"{prefix}{new}", kept)
-    fps, height = spec.improve
     stem = downloaded.version_of(Path(file.name).stem)[0]
     job = store.submit(
         StreamSource(url="", referer="", provider=""),
@@ -293,7 +297,7 @@ def _queue_from_disk(
         poster_url=spec.poster_url,
         move_to=move_to,
         storage_id=target["id"],
-        improve=Improve(fps, height, stem, original=file),
+        improve=Improve(*spec.improve, stem, original=file),
     )
     job.spec = spec
     if not spec.to_device:
