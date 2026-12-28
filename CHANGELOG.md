@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.43.0](https://github.com/DSestu/sestudio/compare/v1.42.0...v1.43.0) (2026-12-28)
+
+
+### New features
+
+* **player:** slow motion, with the AI frames drawn for the speed ([#904](https://github.com/DSestu/sestudio/issues/904)) ([5c82841](https://github.com/DSestu/sestudio/commit/5c82841e27401d9c03f996b0e800da6535300902))
+* **player:** video always plays at 1x, with no speed control ([#902](https://github.com/DSestu/sestudio/issues/902)) ([23fdd26](https://github.com/DSestu/sestudio/commit/23fdd2631a8eb32fc701fc9821410135034ef17c))
+* **storage:** open a Freebox in another home, and a new README ([#905](https://github.com/DSestu/sestudio/issues/905)) ([0b69081](https://github.com/DSestu/sestudio/commit/0b69081e3187427a45ac086b3f9cb51f524c0e68))
+
 ## [1.42.0](https://github.com/DSestu/sestudio/compare/v1.41.0...v1.42.0) (2026-12-28)
 
 
