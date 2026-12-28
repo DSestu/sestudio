@@ -24,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from sestudio import errors, remotefs, vault
+from sestudio import boxvpn, errors, remotefs, smbshares, vault
 from sestudio import private as pstore
 from sestudio.config import (
     FOLDER_STORAGE,
@@ -132,6 +132,7 @@ def add(
     label = label.strip()
     s: dict[str, Any] = {"kind": kind}
     password = ""
+    conf: boxvpn.Conf | None = None
     if private:
         # shortcut: video only and no bridge; a private storage never feeds music or a bridge
         roles = ["video"]
@@ -158,8 +159,17 @@ def add(
             raise Invalid("A YouTube Music account is already added")
         label = label or "YouTube Music"
     elif kind in NETWORK:
-        s |= _network_fields(kind, path, network or {})
-        password = str((network or {}).get("password") or "")
+        network = network or {}
+        if network.get("vpn_conf"):  # a Freebox in another home
+            if kind != "smb":
+                raise Invalid("A Freebox in another home is opened over SMB")
+            conf = boxvpn.read(str(network["vpn_conf"]))
+            host = boxvpn.check_address(conf, network.get("host") or conf.box)
+            network = {**network, "host": host, "port": None}
+            s["vpn"] = {"model": boxvpn.known_model(conf)}
+            label = label or s["vpn"]["model"]
+        s |= _network_fields(kind, path, network)
+        password = str(network.get("password") or "")
         label = label or f"{s['host']}{'/' + s['share'] if kind == 'smb' else ''}"
     elif kind == UPNP:
         s |= _media_server(url)
@@ -200,17 +210,20 @@ def add(
         s["browse_only"] = True
     if kind == BRIDGED:
         _bridge_open(s, password)  # refused there: nothing is saved here
+    secret: dict[str, Any] = {"password": password} if password else {}
+    if conf:
+        secret["vpn"] = boxvpn.to_keep(conf)
     if private:
         s["private"] = True
         pstore.update(
             lambda st: (
                 st["storages"].append(s),
-                password and st["secrets"].__setitem__(s["id"], {"password": password}),
+                secret and st["secrets"].__setitem__(s["id"], secret),
             )
         )
         return s
-    if password:
-        vault.put(s["id"], {"password": password})
+    if secret:
+        vault.put(s["id"], secret)
     update_config(lambda cfg: cfg.storages.append(s))
     return s
 
@@ -365,6 +378,7 @@ def remove(storage_id: str, private: bool = False) -> dict[str, Any]:
         raise Invalid("This PC cannot be removed")
     if private and storage_id in pstore.ids():
         gone = get(storage_id, True)
+        key = _vpn_key(gone)
 
         def drop(st) -> None:
             st["storages"] = [x for x in st["storages"] if x["id"] != storage_id]
@@ -379,6 +393,7 @@ def remove(storage_id: str, private: bool = False) -> dict[str, Any]:
         pstore.update(drop)
         _forget(storage_id)
         remotefs.forget(storage_id)
+        close_vpn(key)
         return gone
     if storage_id in _temporary:
         return close_temporary(storage_id)
@@ -401,8 +416,10 @@ def remove(storage_id: str, private: bool = False) -> dict[str, Any]:
         _bridge_close(gone)
         _drop_listing(gone)
     _forget(storage_id)
+    key = _vpn_key(gone)
     vault.drop(storage_id)
     remotefs.forget(storage_id)
+    close_vpn(key)
     return gone
 
 
@@ -621,6 +638,120 @@ def set_path(storage_id: str, path: str, private: bool = False) -> dict[str, Any
     return out
 
 
+# --- a Freebox in another home (docs/SPEC-freebox-vpn.md) -----------------------
+
+#: How long its file sharing has to answer, once the tunnel does.
+SHARES_TIMEOUT = 6.0
+VPN_TROUBLE = {
+    "silent": "This Freebox doesn't answer",
+    "program": "The VPN program could not be started",
+    "sharing": "The Freebox answers, but its Windows sharing is off",
+    "login": "The Freebox answers, but refuses this login",
+}
+
+
+def _vpn_key(s: dict[str, Any]) -> str:
+    return (vault.get(s["id"]).get("vpn") or {}).get("private_key", "")
+
+
+def close_vpn(key: str) -> None:
+    """End the tunnel of *key*, unless a storage still uses it."""
+    users = (s for s in all_storages(private=True) if s.get("vpn"))
+    if key and not any(_vpn_key(s) == key for s in users):
+        boxvpn.close(key)
+
+
+def look_vpn(
+    conf: boxvpn.Conf, address: str = "", username: str = "", password: str = ""
+) -> dict[str, Any]:
+    """What a login gets at the other end of the tunnel. ``state`` is ``shares``,
+    ``login`` when one is needed (or refused), or what is wrong (VPN_TROUBLE)."""
+    address = boxvpn.check_address(conf, address.strip() or conf.box)
+    out: dict[str, Any] = {"address": address, "model": "", "shares": []}
+    try:
+        name = boxvpn.model(conf, address)
+        port = boxvpn.open_(conf, address).smb if name else 0
+    except OSError:
+        return out | {"state": "program"}
+    if not name:
+        return out | {"state": "silent"}
+    out["model"] = name
+    try:
+        rows = smbshares.shares(
+            boxvpn.HERE, port, username, password, timeout=SHARES_TIMEOUT
+        )
+    except smbshares.Refused:
+        return out | {"state": "login"}
+    except Exception:  # noqa: BLE001 - whatever it says, no share is to be had
+        return out | {"state": "sharing"}
+    readable = [r for r in rows if r["read"]]
+    if not readable and any(r.get("login") for r in rows):
+        return out | {"state": "login"}
+    return out | {"state": "shares", "shares": readable}
+
+
+def set_connection(
+    storage_id: str,
+    vpn_conf: str | None = None,
+    username: str | None = None,
+    password: str | None = None,
+    private: bool = False,
+) -> dict[str, Any]:
+    """A new file, a new login, or both, for a Freebox in another home. Tried
+    first: one that does not open the share changes nothing."""
+    s = get(storage_id, private)
+    if not s.get("vpn"):
+        raise Invalid("Only a Freebox in another home has a connection to change")
+    secret, old = vault.get(storage_id), _vpn_key(s)
+    try:
+        conf = boxvpn.read(vpn_conf) if vpn_conf else boxvpn.kept(secret)
+    except OSError:
+        raise Invalid("Its VPN file is missing: choose it again") from None
+    try:
+        host = boxvpn.check_address(conf, s["host"])
+    except errors.Invalid:  # its network has changed
+        host = conf.box
+    user = s.get("username", "") if username is None else username.strip()
+    word = secret.get("password", "") if password is None else password
+    found = look_vpn(conf, host, user, word)
+    try:
+        if found["state"] != "shares":
+            raise Invalid(VPN_TROUBLE[found["state"]])
+        if s["share"] not in [r["name"] for r in found["shares"]]:
+            raise Invalid(f"“{s['share']}” isn't on this Freebox")
+    except Invalid:
+        close_vpn(conf.private_key)
+        raise
+
+    def change(_cfg, x):
+        x |= {"host": host, "username": user, "vpn": {"model": found["model"]}}
+
+    vault.put(storage_id, {"password": word, "vpn": boxvpn.to_keep(conf)})
+    out = _edit(storage_id, change, private)
+    remotefs.forget(storage_id)
+    with _lock:
+        _state.pop(storage_id, None)
+    close_vpn(old)
+    return out
+
+
+def _vpn_trouble(s: dict[str, Any]) -> str:
+    """Why a Freebox in another home cannot be read; "" when it can. Asked over a
+    connection of its own: the one in use can wait a minute on a box that is gone."""
+    secret = vault.get(s["id"])
+    try:
+        conf = boxvpn.kept(secret)
+    except OSError:
+        return "program"
+    found = look_vpn(conf, s["host"], s.get("username", ""), secret.get("password", ""))
+    if found["state"] == "shares":
+        if s["share"] in [r["name"] for r in found["shares"]]:
+            return ""
+        found["state"] = "share"
+    remotefs.forget(s["id"])  # a dropped connection is not reused
+    return found["state"]
+
+
 def set_auto(storage_id: str, on: bool) -> dict[str, Any]:
     """Whether a share opens by itself when its bridge is back on the same Wi-Fi (B8)."""
 
@@ -707,6 +838,9 @@ GRACE = 0.3
 
 _lock = threading.Lock()
 _state: dict[str, dict[str, Any]] = {}
+#: Why each Freebox in another home is away: a key of VPN_TROUBLE, "share", or
+#: "starting" while a check is still finding out.
+_why: dict[str, str] = {}
 _lists: dict[str, dict[str, Any]] = {}
 #: What each bridge last said about its network (SPEC-storage §10): name, Wi-Fi.
 _networks: dict[str, dict[str, Any]] = {}
@@ -756,6 +890,10 @@ def _reachable(s: dict[str, Any]) -> bool:
             return r.status_code < 500
         except httpx.HTTPError:
             return False
+    if s.get("vpn"):
+        _why.setdefault(s["id"], "starting")
+        _why[s["id"]] = _vpn_trouble(s)
+        return not _why[s["id"]]
     try:  # a server: connect and list its top folder
         remotefs.filesystem(s).ls(remotefs.root(s))
         return True
@@ -809,6 +947,8 @@ def state(s: dict[str, Any]) -> dict[str, Any]:
     out = _state_of(s)
     if s.get("bridge"):
         out["network"] = _networks.get(s["id"]) if out["state"] == "online" else None
+    if s.get("vpn") and out["state"] == "offline":
+        out["why"] = _why.get(s["id"]) or "starting"
     return out
 
 

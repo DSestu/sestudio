@@ -1,6 +1,6 @@
 # Spec: Freebox away from home (V1)
 
-Status: proposed, 2026-12-28. Extends `SPEC-storage.md` §9 (servers read in the app) and replaces
+Status: built 2026-12-28 (plan: `docs/PLAN-freebox-vpn.md`). Extends `SPEC-storage.md` §9 (servers read in the app) and replaces
 the manual part of story B17 (§10.1: reach another home without a phone there).
 Mockups: `docs/proto/storage/mockups-round6.html`.
 
@@ -59,10 +59,12 @@ and read a video at about 94 Mbit/s, with the first data after 0.1 s.
 
 | What is wrong | How it is known | The card says |
 |---|---|---|
-| The home can't be reached | no recent WireGuard handshake | Offline since …, "No answer through its VPN. That home's internet may be down." |
-| Sharing is off | handshake, but SMB does not answer | "The Freebox answers, but its Windows sharing is off." |
+| The home can't be reached | the box does not answer over HTTP through the tunnel | Offline since …, "No answer through its VPN. That home's internet may be down." |
+| Sharing is off | the box answers over HTTP, but SMB does not | "The Freebox answers, but its Windows sharing is off." |
 | The login changed | SMB refuses it | "The Freebox answers, but its sharing login has changed.", **Log in again** |
-| No tunnel program | download failed | "The VPN program could not be downloaded.", **Try again** |
+| The share is gone | SMB lists the others, not this one | "The Freebox answers, but “Disque 1” isn't there. Is its disk plugged in?" |
+| No tunnel program | it could not be downloaded or started | "The VPN program could not be started…", **Try again** |
+| Not known yet | the first check is running | "Connecting…", asked again every 3 s |
 
 Bad files are refused before any connection: "This isn't a WireGuard file", "This file has no key",
 "This file names no home network". On a machine without a `wireproxy` build (a Mac today), the tab
@@ -77,17 +79,17 @@ player / ffmpeg → sestudio → 127.0.0.1:<free port> → wireproxy → interne
 - **`src/sestudio/wireproxy.py` (new).** The download with its checksum, the free port, the start and
   the clean-up of leftovers move here from `warp.py`, which uses them. No second copy.
 - **`src/sestudio/boxvpn.py` (new).** Reads the file, keeps one process per WireGuard key, gives the
-  local port for a storage, and says whether the tunnel has a recent handshake.
+  local port for a storage, and says whether the box answers through it.
 - **Starting and stopping.** Started on first use, restarted if it died, with at least 30 s between
   tries. Stopped when its last storage goes and when sestudio ends. Two shares of one Freebox use one tunnel.
 - **No keepalive**, so an idle phone isn't woken.
-- **Kept where.** In the storage: `vpn: {endpoint, network, model}`. In the vault
-  (`secrets.json`, or the encrypted store for a private storage): the private and shared keys, next to
-  the password. The API never returns the keys or the endpoint.
+- **Kept where.** In the storage: `vpn: {model}`. In the vault (`secrets.json`, or the encrypted
+  store for a private storage): the rest of the file, keys and endpoint, next to the password. The API never returns the keys or the endpoint.
 
 | Route | Does |
 |---|---|
-| `POST /api/storages/vpn/look` `{conf, address?, username?, password?}` | Opens the tunnel and answers `login` or the shares, with the box's model. Saves nothing; an unused tunnel closes after 2 minutes. |
+| `GET /api/storages/vpn` | `{available}`: whether this machine has a tunnel program |
+| `POST /api/storages/vpn/look` `{conf, address?, username?, password?}` | Opens the tunnel and answers `state`: `shares` (with the list), `login`, `sharing`, `silent` or `program`, with the box's model. Saves nothing; an unused tunnel closes after 2 minutes. |
 | `POST /api/storages` with `vpn_conf` | Adds the storage |
 | `PATCH /api/storages/{id}` with `vpn_conf`, `username`, `password` | Change connection |
 

@@ -11,7 +11,7 @@ import webbrowser
 from fire import Fire
 from rich.console import Console
 
-from sestudio import lan, warp
+from sestudio import lan, wireproxy
 from sestudio.logging_config import setup_logging
 from sestudio.resolver import resolve_live_domain
 from sestudio.restart import RESTARTED, onto_pinned_python
@@ -165,7 +165,7 @@ def serve(
     if getattr(app.state, "restarting", False):
         # Replaced (see the settings page's restart): out at once, rather than
         # wait on the threads still finishing segments nobody will watch.
-        warp.stop()
+        wireproxy.stop()
         os._exit(0)
 
 
