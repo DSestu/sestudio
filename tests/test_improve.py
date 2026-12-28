@@ -147,19 +147,23 @@ def test_a_slowed_clip_lasts_longer_with_everything_in_its_place(tmp_path):
     half = tmp_path / "half.mkv"
     work, _ = run(src, half, fps=60, speed=0.5)
     assert work.suffix == " (60 fps AI, 0.5x)"
-    assert abs(len(frames(half)) - 240) <= 2
+    # In MKV the picture starts just after the sound: its first frame, 5 drawn ones
+    # here, is held once more to fill the gap.
+    assert abs(len(frames(half)) - 240) <= 5
     tracks = downloaded.tracks_of(half)
     assert (tracks.video_fps, len(tracks.audio)) == (60, 1)
     assert abs(downloaded.duration_of(half) - 4) < 0.15
     assert "Chapter #0:0: start 2.000000, end 4.000000" in ffmpeg("-i", half)
     subs = tmp_path / "out.srt"
-    ffmpeg("-i", half, "-map", "0:s:0", subs)
+    # `-copyts`: read from the AAC sound's lead-in otherwise, 23 ms before zero.
+    ffmpeg("-copyts", "-i", half, "-map", "0:s:0", subs)
     assert "00:00:02,000 --> 00:00:03,000" in subs.read_text()
 
     # Slower than half, sound is only noise: there is none.
     run(src, tmp_path / "tenth.mkv", fps=30, speed=0.1)
     assert downloaded.tracks_of(tmp_path / "tenth.mkv").audio == []
-    assert abs(downloaded.duration_of(tmp_path / "tenth.mkv") - 20) < 0.5
+    # The frame held once more lasts 0.42 s here.
+    assert abs(downloaded.duration_of(tmp_path / "tenth.mkv") - 20) < 0.6
 
 
 def test_subtitles_beside_the_file_come_inside(tmp_path):
