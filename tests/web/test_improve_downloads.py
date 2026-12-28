@@ -97,7 +97,7 @@ def test_an_episode_on_disk_gets_an_improved_one_beside_it(client, root, short):
     asked = item(original=key)
     [queued] = client.post("/api/downloads", json=[asked]).json()
     assert queued["episode_name"] == "S01E01 - One (60 fps AI).mp4"
-    assert queued["improve"] == {"fps": 60, "height": 0}
+    assert queued["improve"] == {"fps": 60, "height": 0, "speed": 1}
     done = until(client, queued["id"])
     assert done["progress"] == 100
 
@@ -276,6 +276,25 @@ def test_a_title_only_on_disk_can_be_checked_and_improved(client, root, short):
     until(client, queued["id"])
     assert files(root) == ["Film (60 fps AI).mp4", "Film.mp4"]
     assert client.post("/api/downloads/check", json=[asked]).json() == ["Film.mp4"]
+
+
+def test_a_slowed_file_is_named_for_its_speed_and_needs_a_known_one(
+    client, root, short
+):
+    """docs/SPEC-slow-motion.md: a speed alone is a change worth a file."""
+    shutil.copy(short, root / "Film.mp4")
+    asked = item("Film.mp4", original="Film.mp4", source="downloaded", season=0)
+    slowed = {**asked, "improve": {"fps": 0, "height": 0, "speed": 0.5}}
+    for wrong in ({"speed": 0.3}, {"speed": 0}, {"speed": 1}):
+        bad = {**asked, "improve": {"fps": 0, "height": 0, **wrong}}
+        assert client.post("/api/downloads", json=[bad]).status_code == 422
+    [queued] = client.post("/api/downloads", json=[slowed]).json()
+    until(client, queued["id"])
+    assert files(root) == ["Film (0.5x).mp4", "Film.mp4"]
+    had = downloaded.duration_of(root / "Film.mp4")
+    assert downloaded.duration_of(root / "Film (0.5x).mp4") == pytest.approx(
+        2 * had, abs=0.2
+    )
 
 
 def test_a_season_is_improved_in_order(client, root, short, monkeypatch):

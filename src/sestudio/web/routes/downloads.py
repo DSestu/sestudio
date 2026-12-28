@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 import httpx
 
-from sestudio import private, storage, warp
+from sestudio import hls_encode, private, storage, warp
 from sestudio.media import is_hls
 from sestudio.config import load_config
 from sestudio.downloaded import media_type_for
@@ -30,7 +30,7 @@ from sestudio.web.download_service import (
 )
 from sestudio.web import voices
 from sestudio.web.proxy import TokenError, verify
-from sestudio.web.routes.downloaded import check_fps
+from sestudio.web.routes.downloaded import check_speed
 from sestudio.web.routes.stream import upstream_of
 from sestudio.web.streaming import ClosingStreamingResponse
 from sestudio.web.worker import DownloadJob
@@ -41,10 +41,11 @@ router = APIRouter()
 
 class ImproveRequest(BaseModel):
     """A new file made of the whole video: with AI frames up to *fps*, scaled down
-    to *height*, 0 for its own."""
+    to *height*, 0 for its own, and slowed down to *speed*."""
 
     fps: int = 0
     height: int = Field(default=0, ge=0)
+    speed: float = 1
 
 
 class DownloadRequest(BaseModel):
@@ -78,7 +79,7 @@ class DownloadRequest(BaseModel):
         asked = self.improve
         return DownloadSpec(
             **self.model_dump(exclude={"improve", "prepare"}),
-            improve=(asked.fps, asked.height) if asked else None,
+            improve=(asked.fps, asked.height, asked.speed) if asked else None,
             prepare=tuple(self.prepare),
         )
 
@@ -110,7 +111,11 @@ def _job_to_dict(job: DownloadJob) -> dict[str, Any]:
             f"{job.kept_in}{job.output_path.name}" if job.kept_in is not None else None
         ),
         "improve": (
-            {"fps": job.improve.fps, "height": job.improve.height}
+            {
+                "fps": job.improve.fps,
+                "height": job.improve.height,
+                "speed": job.improve.speed,
+            }
             if job.improve
             else None
         ),
@@ -286,9 +291,14 @@ async def post_downloads(
     live = private.session(request)
     for item in items:
         if item.improve:
-            check_fps(item.improve.fps)
-            if not (item.improve.fps or item.improve.height):
-                raise HTTPException(422, "Nothing to improve: pass fps or height")
+            asked = item.improve
+            if asked.fps and asked.fps not in hls_encode.FRAME_RATES:
+                raise HTTPException(422, "No such frame rate")
+            check_speed(asked.speed)
+            if not (asked.fps or asked.height or asked.speed != 1):
+                raise HTTPException(
+                    422, "Nothing to improve: pass fps, height or speed"
+                )
         # A private id without a session is as unknown as any other id.
         if item.storage and not (live and item.storage in storage.private_ids()):
             raise storage.Invalid(f"unknown storage: {item.storage}")

@@ -1,10 +1,13 @@
 import type { DownloadItem, DownloadJob, MediaOptions, PreparePart } from './api'
+import { SOUND_FROM } from './frameRates'
 import { choicesOf } from './playbackChoices'
 
 /** What an improved file changes, 0 for what it keeps (docs/SPEC-improved-downloads.md). */
 export interface Improve {
   fps: number
   height: number
+  /** How fast it plays, 1 when left out (docs/SPEC-slow-motion.md). */
+  speed?: number
 }
 
 // For a video nobody measured yet: the server leaves out what each one has already.
@@ -37,12 +40,12 @@ export function firstImprove(options: MediaOptions | null): Improve {
 }
 
 /** An improved file's name: mirrors `version_suffix` on the server. */
-export function improvedName(name: string, { fps, height }: Improve): string {
-  const parts = [...(fps ? [`${fps} fps AI`] : []), ...(height ? [`${height}p`] : [])]
+export function improvedName(name: string, { fps, height, speed = 1 }: Improve): string {
+  const parts = [...(fps ? [`${fps} fps AI`] : []), ...(height ? [`${height}p`] : []), ...(speed < 1 ? [`${speed}x`] : [])]
   return parts.length ? name.replace(/(\.[a-z0-9]+)?$/i, ext => ` (${parts.join(', ')})${ext}`) : name
 }
 
-/** Seconds of work for *seconds* of video; null where the speed is not known. */
+/** Seconds of work for *seconds* of video, by the *options* at its speed; null where the speed is not known. */
 export function improveTime(options: MediaOptions | null, { fps, height }: Improve, seconds: number): number | null {
   const at = height ? options?.heights.indexOf(height) ?? -1 : 0
   const speed = options?.file_speeds?.[options.drawable_rates?.indexOf(fps) ?? -1]?.[at]
@@ -53,6 +56,17 @@ export function improveTime(options: MediaOptions | null, { fps, height }: Impro
 export function workTime(seconds: number): string {
   const minutes = Math.round(seconds / 60), hours = Math.floor(minutes / 60)
   return hours ? `${hours} h ${minutes % 60} min` : minutes ? `${minutes} min` : 'under a minute'
+}
+
+/** What slowing a video down does to it, in a sentence; '' at its own speed.
+ *  *seconds*: how long it plays, 0 when not known. */
+export function slowedNote(speed: number, seconds: number, several = false): string {
+  if (speed === 1) return ''
+  const sound = speed < SOUND_FROM ? 'no sound' : 'slowed sound'
+  const file = several ? 'The new files last' : 'The new file lasts'
+  return seconds
+    ? `${file} ${workTime(seconds / speed)} instead of ${workTime(seconds)}, with ${sound}.`
+    : `${file} ${Math.round(10 / speed) / 10} times as long, with ${sound}.`
 }
 
 /** How long all of *items* play; one of unknown length counts as *open*, the

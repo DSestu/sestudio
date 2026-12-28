@@ -40,6 +40,7 @@ describe('a pause', () => {
     expect(piecesFrom(hls, 6)).toEqual(['/1.ts', '/2.ts', '/3.ts'])
     expect(piecesFrom(hls, 20)).toEqual(['/3.ts'])
     expect(piecesFrom(hls, 30)).toEqual([])
+    expect(piecesFrom(hls, 6, 1)).toEqual(['/1.ts'])
   })
 
   it('gives hls.js each piece held once, and the rest from the network', async () => {
@@ -64,12 +65,12 @@ describe('a pause', () => {
     expect(hls.config.fLoader).toBeUndefined()
   })
 
-  it('has the browser read the new piece, unless it plays on meanwhile', () => {
-    for (const paused of [true, false]) {
+  it('has the browser read the new piece, unless it plays on meanwhile, but slowed', () => {
+    for (const [paused, playbackRate] of [[true, 1], [false, 1], [false, 0.25]] as const) {
       const { hls, buffered } = fakeHls()
       const seeks: number[] = []
       hls.media = {
-        paused, get currentTime() { return 8 }, set currentTime(at: number) { seeks.push(at) },
+        paused, playbackRate, get currentTime() { return 8 }, set currentTime(at: number) { seeks.push(at) },
       } as unknown as HTMLMediaElement
       replaceHere(hls)
       expect(hls.currentLevel).toBe(-1)
@@ -77,7 +78,7 @@ describe('a pause', () => {
       expect(seeks).toEqual([])
       buffered(6)
       buffered(12)
-      expect(seeks).toEqual(paused ? [8] : [])
+      expect(seeks).toEqual(paused || playbackRate < 1 ? [8] : [])
     }
   })
 })

@@ -3,14 +3,16 @@ import { aiStartsIn, secondsOf } from '../../aiHill'
 import { voicesAhead } from '../../aiPhrases'
 import { LANGUAGE, readAsk, soundPicked, tracksOf, voicesPhase, voicesSay, type PanelVoices } from '../../aiVoices'
 import { mediaMetrics, type AiPiece, type MediaMetrics, type StreamSource } from '../../api'
-import { setBrowserFps, setBrowserQuality, useBrowserAiShown, useBrowserFps, useBrowserQuality } from '../../browserFps'
+import { setBrowserFps, setBrowserQuality, setBrowserSpeed, useBrowserAiShown, useBrowserFps, useBrowserQuality, useBrowserSpeed } from '../../browserFps'
 import { useBrowserPlayerControls, type BrowserPlayerControls } from '../../browserPlayerControls'
+import { SOUND_FROM } from '../../frameRates'
 import { lastMediaFetch } from '../../mediaFetches'
 import { mb, speedText, verdictOf, type Fix, type Verdict } from '../../perfMatrix'
 import { useAiSetup } from '../../useAiSetup'
 import { useGone } from '../../useGone'
 import { useMediaOptions } from '../../useMediaOptions'
 import { fmtTime } from '../music/format'
+import SpeedLine from '../SpeedLine'
 import AiHill from './AiHill'
 import AiPhrases from './AiPhrases'
 import Faces from './Faces'
@@ -75,9 +77,9 @@ export default function PlaybackPanel({ source, failed, onChooseSource, onClose,
   voices: PanelVoices
 }) {
   const url = source?.url
-  const quality = useBrowserQuality(), fps = useBrowserFps(), aiShown = useBrowserAiShown()
+  const quality = useBrowserQuality(), fps = useBrowserFps(), aiShown = useBrowserAiShown(), pace = useBrowserSpeed()
   const controls = useBrowserPlayerControls()
-  const options = useMediaOptions(url, source !== null, quality)
+  const options = useMediaOptions(url, source !== null, quality, pace)
   const frames = useFrames(controls)
   // Untouched, nothing is encoded, but the machine, the connection and the
   // player are still measured, against the same choices.
@@ -126,7 +128,7 @@ export default function PlaybackPanel({ source, failed, onChooseSource, onClose,
   const [setup] = useAiSetup(preparing)
   // A live stream has no pieces to place.
   const pieces = c.drawn ? m?.ai_pieces ?? null : null
-  const aiIn = pieces && now ? aiStartsIn(pieces, now.position, now.client) : null
+  const aiIn = pieces && now ? aiStartsIn(pieces, now.position, now.client, pace, (cur?.speed ?? 0) * pace) : null
   const behind = c.drawn && live !== null && live < 1
 
   const ask = readAsk(voices.ask)
@@ -142,16 +144,16 @@ export default function PlaybackPanel({ source, failed, onChooseSource, onClose,
       ? { kind: 'measuring', tone: 'rest', title: 'Measuring…', line: '' }
       : verdictOf({
         failed: dead, paused: !!controls?.isPaused, cells, current: cur, height, best: height === c.best, link, behind, aiShown, aiIn,
-        serverAhead: direct ? null : m?.ahead ?? null, working: m?.working ?? null, clientAhead: now?.client ?? 0,
+        serverAhead: direct || m?.ahead == null ? null : m.ahead / pace, working: m?.working ?? null, clientAhead: (now?.client ?? 0) / pace,
         busy: [...(m?.gpu ? [{ label: 'GPU', value: m.gpu.load }] : []), ...(m?.cpu != null ? [{ label: 'CPU', value: m.cpu }] : [])]
           .find(l => l.value >= BUSY),
-        sourceFps: src, shown: frames.shown, dropped: frames,
+        sourceFps: src, speed: pace, saved: !!options?.saved_fps, shown: frames.shown, dropped: frames,
         voices: { clash, say, dub: playsThem && ask.dub ? `${LANGUAGE[ask.dub]} voices` : null },
       })
 
   // How far the wait for AI frames has gone, and for the voices.
   const waiting = c.drawn && !aiShown && !behind
-  const gone = useGone(`${url} ${height} ${rate}`, waiting ? aiIn : null)
+  const gone = useGone(`${url} ${height} ${rate} ${pace}`, waiting ? aiIn : null)
   const fill = waiting ? gone : behind ? 0 : 1
   const coming = useGone(`${url} ${voices.ask}`, phase === 'wait' ? state!.starts! : null)
   const voiced = playsThem ? 1 : coming
@@ -205,7 +207,7 @@ export default function PlaybackPanel({ source, failed, onChooseSource, onClose,
         name="AI speed" value={ai !== null ? `${speedText(ai)}×` : 'Off'} unit={ai !== null ? 'real time' : ''}
         bad={ai !== null && ai < 1} share={(ai ?? 0) * REAL_TIME} mark={ai !== null ? REAL_TIME : undefined}
         sub={ai === null ? 'original frames only' : ai < 1 ? 'too slow to keep up'
-          : seen ? 'would keep up' : [m?.gpu && `GPU ${Math.round(m.gpu.load)}%`, `${Math.round(m?.ai_ahead ?? 0)} s ahead`].filter(Boolean).join(', ')}
+          : seen ? 'would keep up' : [m?.gpu && `GPU ${Math.round(m.gpu.load)}%`, `${Math.round((m?.ai_ahead ?? 0) / pace)} s ahead`].filter(Boolean).join(', ')}
       />
     ),
     connection: (
@@ -245,20 +247,22 @@ export default function PlaybackPanel({ source, failed, onChooseSource, onClose,
     ),
   }
 
+  const tracks = !faced && voices.audio.length > 1
   const picture = (
     <>
       <PictureChoices choices={choices} setup={setup} waiting={waiting} fill={fill} />
       {offered.length === 0 && !preparing && c.noAi && (
         <p className="mt-2.5 flex min-h-8 max-lg:min-h-11 items-center text-xs text-base-content/75">{c.noAi}</p>
       )}
-      {!faced && voices.audio.length > 1 && (
+      {!controls?.live && <SpeedLine speed={pace} onSpeed={setBrowserSpeed} />}
+      {tracks && (
         <>
           <Label>Audio</Label>
           <Own label="Audio" choices={tracksOf(voices, false)} />
         </>
       )}
       {(measured || !options) && (
-        <div className={`${METRICS} ${withAi ? 'grid-cols-2' : 'grid-cols-3'}`}>
+        <div className={`${METRICS} ${controls?.live || tracks ? 'mt-3.5' : 'mt-0.5'} ${withAi ? 'grid-cols-2' : 'grid-cols-3'}`}>
           {metrics.source}{metrics.frames}{metrics.connection}{metrics.dropped}
         </div>
       )}
@@ -268,15 +272,15 @@ export default function PlaybackPanel({ source, failed, onChooseSource, onClose,
   const faces = [
     {
       id: 'picture', name: 'Picture', content: picture,
-      picked: [c.quality === 'auto' ? 'Auto' : height ? `${height}p` : '', rate ? `${Math.round(rate)} fps` : ''].filter(Boolean).join(', '),
+      picked: [c.quality === 'auto' ? 'Auto' : height ? `${height}p` : '', rate ? `${Math.max(1, Math.round(rate))} fps` : '', pace === 1 ? '' : `${pace}×`].filter(Boolean).join(', '),
     },
     {
       id: 'sound', name: 'Sound',
-      picked: soundPicked(voices, can),
+      picked: pace < SOUND_FROM ? `Silent below ${SOUND_FROM}×` : soundPicked(voices, can, pace < 1),
       content: (
         <>
           <SoundChoices voices={voices} can={can} fill={voiced} />
-          <div className={`${METRICS} ${metrics.gpu ? 'grid-cols-2' : 'grid-cols-3'}`}>
+          <div className={`${METRICS} mt-3.5 ${metrics.gpu ? 'grid-cols-2' : 'grid-cols-3'}`}>
             {metrics.voices}{metrics.made}{metrics.gpu}{metrics.connection}
           </div>
         </>
@@ -314,7 +318,7 @@ export default function PlaybackPanel({ source, failed, onChooseSource, onClose,
                 <s className="absolute inset-y-0 left-1/3 w-px bg-base-content/22" />
                 <s className="absolute inset-y-0 left-2/3 w-px bg-base-content/22" />
                 <div className="h-4.5 pt-1">
-                  <AiHill pieces={pieces ?? NO_PIECES} speed={cur?.speed ?? 0} controls={controls} bad={verdict.kind === 'link'} className="h-2.5" />
+                  <AiHill pieces={pieces ?? NO_PIECES} speed={(cur?.speed ?? 0) * pace} controls={controls} bad={verdict.kind === 'link'} className="h-2.5" />
                 </div>
                 {faced && (
                   <div className="relative h-4.5">

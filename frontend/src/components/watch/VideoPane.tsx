@@ -10,8 +10,8 @@ import '@vidstack/react/player/styles/default/layouts/video.css'
 import { castLive, mediaPlan, mediaPlayhead, voicesState, type MediaPlan, type StreamSource } from '../../api'
 import { isDocumentPiPSupported } from '../../documentPiP'
 import { useMediaOptions } from '../../useMediaOptions'
-import { setBrowserAiShown, useBrowserFps, useBrowserQuality } from '../../browserFps'
-import { withFps } from '../../frameRates'
+import { setBrowserAiShown, setBrowserSpeed, useBrowserFps, useBrowserQuality, useBrowserSpeed } from '../../browserFps'
+import { SOUND_FROM, withFps } from '../../frameRates'
 import type { PlayableEpisode } from '../../providers'
 import { episodeKey, getProgress, saveProgress, setWatched } from '../../watchState'
 import { endBrowserPlayback, sameEpisode, startBrowserPlayback, updateBrowserPlayback, useCastSession } from '../../playbackSession'
@@ -144,8 +144,16 @@ function setReadAhead(player: MediaPlayerInstance | null, seconds: number | null
 }
 
 export default function VideoPane({
-  ep, source, probing, pending = null, failure = null, nextTitle, nextThumb, autoplay, onSourceError, onRetry, onAdvance, onPosition,
+  ep: episode, source, probing, pending = null, failure = null, nextTitle, nextThumb, autoplay, onSourceError, onRetry, onAdvance, onPosition,
 }: Props) {
+  // What plays: a source, and how the server says to play it for the quality
+  // and frame rate picked. Kept until the next answer, so the video plays on
+  // through a change, and through the search for the next episode's source.
+  const [shown, setShown] = useState<{ source: StreamSource; plan: MediaPlan } | null>(null)
+  // By what is on screen, not by what was picked: until the copy shows, the
+  // video itself plays on, and the other way round.
+  const slowed = Boolean(shown?.source.slowed)
+  const ep = useMemo(() => (slowed ? { ...episode, slowed } : episode), [episode, slowed])
   const playerRef = useRef<MediaPlayerInstance>(null)
   const lastSaveRef = useRef(0)
   const pickingQuality = useRef(false)
@@ -162,17 +170,17 @@ export default function VideoPane({
   const remote = useActiveServer() !== null
   const quality = remote && pref === undefined ? 0 : pref
   const fps = useBrowserFps()
+  // How fast it plays. The server draws the frames for that speed, so that as
+  // many are on screen each second as were picked (docs/SPEC-slow-motion.md).
+  const speed = useBrowserSpeed()
+  const silent = speed < SOUND_FROM
   const ai = useVoicesAsk(ep, source)
   // Whether the picks are on offer: AI rates come once the server has set
   // itself up for them, all of them once it knows the video's length, and how
   // to play is then asked again.
-  const known = useMediaOptions(source?.url, source !== null, quality)
+  const known = useMediaOptions(source?.url, source !== null, quality, speed)
   const offered = !known?.measuring && (!fps || !known || known.frame_rates.includes(fps))
 
-  // What plays: a source, and how the server says to play it for the quality
-  // and frame rate picked. Kept until the next answer, so the video plays on
-  // through a change, and through the search for the next episode's source.
-  const [shown, setShown] = useState<{ source: StreamSource; plan: MediaPlan } | null>(null)
   // Paused by hand as its source changes: the new one waits too, where it was.
   const [still, setStill] = useState(false)
   const playedKey = useRef('')
@@ -188,7 +196,7 @@ export default function VideoPane({
     const asked = new AbortController()
     // `offered` only asks again: the server says itself which rates it draws.
     void offered
-    mediaPlan({ url: source.url, screen: 'browser', quality: quality ?? 0, auto: quality === 0, fps, ai }, asked.signal)
+    mediaPlan({ url: source.url, screen: 'browser', quality: quality ?? 0, auto: quality === 0, fps, speed, ai }, asked.signal)
       .then(plan => {
         if (asked.signal.aborted) return
         const was = playerRef.current?.state
@@ -203,7 +211,7 @@ export default function VideoPane({
         refusedRef.current()
       })
     return () => asked.abort()
-  }, [source, quality, fps, offered, ai])
+  }, [source, quality, fps, speed, offered, ai])
   const displaySource = shown?.source ?? null
 
   // A source whose re-encoding fell behind for good plays untouched instead
@@ -222,6 +230,8 @@ export default function VideoPane({
   const reencoded = encoded && Boolean(fallback)
   // Where this episode played to, to the second, for a reload of it (see `armedSrc`).
   const epKey = episodeKey(ep)
+  // A speed is for the video it was picked on.
+  useEffect(() => () => setBrowserSpeed(1), [epKey])
   const [heldAt, setHeldAt] = useState<{ key: string; at: number } | null>(null)
   const startAt = () => Math.floor((heldAt?.key === epKey ? heldAt.at : resumePointFor(ep)) ?? 0)
   // Re-encoded, the rate a video loads at. A change while it plays goes to the
@@ -318,6 +328,25 @@ export default function VideoPane({
     if (held && p.paused && Math.abs(p.currentTime - at) < 0.1) replaceHere(hls)
     else refetchAhead(p)
   }
+  // Played slowed, a piece lasts up to a minute: the one on screen is put in as
+  // soon as it is drawn. It alone, as those after may not be.
+  const remakeSlowly = async (p: MediaPlayerInstance) => {
+    const provider = p.provider
+    if (remaking.current || !swapDue(performance.now(), null, swapped.current)) return
+    if (!isHLSProvider(provider) || !provider.instance) return
+    remaking.current = true
+    const hls = provider.instance as unknown as SwapHls
+    const urls = piecesFrom(hls, p.currentTime, 1)
+    const held = urls.length > 0 && await holdPieces(hls, urls, AbortSignal.timeout(20_000))
+    remaking.current = false
+    if (playerRef.current !== p || provider.instance as unknown !== hls) return
+    const at = p.currentTime
+    swapped.current = { when: performance.now(), at }
+    // Not the piece it is in any more: nothing to put in place.
+    if (!held || piecesFrom(hls, at, 1)[0] !== urls[0]) return
+    remade.current = { at, frames: true, voices: false }
+    replaceHere(hls)
+  }
   // Has the server told at once, not at the next of its rounds.
   const tellNow = useRef<{ frames?: () => void; voices?: () => void }>({})
   useEffect(() => {
@@ -331,27 +360,28 @@ export default function VideoPane({
       const p = playerRef.current
       if (!p || !p.state.canPlay) return
       const at = p.currentTime
-      const { swap, ready, shown, remade: whole } = await mediaPlayhead(playUrl, at, stopped(p))
+      const { swap, ready, shown, remade: whole } = await mediaPlayhead(playUrl, at, stopped(p), speed)
       if (!live) return
       setBrowserAiShown(shown)
       if (!p.state.seeking && Math.abs(p.currentTime - at) < 3) {
         setLight(was => {
           // Not while a pause's piece is fetched again: the old one is still on screen.
           const on = shown && (was.on || (!p.state.waiting && !remaking.current))
-          const next = { on, jumped: !on && was.jumped, behind: on && ready < BEHIND_S && p.duration - at > 2 * BEHIND_S }
+          const next = { on, jumped: !on && was.jumped, behind: on && ready < BEHIND_S * speed && p.duration - at > 2 * BEHIND_S }
           return next.on === was.on && next.jumped === was.jumped && next.behind === was.behind ? was : next
         })
       }
       made.current.frames = ready
       readMade()
       if (whole && p.paused) void remake(p, at, 'frames')
+      else if (whole) void remakeSlowly(p)
       else if (swap && !remaking.current) swapNow(p, at)
     }
     tellNow.current.frames = () => { void tell() }
     // Each second: LIVE follows within one of a segment's start.
     const timer = window.setInterval(() => { void tell() }, 1000)
     return () => { live = false; window.clearInterval(timer) }
-  }, [drawing, playUrl])
+  }, [drawing, playUrl, speed])
 
   // The AI voices: said every couple of seconds where it plays, which keeps the
   // server working past there; it answers how far it is, when to fetch again
@@ -483,6 +513,7 @@ export default function VideoPane({
     () => (saved ? savedLight({ started, seeking, waiting }) : drawing ? light : UNLIT),
     [saved, started, seeking, waiting, drawing, light],
   )
+  const broadcast = useMediaState('live', playerRef) || onAir
   const [qualities, setQualities] = useState<number[]>([])
   const textTracks = useMediaState('textTracks', playerRef)
   const textTrack = useMediaState('textTrack', playerRef)
@@ -505,6 +536,7 @@ export default function VideoPane({
       failure: failed,
       retry: () => onRetryRef.current(),
       isPaused: paused,
+      live: broadcast,
       playPause: () => {
         const p = playerRef.current
         if (!p) return
@@ -535,8 +567,14 @@ export default function VideoPane({
         return q ? { total: q.totalVideoFrames, dropped: q.droppedVideoFrames } : null
       },
     })
-  }, [paused, qualities, failed, mode, shines, captions])
+  }, [paused, qualities, failed, mode, shines, captions, broadcast])
   useEffect(() => () => setBrowserPlayerControls(null), [])
+
+  // `handleCanPlay` does the same for each source, as a load sets it back.
+  useEffect(() => {
+    const p = playerRef.current
+    if (p?.state.canPlay) p.muted = loadPlayerPrefs().muted || silent
+  }, [silent])
 
   // A quality picked while it plays: Auto, or the rendition closest below.
   useEffect(() => {
@@ -683,7 +721,7 @@ export default function VideoPane({
     // Restore persisted preferences on every (re)loaded source.
     const prefs = loadPlayerPrefs()
     p.volume = prefs.volume
-    p.muted = prefs.muted
+    p.muted = prefs.muted || silent
     // vidstack matches `preferredLang` against the track languages itself, so
     // this re-selects the chosen subtitles on each new source. Left alone when
     // the user has never picked, so the host's own `default` track still wins.
@@ -761,6 +799,8 @@ export default function VideoPane({
             if (readAsk(ai).subs) pickVoices(ep, { subs: '' })
             savePlayerPrefs({ subtitleLang: picked?.language ?? null })
           }}
+          // As a prop: vidstack sets this one again on each source, after `onCanPlay`.
+          playbackRate={speed}
           // In a series, Next comes after it instead.
           loop={!!source?.loop && !nextTitle}
           onSourceChange={() => dropStreamCaptions(playerRef.current?.textTracks)}
@@ -823,14 +863,20 @@ export default function VideoPane({
           }}
           onPause={() => { setPaused(true); pausedAt.current = performance.now() }}
           onSeeking={to => {
-            // `replaceHere` seeks to where it is paused: no jump.
-            if (playerRef.current?.paused && Math.abs(to - (remade.current?.at ?? Infinity)) < 0.1) return
+            // `replaceHere` seeks to where it is: no jump. Played slowed, it has moved a little.
+            const near = playerRef.current?.paused ? 0.1 : speed < 1 ? 1 : 0
+            if (Math.abs(to - (remade.current?.at ?? Infinity)) < near) return
             setLight(was => (was.on ? { on: false, jumped: true, behind: false } : was))
           }}
           onTimeUpdate={handleTimeUpdate}
           onVolumeChange={() => {
             const p = playerRef.current
-            if (p) savePlayerPrefs({ volume: p.volume, muted: p.muted })
+            if (!p) return
+            // Too slow for sound: silent whatever is pressed, and not a mute to remember.
+            if (silent) {
+              p.muted = true
+              savePlayerPrefs({ volume: p.volume })
+            } else savePlayerPrefs({ volume: p.volume, muted: p.muted })
           }}
           onEnded={handleEnded}
           onAutoPlayFail={handleAutoPlayFail}

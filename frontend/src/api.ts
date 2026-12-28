@@ -499,8 +499,8 @@ export interface DownloadItem {
   audio_only?: boolean
   /** A private storage to save into; only sent while private mode is open. */
   storage?: string
-  /** Make a new file of it: AI frames up to `fps`, scaled down to `height`; 0 for its own. */
-  improve?: { fps: number; height: number }
+  /** Make a new file of it: AI frames up to `fps`, scaled down to `height`, 0 for its own; slowed to `speed`. */
+  improve?: { fps: number; height: number; speed?: number }
   /** Make its AI voices and subtitles ahead, once it is on the server. */
   prepare?: PreparePart[]
   /** The copy on disk to improve, as `DownloadedFile.path`. */
@@ -568,6 +568,8 @@ export interface StreamSource {
   audioLangs?: string[]
   /** A GIF: played over and over. */
   loop?: boolean
+  /** A slowed copy: its position is not the video's (docs/SPEC-slow-motion.md). */
+  slowed?: boolean
 }
 
 /** *url* with the cast token a private file's URLs carry (a Chromecast has no cookie); unchanged without one. */
@@ -615,7 +617,10 @@ export async function mediaPlan(
     quality: number
     /** A browser choosing the quality by itself. */
     auto?: boolean
+    /** Frames a second on screen, whatever the speed. */
     fps: number
+    /** How fast the browser plays it. */
+    speed?: number
     /** A stored file's audio track; the URL's own when left out. */
     audio?: number
     /** The AI voices, as `writeAsk` writes them; '' for none. */
@@ -936,9 +941,10 @@ export interface MediaOptions {
 const NO_OPTIONS: MediaOptions = { heights: [], bandwidths: [], fps: 0, frame_rates: [] }
 
 /** The options for *url*; without it, for what was last sent to a DLNA TV.
- *  The rates are those this machine keeps up with at *quality*, 0 the source's. */
-export async function mediaOptions(url: string | undefined, quality: number): Promise<MediaOptions> {
-  const query = `?quality=${quality}${url ? `&url=${encodeURIComponent(url)}` : ''}`
+ *  The rates are those this machine keeps up with at *quality*, 0 the source's,
+ *  and, slowed to *speed*, those on screen. */
+export async function mediaOptions(url: string | undefined, quality: number, speed = 1): Promise<MediaOptions> {
+  const query = `?quality=${quality}${speed === 1 ? '' : `&speed=${speed}`}${url ? `&url=${encodeURIComponent(url)}` : ''}`
   try {
     const res = await fetch(`${BASE}/media/options${query}`)
     return res.ok ? await res.json() : NO_OPTIONS
@@ -1023,16 +1029,17 @@ export async function mediaAiShown(url: string, position: number): Promise<boole
  *  there. `swap` when the next ones are ready: fetch them again to show them;
  *  `ready`, seconds drawn past the segment playing, one after another;
  *  `shown`, the segment playing was sent drawn — AI frames on screen;
- *  `remade`, *paused* there, that segment is ready too, and was sent without. */
+ *  `remade`, *paused* there or played slowed, that segment is ready too, and was
+ *  sent without. */
 export async function mediaPlayhead(
-  url: string, position: number, paused: boolean,
+  url: string, position: number, paused: boolean, speed = 1,
 ): Promise<{ swap: boolean; ready: number; shown: boolean; remade?: boolean }> {
   const none = { swap: false, ready: 0, shown: false }
   try {
     const res = await fetch(`${BASE}/media/playhead`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url, position, paused }),
+      body: JSON.stringify({ url, position, paused, speed }),
     })
     return res.ok ? await res.json() : none
   } catch {
@@ -1574,6 +1581,8 @@ export interface DownloadedFile {
    *  height it was scaled down to. 0 for what it did not change. */
   ai_fps?: number
   height?: number
+  /** The speed it was slowed to; absent or 1 for its own. */
+  speed?: number
   /** The watch key it had before its folder was read as a show's (`watchState`). */
   was?: string
   /** For a show kept in parts, its folder: "Saga 05 - Thriller Bark". */

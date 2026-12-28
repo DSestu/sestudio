@@ -245,8 +245,8 @@ SWAPPED_BEFORE = 2.0
 SKIP_SPARE = 4.0
 
 
-#: Per video, how many times faster than playback its last AI segment was
-#: drawn, when, and at which settings: (speed, monotonic time, settings). One
+#: Per video, how many seconds of it a second its last AI segment was drawn
+#: at, when, and at which settings: (speed, monotonic time, settings). One
 #: drawn at a time (see DRAWN), so a build's wall time is the GPU's.
 DRAW_SPEED: dict[str, tuple[float, float, tuple[int, ...]]] = {}
 #: How long a draw speed is believed for once nothing more is drawn.
@@ -256,12 +256,13 @@ DRAW_SPEED_FRESH = 60.0
 def draw_speed(media: str) -> float | None:
     """How many times faster than playback *media*'s AI frames were last
     drawn, if lately and at the settings it plays at now."""
-    found = DRAW_SPEED.get(media)
-    if found is None or time.monotonic() - found[1] > DRAW_SPEED_FRESH:
+    found, speed = DRAW_SPEED.get(media), pace(media)
+    # Slowed down, the next piece is drawn that much later.
+    if found is None or time.monotonic() - found[1] > DRAW_SPEED_FRESH / speed:
         return None
     if DRAWN.built.get(media, (None,))[0] != found[2]:
         return None
-    return found[0]
+    return found[0] / speed
 
 
 #: The segment of each video AI is drawing now, and since when (monotonic).
@@ -287,7 +288,8 @@ def to_draw(
     is *made* while the next lands in time, and otherwise starts where a whole
     ``STRETCH`` does. *drawing* is the one being drawn and for how long: kept
     unless it is late already. With no *speed* known: in order, and the one
-    being drawn is finished whatever it is for, to measure one.
+    being drawn is finished whatever it is for, to measure one. All in seconds
+    of the video, of which fewer go by when it is slowed down (see ``pace``).
     """
     step = hls_encode.HLS_SEGMENT_SECONDS
     have = set(made)
@@ -388,8 +390,9 @@ def ai_pieces(media: str, position: float) -> list[dict[str, Any]]:
     ]
 
 
-#: Where each video plays and when that was said: (position, monotonic time).
-PLAYHEAD: dict[str, tuple[float, float]] = {}
+#: Where each video plays, when that was said and how fast it plays:
+#: (position, monotonic time, speed).
+PLAYHEAD: dict[str, tuple[float, float, float]] = {}
 #: The videos paused where their playhead says.
 PAUSED: set[str] = set()
 #: What puts in line the segments of each video to draw next: as its player asks
@@ -400,18 +403,30 @@ PLAN: dict[str, Callable[[], object]] = {}
 PLAYHEAD_FRESH = 5.0
 
 
-def playing_segment(media: str) -> int | None:
-    """The segment of *media* the player last said it plays, if lately."""
+def _said(media: str) -> tuple[float, float, float] | None:
+    """What the player last said of *media*, if lately."""
     found = PLAYHEAD.get(media)
     if found is None or time.monotonic() - found[1] > PLAYHEAD_FRESH:
         return None
-    return int(found[0] // hls_encode.HLS_SEGMENT_SECONDS)
+    return found
+
+
+def playing_segment(media: str) -> int | None:
+    """The segment of *media* the player last said it plays, if lately."""
+    found = _said(media)
+    return None if found is None else int(found[0] // hls_encode.HLS_SEGMENT_SECONDS)
+
+
+def pace(media: str) -> float:
+    """How fast *media* plays: under 1 when the player said it slowed it down."""
+    found = _said(media)
+    return 1.0 if found is None else found[2]
 
 
 def playhead(
-    media: str, position: float, paused: bool = False
+    media: str, position: float, paused: bool = False, speed: float = 1
 ) -> tuple[bool, float, bool]:
-    """Note that *media* plays at *position*, or is *paused* there.
+    """Note that *media* plays at *position* at *speed*, or is *paused* there.
 
     Says whether to swap: the two segments after the one playing are drawn by
     AI, and the player was sent either at the source's rate — it is to fetch
@@ -422,7 +437,7 @@ def playhead(
     player can read ahead without outrunning the GPU. And whether the one
     playing was sent drawn: whether AI frames are on screen.
     """
-    PLAYHEAD[media] = (position, time.monotonic())
+    PLAYHEAD[media] = (position, time.monotonic(), speed)
     was_paused = media in PAUSED
     (PAUSED.add if paused else PAUSED.discard)(media)
     index = int(position // hls_encode.HLS_SEGMENT_SECONDS)
@@ -430,9 +445,10 @@ def playhead(
     if not built:
         return False, 0.0, False
     settings, _, sent = built
-    if (paused or was_paused) and media in PLAN and not RAW.failing(media):
-        # Paused, its player asks for nothing more; and just played on, what was
-        # drawn for the pause alone gives way.
+    quiet = paused or was_paused or speed < 1
+    if quiet and media in PLAN and not RAW.failing(media):
+        # Paused, its player asks for nothing more, and slowed down not for a
+        # minute; and just played on, what was drawn for the pause alone gives way.
         PLAN[media]()
     end = index + 1
     while DRAWN.ready(media, settings, end) is not None:
@@ -455,6 +471,25 @@ def remade(media: str, position: float) -> bool:
     return index in DRAWN.missed.get(media, set()) and all(
         k >= COUNT.get(media, 0) or DRAWN.ready(media, built[0], k) is not None
         for k in range(index, index + 3)
+    )
+
+
+def remade_slowly(media: str, position: float) -> bool:
+    """The same for one slowed down, which goes on playing: the segment it is in
+    is drawn, and it is not what the player holds. The next is enough on its way,
+    as there is time to swap it in too."""
+    built = DRAWN.built.get(media)
+    if not built:
+        return False
+    index = int(position // hls_encode.HLS_SEGMENT_SECONDS)
+    return (
+        index not in built[2]
+        and DRAWN.ready(media, built[0], index) is not None
+        and (
+            index + 1 >= COUNT.get(media, 0)
+            or DRAWN.ready(media, built[0], index + 1) is not None
+            or index + 1 in DRAWN.going(media)
+        )
     )
 
 
@@ -555,7 +590,7 @@ async def serve_segment(
             if path is not None:
                 measured = interpolate.drew()
             else:  # called off for being late: no faster than that
-                measured = drew < (draw_speed(media) or 0.0)
+                measured = drew / pace(media) < (draw_speed(media) or 0.0)
             if drew and measured:
                 DRAW_SPEED[media] = (
                     drew,
@@ -572,14 +607,15 @@ async def serve_segment(
         # swaps what it buffered at the source's rate for these as they are ready.
         # Else, or if it has just jumped, from just past what it asked for.
         DRAWN.mark(media, settings)
-        playing = playing_segment(media)
+        step = hls_encode.HLS_SEGMENT_SECONDS
+        playing, rate = playing_segment(media), pace(media)
         near = playing is not None and playing <= index <= playing + READ_AHEAD + 1
         if playing is not None and near:
-            said, at = PLAYHEAD[media]
-            position = said + time.monotonic() - at
+            said, at, _ = PLAYHEAD[media]
+            position = said + (time.monotonic() - at) * rate
             first = playing + 1
         else:
-            position = index * hls_encode.HLS_SEGMENT_SECONDS - ASKED_BEFORE
+            position = index * step - ASKED_BEFORE
             first = index + 1
         speed = draw_speed(media)
         furthest = index + DRAW_AHEAD
@@ -593,8 +629,17 @@ async def serve_segment(
         if playing is not None and near and media in PAUSED:
             order = to_draw_paused(playing, furthest, made, now[0] if now else None)
         else:
-            drawing = (now[0], time.monotonic() - now[1]) if now else None
+            drawing = (now[0], (time.monotonic() - now[1]) * rate) if now else None
             order = to_draw(position, first, furthest, count, made, speed, drawing)
+            # Slowed down, the one playing lasts: drawn first and swapped in (see
+            # ``remade_slowly``), if most of its drawing's worth is left to show.
+            if playing is not None and near and rate < 1 and playing not in made:
+                took = step / speed if speed else 0.0
+                if drawing and drawing[0] == playing:
+                    took = max(0.0, took - drawing[1])
+                if position + took + SWAPPED_BEFORE * rate < playing * step + step:
+                    begun = drawing is not None and order[:1] == [drawing[0]]
+                    order.insert(1 if begun else 0, playing)
         order = order[:READ_AHEAD]
         DRAWN.reorder(media, order)
         for j in order:

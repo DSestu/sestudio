@@ -179,6 +179,8 @@ class DownloadedFile:
     #: its AI frames draw it up to, and its height. Both 0 for the original.
     ai_fps: int = 0
     height: int = 0
+    #: And how fast it plays, under 1 for a slowed one (docs/SPEC-slow-motion.md).
+    speed: float = 1
 
     @property
     def is_film(self) -> bool:
@@ -269,8 +271,8 @@ def _describe(file: Path, root: Path, siblings: set[str]) -> DownloadedFile:
     """
     rel = file.relative_to(root)
     dirs = list(rel.parts[:-1])
-    stem, ai_fps, height = version_of(file.stem)
-    if not ai_fps and stem not in siblings:
+    stem, ai_fps, height, speed = version_of(file.stem)
+    if not ai_fps and speed == 1 and stem not in siblings:
         stem, height = file.stem, 0
 
     lang = UNKNOWN_LANG
@@ -310,6 +312,7 @@ def _describe(file: Path, root: Path, siblings: set[str]) -> DownloadedFile:
         mtime=stat.st_mtime,
         ai_fps=ai_fps,
         height=height,
+        speed=speed,
     )
 
 
@@ -779,38 +782,44 @@ class MediaTracks:
         return 0.0 if self.ai_fps else self.video_fps
 
 
-def version_suffix(fps: int, height: int) -> str:
-    """What an improved file's name ends with: " (60 fps AI, 720p)"."""
+def version_suffix(fps: int, height: int, speed: float = 1) -> str:
+    """What an improved file's name ends with: " (60 fps AI, 720p, 0.25x)"."""
     parts = [f"{fps} fps AI"] if fps else []
     parts += [f"{height}p"] if height else []
+    parts += [f"{speed:g}x"] if speed != 1 else []
     return f" ({', '.join(parts)})" if parts else ""
 
 
-_VERSION_RE = re.compile(r" \((?:(\d+) fps AI(?:, (\d+)p)?|(\d+)p)\)$")
+_VERSION_RE = re.compile(
+    r" \((?=\d)(?:(\d+) fps AI(?:, |(?=\))))?(?:(\d+)p(?:, |(?=\))))?"
+    r"(?:(0\.\d+)x)?(?<!, )\)$"
+)
 
 
-def version_of(stem: str) -> tuple[str, int, int]:
-    """*stem* without what :func:`version_suffix` added, and the AI rate and the
-    height that said; both 0 for a name with no such ending."""
+def version_of(stem: str) -> tuple[str, int, int, float]:
+    """*stem* without what :func:`version_suffix` added, then the AI rate, the
+    height and the speed that said: 0, 0 and 1 for a name with no such ending."""
     found = _VERSION_RE.search(stem)
     if not found:
-        return stem, 0, 0
-    fps, height, only = (int(x or 0) for x in found.groups())
-    return stem[: found.start()], fps, height or only
+        return stem, 0, 0, 1
+    fps, height, speed = found.groups()
+    return stem[: found.start()], int(fps or 0), int(height or 0), float(speed or 1)
 
 
 def original_name(file: dict) -> str:
     """The name of a listed file, or for a version of the one it was made from."""
     name = Path(file["path"].rsplit("/", 1)[-1])
-    if not (file["ai_fps"] or file["height"]):
+    if not (file["ai_fps"] or file["height"] or file["speed"] != 1):
         return name.name
     return version_of(name.stem)[0] + name.suffix
 
 
-def version_rank(ai_fps: int, height: int) -> tuple[int, bool, int]:
+def version_rank(
+    ai_fps: int, height: int, speed: float = 1
+) -> tuple[float, int, bool, int]:
     """Sorts versions of a video, the one that plays by itself first: AI frames,
-    then the original, and a file that is only smaller last."""
-    return -ai_fps, height > 0, -height
+    then the original, then a file that is only smaller, and slowed ones last."""
+    return -speed, -ai_fps, height > 0, -height
 
 
 def version_mark(source_fps: float, ai_fps: int) -> str:

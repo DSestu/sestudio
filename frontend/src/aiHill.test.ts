@@ -41,6 +41,14 @@ describe('aiStartsIn', () => {
     expect(aiStartsIn([piece(12)], 5, 22)).toBeNull()
     expect(aiStartsIn([], 5, 22)).toBeNull()
   })
+  it('slowed down, to the piece playing, as soon as it is drawn', () => {
+    // 6 s of film drawn at 0.5 a second: 12 s, 4 of them gone.
+    expect(aiStartsIn([piece(0, false, 4)], 3, 22, 0.25, 0.5)).toBe(8)
+    expect(aiStartsIn([piece(0)], 3, 22, 0.25, 0.5)).toBe(0)
+    expect(aiStartsIn([piece(0, false, 4)], 3, 22, 0.25)).toBeNull()
+    // Not that one: the wait is as long as it takes to get there.
+    expect(aiStartsIn([piece(6, true)], 3, 22, 0.25, 0.5)).toBe(12)
+  })
 })
 
 describe('secondsOf', () => {

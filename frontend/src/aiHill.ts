@@ -40,10 +40,17 @@ export function pour(shown: Poured[], to: Poured[], dt: number): Poured[] {
 
 /** Seconds from *position* until AI's frames show: at the first piece the player
  *  holds, else at the first one the server is making past what it holds
- *  (*client* seconds). Null while there is neither. */
-export function aiStartsIn(pieces: AiPiece[], position: number, client: number): number | null {
+ *  (*client* seconds). Null while there is neither. Played at *speed* under 1,
+ *  the piece playing is put in as soon as it is drawn, at *drawn* of its seconds
+ *  a second. */
+export function aiStartsIn(pieces: AiPiece[], position: number, client: number, speed = 1, drawn = 0): number | null {
+  const here = speed < 1 && pieces.find(p => p.start <= position && p.end > position)
+  if (here) {
+    if (here.drawing === null) return 0
+    return drawn > 0 ? Math.max(0, (here.end - here.start) / drawn - here.drawing) : null
+  }
   const next = pieces.find(p => p.end > position && (p.sent ? p.start < position + client : p.start >= position + client))
-  return next ? Math.max(0, next.start - position) : null
+  return next ? Math.max(0, (next.start - position) / speed) : null
 }
 
 /** What a row of the timeline says at its end, and in words: the seconds of it

@@ -200,3 +200,14 @@ describe('an episode that had another key', () => {
     expect(watching().map(w => w.resume.position)).toEqual([700])
   })
 })
+
+describe('a slowed copy, whose times are not the video’s', () => {
+  it('keeps no progress, and leaves the video’s own alone', () => {
+    hydrateWatch({})
+    saveProgress(playable(), 500, 1000)
+    saveProgress(playable({ slowed: true }), 3900, 4000)
+    setWatched(playable({ slowed: true }), true)
+    expect(getProgress(playable())).toMatchObject({ position: 500, watched: false })
+    expect(getProgress(playable({ slowed: true }))).toBeUndefined()
+  })
+})

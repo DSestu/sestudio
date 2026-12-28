@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DownloadItem, DownloadJob, MediaOptions } from './api'
-import { firstImprove, improvedName, improvesOf, improveStep, improveTime, playerImprove, totalLength, workTime } from './improve'
+import { firstImprove, improvedName, improvesOf, improveStep, improveTime, playerImprove, slowedNote, totalLength, workTime } from './improve'
 
 const film: MediaOptions = {
   heights: [1080, 720, 480], bandwidths: [5e6, 2e6, 1e6], fps: 23.98, frame_rates: [30, 60], ai: 'ready',
@@ -31,6 +31,8 @@ it('names the new file as the server does', () => {
   expect(improvedName('S01E01 - One.mp4', { fps: 60, height: 0 })).toBe('S01E01 - One (60 fps AI).mp4')
   expect(improvedName('Mr. Robot.mkv', { fps: 60, height: 720 })).toBe('Mr. Robot (60 fps AI, 720p).mkv')
   expect(improvedName('Film.mp4', { fps: 0, height: 480 })).toBe('Film (480p).mp4')
+  expect(improvedName('Film.mp4', { fps: 60, height: 720, speed: 0.25 })).toBe('Film (60 fps AI, 720p, 0.25x).mp4')
+  expect(improvedName('Film.mp4', { fps: 0, height: 0, speed: 1 })).toBe('Film.mp4')
 })
 
 it('says how long the work takes, when it knows', () => {
@@ -59,4 +61,11 @@ it('says what a job is doing', () => {
   expect(voices('preparing')).toBe('French voices, French subtitles 46%, 7 min left')
   expect(voices('waiting')).toBe('French voices, French subtitles: waiting for its turn')
   expect(voices('paused', 'Waiting for the graphics card')).toBe('Waiting for the graphics card')
+})
+
+it('says how long a slowed file lasts, and what is left of its sound', () => {
+  expect(slowedNote(1, 2340)).toBe('')
+  expect(slowedNote(0.25, 2355)).toBe('The new file lasts 2 h 37 min instead of 39 min, with no sound.')
+  expect(slowedNote(0.5, 2340)).toBe('The new file lasts 1 h 18 min instead of 39 min, with slowed sound.')
+  expect(slowedNote(0.75, 0, true)).toBe('The new files last 1.3 times as long, with slowed sound.')
 })

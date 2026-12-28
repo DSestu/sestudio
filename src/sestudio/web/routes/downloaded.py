@@ -229,6 +229,7 @@ def _listing(
             # A version sestudio made: its AI frames' rate and its height.
             "ai_fps": file.ai_fps,
             "height": file.height,
+            "speed": file.speed,
         }
         for field in ("part", "recorded", "disc"):
             if value := getattr(said, field):
@@ -284,7 +285,7 @@ def _listing(
             key=lambda f: (
                 f["number"],
                 f["lang"],
-                downloaded.version_rank(f["ai_fps"], f["height"]),
+                downloaded.version_rank(f["ai_fps"], f["height"], f["speed"]),
             )
         )
     asks = _name(list(groups.values()), raw)
@@ -426,7 +427,10 @@ async def downloaded_season(
     # same contract the sites' pages provide.
     episodes: dict[int, dict[str, Any]] = {}
     # Originals first: an episode goes by its original's name.
-    for file in sorted(match["files"], key=lambda f: bool(f["ai_fps"] or f["height"])):
+    for file in sorted(
+        match["files"],
+        key=lambda f: bool(f["ai_fps"] or f["height"] or f["speed"] != 1),
+    ):
         entry = episodes.setdefault(
             file["number"],
             {
@@ -945,8 +949,13 @@ LIVE_CACHE = "no-store"
 
 
 def check_fps(fps: int) -> None:
-    if fps and fps not in hls_encode.FRAME_RATES:
+    if fps and fps not in hls_encode.FILM_RATES:
         raise HTTPException(status_code=422, detail="No such frame rate")
+
+
+def check_speed(speed: float) -> None:
+    if speed not in hls_encode.SPEEDS:
+        raise HTTPException(status_code=422, detail="No such speed")
 
 
 def master_playlist(
@@ -962,6 +971,8 @@ def master_playlist(
     At an *fps* above *source_fps* each is priced higher, as it is encoded, so
     the player's choice of quality allows for the frames drawn in between.
     """
+    # Past what a screen shows, it is played slowed down by as much: no heavier.
+    fps = min(fps, hls_encode.FRAME_RATES[-1])
     rate = fps or source_fps
     scale = (fps / source_fps) ** 0.5 if fps and source_fps and fps > source_fps else 1
     lines = ["#EXTM3U", *captions]

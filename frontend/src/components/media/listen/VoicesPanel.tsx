@@ -82,7 +82,7 @@ function Cost({ file, say, dubbed }: { file: Listening; say: AiSay; dubbed: bool
   const behind = say.kind === 'behind'
   const until = state?.until ?? 0
   return (
-    <div className={`${METRICS} grid-cols-2`}>
+    <div className={`${METRICS} mt-3.5 grid-cols-2`}>
       <Metric
         name="AI voices" value={speed !== null ? `${speedText(speed)}×` : '–'} unit={speed !== null ? 'real time' : ''}
         bad={behind} share={(speed ?? 0) * REAL_TIME} mark={speed !== null ? REAL_TIME * heard : undefined}

@@ -56,11 +56,11 @@ import type { Navigate } from '../nav'
 import { DOWNLOADED_PROVIDER, orderProviders, playbackOrder, type PlayableEpisode } from '../providers'
 import { useProviderSources } from '../useProviderSources'
 import { rivalsOf, type Entrant } from '../sourceRace'
-import { useBrowserFps, useBrowserQuality, useTvFps, useTvQuality } from '../browserFps'
+import { useBrowserFps, useBrowserQuality, useBrowserSpeed, useTvFps, useTvQuality } from '../browserFps'
 import { pickVoices, useVoicesAsk, useVoicesState } from '../aiVoices'
 import { getBrowserSession, sameEpisode, useCastSession } from '../playbackSession'
 import {
-  fileFor, fmtSize, langsFor, originalFor, sanitizeName, titleFor, UNKNOWN_LANG, useDownloadedLibrary, versionOf, versionsOf,
+  fileFor, fmtSize, isSlowed, langsFor, originalFor, sanitizeName, titleFor, UNKNOWN_LANG, useDownloadedLibrary, versionOf, versionsOf,
   renumbered,
 } from '../downloadedLibrary'
 import { useStorages } from '../storageChoice'
@@ -736,6 +736,7 @@ export default function WatchView({
   // Guards against an index left over from a file that had more tracks.
   const audioTrack = audioIndex < downloadedAudio.length ? audioIndex : 0
 
+  const slowedCopy = !!downloadedFile && isSlowed(downloadedFile)
   const downloadedSource = useMemo(
     // Held until the tracks are known, so the audio track to play is. The
     // server says how each screen plays the file (see `mediaPlan`).
@@ -750,9 +751,10 @@ export default function WatchView({
         // The tracks answer read the file and its length: it can be played,
         // as it is or re-encoded, so the player starts now rather than after a check.
         ready: subs.hls,
+        slowed: slowedCopy,
       }
       : null),
-    [downloadedPath, fresh, audioTrack, downloadedSubs, downloadedAudio, subs.hls],
+    [downloadedPath, fresh, audioTrack, downloadedSubs, downloadedAudio, subs.hls, slowedCopy],
   )
 
   // The other sites' hosts for this episode, tried along with this one's.
@@ -890,12 +892,16 @@ export default function WatchView({
     tv: { fps: useTvFps(), quality: useTvQuality() || undefined },
   }
   const onTv = useCastSession() !== null
+  // Kept while its mark on the Playback button slides shut.
+  const speed = useBrowserSpeed()
+  const [slowedTo, setSlowedTo] = useState(speed)
+  if (speed !== 1 && speed !== slowedTo) setSlowedTo(speed)
   const openEpisode = detail?.episodes.find(e => e.number === currentNumber)
   const openOriginal = downloadedPath && openEpisode && originalOf(openEpisode)
   const improvable = {
     url: openOriginal ? downloadedFileUrl(openOriginal) : source?.url,
     ...(onTv ? setTo.tv : setTo.browser),
-    seconds: getBrowserSession()?.duration || (openEpisode && watch[ownKeyOf(openEpisode)]?.duration) || videoLink?.duration || 0,
+    seconds: (getBrowserSession()?.duration ?? 0) * (slowedCopy ? epDiskFile?.speed ?? 1 : 1) || (openEpisode && watch[ownKeyOf(openEpisode)]?.duration) || videoLink?.duration || 0,
     secondsOf: (item: DownloadItem) => {
       const e = detail?.episodes.find(x => detail.is_film || (item.original ? originalOf(x) === item.original : x.filename === item.episode_name))
       return (e && watch[ownKeyOf(e)]?.duration) || 0
@@ -1310,7 +1316,7 @@ export default function WatchView({
       ? { title: 'On disk', sub: "Couldn't open it", k: 'broken', err: true }
       : isFolder
         ? { title: 'On disk', sub: storages.find(s => s.id === (epDiskFile.storage ?? 'local'))?.label ?? 'This storage', k: epDiskFile.path }
-        : { title: 'On disk', ai: Boolean(epDiskFile.ai_fps), sub: `${epDiskFile.ai_fps ? `${epDiskFile.ai_fps} fps · ` : ''}${fmtSize(epDiskFile.size)} · ${epDiskFile.lang === UNKNOWN_LANG ? 'language unknown' : catLabel(epDiskFile.lang)}`, k: epDiskFile.path }
+        : { title: 'On disk', ai: Boolean(epDiskFile.ai_fps), sub: `${epDiskFile.ai_fps ? `${epDiskFile.ai_fps} fps · ` : ''}${isSlowed(epDiskFile) ? `${epDiskFile.speed}× · ` : ''}${fmtSize(epDiskFile.size)} · ${epDiskFile.lang === UNKNOWN_LANG ? 'language unknown' : catLabel(epDiskFile.lang)}`, k: epDiskFile.path }
     : diskElse
       ? { title: 'On disk', sub: `${catLabel(diskElse.lang)} only · ${fmtSize(diskElse.size)}`, k: diskElse.path }
       : { title: 'On disk', sub: 'Not downloaded', k: 'none' }
@@ -1645,6 +1651,11 @@ export default function WatchView({
                       <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />
                     </svg>
                     Playback
+                    <span aria-hidden={speed === 1} className={`-ml-1.5 grid transition-[grid-template-columns,opacity] duration-160 ease-smooth motion-reduce:transition-none ${speed === 1 ? 'grid-cols-[0fr] opacity-0' : 'grid-cols-[1fr]'}`}>
+                      <span className="min-w-0 overflow-hidden whitespace-nowrap font-semibold tabular-nums text-primary">
+                        <span className="block pl-1.5">{slowedTo}×</span>
+                      </span>
+                    </span>
                   </button>
                   {wide && downloadButton()}
                 </OutputSwitcher>
