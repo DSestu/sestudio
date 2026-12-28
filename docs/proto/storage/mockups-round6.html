@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Freebox away from home: mockups round 6</title>
+<style>
+:root{--b0:oklch(12% .012 240);--b1:oklch(16% .015 240);--b2:oklch(20% .02 240);--b3:oklch(26% .025 240);--tx:oklch(92% .01 240);--t6:oklch(92% .01 240/.62);--t5:oklch(92% .01 240/.55);--pri:oklch(72% .16 230);--ink:oklch(18% .05 230);--ok:oklch(76% .17 155);--warn:oklch(83% .16 85);--err:oklch(68% .19 25);--line:oklch(92% .01 240/.22)}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 ui-sans-serif,system-ui,sans-serif;color:var(--foreground,#ddd)}
+h2{font-size:17px;margin:26px 0 4px}h2:first-child{margin-top:0}
+.cap{margin:14px 0 6px;font-size:13px}.cap b{font-weight:600}.cap span{opacity:.68}
+.scroll{overflow-x:auto}
+.phones{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:4px 16px}
+.f{background:var(--b0);color:var(--tx);border-radius:14px;overflow:hidden;position:relative;border:1px solid var(--b3)}
+.desk{width:704px;display:flex;justify-content:center;padding:22px 0}
+.desk .rail{position:absolute;left:10px;top:10px;bottom:10px;width:52px;border-radius:12px;background:var(--b2);opacity:.45}
+.desk .rail i{display:block;width:20px;height:20px;border-radius:6px;background:var(--b3);margin:16px auto}
+.desk .rail i:first-child{background:var(--pri);width:34px;height:34px;margin-top:12px;border-radius:10px}
+.modal{width:560px;background:var(--b1);border-radius:14px;padding:22px;box-shadow:0 18px 50px #0009;position:relative}
+.phone{width:100%;max-width:348px;margin:auto;padding:12px;display:flex;flex-direction:column}
+.phone .sheet{padding:10px 8px 8px;display:flex;flex-direction:column;flex:1}
+.top{display:flex;align-items:center;gap:10px;background:oklch(22% .035 240);border:1px solid var(--b3);border-radius:13px;padding:9px 10px}
+.top .bk{width:36px;height:36px;border-radius:9px;background:var(--b3);display:grid;place-items:center}
+.top b{font-size:17px;font-weight:500;display:block;line-height:1.2}.top small{color:var(--t5)}
+h3{margin:0;font-size:18px;font-weight:600}
+.tabs{display:flex;background:var(--b0);border-radius:11px;padding:3px;margin:12px 0;overflow:hidden;white-space:nowrap}
+.phone .tabs{background:var(--b2)}
+.tabs span{padding:8px 13px;font-size:13px;color:var(--t6);flex:0 0 auto}
+.desk .tabs span{padding:8px 10.5px}
+.tabs .on{background:oklch(32% .06 230);color:var(--tx);border-radius:9px}
+.col{display:flex;flex-direction:column;gap:12px}
+.mut{color:var(--t6);font-size:13px;margin:0}.xs{font-size:12px;color:var(--t5);margin:0}
+.fld label{display:block;color:var(--t6);font-size:13px;margin-bottom:4px}
+.in{border:1px solid var(--line);border-radius:5px;height:40px;padding:0 12px;display:flex;align-items:center;background:var(--b1)}
+.in.focus{outline:2px solid var(--pri);outline-offset:1px}
+.two{display:flex;gap:10px}.two>*{flex:1;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 16px;border-radius:7px;background:var(--b3);font-weight:500;font-size:14px;color:var(--tx)}
+.btn.p{background:var(--pri);color:var(--ink);font-weight:600}.btn.g{background:none}.btn.s{min-height:34px;padding:0 12px;font-size:13px}
+.phone .btn{min-height:44px}
+.drop{border:1.5px dashed var(--line);border-radius:12px;padding:24px 16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
+.phone .drop{border:0;padding:0}.phone .drop .btn{width:100%}.phone .dz{display:none}
+.how{background:var(--b2);border-radius:12px;padding:12px 14px}
+.how b.t{font-size:13px;font-weight:600}.how ol{margin:8px 0 0;padding-left:20px;font-size:13px;color:oklch(92% .01 240/.78)}.how li{margin:5px 0}.how li::marker{color:var(--t5)}
+.how em{font-style:normal;color:var(--tx);font-weight:500}
+.box{display:flex;gap:11px;align-items:center;background:var(--b2);border-radius:12px;padding:11px 13px}
+.box .n{flex:1;min-width:0}.box .n b{font-weight:600;display:block}.lnk{color:var(--pri);font-size:13px;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:9px;background:var(--ok);display:inline-block;flex:none}
+.oktx{color:var(--ok)}.ertx{color:var(--err)}
+.share{display:flex;gap:11px;align-items:center;border:1px solid var(--b3);border-radius:11px;padding:10px 13px;min-height:48px}
+.share.on{border-color:var(--pri)}.share .n{flex:1}
+.rad{width:18px;height:18px;border-radius:50%;border:1.5px solid var(--t5);flex:none;display:grid;place-items:center}.on>.rad{border-color:var(--pri)}.on>.rad::after{content:"";width:9px;height:9px;border-radius:9px;background:var(--pri)}
+.seg{display:flex}.seg span{flex:1;text-align:center;padding:9px 0;background:var(--b2);font-size:14px;border:1px solid var(--b3)}.seg .on{background:var(--pri);color:var(--ink);font-weight:600;border-color:var(--pri)}
+.seg span:first-child{border-radius:6px 0 0 6px}.seg span:last-child{border-radius:0 6px 6px 0}
+.act{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}.phone .act{margin-top:18px}.phone .act .p{flex:1}
+.alert{background:oklch(68% .19 25/.13);border-radius:12px;padding:13px 15px}.alert b{color:oklch(78% .14 25);font-weight:600}.alert ul{margin:8px 0 0;padding-left:18px;font-size:13px;color:oklch(92% .01 240/.8)}.alert li{margin:4px 0}
+.page{width:590px;margin-left:62px}
+.gh{display:flex;align-items:center;padding:4px 6px 8px;font-size:12px;font-weight:600;color:var(--t5)}.gh .lnk{margin-left:auto;font-size:12px;font-weight:500}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}.phone .grid{grid-template-columns:1fr}
+.card{background:var(--b1);border-radius:14px;padding:15px;display:flex;flex-direction:column;gap:9px}
+.phone .card{background:var(--b2)}
+.card .h{display:flex;align-items:center;gap:9px}.card .h b{flex:1;font-weight:600;font-size:15px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mono{font-family:ui-monospace,monospace;font-size:12px;color:var(--t5)}
+.off{font-size:12px;border-radius:20px;padding:2px 8px;background:oklch(68% .19 25/.15);color:oklch(75% .16 25);white-space:nowrap}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sp{justify-content:space-between}
+.send{color:var(--t6);font-size:14px;display:flex;gap:8px;align-items:center}
+svg{flex:none}
+.spin{width:18px;height:18px;border-radius:50%;border:2px solid var(--b3);border-top-color:var(--pri);animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+</style></head><body>
+<div id="r"></div>
+<script>
+const I={box:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" opacity=".75"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>',
+bk:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg>'}
+const tabs='<div class="tabs"><span>Folder</span><span>Server</span><span class="on">Freebox away</span><span>Another sestudio</span><span>YouTube Music</span></div>'
+const fld=(l,v,c='')=>`<div class="fld"><label>${l}</label><div class="in ${c}">${v}</div></div>`
+const act=(l,d='')=>`<div class="act"><span class="btn g">Cancel</span><span class="btn p ${d}">${l}</span></div>`
+const box=`<div class="box">${I.box}<div class="n"><b>Freebox Ultra</b><span class="xs oktx">Connected through its VPN</span></div><span class="lnk">Change file</span></div>`
+const S=[
+['1. Pick the file','the only thing to bring from that Freebox',`<div class="col"><p class="mut">Opens a Freebox in another home, through its own VPN. Nothing to install there.</p>
+<div class="drop"><span class="dz">Drop the Freebox's .conf file here</span><span class="btn p">Choose the file</span></div>
+<div class="how"><b class="t">Where to get it, in that Freebox's settings</b><ol>
+<li><em>Partage Windows</em>: turn sharing on, with a login.</li>
+<li><em>Mode avancé › Serveur VPN › WireGuard</em>: tick Activer.</li>
+<li><em>Utilisateurs</em>: add one of type WireGuard, for this sestudio only.</li>
+<li>Back in <em>WireGuard</em>: save that user's file.</li></ol></div></div><div class="act"><span class="btn g">Cancel</span></div>`],
+['2. While it connects','a few seconds; Cancel works at any time',`<div class="col"><div class="box">${I.box}<div class="n"><b>mum-freebox.conf</b><span class="xs">Connecting to this Freebox…</span></div><i class="spin"></i></div></div><div class="act"><span class="btn g">Cancel</span></div>`],
+['3. Log in','skipped when the Freebox lets guests in',`<div class="col">${box}
+<div class="two">${fld('User','camille')}${fld('Password','••••••••••','focus')}</div>
+<p class="xs">The login set in Partage Windows, not the Freebox's own password. Kept on this server, never shown again.</p></div>`+act('Log in')],
+['4. Choose and add','shares are listed, never typed',`<div class="col">${box}
+<div class="fld"><label>Share</label><div class="col" style="gap:8px"><div class="share on"><i class="rad"></i><span class="n">Disque 1</span><span class="xs">Read and write</span></div><div class="share"><i class="rad"></i><span class="n">USB films</span><span class="xs">Read only</span></div></div></div>
+${fld('Name','Mum’s Freebox')}
+<div class="fld"><label>What does it hold?</label><div class="seg"><span class="on">Video</span><span>Music</span><span>Both</span></div></div></div>`+act('Add')],
+['5. When it does not answer','says what to check, most likely first',`<div class="col"><div class="box">${I.box}<div class="n"><b>mum-freebox.conf</b><span class="xs">The file is fine</span></div><span class="lnk">Change file</span></div>
+<div class="alert" role="alert"><b>This Freebox doesn't answer</b><ul><li>Is its VPN server still on, and this user still listed?</li><li>Is that home's internet working?</li><li>Never worked? Its VPN port may be outside the range of a shared address. In État de la Freebox, compare the two.</li></ul></div></div>`+act('Try again')],
+]
+const cards=`<div class="gh">In other homes<span class="lnk">+ Add a Freebox</span></div><div class="grid">
+<div class="card"><div class="h">${I.box}<b>Mum’s Freebox</b><i class="dot"></i><span>⋯</span></div><span class="mono">Freebox Ultra · Disque 1 · by VPN</span><div class="xs">412 titles</div><div class="send"><i class="rad"></i>Send downloads here</div></div>
+<div class="card"><div class="h">${I.box}<b>Lyon</b><span class="off">Offline since 18:40</span><span>⋯</span></div><span class="mono">Freebox Pop · Films · by VPN</span><p class="mut">No answer through its VPN. That home’s internet may be down.</p><div class="row"><span class="btn s">Try again</span><span class="btn s g">Change connection</span></div></div>
+<div class="card"><div class="h">${I.box}<b>Beach house</b><span class="off">Login refused</span><span>⋯</span></div><span class="mono">Freebox Delta · Disque dur · by VPN</span><p class="mut">The Freebox answers, but its sharing login has changed.</p><div class="row"><span class="btn s p">Log in again</span></div></div></div>`
+const bar=t=>`<div class="top"><span class="bk">${I.bk}</span><div><b>${t}</b><small>Settings</small></div></div>`
+const cap=(a,b)=>`<div class="cap"><b>${a}</b> <span>· ${b}</span></div>`
+const c5=['6. In Settings › Storage','each home is its own card, and says what is wrong']
+const rail='<div class="rail"><i></i><i></i><i></i><i></i><i></i></div>'
+document.getElementById('r').innerHTML='<h2>Desktop</h2>'+S.map(s=>cap(s[0],s[1])+`<div class="scroll"><div class="f desk">${rail}<div class="modal"><h3>Add a storage</h3>${tabs}${s[2]}</div></div></div>`).join('')
++cap(...c5)+`<div class="scroll"><div class="f desk">${rail}<div class="page">${cards}</div></div></div>`
++'<h2>Phone</h2><div class="phones">'+S.map(s=>`<div>${cap(s[0],s[1])}<div class="f phone"><div class="sheet"><h3>Add a storage</h3>${tabs}${s[2]}</div></div></div>`).join('')
++`<div>${cap(...c5)}<div class="f phone">${bar('Storage')}<div class="sheet">${cards}</div></div></div></div>`
+document.querySelectorAll('.phone .tabs').forEach(t=>t.scrollLeft=64)
+</script></body></html>
