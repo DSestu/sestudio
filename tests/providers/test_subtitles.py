@@ -1,6 +1,11 @@
 from __future__ import annotations
 
-from sestudio.providers.subtitles import extract, is_srt_url, srt_to_vtt
+from sestudio.providers.subtitles import (
+    extract,
+    is_srt_url,
+    srt_to_vtt,
+    without_shapes,
+)
 
 BASE = "https://vidzy.org/embed-abc123.html"
 
@@ -107,3 +112,25 @@ def test_srt_that_is_not_utf8_is_read_as_windows_1252():
     assert srt_to_vtt(srt).decode() == (
         "WEBVTT\n\n1\n00:00:09.075 --> 00:00:11.910\nFatigué\n"
     )
+
+
+def test_shapes_leave_subtitles_and_words_stay():
+    shape = "m 77.125 67 l 77.125 67 78 63 b 79 56.125 81 58 85 49"
+    vtt = (
+        "WEBVTT\r\n\r\n"
+        f"00:01.000 --> 00:02.000\r\n<b>{shape}</b>\r\n\r\n"
+        f"7\r\n00:03.000 --> 00:04.000 line:0\r\nki {shape}\r\n\r\n"
+        "8\r\n00:05.000 --> 00:06.000\r\nJe m'appelle\r\nM 16 l'agent\r\n"
+    )
+    assert without_shapes(vtt.encode()).decode() == (
+        "WEBVTT\n\n"
+        "7\n00:03.000 --> 00:04.000 line:0\nki\n\n"
+        "8\n00:05.000 --> 00:06.000\nJe m'appelle\nM 16 l'agent\n"
+    )
+
+
+def test_what_holds_no_shape_is_left_as_it_is():
+    plain = b"\xef\xbb\xbfWEBVTT\r\n\r\n00:01.000 --> 00:02.000\r\nFatigu\xe9\r\n"
+    assert without_shapes(plain) == plain
+    video = b"G m 0 0 l 1 1"
+    assert without_shapes(video) == video

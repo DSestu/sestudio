@@ -149,11 +149,14 @@ def test_a_url_that_is_not_http_is_refused_without_running_anything(
     assert ran == []
 
 
-def test_a_short_clip_is_kept(tmp_path, monkeypatch):
-    out = tmp_path / "v.mp4"
+def test_a_short_clip_is_kept_and_its_subtitles_lose_their_shapes(
+    tmp_path, monkeypatch
+):
+    out, titles = tmp_path / "v.mp4", tmp_path / "v.fr.vtt"
 
     def fake_popen(cmd, **_k):
         out.write_bytes(b"x" * 200_000)  # a 200 KB clip, well under the old 5 MB floor
+        titles.write_text("WEBVTT\n\n00:01.000 --> 00:02.000\nm 0 0 l 9 0 9 5\n")
         proc = _FakeProc()
         proc.returncode = 0
         return proc
@@ -166,6 +169,7 @@ def test_a_short_clip_is_kept(tmp_path, monkeypatch):
         url="https://c.test/a.m3u8", referer="https://e.test/", provider="vidzy"
     )
     assert downloader.download(source, out) is True
+    assert titles.read_text() == "WEBVTT"
 
 
 def test_a_gif_of_a_few_kilobytes_is_kept(tmp_path, monkeypatch):

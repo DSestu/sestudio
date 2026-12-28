@@ -148,6 +148,36 @@ def is_srt_url(url: str) -> bool:
     return parts.path.lower().endswith(".srt") or parts.fragment == "srt"
 
 
+#: A shape in fansub subtitles ("m 0 0 l 100 0 100 50"): once they are WebVTT,
+#: nothing tells it from words.
+SHAPE_RE = re.compile(
+    r"\bm(?:\s+-?[\d.]+){2}\s+[mnlbspc]\s+-?[\d.]+"
+    r"(?:\s+(?:[mnlbspc](?!\S)|-?[\d.]+))*"
+)
+
+
+def without_shapes(data: bytes) -> bytes:
+    """WebVTT less the shapes a player would show as text, and the cues that held
+    nothing else. Anything else, video included, comes back as it is."""
+    if not data[:9].removeprefix(b"\xef\xbb\xbf").startswith(b"WEBVTT"):
+        return data
+    text = data.decode("utf-8", "surrogateescape")
+    if not SHAPE_RE.search(text):
+        return data
+    # A cue at a time: the number of the next one would pass for a coordinate.
+    kept = []
+    for block in re.split(r"\n{2,}", text.replace("\r\n", "\n")):
+        head, arrow, rest = block.partition("-->")
+        times, _, words = rest.partition("\n")
+        left = SHAPE_RE.sub("", words)
+        if left != words:
+            if not re.sub(r"<[^>]*>|\{[^}]*\}", "", left).strip():
+                continue
+            block = f"{head}{arrow}{times}\n{left.strip()}"
+        kept.append(block)
+    return "\n\n".join(kept).encode("utf-8", "surrogateescape")
+
+
 def srt_to_vtt(data: bytes) -> bytes:
     """WebVTT from SubRip, which is the player, Chromecast and disk format.
 

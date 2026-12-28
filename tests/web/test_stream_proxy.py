@@ -276,6 +276,22 @@ def test_proxy_tells_a_segment_for_what_it_is(httpx_mock, served, head, kind):
     assert resp.content == body
 
 
+@pytest.mark.parametrize("cache", [False, True])
+def test_proxy_leaves_shapes_out_of_subtitles(httpx_mock: HTTPXMock, cache):
+    client = _client()
+    token = sign(client.app.state.proxy_secret, "https://s.example/fr", "", "kisskh")
+    words = "WEBVTT\n\n00:01.000 --> 00:02.000\nBonjour\n\n"
+    httpx_mock.add_response(
+        url="https://s.example/fr",
+        headers={"Content-Type": "text/vtt"},
+        text=words + "00:03.000 --> 00:04.000\nm 0 0 l 100 0 100 50\n",
+    )
+    resp = client.get("/api/stream/proxy", params={"token": token, "cache": cache})
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("text/vtt")
+    assert resp.text.strip() == words.strip()
+
+
 def test_proxy_head_mp4_survives_probe_failure(httpx_mock: HTTPXMock):
     # An unreachable upstream must not fail the HEAD — just omit the length.
     client = _client()

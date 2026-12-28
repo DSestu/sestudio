@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import glob
 import logging
 import os
 import re
@@ -17,7 +18,7 @@ from sestudio import warp
 from sestudio.http_client import IMPERSONATE_PROVIDERS, new_client
 from sestudio.media import ffmpeg_location
 from sestudio.models import StreamSource, sanitize_path_component
-from sestudio.providers.subtitles import is_srt_url, srt_to_vtt
+from sestudio.providers.subtitles import is_srt_url, srt_to_vtt, without_shapes
 
 logger = logging.getLogger(__name__)
 
@@ -313,6 +314,7 @@ def download(
                 # Only once the video is known good, so a discarded attempt does
                 # not leave orphaned subtitles behind.
                 download_subtitles(source, output_path)
+                _drop_shapes(output_path)
                 return True
             actual = output_path.stat().st_size if output_path.exists() else 0
             logger.warning(
@@ -399,6 +401,19 @@ def download_subtitles(source: StreamSource, output_path: Path) -> list[Path]:
             logger.debug("Wrote subtitle %s (%d bytes)", target.name, len(resp.content))
             written.append(target)
     return written
+
+
+def _drop_shapes(output_path: Path) -> None:
+    """Take the shapes out of the subtitles beside *output_path*, yt-dlp's too:
+    a TV has these files burnt into the picture as they are."""
+    beside = f"{glob.escape(output_path.stem)}.*.vtt"
+    for path in output_path.parent.glob(beside):
+        try:
+            body = path.read_bytes()
+            if (clean := without_shapes(body)) != body:
+                path.write_bytes(clean)
+        except OSError as exc:  # as above: the video is the download
+            logger.warning("Could not clean subtitle %s: %s", path.name, exc)
 
 
 def _known(value: str | None) -> str:
