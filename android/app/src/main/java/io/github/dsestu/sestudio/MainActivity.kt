@@ -427,7 +427,7 @@ class MainActivity : Activity() {
         fun leave(): Boolean = (shown != null).also { if (it) onHideCustomView() }
 
         /** A file field: Android's own picker. Without this, tapping one does nothing. */
-        override fun onShowFileChooser(view: WebView, answer: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+        override fun onShowFileChooser(view: WebView, answer: ValueCallback<Array<Uri>>, params: WebChromeClient.FileChooserParams): Boolean {
             picking?.onReceiveValue(null) // the page waits for an answer to each
             picking = answer
             // Any file: Android knows no type for .conf, and would grey it out.
@@ -442,7 +442,6 @@ class MainActivity : Activity() {
         }
     }
 
-    @Deprecated("Deprecated in Java")
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
         super.onActivityResult(request, result, data)
         if (request != PICK_FILE) return
