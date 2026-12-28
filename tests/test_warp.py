@@ -10,7 +10,7 @@ import psutil
 import pytest
 from pytest_httpx import HTTPXMock
 
-from sestudio import downloader, http_client, warp
+from sestudio import downloader, http_client, warp, wireproxy
 from sestudio.models import StreamSource
 from sestudio.sites import SiteError, creators
 
@@ -65,12 +65,10 @@ def _tarball(name: str, data: bytes) -> bytes:
 
 def test_install_wireproxy_checks_the_pinned_sum(httpx_mock: HTTPXMock, tmp_path):
     blob = _tarball("wireproxy.exe", b"binary")
-    httpx_mock.add_response(
-        url=warp.WIREPROXY_URL.format("windows_amd64"), content=blob
-    )
+    httpx_mock.add_response(url=wireproxy.URL.format("windows_amd64"), content=blob)
     target = tmp_path / "wireproxy.exe"
     with httpx.Client() as client:
-        warp.install_wireproxy(
+        wireproxy.install(
             client, target, "windows_amd64", hashlib.sha256(blob).hexdigest()
         )
     assert target.read_bytes() == b"binary"
@@ -78,11 +76,11 @@ def test_install_wireproxy_checks_the_pinned_sum(httpx_mock: HTTPXMock, tmp_path
 
 def test_install_wireproxy_refuses_a_wrong_sum(httpx_mock: HTTPXMock, tmp_path):
     httpx_mock.add_response(
-        url=warp.WIREPROXY_URL.format("linux_arm64"),
+        url=wireproxy.URL.format("linux_arm64"),
         content=_tarball("wireproxy", b"x"),
     )
     with httpx.Client() as client, pytest.raises(RuntimeError, match="checksum"):
-        warp.install_wireproxy(client, tmp_path / "wireproxy", "linux_arm64", "0" * 64)
+        wireproxy.install(client, tmp_path / "wireproxy", "linux_arm64", "0" * 64)
     assert not (tmp_path / "wireproxy").exists()
 
 
@@ -259,6 +257,6 @@ def test_only_the_tunnels_of_dead_servers_are_swept(monkeypatch, tmp_path):
         Proc(14, None, tmp_path / "other" / "wireproxy.exe"),
         Proc(15, None, tmp_path / "python.exe"),
     ]
-    monkeypatch.setattr(warp.psutil, "process_iter", lambda attrs: running)
-    warp._sweep(ours)
+    monkeypatch.setattr(wireproxy.psutil, "process_iter", lambda attrs: running)
+    wireproxy.sweep(ours)
     assert killed == [11, 12]

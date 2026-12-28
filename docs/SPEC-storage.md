@@ -352,7 +352,7 @@ Without the phone (were N1 and N3, wanted)
     and resumes.
 24. **Without the phone** (B17): a share reached through a subnet router or the Freebox VPN is a
     plain SMB or FTP storage with a typed address (works today); Settings says how, in a short help
-    line.
+    line. For a Freebox, sestudio now joins its VPN itself: `SPEC-freebox-vpn.md`.
 
 ### 10.7 Progress (2026-11-22)
 

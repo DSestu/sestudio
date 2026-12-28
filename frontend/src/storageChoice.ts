@@ -62,12 +62,13 @@ export function videoStorages(list: StorageInfo[]): StorageInfo[] {
 
 /** Where a storage is, as shown under its name: a path, or `sftp://host/path`.
  *  A bridge with shares of its own names them: their films are listed under it. */
-export function whereOf(s: Pick<StorageInfo, 'kind' | 'path' | 'url' | 'network'> & { host?: string; share?: string; proto?: string; via_label?: string }): string {
+export function whereOf(s: Pick<StorageInfo, 'kind' | 'path' | 'url' | 'network'> & { host?: string; share?: string; proto?: string; via_label?: string; vpn?: StorageInfo['vpn'] }): string {
   const proto = s.kind === 'bridged' ? s.proto ?? 'smb' : s.kind
   if (proto === 'upnp') {
     const at = `media server · ${s.host ?? ''}`
     return s.kind === 'bridged' && s.via_label ? `via ${s.via_label} · ${at}` : at
   }
+  if (s.vpn) return `${s.vpn.model} · ${s.share ?? ''}${s.path && s.path !== '/' ? s.path : ''} · by VPN`
   if (NETWORK_KINDS.includes(proto)) {
     const share = s.share ? `/${s.share}` : ''
     const at = `${proto}://${s.host ?? ''}${share}${s.path && s.path !== '/' ? s.path : ''}`
@@ -187,10 +188,25 @@ export function canHold(s: StorageInfo, side: Side): boolean {
 }
 
 /** Where a storage lives, which picks its section on the page. */
-export type Place = 'here' | 'network' | 'devices' | 'accounts'
+export type Place = 'here' | 'network' | 'homes' | 'devices' | 'accounts'
 export function placeOf(s: StorageInfo): Place {
   if (s.kind === 'folder') return 'here'
   if (s.kind === 'remote_sestudio') return 'devices'
   if (s.kind === 'ytmusic_account') return 'accounts'
-  return 'network'
+  return s.vpn ? 'homes' : 'network'
+}
+
+/** Why a Freebox in another home can't be read, by what the server found. */
+export const VPN_TROUBLE: Record<string, string> = {
+  silent: "This Freebox doesn't answer",
+  program: "The VPN program could not be started. It is downloaded the first time: is this server online?",
+  sharing: 'The Freebox answers, but its Windows sharing is off.',
+}
+
+/** The same on its card, once it has worked. */
+export function awayBecause(s: Pick<StorageInfo, 'why' | 'share'>): string {
+  if (s.why === 'silent') return "No answer through its VPN. That home's internet may be down."
+  if (s.why === 'login') return 'The Freebox answers, but its sharing login has changed.'
+  if (s.why === 'share') return `The Freebox answers, but “${s.share ?? ''}” isn't there. Is its disk plugged in?`
+  return VPN_TROUBLE[s.why ?? ''] ?? ''
 }

@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -32,6 +33,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.SslErrorHandler
 import android.webkit.WebResourceError
 import android.webkit.URLUtil
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -57,6 +59,9 @@ import kotlin.concurrent.thread
  */
 class MainActivity : Activity() {
     private var web: WebView? = null
+
+    /** The page's file field waiting for a file. */
+    private var picking: ValueCallback<Array<Uri>>? = null
     private var playback: Playback? = null
     private var cast: CastBridge? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
@@ -420,6 +425,28 @@ class MainActivity : Activity() {
         }
 
         fun leave(): Boolean = (shown != null).also { if (it) onHideCustomView() }
+
+        /** A file field: Android's own picker. Without this, tapping one does nothing. */
+        override fun onShowFileChooser(view: WebView, answer: ValueCallback<Array<Uri>>, params: WebChromeClient.FileChooserParams): Boolean {
+            picking?.onReceiveValue(null) // the page waits for an answer to each
+            picking = answer
+            // Any file: Android knows no type for .conf, and would grey it out.
+            val pick = Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+            return try {
+                startActivityForResult(pick, PICK_FILE)
+                true
+            } catch (_: ActivityNotFoundException) {
+                picking = null
+                false
+            }
+        }
+    }
+
+    override fun onActivityResult(request: Int, result: Int, data: Intent?) {
+        super.onActivityResult(request, result, data)
+        if (request != PICK_FILE) return
+        picking?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data))
+        picking = null
     }
 
     /** Full screen, like an app: the window only has its bars once it has content. */
@@ -495,5 +522,6 @@ class MainActivity : Activity() {
         private const val ASK_NOTIFICATIONS = 1
         private const val ASK_FILES = 2
         private const val ASK_LOCATION = 3
+        private const val PICK_FILE = 4
     }
 }

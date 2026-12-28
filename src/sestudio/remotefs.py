@@ -16,7 +16,7 @@ from typing import Any
 
 import fsspec
 
-from sestudio import vault
+from sestudio import boxvpn, vault
 from sestudio.web import ptoken
 
 FTP, SFTP, SMB = "ftp", "sftp", "smb"
@@ -37,15 +37,20 @@ def root(s: dict[str, Any]) -> str:
     return path
 
 
+def address(s: dict[str, Any]) -> tuple[str, int]:
+    """Where to connect: the server, or this machine's end of the tunnel to a
+    Freebox in another home. That port changes with each start: never kept."""
+    if s.get("vpn"):
+        return boxvpn.HERE, boxvpn.open_(boxvpn.kept(vault.get(s["id"])), s["host"]).smb
+    return s["host"], int(s.get("port") or DEFAULT_PORT[s["kind"]])
+
+
 def _open(s: dict[str, Any], secret: str | None = None) -> Any:
     secret = (
         secret if secret is not None else vault.get(s["id"]).get("password") or None
     )
-    host, port, user = (
-        s["host"],
-        int(s.get("port") or DEFAULT_PORT[s["kind"]]),
-        s.get("username") or None,
-    )
+    host, port = address(s)
+    user = s.get("username") or None
     if s["kind"] == FTP:
         return fsspec.filesystem(
             "ftp", host=host, port=port, username=user or "anonymous",
@@ -101,7 +106,7 @@ def guest_session(host: str, port: int, share: str) -> None:
 
 def filesystem(s: dict[str, Any]) -> Any:
     """The storage's filesystem, opened once and kept while its settings hold."""
-    key = (s["kind"], s["host"], s.get("port"), s.get("username"), s.get("share"),
+    key = (s["kind"], *address(s), s.get("username"), s.get("share"),
            s.get("tls"), vault.get(s["id"]).get("password"))  # fmt: skip
     with _lock:
         hit = _cache.get(s["id"])
