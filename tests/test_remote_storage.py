@@ -184,10 +184,11 @@ def test_ffmpeg_is_handed_the_relay_url(served, monkeypatch):
 def test_sidecar_subtitles_beside_a_file_on_a_server(served):
     c, s = served
     fs = remotefs._open(s)
-    fs.pipe("/films/Show/Season 01/VF/S01E01 - Pilot.fr.vtt", b"WEBVTT\n")
+    drawn = b"\n\n00:01.000 --> 00:02.000\nm 0 0 l 100 0 100 50\n"
+    fs.pipe("/films/Show/Season 01/VF/S01E01 - Pilot.fr.vtt", b"WEBVTT" + drawn)
     key = f"{s['id']}:Show/Season 01/VF/S01E01 - Pilot.mkv"
     resp = c.get("/api/downloaded/subtitle", params={"path": key, "sidecar": "fr"})
-    assert resp.status_code == 200 and resp.text == "WEBVTT\n"
+    assert resp.status_code == 200 and resp.text == "WEBVTT"
 
 
 def test_ffmpeg_reads_a_server_file_through_the_relay(served, monkeypatch, tmp_path):

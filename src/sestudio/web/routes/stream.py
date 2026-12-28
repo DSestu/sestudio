@@ -31,7 +31,7 @@ from sestudio.http_client import (
     Upstream,
     new_client,
 )
-from sestudio.providers.subtitles import is_srt_url, srt_to_vtt
+from sestudio.providers.subtitles import is_srt_url, srt_to_vtt, without_shapes
 from sestudio.sites import site_for
 from sestudio.web.proxy import (
     PROXY_TOKEN_TTL,
@@ -691,6 +691,7 @@ def _kept(
             )
             if at := _hidden_at(body[:_HIDDEN_WITHIN]):
                 body, content_type = body[at:], "video/mp2t"
+            body = without_shapes(body)
             keep = True
             media_type = (
                 _sniffed(content_type, body[:189]) or content_type or "video/mp2t"
@@ -806,7 +807,7 @@ def proxy_stream(
             upstream.close()
             _release(client, via)
         return Response(
-            content=srt_to_vtt(raw),
+            content=without_shapes(srt_to_vtt(raw)),
             status_code=upstream.status_code,
             media_type="text/vtt",
             headers=dict(_CORS_HEADERS),
@@ -859,6 +860,10 @@ def proxy_stream(
     chunks = upstream.iter_bytes()
     try:
         first = next(chunks, b"")
+        if upstream.status_code == 200 and b"WEBVTT" in first[:9]:
+            first = without_shapes(first + b"".join(chunks))
+            for sized in ("content-length", "accept-ranges"):
+                relay.pop(sized, None)
         while first.startswith(_PNG) and len(first) < _HIDDEN_WITHIN:
             more = next(chunks, b"")
             if not more:

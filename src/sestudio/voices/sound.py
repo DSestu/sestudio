@@ -32,6 +32,7 @@ import numpy as np
 from sestudio import hls_encode
 from sestudio.config import AI_PROMPTS, config_dir, load_config
 from sestudio.downloaded import ffmpeg_binary
+from sestudio.providers.subtitles import SHAPE_RE
 from sestudio.voices import engine
 
 logger = logging.getLogger(__name__)
@@ -203,20 +204,13 @@ def vtt_cues(text: str) -> list[list[Any]]:
     ]
 
 
-#: A shape in fansub subtitles ("m 0 0 l 100 0 100 50"): once they are WebVTT,
-#: nothing tells it from words.
-_DRAWN = re.compile(
-    r"\bm(?:\s+-?[\d.]+){2}\s+[mnlbspc]\s+-?[\d.]+(?:\s+(?:[mnlbspc]\b|-?[\d.]+))*"
-)
-
-
 def spoken_cues(cues: list[list[Any]]) -> list[list[Any]]:
     """*cues* less what nobody says: shapes, and the copies of a text laid over
     itself for its outline or its glow."""
     kept: list[list[Any]] = []
     last: dict[str, list[Any]] = {}
     for a, b, text in cues:
-        text = _DRAWN.sub("", text).strip()
+        text = SHAPE_RE.sub("", text).strip()
         bare = re.sub(r"<[^>]*>|\{[^}]*\}", "", text).strip()
         if not re.search(r"\w", bare):
             continue
