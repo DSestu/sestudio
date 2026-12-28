@@ -12,7 +12,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from sestudio import interpolate, restart, warp
+from sestudio import interpolate, restart, wireproxy
 from sestudio.watchers import store as watcher_store
 from sestudio import hls_encode
 from sestudio.web import hls as hls_builds
@@ -355,7 +355,7 @@ async def restart_server(request: Request) -> dict[str, str]:
     how = await asyncio.to_thread(restart.spawn)
 
     def leave() -> None:
-        warp.stop()
+        wireproxy.stop()
         os._exit(0)
 
     def stop() -> None:

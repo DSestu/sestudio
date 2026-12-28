@@ -5,9 +5,11 @@ import { EASE, reducedMotion } from '../../motion'
 import { storagesApi, type StorageInfo } from '../../api'
 import { OpenLock } from '../../components/private/LockButton'
 import AddStorage, { type Kind } from '../../components/storage/AddStorage'
+import { FileButton } from '../../components/storage/FreeboxAway'
 import { StorageGlyph } from '../../components/downloaded/StorageSwitcher'
 import { fmtSize, refreshDownloadedLibrary, useDownloadedLibrary } from '../../downloadedLibrary'
 import { librariesApi, reloadLibraries, useLibraries, type LibraryStatus } from '../../musicLibraries'
+import { readConf } from '../../freeboxAway'
 import { currentParams, patchParams } from '../../nav'
 import { lock, openPrivateSheet, refreshPrivate, setCastProtection, useCastProtected, usePrivateOpen, usePrivateSet } from '../../privateMode'
 import { askProtectionOff } from '../../castLock'
@@ -15,7 +17,7 @@ import { Glyph } from '../../components/private/glyphs'
 import { splitPrivate } from '../../privateLists'
 import { LinkRow, SettingRow, SettingsGroup, ToggleRow } from './rows'
 import { useSettingsSearch } from './settingsSearch'
-import { NETWORK_KINDS, canBrowseOnly, canChangeFolder, canHold, holdsFiles, placeOf, refreshStorages, sinceLabel, titleCounts, useStorages, whereOf, type Place, type Side } from '../../storageChoice'
+import { NETWORK_KINDS, awayBecause, canBrowseOnly, canChangeFolder, canHold, holdsFiles, placeOf, refreshStorages, sinceLabel, titleCounts, useStorages, whereOf, type Place, type Side } from '../../storageChoice'
 
 const KIND_LINE: Record<string, string> = {
   ytmusic_account: 'YouTube Music · likes',
@@ -94,6 +96,7 @@ async function refreshAll() {
 const PLACES: { id: Place; title: string; add: { kind: Kind; label: string } }[] = [
   { id: 'here', title: 'On this server', add: { kind: 'folder', label: 'Add a folder' } },
   { id: 'network', title: 'On your network', add: { kind: 'server', label: 'Add a server' } },
+  { id: 'homes', title: 'In other homes', add: { kind: 'away', label: 'Add a Freebox' } },
   { id: 'devices', title: 'Other devices', add: { kind: 'remote_sestudio', label: 'Add a sestudio' } },
   { id: 'accounts', title: 'Accounts', add: { kind: 'ytmusic_account', label: 'Add an account' } },
 ]
@@ -155,12 +158,26 @@ function DiskCard({ s, side, titles, tracks, lib, onLookAround, onSide, opened =
   const menu = useRef<HTMLDetailsElement>(null)
   const folder = s.kind === 'folder'
   const away = s.state === 'offline'
+  // A Freebox in another home: its first answer takes a few seconds, asked for until it comes.
+  const connecting = away && !!s.vpn && s.why === 'starting'
+  useEffect(() => {
+    if (!connecting) return
+    const id = window.setInterval(() => void refreshStorages(), 3000)
+    return () => window.clearInterval(id)
+  }, [connecting])
+  const [changing, setConnecting] = useState(false)
+  const [retrying, setRetrying] = useState(false)
   const video = side === 'video'
   const other: Side = video ? 'music' : 'video'
   const both = s.roles.includes(other)
 
   const act = (p: Promise<unknown>) =>
     p.then(refreshAll, e => setError((e as Error).message))
+  /** Asks the box again now, with what is kept: the server trusts its last answer for a while. */
+  const retry = () => {
+    setRetrying(true)
+    storagesApi.edit(s.id, { username: s.username ?? '' }).catch(() => {}).then(refreshStorages).finally(() => setRetrying(false))
+  }
   const close = () => { if (menu.current) menu.current.open = false }
   const reanalyse = () => {
     setPending(true)
@@ -200,7 +217,11 @@ function DiskCard({ s, side, titles, tracks, lib, onLookAround, onSide, opened =
           </span>
         )}
         {away
-          ? <span className="text-xs rounded-full px-2 py-0.5 bg-error/15 text-error whitespace-nowrap">Offline{s.since ? ` since ${sinceLabel(s.since)}` : ''}</span>
+          ? connecting
+            ? <span className="text-xs text-base-content/60 whitespace-nowrap flex items-center gap-1.5"><span className="loading loading-spinner loading-xs" aria-hidden="true" />Connecting…</span>
+            : s.why === 'login'
+            ? <span className="text-xs rounded-full px-2 py-0.5 bg-error/15 text-error whitespace-nowrap">Login refused</span>
+            : <span className="text-xs rounded-full px-2 py-0.5 bg-error/15 text-error whitespace-nowrap">Offline{s.since ? ` since ${sinceLabel(s.since)}` : ''}</span>
           : <span className="size-2 rounded-full bg-success shrink-0" aria-label="Online" />}
         <details ref={menu} className="dropdown dropdown-end">
           <summary className="btn btn-ghost btn-sm btn-square list-none" aria-label={`More for ${s.label}`}>⋯</summary>
@@ -208,6 +229,9 @@ function DiskCard({ s, side, titles, tracks, lib, onLookAround, onSide, opened =
             <li><button type="button" onClick={() => { close(); setName(s.label); setRenaming(true) }}>Rename</button></li>
             {canChangeFolder(s) && (
               <li><button type="button" onClick={() => { close(); setMoving(true) }}>Change folder</button></li>
+            )}
+            {s.vpn && (
+              <li><button type="button" onClick={() => { close(); setConnecting(true) }}>Change connection</button></li>
             )}
             {s.kind === 'remote_sestudio' && (
               <li><button type="button" onClick={() => { close(); void act(storagesApi.edit(s.id, { bridge: !s.bridge })) }}>
@@ -250,6 +274,22 @@ function DiskCard({ s, side, titles, tracks, lib, onLookAround, onSide, opened =
       )}
       <div className="font-mono text-xs text-base-content/55 break-all">{KIND_LINE[s.kind] ?? whereOf(s)}</div>
       {moving && <FolderForm s={s} onClose={() => setMoving(false)} />}
+      {s.vpn && away && !connecting && !changing && (
+        <>
+          <p className="text-sm text-base-content/70">{awayBecause(s)}</p>
+          <div className="flex flex-wrap gap-2">
+            {s.why === 'login'
+              ? <button type="button" onClick={() => setConnecting(true)} className="btn btn-sm btn-primary">Log in again</button>
+              : (
+                <>
+                  <button type="button" disabled={retrying} onClick={retry} className="btn btn-sm btn-outline">{retrying ? 'Trying…' : 'Try again'}</button>
+                  <button type="button" onClick={() => setConnecting(true)} className="btn btn-sm btn-ghost">Change connection</button>
+                </>
+              )}
+          </div>
+        </>
+      )}
+      {changing && <ConnectionForm s={s} onClose={() => setConnecting(false)} />}
 
       {folder && (
         <>
@@ -458,6 +498,50 @@ function FolderForm({ s, onClose }: { s: StorageInfo; onClose: () => void }) {
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onClose} className="btn btn-sm btn-ghost">Cancel</button>
         <button type="submit" disabled={busy} className="btn btn-sm btn-primary">{busy ? 'Opening…' : 'Save'}</button>
+      </div>
+    </form>
+  )
+}
+
+/** A new file, a new login, or both, for a Freebox in another home. Tried by the server before it is kept. */
+function ConnectionForm({ s, onClose }: { s: StorageInfo; onClose: () => void }) {
+  const [file, setFile] = useState<{ name: string; conf: string }>()
+  const [username, setUsername] = useState(s.username ?? '')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const save = () => {
+    setBusy(true)
+    setError('')
+    storagesApi.edit(s.id, { username, ...(password && { password }), ...(file && { vpn_conf: file.conf }) })
+      .then(async () => { await refreshAll(); onClose() }, e => setError((e as Error).message))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <form className="flex flex-col gap-2.5" onSubmit={e => { e.preventDefault(); if (!busy) save() }}>
+      <div className="flex gap-2">
+        <label className="flex-1 min-w-0 flex flex-col gap-1 text-xs text-base-content/70">
+          User
+          <input value={username} onChange={e => setUsername(e.target.value)} autoComplete="off" autoCapitalize="off" spellCheck={false} autoFocus className="input input-sm w-full text-base-content" />
+        </label>
+        <label className="flex-1 min-w-0 flex flex-col gap-1 text-xs text-base-content/70">
+          Password
+          <input value={password} onChange={e => setPassword(e.target.value)} type="password" autoComplete="new-password" placeholder="Unchanged" className="input input-sm w-full text-base-content" />
+        </label>
+      </div>
+      <div className="flex items-center gap-2 text-xs text-base-content/60">
+        <span className="flex-1 min-w-0 truncate">{file ? file.name : 'Its VPN file: unchanged'}</span>
+        <FileButton
+          className="btn btn-sm btn-ghost text-primary"
+          onFile={f => { if (f) readConf(f).then(got => { setFile(got); setError('') }, e => setError((e as Error).message)) }}
+        >
+          New file
+        </FileButton>
+      </div>
+      {error && <p role="alert" className="text-xs text-error break-words">{error}</p>}
+      <div className="flex justify-end gap-2">
+        <button type="button" onClick={onClose} className="btn btn-sm btn-ghost">Cancel</button>
+        <button type="submit" disabled={busy} className="btn btn-sm btn-primary">{busy ? 'Connecting…' : 'Save'}</button>
       </div>
     </form>
   )

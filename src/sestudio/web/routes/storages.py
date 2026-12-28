@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import shutil
+import threading
 
 import httpx
 from pathlib import Path
@@ -14,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from sestudio import bridge, nearby, remotefs, storage, transfers
+from sestudio import boxvpn, bridge, nearby, remotefs, storage, transfers, wireproxy
 from sestudio import private as pstore
 from sestudio.config import load_config, update_config
 from sestudio.music import libraries, runner
@@ -51,6 +52,8 @@ class NewStorage(BaseModel):
     domain: str = ""
     tls: bool = False
     password: str = ""
+    #: The WireGuard file of a Freebox in another home (docs/SPEC-freebox-vpn.md).
+    vpn_conf: str = ""
     #: Listed one folder at a time, never scanned; omitted, a private storage is.
     browse_only: bool | None = None
 
@@ -65,6 +68,7 @@ class NewStorage(BaseModel):
                 "tls",
                 "password",
                 "proto",
+                "vpn_conf",
             }
         )
 
@@ -81,6 +85,10 @@ class StorageEdit(BaseModel):
     connected: bool | None = None
     auto: bool | None = None
     browse_only: bool | None = None
+    #: A Freebox in another home: a new file, a new login, or both.
+    vpn_conf: str | None = None
+    username: str | None = None
+    password: str | None = None
 
 
 def public(s: dict[str, Any]) -> dict[str, Any]:
@@ -168,6 +176,35 @@ async def test_server(body: NewStorage) -> dict[str, Any]:
         raise HTTPException(400, "The server did not answer in time") from None
 
 
+#: How long a tunnel opened from the add form waits for its storage.
+LOOK_SECONDS = 120
+
+
+class VpnLook(BaseModel):
+    conf: str
+    address: str = ""
+    username: str = ""
+    password: str = ""
+
+
+@router.get("/storages/vpn")
+def vpn_available() -> dict[str, bool]:
+    """Whether this machine can open a Freebox in another home."""
+    return {"available": wireproxy.build() is not None}
+
+
+@router.post("/storages/vpn/look")
+def look_vpn(body: VpnLook) -> dict[str, Any]:
+    """Open the tunnel of a Freebox in another home and say what a login gets there.
+    Nothing is saved; the tunnel closes by itself if nothing is added."""
+    conf = boxvpn.read(body.conf)
+    found = storage.look_vpn(conf, body.address, body.username, body.password)
+    timer = threading.Timer(LOOK_SECONDS, storage.close_vpn, [conf.private_key])
+    timer.daemon = True
+    timer.start()
+    return found
+
+
 @router.post("/storages")
 def add_storage(body: NewStorage) -> dict[str, Any]:
     return add_storage_row(body, False)
@@ -220,6 +257,10 @@ def edit_storage(
     s = storage.get(storage_id, seen)
     if body.label is not None:
         s = storage.rename(storage_id, body.label, seen)
+    if (body.vpn_conf, body.username, body.password) != (None, None, None):
+        s = storage.set_connection(
+            storage_id, body.vpn_conf, body.username, body.password, seen
+        )
     if body.path is not None:
         s = storage.set_path(storage_id, body.path, seen)
         if "music" in s["roles"]:

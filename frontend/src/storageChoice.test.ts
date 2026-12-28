@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DownloadedTitle, StorageInfo } from './api'
-import { ALL_STORAGES, canChangeFolder, canHold, effectiveChoice, onStorage, placeOf, storageIcon, titleCounts, whereOf } from './storageChoice'
+import { ALL_STORAGES, awayBecause, canChangeFolder, canHold, effectiveChoice, onStorage, placeOf, storageIcon, titleCounts, whereOf } from './storageChoice'
 
 const st = (id: string, extra: Partial<StorageInfo> = {}): StorageInfo => ({
   id, kind: 'folder', label: id, path: `/${id}`, roles: ['video'], download: false, state: 'online', ...extra,
@@ -126,5 +126,23 @@ describe('network shares', () => {
     expect(canChangeFolder({ kind: 'bridged', proto: 'smb' })).toBe(true)
     expect(canChangeFolder({ kind: 'bridged', proto: 'upnp' })).toBe(false)
     expect(canChangeFolder({ kind: 'folder' })).toBe(false)
+  })
+})
+
+describe('a Freebox in another home', () => {
+  const mum = st('n1', { kind: 'smb', host: '192.168.1.254', share: 'Disque 1', path: '/', vpn: { model: 'Freebox Ultra' } })
+
+  it('has its own section, and no address: every home has the same one', () => {
+    expect(placeOf(mum)).toBe('homes')
+    expect(placeOf({ ...mum, vpn: undefined })).toBe('network')
+    expect(whereOf(mum)).toBe('Freebox Ultra · Disque 1 · by VPN')
+    expect(whereOf({ ...mum, path: '/Films' })).toBe('Freebox Ultra · Disque 1/Films · by VPN')
+  })
+
+  it('says what is wrong for each reason the server gives', () => {
+    const said = ['silent', 'program', 'sharing', 'login', 'share'].map(why => awayBecause({ ...mum, why }))
+    expect(new Set(said).size).toBe(5)
+    expect(said.every(Boolean)).toBe(true)
+    expect(said[4]).toContain('Disque 1')
   })
 })

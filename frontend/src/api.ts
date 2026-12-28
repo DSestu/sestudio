@@ -1681,6 +1681,10 @@ export interface StorageInfo {
   /** A share opened through a bridge (SPEC-storage §10): which one, and how. */
   via?: string
   via_label?: string
+  /** A Freebox in another home, through its own VPN (docs/SPEC-freebox-vpn.md). */
+  vpn?: { model: string }
+  /** While it is away: what is wrong (`VPN_TROUBLE`), or `starting` while that is being found out. */
+  why?: string
   proto?: 'smb' | 'ftp' | 'sftp' | 'upnp'
   connected?: boolean
   /** Opens by itself when its bridge is back on `wifi` (B8). */
@@ -1784,8 +1788,18 @@ export interface NewStorage {
   domain?: string
   tls?: boolean
   password?: string
+  /** The WireGuard file of a Freebox in another home. */
+  vpn_conf?: string
   /** Opened folder by folder, never scanned. A private storage defaults to true when left out. */
   browse_only?: boolean
+}
+
+/** What a login gets on a Freebox in another home: its shares, or why there are none. */
+export interface VpnFound {
+  state: 'shares' | 'login' | 'silent' | 'sharing' | 'program'
+  model: string
+  address: string
+  shares: { name: string; read: boolean; write: boolean }[]
 }
 
 /** What the add form says about a folder before it is added. */
@@ -1803,7 +1817,7 @@ export const storagesApi = {
   }),
   makePrivate: (id: string) => storageCall<StorageInfo>(`/${encodeURIComponent(id)}/private`, { method: 'POST' }),
   makePublic: (id: string) => storageCall<StorageInfo>(`/${encodeURIComponent(id)}/public`, { method: 'POST' }),
-  edit: (id: string, patch: { label?: string; path?: string; roles?: StorageInfo['roles']; download?: true; bridge?: boolean; connected?: boolean; auto?: boolean; browse_only?: boolean }) =>
+  edit: (id: string, patch: { label?: string; path?: string; roles?: StorageInfo['roles']; download?: true; bridge?: boolean; connected?: boolean; auto?: boolean; browse_only?: boolean; vpn_conf?: string; username?: string; password?: string }) =>
     storageCall<StorageInfo>(`/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   remove: (id: string) => storageCall<{ ok: boolean }>(`/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   check: (path: string) => storageCall<FolderCheck>(`/check?path=${encodeURIComponent(path)}`),
@@ -1820,6 +1834,11 @@ export const storagesApi = {
   /** Who gets into a found place, and what each of its shares allows. */
   probe: (from: string, body: { kind: string; host: string; port: number | null; username?: string; password?: string }) =>
     storageCall<NearbyAccess>(from ? `/${encodeURIComponent(from)}/nearby/probe` : '/../nearby/probe', { method: 'POST', body: JSON.stringify(body) }),
+  /** Whether this server can open a Freebox in another home. */
+  vpnAvailable: () => storageCall<{ available: boolean }>('/vpn'),
+  /** Open the tunnel to a Freebox in another home and see what a login gets there. Saves nothing. */
+  vpnLook: (body: { conf: string; address?: string; username?: string; password?: string }) =>
+    storageCall<VpnFound>('/vpn/look', { method: 'POST', body: JSON.stringify(body) }),
   /** Connect to a server and list its folder, without adding it. */
   test: (body: NewStorage) => storageCall<{ folders: number }>('/test', { method: 'POST', body: JSON.stringify(body) }),
 }

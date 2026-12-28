@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { storagesApi, type FolderCheck, type NearbyRow, type NewStorage } from '../../api'
 import { useStorages } from '../../storageChoice'
+import FreeboxAway from './FreeboxAway'
 import Nearby from './Nearby'
 import { fmtSize } from '../../downloadedLibrary'
+import { useFreeboxAway } from '../../freeboxAway'
 import FolderPicker from '../music/crates/FolderPicker'
 import { Segmented } from '../PageHeader'
 import ResponsiveModal from '../ResponsiveModal'
@@ -11,6 +13,7 @@ import { FORM_PAGE, useSwipeTabs } from '../useSwipeTabs'
 const KINDS = [
   { id: 'folder', label: 'Folder' },
   { id: 'server', label: 'Server' },
+  { id: 'away', label: 'Freebox away' },
   { id: 'remote_sestudio', label: 'Another sestudio' },
   { id: 'ytmusic_account', label: 'YouTube Music' },
   { id: 'nearby', label: 'Nearby' },
@@ -79,6 +82,7 @@ export default function AddStorage({ onClose, onAdded, initial, priv }: {
   const [check, setCheck] = useState<{ path: string; ok?: FolderCheck; error?: string }>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const away = useFreeboxAway(model => setLabel(l => l || model))
 
   // Checked as it is typed: found, how many folders, how much room.
   useEffect(() => {
@@ -121,7 +125,7 @@ export default function AddStorage({ onClose, onAdded, initial, priv }: {
   }
 
   // Only a folder or a server read here can be opened folder by folder.
-  const browsable = !media && !through && (kind === 'folder' || kind === 'server')
+  const browsable = !media && !through && (kind === 'folder' || kind === 'server' || (kind === 'away' && away.step === 'shares'))
   const roles = HOLDS.find(h => h.id === holds)?.roles
   const server: NewStorage = {
     kind: protocol, roles: [...(roles ?? ['video'])], label, host: host.trim(),
@@ -138,7 +142,9 @@ export default function AddStorage({ onClose, onAdded, initial, priv }: {
       e => setTested({ key: serverKey, error: (e as Error).message }),
     )
   }
-  const ready = media
+  const ready = kind === 'away'
+    ? away.step === 'shares' ? !!away.share && !!roles : away.step === 'login' ? !!away.username.trim() : away.step === 'trouble'
+    : media
     ? kind === 'server'
     : kind === 'folder'
     ? !!checked?.ok && !!roles
@@ -146,6 +152,7 @@ export default function AddStorage({ onClose, onAdded, initial, priv }: {
       : kind === 'remote_sestudio' ? !!url.trim() && !!token.trim() : true
 
   async function submit() {
+    if (kind === 'away' && away.step !== 'shares') return away.next()
     setBusy(true)
     setError('')
     try {
@@ -156,7 +163,12 @@ export default function AddStorage({ onClose, onAdded, initial, priv }: {
           body: JSON.stringify({ ytmusic_cookies: cookies }),
         })
       }
-      const body: NewStorage = kind === 'server' && media
+      const body: NewStorage = kind === 'away'
+        ? {
+            kind: 'smb', roles: [...(roles ?? [])], label, vpn_conf: away.file?.conf, host: away.address,
+            share: away.share, username: away.username.trim(), password: away.password,
+          }
+        : kind === 'server' && media
         ? through
           ? { kind: 'bridged', proto: 'upnp', url: media.location, via: through, label, roles: ['video'], auto }
           : { kind: 'upnp', url: media.location, label, roles: ['video'] }
@@ -180,8 +192,10 @@ export default function AddStorage({ onClose, onAdded, initial, priv }: {
   }
 
   const field = 'input input-bordered w-full'
-  const kinds = KINDS.filter(k => !priv || k.id === 'folder' || k.id === 'server')
+  const kinds = KINDS.filter(k => !priv || k.id === 'folder' || k.id === 'server' || k.id === 'away')
   const turn = (id: Kind) => { setKind(id); setThrough(''); setMedia(null) }
+  // The Server page's link to the next tab: `pick` exists once the pages are made.
+  const pickAway = useRef<() => void>(null)
   const { pager, pick, pill } = useSwipeTabs<Kind>({
     tabs: kinds, tab: kind, keep: false, className: FORM_PAGE,
     onTab: turn,
@@ -331,9 +345,9 @@ export default function AddStorage({ onClose, onAdded, initial, priv }: {
             <details className="text-xs text-base-content/50">
               <summary className="cursor-pointer list-none text-primary">On another home's network, without a phone there?</summary>
               <p className="mt-1">
-                Reach their network first: a Tailscale subnet router on a device left on at their place, or the VPN of
-                their box (a Freebox has one). Then type the box's address here, like 192.168.1.254 for a Freebox.
-                With your phone there, use Nearby and look from the phone instead.
+                A Freebox opens through its own VPN: <button type="button" className="link link-primary" onClick={() => pickAway.current?.()}>open a Freebox away</button>.
+                For anything else, reach their network first with a Tailscale subnet router on a device left on at their
+                place, then type the address here. With your phone there, use Nearby and look from the phone instead.
               </p>
             </details>
             <div className="flex gap-2">
@@ -399,6 +413,27 @@ export default function AddStorage({ onClose, onAdded, initial, priv }: {
             </fieldset>
           </>
         )}
+        {id === 'away' && (
+          <>
+            <FreeboxAway away={away} />
+            {away.step === 'shares' && !!away.found?.shares.length && (
+              <>
+                <label className="block">
+                  <span className="text-sm text-base-content/60">Name</span>
+                  <input value={label} onChange={e => setLabel(e.target.value)} className={field} placeholder="Mum's Freebox" />
+                </label>
+                <fieldset>
+                  <legend className="text-sm text-base-content/60 mb-1">What does it hold?</legend>
+                  <div className="join w-full">
+                    {HOLDS.map(h => (
+                      <button key={h.id} type="button" aria-pressed={holds === h.id} onClick={() => setHolds(h.id)} className={`btn join-item flex-1 ${holds === h.id ? 'btn-primary' : ''}`}>{h.label}</button>
+                    ))}
+                  </div>
+                </fieldset>
+              </>
+            )}
+          </>
+        )}
         {id === 'remote_sestudio' && (
           <>
             <p className="text-sm text-base-content/60">Its music, and its films once Video is turned on on its card.</p>
@@ -443,15 +478,19 @@ export default function AddStorage({ onClose, onAdded, initial, priv }: {
     ),
   })
 
+  useEffect(() => { pickAway.current = () => pick('away') })
+  const awayAction = { login: 'Log in', trouble: 'Try again', shares: 'Add storage' }[away.step as string]
+  const noSubmit = kind === 'nearby' || (kind === 'away' && !awayAction)
+
   return (
     <ResponsiveModal onClose={onClose} boxClassName="sm:max-w-xl">
       <h3 className="font-semibold text-lg">{priv ? 'Add a private storage' : 'Add a storage'}</h3>
       {/* The row scrolls on a phone: the open tab stays in sight. */}
-      <div ref={el => { el?.querySelector('[aria-selected=true]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }) }} className="my-3 overflow-x-auto rounded-xl no-scrollbar">
+      <div ref={el => { el?.querySelector('[aria-selected=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' }) }} className="my-3 overflow-x-auto rounded-xl no-scrollbar">
         <div className="w-max min-w-full"><Segmented tabs={kinds} tab={kind} onTab={id => { if (id === kind) turn(id); else pick(id) }} pillRef={pill} /></div>
       </div>
       {/* Nearby has no submit: Enter in one of its fields must not add anything. */}
-      <form onSubmit={e => { e.preventDefault(); if (kind !== 'nearby' && ready && !busy) void submit() }} className="flex flex-col gap-3">
+      <form onSubmit={e => { e.preventDefault(); if (!noSubmit && ready && !busy) void submit() }} className="flex flex-col gap-3">
         {pager}
         {browsable && (
           <div>
@@ -465,7 +504,7 @@ export default function AddStorage({ onClose, onAdded, initial, priv }: {
         {error && <p role="alert" className="text-sm text-error">{error}</p>}
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" onClick={onClose} className="btn btn-ghost">Cancel</button>
-          {kind !== 'nearby' && <button type="submit" disabled={!ready || busy} className="btn btn-primary">{busy && through ? 'Opening…' : through ? 'Open' : 'Add storage'}</button>}
+          {!noSubmit && <button type="submit" disabled={!ready || busy || (kind === 'away' && away.busy)} className="btn btn-primary">{kind === 'away' ? awayAction : busy && through ? 'Opening…' : through ? 'Open' : 'Add storage'}</button>}
         </div>
       </form>
     </ResponsiveModal>
