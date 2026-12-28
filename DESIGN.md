@@ -231,6 +231,22 @@ Widgets are Aisle Dark panels, `rounded.box`, flat. The frame says what is insid
 
 Two sanctioned exceptions to the rules above: **On this device** carries an inner shadow (an inset, not elevation), and **Discover** breaks the content padding to run off the screen. On a first run the empty widgets are previewed as dashed ghost tiles drawn with their own shapes, never as empty panels.
 
+## README visuals
+
+The README opens on a slow, tilted wall of screens (`docs/readme/drift.svg`, and
+`drift-phone.svg` on phones). It follows the app: say "update the README visuals" and
+`scripts/readme_visuals.py` photographs the current code again.
+
+- Every tile is the real app on the demo library (Blender films, public domain films, Kevin
+  MacLeod's music, invented TVs). Never a real library, never a retouched picture.
+- One tile is one line of `TILES`, found by what it is ("the queue"), not by where it sits. A new
+  feature worth showing adds a line; a removed one takes its line away.
+- The SVGs are rebuilt, never edited by hand.
+- No headline or slogan inside the picture: words go in the README, so rewording needs no rebuild.
+- A tile that is not found stops the update. Nothing is written with a bad crop.
+- Under 300 KB each. They move by themselves, with no player and no sound, and hold still for
+  people who ask for reduced motion.
+
 ## Do's and Don'ts
 
 ### Do:
