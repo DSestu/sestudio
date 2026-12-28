@@ -80,3 +80,24 @@ def test_an_sdr_file_is_encoded_as_before(tmp_path, monkeypatch):
         keys.append(seen[-1][3])
     assert seen[0][-1] == {"hdr": False} and seen[1][-1] == {"hdr": True}
     assert keys[0] != keys[1]  # an HDR segment cached before is not served again
+
+
+def test_a_segment_for_a_slowed_video_holds_every_frame_evenly(tmp_path, monkeypatch):
+    """600 a second of film, for 60 on screen at a tenth of the speed: more than
+    an encoder says it takes (docs/SPEC-slow-motion.md)."""
+    monkeypatch.setattr(interpolate, "status", lambda: {"gpu": True})
+    monkeypatch.setattr(interpolate, "interpolate", lambda a, b, t: a)
+    film = _clip(tmp_path / "film.mkv", "bt709")
+    raw = hls_encode.hls_segment(film, "film.mkv", 0)
+    drawn = hls_encode._draw_segment(raw, None, 0, 1.0, 600, 24.0, tuple(SIZE), 0)
+    assert drawn is not None
+    listed = subprocess.run(
+        [ffmpeg_binary(), "-v", "error", "-copyts", "-i", str(drawn), "-map", "0:v",
+         "-enc_time_base", "1:90000", "-fps_mode", "passthrough", "-f", "framecrc",
+         "-"],
+        capture_output=True, text=True,
+    ).stdout  # fmt: skip
+    times = [int(x.split(",")[2]) for x in listed.splitlines() if x[0] != "#"]
+    assert abs(len(times) - 600) <= 25
+    gaps = np.diff(times)
+    assert gaps.min() >= 149 and gaps.max() <= 151

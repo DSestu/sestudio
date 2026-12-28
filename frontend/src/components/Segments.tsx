@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from 'react'
+import Roll from './watch/Roll'
 
 /** Choices beyond this many go on two rows. */
 const ONE_ROW = 7
@@ -6,6 +7,8 @@ const ONE_ROW = 7
 export interface Choice {
   id: string
   text: string
+  /** *text* is a number that changes where it stands. */
+  rolls?: boolean
   /** A second, smaller line under *text*. */
   sub?: string
   /** Said instead of *text*, where that alone is not clear. */
@@ -89,7 +92,7 @@ export default function Segments({ label, choices, onPeek, fill, className = 'bg
               : c.off ? 'cursor-default text-base-content/60' : 'text-base-content/75 hover:text-base-content'
           }`}
         >
-          {c.sub ? <span className="block leading-[1.1] max-lg:text-xs">{c.text}<span className="block text-[11px] font-normal">{c.sub}</span></span> : c.text}
+          {c.sub ? <span className="block leading-[1.1] max-lg:text-xs">{c.text}<span className="block text-[11px] font-normal">{c.sub}</span></span> : c.rolls ? <Roll k={c.text} mode="roll">{c.text}</Roll> : c.text}
           {c.busy && <span aria-hidden="true" className="loading loading-spinner absolute left-1 top-1 size-2.5" />}
           {c.trouble && (
             <svg className={`absolute right-0.5 top-0.5 size-2 ${c.on ? '' : 'text-warning'}`} viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">

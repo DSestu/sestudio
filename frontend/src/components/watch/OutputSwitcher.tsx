@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Renderer, StreamSource } from '../../api'
 import {
   dlnaPlay, listRenderers, downloadedFileUrl, mediaPlan, resolveStream, withPt,
@@ -79,7 +79,7 @@ const DLNA_START_LIMIT = 30
  * stays until the TV starts, or says why it did not.
  */
 export default function OutputSwitcher({
-  episodes, index, source, autoplay, handoffAt, dead, version, children,
+  episodes: season, index, source, autoplay, handoffAt, dead, version, children,
 }: Props) {
   const [renderers, setRenderers] = useState<Renderer[] | null>(null)
   const [castAvailable, setCastAvailable] = useState(false)
@@ -91,6 +91,9 @@ export default function OutputSwitcher({
   const sendId = useRef(0)
   // A DLNA TV that accepted the video, until it reports a position.
   const [dlnaWait, setDlnaWait] = useState<{ at: number } | null>(null)
+  // A slowed copy's position is not the video's: nothing keeps it.
+  const slowed = !!source?.slowed
+  const episodes = useMemo(() => (slowed ? season.map((e, i) => (i === index ? { ...e, slowed } : e)) : season), [season, index, slowed])
   const ep = episodes[index]
   // A video card's Cast opens its page with the device list already unfolded.
   const [picking, setPicking] = useState(() => takeCastRequest(ep?.page_url))

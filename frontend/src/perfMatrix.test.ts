@@ -126,3 +126,18 @@ describe('the voices in the verdict', () => {
     expect(verdictOf(base(720, 60, voices({ dub: 'French voices' }))).line).toBe('720p at 60 fps, with AI frames and French voices')
   })
 })
+
+describe('slowed down', () => {
+  const slow = (over: Partial<Situation> = {}) => base(720, 60, { speed: 0.25, sourceFps: 6.25, ...over })
+  it('says what is real and what is drawn, once nothing is wrong', () => {
+    expect(verdictOf(slow())).toEqual({ kind: 'slow', tone: 'made', title: 'Slow motion, 0.25×', line: '6 real fps, 54 drawn by AI. No sound.' })
+    expect(verdictOf(slow({ speed: 0.5, sourceFps: 12.5 })).line).toBe('13 real fps, 47 drawn by AI. Slowed sound.')
+    expect(verdictOf(slow({ aiShown: false, aiIn: 2.4 }))).toMatchObject({ title: '60 fps starts in 3 s', line: 'Playing 6 fps until then.' })
+    expect(verdictOf(slow({ link: 1e6 })).kind).toBe('link')
+  })
+  it('has no AI mark on its own frames, nor calls saved AI frames real', () => {
+    const own = base(720, 24, { speed: 0.1, sourceFps: 0.4 })
+    expect(verdictOf(own)).toMatchObject({ tone: 'ok', line: '1 real fps. No sound.' })
+    expect(verdictOf({ ...own, sourceFps: 6, saved: true }).line).toBe('6 fps. No sound.')
+  })
+})

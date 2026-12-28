@@ -143,6 +143,37 @@ def test_a_rate_not_offered_counts_as_the_source_s_own(client, monkeypatch):
     assert (found["mode"], found["fps"]) == (AI, 60)
 
 
+def test_slowed_down_the_frames_are_drawn_for_the_speed_it_plays_at(
+    client, monkeypatch
+):
+    """docs/SPEC-slow-motion.md: 60 on screen at a quarter is 240 of film."""
+    url = _stream(client, monkeypatch, fps=24.0)
+
+    def planned(speed: float, fps: int = 60, screen: str = "browser") -> tuple:
+        ask = {"url": url, "screen": screen, "fps": fps, "speed": speed}
+        found = client.post("/api/media/plan", json=ask).json()
+        return found["mode"], found["fps"]
+
+    assert planned(0.25) == (AI, 240)
+    assert planned(0.1, 144) == (AI, 1440)
+    # Its own frames alone: nothing for the server to do.
+    assert planned(0.25, 0)[0] == U
+    # A screen the browser is not plays at its own speed.
+    assert planned(0.25, screen="chromecast") == (AI, 60)
+    bad = {"url": url, "screen": "browser", "speed": 0.3}
+    assert client.post("/api/media/plan", json=bad).status_code == 422
+
+
+def test_slowed_down_options_are_what_is_seen_on_screen(client, monkeypatch):
+    url = _file(client, monkeypatch)  # 60 fps
+    asked = {"url": url}
+    whole = client.get("/api/media/options", params=asked).json()
+    slow = client.get("/api/media/options", params={**asked, "speed": 0.5}).json()
+    assert (whole["fps"], slow["fps"]) == (60, 30)
+    assert 60 not in whole["drawable_rates"] and 60 in slow["drawable_rates"]
+    assert slow["bandwidths"][0] == pytest.approx(whole["bandwidths"][0] / 2, rel=0.01)
+
+
 def test_a_chromecast_is_never_sent_a_whole_master(client, monkeypatch):
     """Left to pick from it, it starts and stays at a low bitrate."""
     url = _stream(client, monkeypatch, provider="youtube")

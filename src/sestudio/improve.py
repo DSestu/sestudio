@@ -1,11 +1,13 @@
-"""One video in, one improved video out: AI frames, a lower resolution or both,
-drawn in one pass over the whole of it (docs/SPEC-improved-downloads.md D2)."""
+"""One video in, one improved video out: AI frames, a lower resolution, slower
+or all of them, drawn in one pass over the whole of it
+(docs/SPEC-improved-downloads.md D2, docs/SPEC-slow-motion.md)."""
 
 from __future__ import annotations
 
 import contextlib
 import os
 import re
+import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
 from fractions import Fraction
@@ -50,14 +52,21 @@ class Work:
     height: int
     #: The AI rate the file ends with, whether drawn now or already in it.
     ai_fps: int
+    #: How fast it plays: 1 as the original does, less for slow motion.
+    speed: float = 1
 
     @property
     def nothing(self) -> bool:
-        return not self.fps and not self.height
+        return not self.fps and not self.height and self.speed == 1
 
     @property
     def suffix(self) -> str:
-        return downloaded.version_suffix(self.ai_fps, self.height)
+        return downloaded.version_suffix(self.ai_fps, self.height, self.speed)
+
+    @property
+    def paced(self) -> Fraction:
+        """How many of its own frames the new file shows a second."""
+        return self.source_fps * Fraction(str(self.speed))
 
 
 def _video_line(file: Any) -> str:
@@ -82,14 +91,14 @@ def _source_rate(fps: float, line: str) -> Fraction:
     return Fraction(fps).limit_denominator(1000)
 
 
-def work_for(file: Any, fps: int, height: int) -> Work:
-    """What asking *fps* and *height* of *file* comes to: a rate it already has,
-    or a height it does not reach, is nothing to do."""
+def work_for(file: Any, fps: int, height: int, speed: float = 1) -> Work:
+    """What asking *fps* and *height* of *file*, played at *speed*, comes to: a
+    rate it already has, or a height it does not reach, is nothing to do."""
     tracks = downloaded.tracks_of(file)
     if not tracks.video or not tracks.video_width or not tracks.video_fps:
         raise Failed("This file has no picture to improve")
     source = _source_rate(tracks.video_fps, _video_line(file))
-    if tracks.ai_fps or fps <= float(source) + 0.5:
+    if tracks.ai_fps or fps <= float(source) * speed + 0.5:
         fps = 0
     if height and not hls_encode._rung_kbps(height, tracks.video_height):
         height = 0
@@ -97,7 +106,9 @@ def work_for(file: Any, fps: int, height: int) -> Work:
         raise Failed("AI frame rates are off: turn them on in Settings, Playback")
     if fps and not ai.get("gpu"):
         raise Failed("AI frames need a graphics card this server can use")
-    return Work(source, fps, height, fps or tracks.ai_fps)
+    # The AI frames in it already are shown slower too.
+    ai_fps = fps or (max(1, round(tracks.ai_fps * speed)) if tracks.ai_fps else 0)
+    return Work(source, fps, height, ai_fps, speed)
 
 
 def make(
@@ -151,13 +162,20 @@ def make(
         "rawvideo",
         "pipe:1",
     ]
-    rate = Fraction(work.fps) if work.fps else work.source_fps
+    rate = Fraction(work.fps) if work.fps else work.paced
     kbps = hls_encode._rung_kbps(work.height, tracks.video_height) or 0
     if kbps and work.fps:  # as `_draw_segment`: more frames, a few more bits
-        kbps = int(kbps * float(rate / work.source_fps) ** 0.5)
+        kbps = int(kbps * max(1.0, float(rate / work.source_fps)) ** 0.5)
     sar = hls_encode._SAR_RE.search(line)
-    inputs, sound, left_out = _tracks_args(file, tracks, out.suffix == ".mkv")
+    inputs, sound, left_out = _tracks_args(
+        file, tracks, out.suffix == ".mkv", work.speed
+    )
     tmp = out.with_name(f".{out.name}.part")
+    chapters, chapters_at = None, "1"
+    if work.speed != 1:
+        chapters = out.with_name(f".{out.name}.chapters")
+        chapters_at = str(2 + inputs.count("-i"))
+        inputs += ["-f", "ffmetadata", "-i", str(chapters)]
     encode = [
         *head,
         "-f",
@@ -177,7 +195,7 @@ def make(
         "0:v",
         *sound,
         "-map_chapters",
-        "1",
+        chapters_at,
         "-map_metadata",
         "1",
         "-metadata",
@@ -203,7 +221,7 @@ def make(
         "-y",
         str(tmp),
     ]
-    total = (downloaded.duration_of(file) or 0) * float(rate)
+    total = (downloaded.duration_of(file) or 0) / work.speed * float(rate)
     seen = 0
     called_off = False
 
@@ -215,8 +233,10 @@ def make(
 
     out.parent.mkdir(parents=True, exist_ok=True)
     try:
+        if chapters:
+            chapters.write_bytes(_chapters(head, source, work.speed))
         # At its own rate, 1 to 1: every frame falls exactly on one of the source's.
-        pair = (float(work.source_fps), float(rate)) if work.fps else (1.0, 1.0)
+        pair = (float(work.paced), float(rate)) if work.fps else (1.0, 1.0)
         ok = interpolate.run_pipeline(
             decode, encode, width, height, *pair, 10**9,
             timeout=STALLED_AFTER, hold=load_config().ai_max_hold, step=ask,
@@ -235,20 +255,48 @@ def make(
     except OSError as exc:
         raise Failed(f"The new file could not be written: {exc}") from exc
     finally:
-        with contextlib.suppress(OSError):
-            tmp.unlink(missing_ok=True)
+        for left in filter(None, (tmp, chapters)):
+            with contextlib.suppress(OSError):
+                left.unlink(missing_ok=True)
+
+
+#: Slower than this, sound is only noise: a slowed file has none.
+SOUND_FROM = 0.5
+
+
+def _chapters(head: list[str], source: str, speed: float) -> bytes:
+    """The chapters of *source*, as ffmpeg reads them back, for it to play at
+    *speed*."""
+    said = subprocess.run(
+        [*head, "-i", source, "-f", "ffmetadata", "-"],
+        capture_output=True,
+        timeout=120,
+    ).stdout
+    # None of its other tags: those are taken from the original itself.
+    found = said.partition(b"[CHAPTER]")
+    return b";FFMETADATA1\n" + re.sub(
+        rb"(?m)^(START|END)=(\d+)",
+        lambda m: b"%s=%d" % (m[1], round(int(m[2]) / speed)),
+        found[1] + found[2],
+    )
 
 
 def _tracks_args(
-    file: Any, tracks: downloaded.MediaTracks, mkv: bool
+    file: Any, tracks: downloaded.MediaTracks, mkv: bool, speed: float = 1
 ) -> tuple[list[str], list[str], list[str]]:
     """The extra inputs, the flags that keep sound and subtitles, and what the
     container cannot hold. The original is input 1; the subtitles written beside
-    it come in as inputs of their own, so the new file needs nothing beside it."""
-    flags = ["-map", "1:a?"]
-    for i, track in enumerate(tracks.audio):
-        keep = mkv or track.codec in _MP4_AUDIO
+    it come in as inputs of their own, so the new file needs nothing beside it.
+    At a *speed* under 1 the subtitles stay as much longer, and the sound is
+    slowed at its own pitch, or left out."""
+    flags = ["-map", "1:a?"] if speed >= SOUND_FROM else []
+    for i, track in enumerate(tracks.audio if flags else []):
+        keep = speed == 1 and (mkv or track.codec in _MP4_AUDIO)
         flags += [f"-c:a:{i}", "copy" if keep else "aac"]
+        if speed != 1:
+            # Silence ahead of a sound that starts after its picture is slowed too.
+            slowed = f"aresample=async=1:first_pts=0,atempo={speed}"
+            flags += [f"-filter:a:{i}", slowed, f"-b:a:{i}", "192k"]
     left_out = []
     count = 0
     for track in tracks.subtitles:
@@ -273,4 +321,6 @@ def _tracks_args(
             f"language={code}",
         ]
         count += 1
+    if count and speed != 1:
+        flags += ["-bsf:s", f"setts=ts=TS/{speed}:duration=DURATION/{speed}"]
     return inputs, flags, left_out[:1]

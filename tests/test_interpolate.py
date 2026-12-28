@@ -374,6 +374,8 @@ def test_a_rate_is_sustained_when_drawing_it_fits_the_measured_speed(monkeypatch
     assert not interpolate.sustains(240, 24, 1920, 1080)
     # And at 4K, four times the area, 24 → 120 is too.
     assert not interpolate.sustains(120, 24, 3840, 2160)
+    # Played at a quarter of the speed, it has four times as long to.
+    assert interpolate.sustains(240, 24, 1920, 1080, 0.25)
     # And nothing is sustained where nothing can be drawn.
     monkeypatch.setattr(interpolate, "costs", lambda: None)
     assert not interpolate.sustains(30, 24, 640, 360)

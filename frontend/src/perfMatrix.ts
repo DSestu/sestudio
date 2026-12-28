@@ -2,6 +2,7 @@
 // playback goes (docs/SPEC-playback-panel.md). Pure: the panel feeds it what
 // it measures.
 
+import { SOUND_FROM } from './frameRates'
 import { isIdle, LOW } from './playbackDiagnosis'
 
 export type Fit = 'ok' | 'warn' | 'err'
@@ -72,6 +73,10 @@ export interface Situation {
   /** The server's busiest part, if maxed out. */
   busy?: { label: string; value: number }
   sourceFps: number
+  /** How fast it plays, 1 when left out: the rates here are those on screen. */
+  speed?: number
+  /** Its own frames hold AI's already. */
+  saved?: boolean
   /** Frames a second the video showed over the last second; null before a count. */
   shown: number | null
   /** Frames it dropped over the last 10 s, and over the last minute. */
@@ -86,8 +91,8 @@ export type Fix = { to: 'source' } | { to: 'height'; height: number } | { to: 'r
 
 export interface Verdict {
   /** Changes with what limits playback, not with every new figure: what fades and is read aloud follows it. */
-  kind: 'failed' | 'paused' | 'idle' | 'server' | 'link' | 'gpu' | 'fill' | 'drops' | 'frozen' | 'ai-wait' | 'clash' | 'voices-warn' | 'voices-ai' | 'smooth'
-  tone: 'ok' | 'warn' | 'ai' | 'rest'
+  kind: 'failed' | 'paused' | 'idle' | 'server' | 'link' | 'gpu' | 'fill' | 'drops' | 'frozen' | 'ai-wait' | 'clash' | 'voices-warn' | 'voices-ai' | 'slow' | 'smooth'
+  tone: 'ok' | 'warn' | 'ai' | 'made' | 'rest'
   title: string
   line: string
   fix?: Fix
@@ -97,7 +102,7 @@ export interface Verdict {
 export function verdictOf(s: Situation): Verdict {
   const { current: cur, link, cells } = s
   const rate = Math.round(cur?.rate ?? 0)
-  const src = Math.round(s.sourceFps)
+  const src = s.sourceFps && Math.max(1, Math.round(s.sourceFps))
   const height = cur?.height || s.height
   const setting = [height && `${height}p`, rate && `${rate} fps`].filter(Boolean).join(' at ')
 
@@ -142,6 +147,14 @@ export function verdictOf(s: Situation): Verdict {
     // Frames AI no longer draws leave it the graphics card.
     const fix: Fix | undefined = said.behind && cur?.drawn ? { to: 'rate', rate: s.sourceFps } : undefined
     return { kind: `voices-${said.tone}`, tone: said.tone, title: said.title, line: said.line, fix }
+  }
+  const speed = s.speed ?? 1
+  if (speed < 1) {
+    const frames = src && `${src} ${s.saved ? '' : 'real '}fps${cur?.drawn ? `, ${rate - src} drawn by AI` : ''}.`
+    return {
+      kind: 'slow', tone: cur?.drawn ? 'made' : 'ok', title: `Slow motion, ${speed}×`,
+      line: [frames, speed < SOUND_FROM ? 'No sound.' : 'Slowed sound.'].filter(Boolean).join(' '),
+    }
   }
   const made = [cur?.drawn && 'AI frames', s.voices?.dub].filter(Boolean).join(' and ')
   return {

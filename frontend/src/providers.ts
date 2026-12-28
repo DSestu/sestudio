@@ -23,6 +23,8 @@ export interface PlayableEpisode {
   file_key?: string
   /** A folder season's episode: the media key its file plays and casts by. */
   disk_path?: string
+  /** What plays is a slowed copy: its position is not the video's, and none is kept. */
+  slowed?: boolean
 }
 
 // Fallback preference order, mirroring the backend's default. The season

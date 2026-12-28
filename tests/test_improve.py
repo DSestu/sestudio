@@ -56,8 +56,8 @@ def machine(monkeypatch):
     )
 
 
-def run(file: Path, out: Path, fps=0, height=0, step=lambda done: True):
-    work = improve.work_for(file, fps, height)
+def run(file: Path, out: Path, fps=0, height=0, step=lambda done: True, speed=1):
+    work = improve.work_for(file, fps, height, speed)
     return work, improve.make(file, out, work, step)
 
 
@@ -130,6 +130,36 @@ def test_every_voice_subtitle_and_chapter_is_kept(tmp_path):
         assert [t.lang for t in has.subtitles] == ["fre", "eng"]
         assert has.ai_fps == 60
         assert "Opening" in ffmpeg("-i", out)
+
+
+@pytest.mark.slow
+def test_a_slowed_clip_lasts_longer_with_everything_in_its_place(tmp_path):
+    """docs/SPEC-slow-motion.md: frames drawn for the speed, sound and subtitles
+    stretched with the picture."""
+    (tmp_path / "c.txt").write_text(
+        ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1\nSTART=1\nEND=2\ntitle=Middle\n"
+    )
+    src = tmp_path / "a.mkv"
+    base = clip(tmp_path / "base.mp4", seconds=2)
+    ffmpeg("-i", base, "-i", tmp_path / "c.txt", "-map", "0", "-map_metadata", "1",
+           "-c", "copy", src)  # fmt: skip
+    (tmp_path / "a.fr.vtt").write_text("WEBVTT\n\n00:01.000 --> 00:01.500\nBonjour\n")
+    half = tmp_path / "half.mkv"
+    work, _ = run(src, half, fps=60, speed=0.5)
+    assert work.suffix == " (60 fps AI, 0.5x)"
+    assert abs(len(frames(half)) - 240) <= 2
+    tracks = downloaded.tracks_of(half)
+    assert (tracks.video_fps, len(tracks.audio)) == (60, 1)
+    assert abs(downloaded.duration_of(half) - 4) < 0.15
+    assert "Chapter #0:0: start 2.000000, end 4.000000" in ffmpeg("-i", half)
+    subs = tmp_path / "out.srt"
+    ffmpeg("-i", half, "-map", "0:s:0", subs)
+    assert "00:00:02,000 --> 00:00:03,000" in subs.read_text()
+
+    # Slower than half, sound is only noise: there is none.
+    run(src, tmp_path / "tenth.mkv", fps=30, speed=0.1)
+    assert downloaded.tracks_of(tmp_path / "tenth.mkv").audio == []
+    assert abs(downloaded.duration_of(tmp_path / "tenth.mkv") - 20) < 0.5
 
 
 def test_subtitles_beside_the_file_come_inside(tmp_path):

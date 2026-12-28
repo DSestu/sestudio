@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { AiPiece, PlayMode } from './api'
-import { verdictOf, type Fix, type Situation } from './perfMatrix'
+import { verdictOf, type Fix, type Situation, type Verdict } from './perfMatrix'
 
 // What the page may say of a cast (docs/SPEC-casting.md): pure rules, and the
 // one line on the last thing the TV did not do.
@@ -64,7 +64,7 @@ export function paced<T>(send: (value: T) => void, ms: number): (value: T) => vo
 export type CastFix = Exclude<Fix, { to: 'source' }> | { to: 'here' } | { to: 'again' } | { to: 'place'; at: number } | { to: 'subs' }
 export interface CastVerdict {
   kind: string
-  tone: 'ok' | 'warn' | 'ai' | 'rest'
+  tone: Verdict['tone']
   title: string
   line: string
   fix?: CastFix

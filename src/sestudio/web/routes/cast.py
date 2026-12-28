@@ -28,6 +28,7 @@ from sestudio.web import live_hls, stream_frames
 from sestudio.web import tv as tv_pipe
 from sestudio.web.routes.downloaded import (
     check_fps,
+    check_speed,
     media_key,
     offered_rung,
     private_key,
@@ -269,7 +270,10 @@ _WRITE_COST = 0.005
 
 @router.get("/media/options")
 async def media_options(
-    request: Request, url: str | None = None, quality: int | None = None
+    request: Request,
+    url: str | None = None,
+    quality: int | None = None,
+    speed: float = 1,
 ) -> dict[str, Any]:
     """What *url* can be played at: its heights, the source's own first, the
     frame rates on offer, and the source's own rate.
@@ -283,7 +287,11 @@ async def media_options(
     A frame rate above the source's is drawn by AI, so it is only offered where
     that runs on a GPU: on the CPU it would not keep up with playback. Judged at
     *quality*, the height picked (0: the source's), as a lighter one costs less.
+
+    Played at *speed*, all is per second on screen: fewer of the source's own
+    frames, and fewer bits, go into each.
     """
+    check_speed(speed)
     none = {"heights": [], "bandwidths": [], "fps": 0, "frame_rates": []}
     tv = url is None
     if url is None:
@@ -325,10 +333,12 @@ async def media_options(
     sizes = [drawn_at(step) for step, _w, h, _b in variants if h]
 
     def speeds(rate: int) -> list[float | None]:
-        """× real time drawing up to *rate* at each quality; None for a drop."""
-        if rate <= fps + 0.5:
+        """Film seconds a second, drawing up to *rate* on screen at each quality;
+        None for a drop."""
+        film = hls_encode.film_rate(rate, speed)
+        if film <= fps + 0.5:
             return [None] * len(sizes)
-        found = [interpolate.realtime(rate, fps, w, h) for w, h in sizes]
+        found = [interpolate.realtime(film, fps, w, h) for w, h in sizes]
         # JSON has no infinity: a cost measured as nothing is as fast as can be.
         return [None if s is None else min(s, 99.0) for s in found]
 
@@ -338,20 +348,21 @@ async def media_options(
         found = [
             r
             for r in hls_encode.FRAME_RATES
-            if not saved and interpolate.offered(r, fps, *at)
+            if not saved
+            and interpolate.offered(hls_encode.film_rate(r, speed), fps, *at, speed)
         ]
-        return found, [speeds(rate) for rate in found]
+        return found, [[s and s / speed for s in speeds(rate)] for rate in found]
 
     rates, ai_speeds = await asyncio.to_thread(work)
     drawable = [
-        r for r in hls_encode.FRAME_RATES if fps and not saved and r > fps + 0.5
+        r for r in hls_encode.FRAME_RATES if fps and not saved and r > fps * speed + 0.5
     ]
     # With the same margin as playback: decoding and encoding cost too. Only with
     # a GPU: measuring runs the model, for minutes on a CPU.
     file_speeds = await asyncio.to_thread(
         lambda: [
             [
-                s and 1 / (1 / (s * interpolate.HEADROOM) + r * _WRITE_COST)
+                s and 1 / (1 / (s * interpolate.HEADROOM) + r / speed * _WRITE_COST)
                 for s in speeds(r)
             ]
             for r in (drawable if gpu else [])
@@ -372,8 +383,10 @@ async def media_options(
         # Those the source holds itself: sent as they are, not re-encoded.
         "own_heights": [h for _step, _w, h, _b in variants if h in own],
         # Bits a second each needs at the source's rate, as the master lists.
-        "bandwidths": [bits for _step, _w, height, bits in variants if height],
-        "fps": fps,
+        "bandwidths": [
+            round(bits * speed) for _step, _w, height, bits in variants if height
+        ],
+        "fps": fps * speed,
         # The rate of the AI frames saved in the file, 0 for none.
         "saved_fps": saved,
         "frame_rates": rates,
@@ -525,6 +538,7 @@ class PlayheadRequest(BaseModel):
     url: str
     position: float = Field(ge=0)
     paused: bool = False
+    speed: float = 1
 
 
 @router.post("/media/playhead")
@@ -534,16 +548,24 @@ async def media_playhead(body: PlayheadRequest, request: Request) -> dict[str, A
     rather than after what it buffered at the source's rate. ``ready`` —
     seconds drawn past the segment playing, one after another: how far it can
     read ahead and be sent AI frames throughout. ``shown`` — the segment playing
-    was sent drawn: AI frames are on screen. ``remade`` — paused, the segment
-    playing is ready too, that was sent without: fetch it again as well."""
+    was sent drawn: AI frames are on screen. ``remade`` — paused or slowed down,
+    the segment playing is ready too, that was sent without: fetch it again as
+    well."""
+    check_speed(body.speed)
     media = _media_of(request, body.url)
     if not media:
         return {"swap": False, "ready": 0.0, "shown": False}
     if live := live_hls.shown(media):
         # Its playlist only lists what there was time to draw: read all of it.
         return {"swap": False, "ready": 30.0, "shown": live[1]}
-    swap, ready, shown = hls_builds.playhead(media, body.position, body.paused)
-    remade = body.paused and hls_builds.remade(media, body.position)
+    swap, ready, shown = hls_builds.playhead(
+        media, body.position, body.paused, body.speed
+    )
+    remade = (
+        hls_builds.remade(media, body.position)
+        if body.paused
+        else body.speed < 1 and hls_builds.remade_slowly(media, body.position)
+    )
     return {"swap": swap, "ready": ready, "shown": shown, "remade": remade}
 
 

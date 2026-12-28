@@ -1135,24 +1135,29 @@ def _measure(pairs: int = 6, rounds: int = 3) -> tuple[float, float]:
     return (encode if split else 0.0), draw
 
 
-def sustains(fps: float, source_fps: float, width: int, height: int) -> bool:
+def sustains(
+    fps: float, source_fps: float, width: int, height: int, speed: float = 1
+) -> bool:
     """Whether drawing *source_fps* up to *fps* at *width* x *height* keeps up
-    with playback here. Each second of video needs about *source_fps* frames
+    with playback at *speed* here. Each second of video needs about *source_fps* frames
     encoded and *fps* − *source_fps* drawn, at a cost that grows with the
     picture's area."""
     found = realtime(fps, source_fps, width, height)
-    return found is not None and found >= 1 / HEADROOM
+    return found is not None and found >= speed / HEADROOM
 
 
-def offered(fps: int, source_fps: float, width: int, height: int) -> int:
-    """*fps* if a video of *source_fps* can be played at it, else 0: the
-    source's own rate. Dropping frames always can; drawing them needs a GPU
-    that keeps up at *width* x *height*."""
+def offered(
+    fps: int, source_fps: float, width: int, height: int, speed: float = 1
+) -> int:
+    """*fps* if a video of *source_fps* can be played at it at *speed*, else 0:
+    the source's own rate. Both are per second of film (`hls_encode.film_rate`).
+    Dropping frames always can; drawing them needs a GPU that keeps up at
+    *width* x *height*."""
     if not fps or not source_fps or abs(fps - source_fps) <= 0.5:
         return 0
     if fps < source_fps:
         return fps
-    draws = status().get("gpu") and sustains(fps, source_fps, width, height)
+    draws = status().get("gpu") and sustains(fps, source_fps, width, height, speed)
     return fps if draws else 0
 
 

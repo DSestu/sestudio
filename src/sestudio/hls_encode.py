@@ -234,6 +234,19 @@ HLS_SEEK_LEAD = 10.0
 #: between are drawn by AI; below it, frames are dropped.
 FRAME_RATES = (30, 60, 70, 90, 120, 144)
 
+#: How fast a video can be played, 1 being as it was shot (docs/SPEC-slow-motion.md).
+SPEEDS = (0.1, 0.25, 0.5, 0.75, 1.0)
+
+
+def film_rate(fps: int, speed: float) -> int:
+    """The frames to draw per second of film for a screen to show *fps* a second
+    while it plays at *speed*: 60 at a quarter of the speed takes 240."""
+    return round(fps / speed)
+
+
+#: Every rate a stream can be asked for, in frames per second of film.
+FILM_RATES = frozenset(film_rate(r, s) for r in FRAME_RATES for s in SPEEDS)
+
 
 #: HDR to SDR, for every re-encode. Without it a PQ picture on an SDR stream is
 #: grey and flat.
@@ -687,6 +700,13 @@ def _draw_segment(
         # More frames need more bits to look the same; not twice as many, as
         # the frames drawn in between are close to their neighbours.
         kbps = int(kbps * (fps / source_fps) ** 0.5)
+    # Played slowed down (see ``film_rate``) there are more than H.264 has a level
+    # for: encoded at the pace they are shown, their times drawn together after.
+    pace = max(1.0, fps / FRAME_RATES[-1])
+    squeeze = (
+        f"setts=time_base=1/90000:ts=({at:.6f}+(TS*TB-{at:.6f})/{pace:.6f})/TB_OUT"
+        f":duration=DURATION*TB/{pace:.6f}/TB_OUT"
+    )
     head = [binary, "-nostdin", "-hide_banner", "-loglevel", "error"]
     tmp = out.with_name(f"{out.stem}.{os.getpid()}.{threading.get_ident()}.tmp.ts")
     decode = [
@@ -720,7 +740,7 @@ def _draw_segment(
         f"{width}x{height}",
         # -r would number the frames from zero, dropping the offset above.
         "-framerate",
-        str(fps),
+        str(fps if pace == 1 else FRAME_RATES[-1]),
         "-i",
         "pipe:0",
         "-i",
@@ -739,10 +759,11 @@ def _draw_segment(
         "bt709",
         "-color_trc",
         "bt709",
-        *_h264_args(h264_encoder(), 23, kbps),
+        *_h264_args(h264_encoder(), 23, int(kbps / pace)),
         # No B-frames, as in _encode_segment.
         "-bf",
         "0",
+        *(["-bsf:v", squeeze] if pace > 1 else []),
         "-c:a",
         "copy",
         "-muxdelay",

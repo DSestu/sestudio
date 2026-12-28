@@ -1,8 +1,9 @@
-import { workTime } from '../../improve'
+import { slowedNote, workTime } from '../../improve'
 import { choicesOf } from '../../playbackChoices'
 import type { DownloadChoices } from '../../useDownloadChoices'
 import AiBadge from '../AiBadge'
 import Segments from '../Segments'
+import SpeedLine from '../SpeedLine'
 
 /** What an improved file changes, and how long making it takes.
  *  *what*: all there is to improve, as "8 episodes". */
@@ -12,9 +13,12 @@ export default function ImproveChoices({ choices, what, className = '' }: {
   /** How its two rows of choices are laid out. */
   className?: string
 }) {
-  const { items, dest, improve, setPicked, options, lists, work, changes, quality } = choices
+  const { items, dest, improve, setPicked, options, lists, work, seconds, changes, quality } = choices
   if (!improve) return null
-  const { fps, height } = improve
+  const { fps, height, speed = 1 } = improve
+  const pick = (change: Partial<typeof improve>) => setPicked({ fps, height, speed, ...change })
+  const own = lists.fps && Math.max(1, Math.round(lists.fps))
+  const slowed = slowedNote(speed, seconds, items.length > 1)
   const several = items.length > 1
   return (
     <div>
@@ -26,15 +30,15 @@ export default function ImproveChoices({ choices, what, className = '' }: {
             label="Frame rate"
             className="bg-black/30"
             choices={[{
-              id: 'own', text: lists.fps ? String(Math.round(lists.fps)) : 'Own', name: lists.fps ? `${Math.round(lists.fps)} fps, its own` : 'Its own',
-              on: !fps, pick: () => setPicked({ fps: 0, height }),
+              id: 'own', text: own ? String(own) : 'Own', rolls: own > 0, name: own ? `${own} fps, its own` : 'Its own',
+              on: !fps, pick: () => pick({ fps: 0 }),
             }]}
           />
           {lists.rates.length > 0 && (
             <Segments
               label="Frame rate, drawn by AI"
               className="bg-black/30"
-              choices={lists.rates.map(r => ({ id: String(r), text: String(r), name: `${r} fps`, on: r === fps, pick: () => setPicked({ fps: r, height }) }))}
+              choices={lists.rates.map(r => ({ id: String(r), text: String(r), name: `${r} fps`, on: r === fps, pick: () => pick({ fps: r }) }))}
             />
           )}
         </div>
@@ -45,18 +49,19 @@ export default function ImproveChoices({ choices, what, className = '' }: {
               label="Resolution"
               className="bg-black/30"
               choices={[
-                ...[...lists.heights].reverse().map(h => ({ id: String(h), text: `${h}p`, on: h === height, pick: () => setPicked({ fps, height: h }) })),
-                { id: 'source', text: 'Source', name: lists.best ? `Source, ${lists.best}p` : undefined, on: !height, pick: () => setPicked({ fps, height: 0 }) },
+                ...[...lists.heights].reverse().map(h => ({ id: String(h), text: `${h}p`, on: h === height, pick: () => pick({ height: h }) })),
+                { id: 'source', text: 'Source', name: lists.best ? `Source, ${lists.best}p` : undefined, on: !height, pick: () => pick({ height: 0 }) },
               ]}
             />
           </div>
         )}
       </div>
-      <p className="mt-3 text-[13px] text-base-content/85" aria-live="polite">
-        {!changes ? 'Pick a frame rate or a resolution: this is the original.' : (
+      <SpeedLine speed={speed} onSpeed={s => pick({ speed: s })} className="bg-black/30" />
+      <p className="mt-0.5 text-[13px] text-base-content/85" aria-live="polite">
+        {!changes ? 'Pick a frame rate, a resolution or a speed: this is the original.' : (
           <>
             {work ? `${work < 30 ? 'Under a minute' : `About ${workTime(work)}`}${several ? ` for ${what}, one at a time` : ''}.` : 'Time shown once it starts.'}
-            {' '}It pauses while someone is watching.
+            {' '}{slowed || 'It pauses while someone is watching.'}
             {dest === 'server' && ` Your original${several ? 's are' : ' is'} kept.`}
           </>
         )}

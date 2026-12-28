@@ -48,11 +48,12 @@ export function useDownloadChoices({ destination, playing, live = false, audio =
   const [audioWanted, setAudioOnly] = useState(false)
 
   // Original or Improved, and what Improved changes: as the player is set until picked.
-  const options = useMediaOptions(playing?.url, enabled && !!playing?.url, playing?.quality)
+  const [picked, setPicked] = useState<Improve | null>(null)
+  const speed = picked?.speed ?? 1
+  const options = useMediaOptions(playing?.url, enabled && !!playing?.url, playing?.quality, speed)
   const lists = improvesOf(options)
   const inPlayer = playing ? playerImprove(options, playing.quality, playing.fps) : null
   const [kind, setKind] = useState<'original' | 'improved' | 'prepare' | null>(null)
-  const [picked, setPicked] = useState<Improve | null>(null)
   const wantsImproved = (kind ?? (inPlayer ? 'improved' : 'original')) === 'improved'
 
   // Or its AI voices and subtitles made ahead, where these are switched on and ready.
@@ -75,17 +76,20 @@ export function useDownloadChoices({ destination, playing, live = false, audio =
   const prepare = canPrepare && wantsPrepared ? pickedParts ?? parts.slice(0, 1) : undefined
   const improved = canImprove && !prepare && (!originalHere || wantsImproved)
   const { fps, height } = picked ?? inPlayer ?? firstImprove(options)
-  const improve = improved ? { fps, height } : undefined
+  // A rate AI draws at one speed may be under the video's own at another.
+  const improve: Improve | undefined = improved
+    ? { fps: lists.rates.includes(fps) ? fps : 0, height, ...(speed < 1 && { speed }) } : undefined
   const make: Make | null = prepare ? { prepare } : improve ? { improve } : null
-  const work = improve && playing && improveTime(options, improve, totalLength(items, playing.secondsOf, playing.seconds || options?.length || 0))
+  const seconds = playing ? totalLength(items, playing.secondsOf, playing.seconds || options?.length || 0) : 0
+  const work = improve && improveTime(options, improve, seconds)
 
   return {
     items, target, dest, setDest, readOnly, priv, saveTo, setSaveTo,
     canAudio, audioOnly, setAudioOnly,
-    canImprove, originalHere, improve, setKind, setPicked, options, lists, work, quality: playing?.quality,
+    canImprove, originalHere, improve, setKind, setPicked, options, lists, work, seconds, quality: playing?.quality,
     onlyDisk, canPrepare, parts, prepare, setPrepare, make,
     /** False for an "improved" file that would be the original, or nothing to prepare. */
-    changes: prepare ? prepare.length > 0 : !improve || improve.fps > 0 || improve.height > 0,
+    changes: prepare ? prepare.length > 0 : !improve || improve.fps > 0 || improve.height > 0 || speed < 1,
   }
 }
 export type DownloadChoices = ReturnType<typeof useDownloadChoices>

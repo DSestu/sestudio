@@ -70,8 +70,10 @@ export function usePictureChoices({ options, quality, fps, qualities: playingHei
   ]
   const rateChoice = (r: number): Choice => {
     const off = isDrawn(r, src) && !offered.includes(r)
+    // The source's own, slowed: never "0 fps".
+    const shown = Math.max(1, Math.round(r))
     return {
-      id: String(r), text: r ? String(Math.round(r)) : 'Original', name: r ? `${Math.round(r)} fps` : undefined, on: r === rate, off,
+      id: r === src ? 'own' : String(r), text: r ? String(shown) : 'Original', rolls: r === src, name: r ? `${shown} fps` : undefined, on: r === rate, off,
       trouble: off ? `too heavy for the GPU at ${height}p` : trouble(height, r), peek: { rate: r }, pick: () => pickRate(r),
     }
   }
