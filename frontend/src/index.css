@@ -345,8 +345,10 @@
 };
 
 /* Quality is picked beside the cast button (BrowserQuality), where a phone's
-   small layout shows it too: the player's own menu would be a second one. */
-.vds-quality-menu {
+   small layout shows it too: the player's own menu would be a second one.
+   Video always plays at 1x, so its speed menu goes too. */
+.vds-quality-menu,
+.vds-speed-menu {
   display: none !important;
 }
 
