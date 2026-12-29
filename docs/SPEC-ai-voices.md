@@ -81,6 +81,11 @@ why it failed, and the card is free again 5 minutes after the last use.
 - A few of them are listened to once: when they are the very words spoken, they are only lined up
   with the sound, and nothing else is transcribed. The voice is always copied from the sound.
   YouTube gives those its creators wrote in the video's own language, never the automatic ones.
+- A line spoken in the dub's language already keeps the actor's own voice: in a film in French
+  and Korean dubbed to French, only the Korean is said again. Each line is listened to for that,
+  as French subtitles may be of either. A word or two that cannot be told is dubbed.
+- Languages in quick succession are cut apart at each pause of a tenth of a second: given two in
+  one clip, the listener leaves out all that is said in one of them.
 - A line that would leave the next one late is not listened to again: only its length tells
   whether it went wrong.
 
