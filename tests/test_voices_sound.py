@@ -331,6 +331,21 @@ def test_the_speed_told_counts_all_the_work_and_not_the_models_loading(
     assert sound._rate[0] < 1  # or what is near is taken for out of reach
 
 
+def test_lines_left_as_they_are_do_not_make_the_voice_look_fast(take, monkeypatch):
+    ask = engine.ENGINE.ask
+
+    def kept(op, **said):
+        found = ask(op, **said)
+        if op == "say":
+            found["kept"] = sum(x["b"] - x["a"] for x in said["lines"])
+        return found
+
+    monkeypatch.setattr(engine.ENGINE, "ask", kept)
+    monkeypatch.setattr(sound, "_rate", [0.6])
+    finish(take, Ask("fr"), tries=1)
+    assert sound._rate == [0.6]
+
+
 def test_a_language_asked_later_is_translated_not_heard_again(take):
     finish(take, Ask(subs="fr"))
     before = [(s.a, s.b) for s in take.spans]

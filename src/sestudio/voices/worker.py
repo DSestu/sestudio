@@ -126,6 +126,11 @@ def bare(text: str) -> str:
     return re.sub(r"[\W_]", "", text)
 
 
+def latin(text: str) -> bool:
+    """Whether *text* is written as every language of :data:`LANGUAGES` is."""
+    return 2 * sum(c < "\u0250" for c in bare(text)) >= len(bare(text))
+
+
 def words(text: str) -> list[str]:
     return re.sub(r"[^\w ]", " ", text.lower()).split()
 
@@ -391,6 +396,8 @@ class Media:
 
     def __init__(self) -> None:
         self.language: str | None = None
+        #: Seconds heard for sure in others than that one.
+        self.others: dict[str, float] = {}
         #: Whether its subtitles are the very words spoken; None until heard.
         self.verbatim: bool | None = None
         self.said: list[str] = []
@@ -582,49 +589,89 @@ def spoken_in(texts: list[tuple[str, str, float]]) -> tuple[str | None, float]:
     return best, said.get(best or "", 0.0)
 
 
+def sure(language: str, text: str, seconds: float) -> bool:
+    """Whether the *language* a clip was heard in, without being told one, can be
+    trusted: long enough, and with words enough for its length."""
+    return bool(language) and seconds >= 2 and len(bare(text)) >= 2 * seconds
+
+
+def tongues(
+    media: Media, main: str | None, told: list[tuple[str, str, float]]
+) -> list[str | None]:
+    """The language of each clip *told* (see :func:`spoken_in`): the *main* one of
+    the video, unless another is heard for sure. A shout is now Korean, now
+    Chinese: only a language dubbed in is told from the main one."""
+    dubs = LANGUAGES.values()
+    trusted = [
+        sure(*x) and x[0] != main and (x[0] in dubs or main in dubs) for x in told
+    ]
+    for (language, _, seconds), good in zip(told, trusted):
+        if good:
+            media.others[language] = media.others.get(language, 0.0) + seconds
+    # Enough of it, and a word or two is taken for it too.
+    return [
+        x[0] if good or not main or media.others.get(x[0], 0.0) > 6 else main
+        for x, good in zip(told, trusted)
+    ]
+
+
 @counted("listen")
 def heard(
     media: Media, v16: np.ndarray, names: list[str], sung: bool = False
 ) -> list[list]:
     """Lines from listening: one a sentence, timed by its words. Of a song, one
-    ends where the singer breathes too, and before it is too long to read."""
+    ends where the singer breathes too, and before it is too long to read. Not of a
+    song, each has its language too, "" when that is not known."""
     asr = listener()
     spans = sung_parts(v16) if sung else speech(v16, 500, 12)
     if not spans:
         return []
     clips = [v16[int(a * 16000) : int(b * 16000)] for a, b in spans]
-    best = None
-    if media.language is None and not sung:
-        # Locked for the whole video by its longest clips: guessed for each, a
-        # shout is now Korean, now Chinese.
-        longest = sorted(clips, key=len)[-4:]
-        guesses = asr.transcribe(audio=[(c, 16000) for c in longest], language=None)
-        best, seconds = spoken_in(
-            [(r.language, r.text, len(c) / 16000) for r, c in zip(guesses, longest)]
-        )
-        if seconds > 6:
-            media.language = best
+
+    def listen(which: list[int], language: str | None) -> list[Any]:
+        return [
+            r
+            for i in range(0, len(which), 8)
+            for r in asr.transcribe(
+                audio=[(clips[n], 16000) for n in which[i : i + 8]],
+                context=" ".join(names),
+                language=language,
+                return_time_stamps=True,
+            )
+        ]
+
     # Told a language, it makes up words in it where a singer only hums.
-    language = None if sung else media.language or best
-    found: list[Any] = []
-    for i in range(0, len(clips), 8):
-        found += asr.transcribe(
-            audio=[(c, 16000) for c in clips[i : i + 8]],
-            context=" ".join(names),
-            language=language,
-            return_time_stamps=True,
-        )
+    found = listen(list(range(len(clips))), None)
+    spoken: list[str | None] = [None] * len(clips)
+    if not sung:
+        told = [(r.language, r.text, len(c) / 16000) for r, c in zip(found, clips)]
+        best = media.language
+        if best is None:
+            # Locked for the whole video by its longest clips.
+            best, seconds = spoken_in(sorted(told, key=lambda x: x[2])[-4:])
+            if seconds > 6:
+                media.language = best
+        spoken = tongues(media, best, told)
+        again = [i for i, r in enumerate(found) if r.language != spoken[i]]
+        for i, r in zip(again, listen(again, best)):
+            found[i] = r
     units: list[list] = []
     for i, ((a, b), r) in enumerate(zip(spans, found)):
         if sum(n in r.text for n in names) >= 3:  # reading the hint back
             r = asr.transcribe(
-                audio=(clips[i], 16000), language=language, return_time_stamps=True
-            )[0]
+                audio=(clips[i], 16000), language=spoken[i] or None,
+                return_time_stamps=True,
+            )[0]  # fmt: skip
         marks = [(bare(k.text), k.start_time, k.end_time) for k in r.time_stamps or []]
         if sung:
             units += verses(r.text, marks, a, b)
             continue
+        since = len(units)
         sentences(units, r.text, marks, a, b)
+        for unit in units[since:]:
+            # Two languages in one breath: Korean letters are not French.
+            other = spoken[i] in LANGUAGES.values() and not latin(unit[2])
+            unit.append("" if other else spoken[i] or "")
     if sung:
         media.language = sung_in(units, [r.language for r in found if r.text])
     return units
@@ -779,13 +826,14 @@ def verses(text: str, marks: list, a: float, b: float) -> list[list]:
 def told_apart(
     media: Media, at: float, units: list[list], v16: np.ndarray
 ) -> list[dict[str, Any]]:
-    """*units* with who says each, joined where one person goes on talking."""
+    """*units* with who says each and in which language, joined where one person
+    goes on talking."""
     clips = [
         v16[int(max(0, a - 0.05) * 16000) : int((b + 0.05) * 16000)]
-        for a, b, _ in units
+        for a, b, *_ in units
     ]
     prints = [print_of(c) if len(c) > 6400 else None for c in clips]
-    for (a, b, _), p in zip(units, prints):
+    for (a, b, *_), p in zip(units, prints):
         if p is None:
             continue
         close = media.close(p)
@@ -803,8 +851,9 @@ def told_apart(
         sure = max(close, default=0.0) > NO_VOICE
         who.append(media.first(int(np.argmax(close))) if sure else None)
     lines: list[dict[str, Any]] = []
-    spaced = media.language not in ("Japanese", "Chinese", "Cantonese")
-    for i, (a, b, text) in enumerate(units):
+    for i, (a, b, text, *its) in enumerate(units):
+        language = its[0] if its else media.language
+        spaced = language not in ("Japanese", "Chinese", "Cantonese")
         k = who[i]
         if k is None:  # too short to tell: whoever is nearest in time
             near = [j for j in range(len(units)) if who[j] is not None]
@@ -813,6 +862,7 @@ def told_apart(
         if (
             p
             and p["who"] == k
+            and p["in"] == language
             and a - p["b"] < 0.6
             and b - p["a"] < 9
             and (
@@ -824,7 +874,7 @@ def told_apart(
             p["b"] = b
             p["src"] += (" " if spaced else "") + text
         else:
-            lines.append({"a": a, "b": b, "who": k, "src": text})
+            lines.append({"a": a, "b": b, "who": k, "src": text, "in": language})
     for line in lines:
         clip = v16[int(line["a"] * 16000) : int(line["b"] * 16000)]
         line["clip"], line["print"] = clip, print_of(clip)
@@ -1146,7 +1196,8 @@ def dubbed(
     quick: bool = False,
 ) -> np.ndarray:  # fmt: skip
     """The voices of a span, its lines said in *language*, and everything that
-    is not a line (a sigh, a cry) kept. *quick*: see :meth:`Speaker.line`."""
+    is not a line (a sigh, a cry) kept, as is a line marked "kept". *quick*: see
+    :meth:`Speaker.line`."""
     n = voices.shape[1]
     out = np.zeros((2, n + 20 * SR), np.float32)
     keep = np.ones(n, np.float32)
@@ -1155,6 +1206,8 @@ def dubbed(
         out[:, : len(left[1])] += left[1][: out.shape[1]]
     who = Speaker(language, work, how)
     for i, line in enumerate(lines):
+        if line.get("kept"):
+            continue
         a, b = int(line["a"] * SR), int(line["b"] * SR)
         own = voices[:, a:b].mean(0)
         if loudness(own) < -50:  # nobody speaks here
@@ -1276,10 +1329,10 @@ def span(
             lines = told_apart(known, at, units, v16)
             if known.speakers:
                 remember(known, work)
-        spoken = cues_in or known.language or ""
         for line in lines:
+            line["in"] = cues_in or line.get("in", known.language) or ""
             for g in to:
-                same = spoken in (g, LANGUAGES[g])
+                same = line["in"] in (g, LANGUAGES[g])
                 line[g] = (
                     line["src"]
                     if same
@@ -1311,11 +1364,20 @@ def span(
                 "a": round(at + x["a"], 2),
                 "b": round(at + x["b"], 2),
                 "who": x["who"],
-                **{k: x[k] for k in ("src", *to)},
+                **{k: x[k] for k in ("src", "in", *to)},
             }
             for x in lines
         ],
     }
+
+
+def already(told: Any, text: str, seconds: float, language: str) -> bool:
+    """Whether a line of so many *seconds*, *told* by listening without a language
+    given, is spoken in *language* as it is. The language of a word or two is
+    anybody's guess: it is to be heard saying its *text* in that language."""
+    return told.language == LANGUAGES[language] and (
+        sure(told.language, told.text, seconds) or Speaker.match(text, told.text) > 0.6
+    )
 
 
 def say(
@@ -1324,7 +1386,10 @@ def say(
 ) -> dict[str, Any]:  # fmt: skip
     """The *lines* of a span already taken apart, said in the language *to*:
     *how*, in a few words, or as each voice comes. *cued*: they are written as in
-    subtitles, which are not the words spoken. *quick*: see :meth:`Speaker.line`."""
+    subtitles, which are not the words spoken. *quick*: see :meth:`Speaker.line`.
+
+    A line spoken in *to* already is left to the actor. Only the ear tells: French
+    subtitles may be of French or of Korean. "kept" is how many seconds were."""
     known = remembered(media, work)
     stem = f"{round(at * 1000):09d}"
     voices = _sound(Path(work) / f"{stem}-voices.wav")
@@ -1335,11 +1400,14 @@ def say(
         a, b = line["a"] - at, line["b"] - at
         clip = v16[int(a * 16000) : int(b * 16000)]
         own.append({**line, "a": a, "b": b, "clip": clip, "print": print_of(clip)})
-    if cued and own:
-        clips = [(x["clip"], 16000) for x in own]
-        for i in range(0, len(clips), 8):
-            told = listener().transcribe(audio=clips[i : i + 8], language=None)
-            for x, r in zip(own[i:], told):
+    # Of words written as spoken, only those that need no translation may be.
+    listen = [x for x in own if cued or Speaker.match(x["src"], x[to]) > 0.8]
+    for i in range(0, len(listen), 8):
+        some = listen[i : i + 8]
+        clips = [(x["clip"], 16000) for x in some]
+        for x, r in zip(some, listener().transcribe(audio=clips, language=None)):
+            x["kept"] = already(r, x[to], x["b"] - x["a"], to)
+            if cued:
                 x["src"] = r.text
     heard_at = {round(b[0], 1) for b in known.bank}
     # Taken apart by a process since stopped: its voices are not in the bank.
@@ -1350,7 +1418,7 @@ def say(
     ]
     made = dubbed(known, at, own, to, voices, background, tries, Path(work), how, quick)
     _write(work, at, to, made)
-    return {}
+    return {"kept": round(sum(x["b"] - x["a"] for x in own if x.get("kept")), 2)}
 
 
 def translate_lines(
@@ -1360,7 +1428,7 @@ def translate_lines(
     """*lines* written down already, in one more language."""
     said, before = [], []
     for line in lines:
-        same = language in (to, LANGUAGES[to])
+        same = line.get("in", language) in (to, LANGUAGES[to])
         said.append(
             line["src"]
             if same
