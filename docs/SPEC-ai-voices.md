@@ -84,6 +84,8 @@ why it failed, and the card is free again 5 minutes after the last use.
 - A line spoken in the dub's language already keeps the actor's own voice: in a film in French
   and Korean dubbed to French, only the Korean is said again. Each line is listened to for that,
   as French subtitles may be of either. A word or two that cannot be told is dubbed.
+- Languages in quick succession are cut apart at each pause of a tenth of a second: given two in
+  one clip, the listener leaves out all that is said in one of them.
 - A line that would leave the next one late is not listened to again: only its length tells
   whether it went wrong.
 

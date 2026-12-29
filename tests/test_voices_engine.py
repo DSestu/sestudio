@@ -478,49 +478,73 @@ def _told(language, text):
     return type("", (), {"language": language, "text": text, "time_stamps": marks})
 
 
-def test_each_line_is_heard_in_its_own_language(monkeypatch):
-    w, asked = worker_of_models, []
-    # By clip: a long one of each, a shout taken for Chinese, a breath with both.
-    guesses = {
-        1: _told("Korean", "안녕하세요 여러분 만나서 정말 반갑습니다."),
-        2: _told("French", "Bonjour à tous, je suis content."),
-        3: _told("Chinese", "你"),
-        4: _told("French", "Je suis là.\n안녕하세요."),
-    }
+def _listening(monkeypatch, told, speech):
+    """A listener who hears *told* by the level of a clip, or its language back when
+    given one; and where somebody speaks, by the pause that parts two pieces."""
+    asked = []
 
     class Listener:
         def transcribe(self, audio, language, **_):
-            asked.append((len(audio), language))
-            clips = [int(c[0]) for c, _rate in audio]
-            return [_told(language, "네!") if language else guesses[n] for n in clips]
+            languages = language if isinstance(language, list) else [language]
+            languages *= len(audio) // len(languages)
+            asked.append(languages)
+            clips = [told[round(float(c[len(c) // 2]) * 10)] for c, _rate in audio]
+            return [_told(g or c.language, c.text) for g, c in zip(languages, clips)]
 
-    monkeypatch.setattr(w, "listener", Listener)
-    spans = [(0.0, 4.0), (5.0, 8.0), (9.0, 9.5), (10.0, 13.0)]
-    monkeypatch.setattr(w, "speech", lambda *_: spans)
-    v16 = np.zeros(16000 * 14, np.float32)
-    for n, (a, b) in enumerate(spans, 1):
-        v16[int(a * 16000) : int(b * 16000)] = n
+    monkeypatch.setattr(worker_of_models, "listener", Listener)
+    monkeypatch.setattr(worker_of_models, "speech", lambda _, gap, *__: speech[gap])
+    return asked
+
+
+def test_languages_in_quick_succession_are_heard_apart(monkeypatch):
+    w = worker_of_models
+    told = {
+        1: _told("French", "Je ne sais pas du tout."),
+        2: _told("Korean", "저도 잘 모르겠어요."),
+        3: _told("Chinese", "嗯。"),
+        4: _told("French", "Et toi, tu viens ?"),
+    }
+    # One breath: French, Korean, a sigh, French. Then Korean.
+    pieces = [(0.0, 2.0), (2.1, 4.0), (4.1, 4.5), (4.6, 6.0), (8.0, 10.0)]
+    asked = _listening(monkeypatch, told, {500: [(0.0, 6.0), (8.0, 10.0)], 100: pieces})
+    v16 = np.zeros(16000 * 11, np.float32)
+    for (a, b), n in zip(pieces, (1, 2, 3, 4, 2)):
+        v16[int(a * 16000) : int(b * 16000)] = n / 10
     media = w.Media()
     media.language = "Korean"
     found = [(text, language) for _, _, text, language in w.heard(media, v16, [])]
     assert found == [
-        ("안녕하세요 여러분 만나서 정말 반갑습니다.", "Korean"),
-        ("Bonjour à tous, je suis content.", "French"),
-        ("네!", "Korean"),
-        ("Je suis là.", "French"),
-        ("안녕하세요.", ""),
+        ("Je ne sais pas du tout.", "French"),
+        ("저도 잘 모르겠어요.", "Korean"),  # and the sigh, no Chinese
+        ("Et toi, tu viens ?", "French"),
+        ("저도 잘 모르겠어요.", "Korean"),
     ]
-    assert asked == [(4, None), (1, "Korean")]  # only the shout is asked again
+    assert asked == [[None] * 5, ["French", "Korean", "French", "Korean"]]
 
 
-def test_a_word_is_taken_for_another_language_once_enough_of_it_is_heard():
+def test_a_shout_is_in_doubt_until_enough_of_its_language_is_heard():
     w, media = worker_of_models, worker_of_models.Media()
-    word, long = ("French", "Oui.", 0.5), ("French", "Je ne sais pas du tout.", 4.0)
-    assert w.tongues(media, "Korean", [word, long]) == ["Korean", "French"]
-    assert w.tongues(media, "Korean", [long, word]) == ["French", "French"]
+    shout = ("English", "Hey, driver.", 1.8)
+    long = ("English", "You are using a satellite.", 1.4)
+    main = ("Japanese", "どこだ。", 0.7)
+    heard = w.tongues(media, "Japanese", [shout, long, main, ("", "", 0.4)])
+    assert heard == [None, "English", "Japanese", None]
+    assert w.tongues(media, "Japanese", [long] * 4 + [shout])[-1] == "English"
     # Neither is one dubbed in: told apart too badly.
-    other = ("Chinese", "你好你好你好你好你好你好", 4.0)
-    assert w.tongues(media, "Korean", [other] * 3) == ["Korean"] * 3
+    other = ("Chinese", "你好你好你好你好你好你好", 2.0)
+    assert w.tongues(media, "Japanese", [other] * 5) == [None] * 5
+
+
+def test_a_clip_with_another_language_in_it_is_mixed(monkeypatch):
+    told = {
+        1: _told("French", "Je ne sais pas du tout."),
+        2: _told("Korean", "저도 잘 모르겠어요."),
+        3: _told("Chinese", "嗯。"),
+    }
+    _listening(monkeypatch, told, {100: [(0.0, 2.0), (2.1, 4.0)]})
+    for then, mixed in ((1, False), (2, True), (3, False)):
+        clip = np.repeat(np.array([1, then], np.float32) / 10, 32000)
+        assert worker_of_models.mixed(clip, "fr") is mixed
 
 
 @pytest.mark.parametrize("cued", [False, True])
@@ -556,6 +580,7 @@ def test_a_line_already_in_the_dub_s_language_keeps_its_voice(
     monkeypatch.setattr(w, "Speaker", Speaker)
     monkeypatch.setattr(w, "sample_of", lambda *_: None)
     monkeypatch.setattr(w, "print_of", lambda _: np.array([1.0]))
+    monkeypatch.setattr(w, "speech", lambda *_: [(0.0, 1.0)])
     monkeypatch.setattr(w, "remembered", lambda *_: media)
     monkeypatch.setattr(w, "resample", lambda x, *_: np.repeat(levels, 16000))
     monkeypatch.setattr(w, "_write", lambda _w, _at, what, y: wrote.update({what: y}))

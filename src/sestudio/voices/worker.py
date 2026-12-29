@@ -591,16 +591,19 @@ def spoken_in(texts: list[tuple[str, str, float]]) -> tuple[str | None, float]:
 
 def sure(language: str, text: str, seconds: float) -> bool:
     """Whether the *language* a clip was heard in, without being told one, can be
-    trusted: long enough, and with words enough for its length."""
-    return bool(language) and seconds >= 2 and len(bare(text)) >= 2 * seconds
+    trusted: a shout is "Hey, driver." or "嗯", few letters for how long it lasts.
+    Measured on two shows in Japanese and one in English."""
+    enough = 8 if latin(text) else 3
+    return bool(language) and seconds >= 0.8 and len(bare(text)) >= enough * seconds
 
 
 def tongues(
     media: Media, main: str | None, told: list[tuple[str, str, float]]
 ) -> list[str | None]:
-    """The language of each clip *told* (see :func:`spoken_in`): the *main* one of
-    the video, unless another is heard for sure. A shout is now Korean, now
-    Chinese: only a language dubbed in is told from the main one."""
+    """The language of each piece *told* (see :func:`spoken_in`), None when in
+    doubt: the *main* one of the video, or another heard for sure. That is one
+    dubbed in, or any beside one: guessed for each, a shout is now Korean, now
+    Chinese."""
     dubs = LANGUAGES.values()
     trusted = [
         sure(*x) and x[0] != main and (x[0] in dubs or main in dubs) for x in told
@@ -610,9 +613,31 @@ def tongues(
             media.others[language] = media.others.get(language, 0.0) + seconds
     # Enough of it, and a word or two is taken for it too.
     return [
-        x[0] if good or not main or media.others.get(x[0], 0.0) > 6 else main
+        x[0] or None
+        if good or not main or x[0] == main or media.others.get(x[0], 0.0) > 6
+        else None
         for x, good in zip(told, trusted)
     ]
+
+
+def one_language_each(
+    spans: list[tuple[float, float]], pieces: list[tuple[float, float]],
+    spoken: list[str | None], main: str | None,
+) -> list[tuple[float, float, str | None]]:  # fmt: skip
+    """*spans* cut where the language *spoken* in the *pieces* of them changes. A
+    piece in doubt is in that of the one before."""
+    found = []
+    for a, b in spans:
+        inside = [
+            (p, g) for (p, q), g in zip(pieces, spoken) if g and a <= (p + q) / 2 < b
+        ]
+        language = inside[0][1] if inside else main
+        for p, g in inside:
+            if g != language:
+                found.append((a, p, language))
+                a, language = p, g
+        found.append((a, b, language))
+    return found
 
 
 @counted("listen")
@@ -626,42 +651,46 @@ def heard(
     spans = sung_parts(v16) if sung else speech(v16, 500, 12)
     if not spans:
         return []
-    clips = [v16[int(a * 16000) : int(b * 16000)] for a, b in spans]
 
-    def listen(which: list[int], language: str | None) -> list[Any]:
+    def listen(
+        to: list[tuple[float, float]], told: list[str | None], marks: bool
+    ) -> list[Any]:
+        clips = [(v16[int(a * 16000) : int(b * 16000)], 16000) for a, b in to]
         return [
             r
-            for i in range(0, len(which), 8)
+            for i in range(0, len(clips), 8)
             for r in asr.transcribe(
-                audio=[(clips[n], 16000) for n in which[i : i + 8]],
-                context=" ".join(names),
-                language=language,
-                return_time_stamps=True,
+                audio=clips[i : i + 8],
+                context=" ".join(names) if marks else "",
+                language=told[i : i + 8],
+                return_time_stamps=marks,
             )
         ]
 
     # Told a language, it makes up words in it where a singer only hums.
-    found = listen(list(range(len(clips))), None)
-    spoken: list[str | None] = [None] * len(clips)
+    spoken: list[str | None] = [None] * len(spans)
     if not sung:
-        told = [(r.language, r.text, len(c) / 16000) for r, c in zip(found, clips)]
-        best = media.language
-        if best is None:
-            # Locked for the whole video by its longest clips.
-            best, seconds = spoken_in(sorted(told, key=lambda x: x[2])[-4:])
-            if seconds > 6:
-                media.language = best
-        spoken = tongues(media, best, told)
-        again = [i for i, r in enumerate(found) if r.language != spoken[i]]
-        for i, r in zip(again, listen(again, best)):
-            found[i] = r
+        # Of two languages in one clip, all that is said in one is left out: each
+        # piece between two breaths is listened to first, for its language.
+        pieces = speech(v16, 100, 12)
+        guesses = listen(pieces, [None] * len(pieces), False)
+        told = [(r.language, r.text, b - a) for r, (a, b) in zip(guesses, pieces)]
+        main = media.language
+        if main is None:
+            main, seconds = spoken_in(told)
+            if seconds > 6:  # locked for the whole video
+                media.language = main
+        runs = one_language_each(spans, pieces, tongues(media, main, told), main)
+        spans, spoken = [(a, b) for a, b, _ in runs], [g for *_, g in runs]
+    found = listen(spans, spoken, True)
     units: list[list] = []
     for i, ((a, b), r) in enumerate(zip(spans, found)):
         if sum(n in r.text for n in names) >= 3:  # reading the hint back
             r = asr.transcribe(
-                audio=(clips[i], 16000), language=spoken[i] or None,
+                audio=(v16[int(a * 16000) : int(b * 16000)], 16000),
+                language=spoken[i],
                 return_time_stamps=True,
-            )[0]  # fmt: skip
+            )[0]
         marks = [(bare(k.text), k.start_time, k.end_time) for k in r.time_stamps or []]
         if sung:
             units += verses(r.text, marks, a, b)
@@ -1208,14 +1237,17 @@ def dubbed(
     for i, line in enumerate(lines):
         if line.get("kept"):
             continue
+        after = lines[i + 1] if i + 1 < len(lines) else None
         a, b = int(line["a"] * SR), int(line["b"] * SR)
+        if after and after.get("kept"):  # not a letter of it is cut
+            b = min(b, int(after["a"] * SR))
         own = voices[:, a:b].mean(0)
         if loudness(own) < -50:  # nobody speaks here
             continue
         # No line anybody says: past its memory, the voice model takes the card down.
         if len(line[language]) + len(line["src"]) > MEMORY // 2:
             continue
-        until = lines[i + 1]["a"] if i + 1 < len(lines) else n / SR + 0.3
+        until = after["a"] if after else n / SR + 0.3
         room = max(line["b"] - line["a"], until - line["a"] - 0.05)
         sample = sample_of(media, line, work)
         first = functools.partial(
@@ -1380,6 +1412,22 @@ def already(told: Any, text: str, seconds: float, language: str) -> bool:
     )
 
 
+def mixed(clip: np.ndarray, language: str) -> bool:
+    """Whether some of *clip*, heard in *language*, is in another: of two in one
+    clip, listening to it gives one."""
+    pieces = speech(clip, 100, 12)
+    if len(pieces) < 2:
+        return False
+    told = listener().transcribe(
+        audio=[(clip[int(a * 16000) : int(b * 16000)], 16000) for a, b in pieces],
+        language=None,
+    )
+    return any(
+        r.language != LANGUAGES[language] and sure(r.language, r.text, b - a)
+        for r, (a, b) in zip(told, pieces)
+    )
+
+
 def say(
     media: str, work: str, at: float, lines: list[dict[str, Any]], to: str,
     tries: int = 1, how: str = "", cued: bool = False, quick: bool = False,
@@ -1406,7 +1454,9 @@ def say(
         some = listen[i : i + 8]
         clips = [(x["clip"], 16000) for x in some]
         for x, r in zip(some, listener().transcribe(audio=clips, language=None)):
-            x["kept"] = already(r, x[to], x["b"] - x["a"], to)
+            x["kept"] = already(r, x[to], x["b"] - x["a"], to) and not mixed(
+                x["clip"], to
+            )
             if cued:
                 x["src"] = r.text
     heard_at = {round(b[0], 1) for b in known.bank}
