@@ -469,6 +469,145 @@ def test_the_words_of_subtitles_are_put_where_they_are_said(monkeypatch):
     assert [x[2] for x in found] == lines
 
 
+def _told(language, text):
+    """What the listener answers: each word takes half a second."""
+    marks = [
+        type("", (), {"text": x, "start_time": i / 2, "end_time": i / 2 + 0.4})
+        for i, x in enumerate(text.split())
+    ]
+    return type("", (), {"language": language, "text": text, "time_stamps": marks})
+
+
+def _listening(monkeypatch, told, speech):
+    """A listener who hears *told* by the level of a clip, or its language back when
+    given one; and where somebody speaks, by the pause that parts two pieces."""
+    asked = []
+
+    class Listener:
+        def transcribe(self, audio, language, **_):
+            languages = language if isinstance(language, list) else [language]
+            languages *= len(audio) // len(languages)
+            asked.append(languages)
+            clips = [told[round(float(c[len(c) // 2]) * 10)] for c, _rate in audio]
+            return [_told(g or c.language, c.text) for g, c in zip(languages, clips)]
+
+    monkeypatch.setattr(worker_of_models, "listener", Listener)
+    monkeypatch.setattr(worker_of_models, "speech", lambda _, gap, *__: speech[gap])
+    return asked
+
+
+def test_languages_in_quick_succession_are_heard_apart(monkeypatch):
+    w = worker_of_models
+    told = {
+        1: _told("French", "Je ne sais pas du tout."),
+        2: _told("Korean", "저도 잘 모르겠어요."),
+        3: _told("Chinese", "嗯。"),
+        4: _told("French", "Et toi, tu viens ?"),
+    }
+    # One breath: French, Korean, a sigh, French. Then Korean.
+    pieces = [(0.0, 2.0), (2.1, 4.0), (4.1, 4.5), (4.6, 6.0), (8.0, 10.0)]
+    asked = _listening(monkeypatch, told, {500: [(0.0, 6.0), (8.0, 10.0)], 100: pieces})
+    v16 = np.zeros(16000 * 11, np.float32)
+    for (a, b), n in zip(pieces, (1, 2, 3, 4, 2)):
+        v16[int(a * 16000) : int(b * 16000)] = n / 10
+    media = w.Media()
+    media.language = "Korean"
+    found = [(text, language) for _, _, text, language in w.heard(media, v16, [])]
+    assert found == [
+        ("Je ne sais pas du tout.", "French"),
+        ("저도 잘 모르겠어요.", "Korean"),  # and the sigh, no Chinese
+        ("Et toi, tu viens ?", "French"),
+        ("저도 잘 모르겠어요.", "Korean"),
+    ]
+    assert asked == [[None] * 5, ["French", "Korean", "French", "Korean"]]
+
+
+def test_a_shout_is_in_doubt_until_enough_of_its_language_is_heard():
+    w, media = worker_of_models, worker_of_models.Media()
+    shout = ("English", "Hey, driver.", 1.8)
+    long = ("English", "You are using a satellite.", 1.4)
+    main = ("Japanese", "どこだ。", 0.7)
+    heard = w.tongues(media, "Japanese", [shout, long, main, ("", "", 0.4)])
+    assert heard == [None, "English", "Japanese", None]
+    assert w.tongues(media, "Japanese", [long] * 4 + [shout])[-1] == "English"
+    # Neither is one dubbed in: told apart too badly.
+    other = ("Chinese", "你好你好你好你好你好你好", 2.0)
+    assert w.tongues(media, "Japanese", [other] * 5) == [None] * 5
+
+
+def test_a_clip_with_another_language_in_it_is_mixed(monkeypatch):
+    told = {
+        1: _told("French", "Je ne sais pas du tout."),
+        2: _told("Korean", "저도 잘 모르겠어요."),
+        3: _told("Chinese", "嗯。"),
+    }
+    _listening(monkeypatch, told, {100: [(0.0, 2.0), (2.1, 4.0)]})
+    for then, mixed in ((1, False), (2, True), (3, False)):
+        clip = np.repeat(np.array([1, then], np.float32) / 10, 32000)
+        assert worker_of_models.mixed(clip, "fr") is mixed
+
+
+@pytest.mark.parametrize("cued", [False, True])
+def test_a_line_already_in_the_dub_s_language_keeps_its_voice(
+    tmp_path, monkeypatch, cued
+):
+    w, said, wrote = worker_of_models, [], {}
+    media, sr = w.Media(), w.SR
+    media.speakers = [np.array([1.0])]
+    told = {
+        1: _told("French", "Je ne sais pas du tout, et toi ?"),
+        2: _told("Korean", "저도 잘 모르겠어요."),
+        3: _told("French", "Oui !"),
+    }
+
+    class Listener:
+        def transcribe(self, audio, language):
+            assert language is None
+            return [told[round(float(c[0]) * 10)] for c, _rate in audio]
+
+    class Speaker(w.Speaker):
+        def __init__(self, *_):
+            pass
+
+        def line(self, text, *_):
+            said.append(text)
+            return np.full(sr, 0.5, np.float32)
+
+        def fitted(self, y, *_):
+            return y
+
+    monkeypatch.setattr(w, "listener", Listener)
+    monkeypatch.setattr(w, "Speaker", Speaker)
+    monkeypatch.setattr(w, "sample_of", lambda *_: None)
+    monkeypatch.setattr(w, "print_of", lambda _: np.array([1.0]))
+    monkeypatch.setattr(w, "speech", lambda *_: [(0.0, 1.0)])
+    monkeypatch.setattr(w, "remembered", lambda *_: media)
+    monkeypatch.setattr(w, "resample", lambda x, *_: np.repeat(levels, 16000))
+    monkeypatch.setattr(w, "_write", lambda _w, _at, what, y: wrote.update({what: y}))
+    levels = np.array([0.1, 0.1, 0.1, 0.2, 0.2, 0.3, 0.3, 0.3], np.float32)
+    voices = np.tile(np.repeat(levels, sr), (2, 1))
+    monkeypatch.setattr(
+        w, "_sound", lambda p: voices if "voices" in p.name else voices * 0
+    )
+    lines = [
+        {"a": 0.0, "b": 3.0, "who": 0, "src": "Je ne sais pas, et toi ?"},
+        {"a": 3.0, "b": 5.0, "who": 0, "src": "저도 잘 모르겠어요."},
+        {"a": 6.0, "b": 7.0, "who": 0, "src": "Oui !"},
+    ]
+    # French subtitles are of what is said in Korean too.
+    french = [lines[0]["src"], "Moi non plus.", "Oui !"]
+    for line, text in zip(lines, french):
+        line["fr"] = text
+        if cued:
+            line["src"] = text
+    answer = w.say("k", str(tmp_path), 0.0, lines, "fr", cued=cued)
+    assert said == ["Moi non plus."] and answer == {"kept": 4.0}
+    made = wrote["fr"]
+    assert np.allclose(made[:, sr : 2 * sr], 0.1)
+    assert np.allclose(made[:, int(6.2 * sr) : int(6.8 * sr)], 0.3)
+    assert np.allclose(made[:, int(4.2 * sr) : int(4.8 * sr)], 0)  # the dub is shorter
+
+
 def test_a_voice_says_its_first_line_once_and_goes_on_from_it(tmp_path, monkeypatch):
     asked = []
 

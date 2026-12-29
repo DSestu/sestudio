@@ -274,7 +274,7 @@ def is_kept(beside: Path, ask: Ask) -> bool:
 
 #: Raised when lines come out better than those in the cache, which are then made
 #: again.
-MADE = 5
+MADE = 6
 
 
 class Take:
@@ -930,7 +930,8 @@ def _say(
         return  # changed meanwhile: said again
     # Less the models' loading, or it would seem too slow to make what is near.
     took = time.monotonic() - began - answer.get("loading", 0.0)
-    spoken = sum(x["b"] - x["a"] for x in span.lines)
+    # Nor the lines left as they are, which take no time.
+    spoken = sum(x["b"] - x["a"] for x in span.lines) - answer.get("kept", 0.0)
     if tries == 1 and spoken > 3:
         rate = _quick if quick else _rate
         rate[0] += 0.4 * (took / spoken - rate[0])
