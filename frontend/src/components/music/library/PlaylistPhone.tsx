@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { MusicTrack } from '../../../musicLibrary'
 import { useFlows, type Flow } from '../../../musicFlows'
 import { playlistApi, type PlaylistNode } from '../../../musicPlaylists'
@@ -14,7 +14,7 @@ import type { Facts } from './facts'
 import FillFlow, { type FillPreview } from './FillFlow'
 import { Ic } from './icons'
 import { addTo, fixAll, joinKey, unkeepJoin, useKept, indexAfterRemoval, moveItem, autoOrderBy, reblend, removeItems, setBlend, setShape, SHAPE_HINT, togglePin, type PlaylistView } from './playlistEdit'
-import { rowDragIntent, HOLD_MS } from '../interact'
+import { useHoldDrag } from '../../../useHoldDrag'
 import { EnergyLine, JoinChips, JoinLine, JoinSummary } from './PlaylistRows'
 import { loudJoins } from './quietJoins'
 import { JoinFix, SwapFor } from './PlaylistBoard'
@@ -255,76 +255,4 @@ function RowSheet({ node, view, facts, i, pinned, blend, problems, all, onClose 
       <SwapFor node={node} view={view} trackId={t.id} library={all} facts={facts} onDone={onClose} />
     </ResponsiveModal>
   )
-}
-
-/**
- * Hold a row to lift it (a mouse lifts after a few px), drag it over the others, let go to drop it.
- * No HTML5 drag (a touch has none): pointer events, and the page stops scrolling once the row is lifted.
- */
-function useHoldDrag(onDrop: (id: string, at: number) => void) {
-  const box = useRef<HTMLDivElement>(null)
-  const [drag, setDrag] = useState<{ id: string; dy: number; at: number } | null>(null)
-  const endedAt = useRef(-1e9)
-  const cleanup = useRef<() => void>(() => {})
-  useEffect(() => () => cleanup.current(), [])
-
-  const start = (e: React.PointerEvent, id: string) => {
-    if (e.button > 0 || (e.target as Element).closest('button') || drag) return
-    const touch = e.pointerType !== 'mouse'
-    const y0 = e.clientY, x0 = e.clientX, t0 = performance.now(), scroll0 = window.scrollY
-    let lifted = false
-    let y = y0
-    let mids: number[] = []
-    let timer = 0
-    let scroller = 0
-    const stop = (ev: TouchEvent) => ev.preventDefault()
-    const at = () => mids.filter(m => m < y + window.scrollY - scroll0).length
-    const lift = () => {
-      lifted = true
-      navigator.vibrate?.(12)
-      mids = [...(box.current?.querySelectorAll<HTMLElement>('[data-set-item]') ?? [])].map(el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2 })
-      document.addEventListener('touchmove', stop, { passive: false })
-      // The page scrolls while the row is held near an edge.
-      scroller = window.setInterval(() => { if (y < 130) window.scrollBy(0, -10); else if (y > window.innerHeight - 190) window.scrollBy(0, 10); show() }, 16)
-      show()
-    }
-    const show = () => setDrag({ id, dy: y - y0 + window.scrollY - scroll0, at: at() })
-    const move = (ev: PointerEvent) => {
-      if (ev.pointerId !== e.pointerId) return
-      y = ev.clientY
-      if (lifted) return show()
-      const v = rowDragIntent(touch, Math.hypot(ev.clientX - x0, y - y0), performance.now() - t0)
-      if (v === 'lift') lift()
-      else if (v === 'cancel') end(false)
-    }
-    const end = (drop: boolean) => {
-      cleanup.current()
-      cleanup.current = () => {}
-      if (lifted) {
-        endedAt.current = performance.now()
-        const to = at()
-        setDrag(null)
-        if (drop) onDrop(id, to)
-      }
-    }
-    const up = () => end(true)
-    const cancel = () => end(false)
-    const key = (ev: KeyboardEvent) => { if (ev.key === 'Escape') end(false) }
-    cleanup.current = () => {
-      window.clearTimeout(timer)
-      window.clearInterval(scroller)
-      document.removeEventListener('touchmove', stop)
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', cancel)
-      window.removeEventListener('keydown', key)
-    }
-    if (touch) timer = window.setTimeout(lift, HOLD_MS)
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', cancel)
-    window.addEventListener('keydown', key)
-  }
-  const rowProps = (id: string) => ({ onPointerDown: (e: React.PointerEvent) => start(e, id), onContextMenu: (e: React.MouseEvent) => e.preventDefault() })
-  return { box, drag, rowProps, justDragged: () => performance.now() - endedAt.current < 350 }
 }

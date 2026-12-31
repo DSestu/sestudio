@@ -1,37 +1,36 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { AppSettings } from '../api'
-import type { CollectionEntry } from '../collections'
-import {
-  entries as collectionEntries,
-  refKey,
-  useCollections,
-} from '../collections'
+import { useActivityToast } from '../activityToast'
+import { editList, entries as collectionEntries, useCollections, refKey, type CollectionEntry, type Edits, type ListName } from '../collections'
+import ActivityToast from '../components/activity/ActivityToast'
 import EmptyState from '../components/EmptyState'
-import PageHeader from '../components/PageHeader'
-import { matchesAllGenres } from '../genreFilter'
-import GenreChips from '../components/GenreChips'
-import LayoutToggle from '../components/LayoutToggle'
-import SortSelect from '../components/SortSelect'
-import type { MediaCardItem } from '../components/MediaCard'
-import SelectionBar, { type BulkAction } from '../components/library/SelectionBar'
+import { VersionChip } from '../components/home/PosterStrip'
+import FavouritesTab from '../components/library/FavouritesTab'
+import OrderSheet from '../components/library/OrderSheet'
+import { wide } from '../components/library/pictures'
+import SelectionBar from '../components/library/SelectionBar'
 import { sheetIcon } from '../components/library/sheetIcons'
-import TitleRow from '../components/library/TitleRow'
-import WatchingRow from '../components/library/WatchingRow'
-import PosterGrid from '../components/PosterGrid'
+import TitleActions, { type Action, type ActionsOf } from '../components/library/TitleActions'
+import Toolbar from '../components/library/Toolbar'
+import { artFor, entryFor, goingDetail, goingProgress, playableFor } from '../components/library/watchingLabels'
+import WatchingTab from '../components/library/WatchingTab'
+import WatchlistTab from '../components/library/WatchlistTab'
+import PageHeader from '../components/PageHeader'
 import { SWIPE_PAGE, useSwipeTabs } from '../components/useSwipeTabs'
-import { setLibraryLayout, useLibraryLayout } from '../libraryLayout'
-import { currentParams, patchParams, type View } from '../nav'
-import { cardFor, openWatching, savedItems, watchingItems, type OpenTitle } from '../rowItems'
-import { normalizeTitle } from '../normalizeTitle'
-import { setSelectionActive } from '../selectionMode'
-import { useTitlesMeta, type TitleRef } from '../useTitlesMeta'
-import type { SortKey } from '../sortItems'
-import { SORTS_FOR, defaultSortFor, sortItems } from '../sortItems'
-import { dismissMany, setWatched, useWatchState, watching, type WatchingItem } from '../watchState'
-import { LISTEN_SOURCE, audioFolders, withNextHeard } from '../listen'
 import { useDownloadedLibrary } from '../downloadedLibrary'
-
-const NO_GENRES: Set<string> = new Set()
+import { plainGenres } from '../genreFilter'
+import { isFiltered, NO_FILTERS, passes, toggled, type Filters } from '../libraryFilters'
+import { setLibraryLayout, useLibraryLayout } from '../libraryLayout'
+import { goingShows, inOrder, onEach, ranked, savedShows, watchlistRows, type Going, type Kind, type RowId, type Saved } from '../libraryShows'
+import { LISTEN_SOURCE, audioFolders, withNextHeard } from '../listen'
+import { currentParams, patchParams, type Navigate } from '../nav'
+import { cardFor, entryWithoutTimestamp, openWatching, type OpenTitle } from '../rowItems'
+import { setSelectionActive } from '../selectionMode'
+import { sortItems } from '../sortItems'
+import { useMedia } from '../useMedia'
+import { isReturning, useKeptTop, usePlace } from '../usePlace'
+import { NO_METAS, useTitlesMeta, type TitleRef } from '../useTitlesMeta'
+import { dismissMany, setWatched, undoable, useWatchState, watching } from '../watchState'
 
 const TABS = [
   { id: 'watching', label: 'Watching' },
@@ -40,17 +39,11 @@ const TABS = [
 ] as const
 type LibraryTab = (typeof TABS)[number]['id']
 
-/** What the count in the phone card's status line counts, per tab. */
+/** What the count in the status line counts, per tab. */
 const STATUS: Record<LibraryTab, string> = {
   watching: 'in progress',
   watchlist: 'saved',
   favourites: 'favourites',
-}
-
-interface Props {
-  settings: AppSettings
-  onOpen: OpenTitle
-  onNavigate: (v: View) => void
 }
 
 const EMPTY_COPY: Record<LibraryTab, { title: string; message: string }> = {
@@ -68,394 +61,304 @@ const EMPTY_COPY: Record<LibraryTab, { title: string; message: string }> = {
   },
 }
 
-/** Everything the user has saved or started, as tabs with a layout choice. */
+/** Fewer favourites than this are found faster by looking. */
+const MANY_FAVOURITES = 100
+
+/** How each tab was left, for coming back from a title. In memory only: a search can name a private one. */
+interface Left { filters: Record<LibraryTab, Filters>; favourite: string | null }
+const fresh = (): Left => ({ filters: { watching: NO_FILTERS, watchlist: NO_FILTERS, favourites: NO_FILTERS }, favourite: null })
+let left = fresh()
+
+interface Props {
+  settings: AppSettings
+  onOpen: OpenTitle
+  onNavigate: Navigate
+}
+
+/** What puts a change back. */
+type Undo = () => Promise<unknown>
+
+/** What is under way, what is to choose from, and what is loved: a page each (docs/SPEC-library.md). */
 export default function LibraryView({ settings, onOpen, onNavigate }: Props) {
-  // Kept in the URL, so coming back from a title (browser back) reopens the tab
-  // it was opened from.
+  // In the URL, so a link and the browser's Back open the tab they were on.
   const [tab, setTab] = useState<LibraryTab>(
     () => TABS.find(t => t.id === currentParams().get('tab'))?.id ?? 'watching',
   )
+  const [now, setNow] = useState<Left>(() => (isReturning() ? left : fresh()))
+  const keep = (next: Partial<Left>) => setNow(was => (left = { ...was, ...next }))
+  const { place, open: goTo, close: goBack } = usePlace()
   const [selecting, setSelecting] = useState(false)
-  const [picked, setPicked] = useState<Set<string>>(new Set())
-  // Per tab: the genres on offer differ between them, so a selection carried
-  // across would silently hide everything on the tab you just opened.
-  const [pickedGenres, setPickedGenres] = useState<Set<string>>(new Set())
-  // Not per tab, unlike the genres: a title name means the same thing on every
-  // tab, and carrying the text across is how you check which list something is
-  // already on. The input stays on screen, so it is never a hidden filter.
-  const [query, setQuery] = useState('')
-  // Per tab as well: "recently added" means nothing on Watching, whose own
-  // default is how recently you watched.
-  const [sorts, setSorts] = useState<Record<LibraryTab, SortKey>>(() => ({
-    watching: defaultSortFor('watching'),
-    watchlist: defaultSortFor('saved'),
-    favourites: defaultSortFor('saved'),
-  }))
-  const [error, setError] = useState<string | null>(null)
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
+  const [actions, setActions] = useState<ActionsOf | null>(null)
+  const [arranging, setArranging] = useState<'next' | 'order' | null>(null)
+  const toast = useActivityToast()
+
   const collections = useCollections()
   const watch = useWatchState()
-  const layouts = useLibraryLayout()
+  const files = useDownloadedLibrary()
+  const big = useMedia('(min-width: 640px)')
+  const surface = big ? 'watchingWide' : 'watchingPhone'
+  const layout = useLibraryLayout()[surface]
 
-  // AppShell yields the mobile tab bar's slot while this is up.
+  // AppShell yields the dock's place while this is up.
   useEffect(() => {
     setSelectionActive(selecting)
     return () => setSelectionActive(false)
   }, [selecting])
 
-  function exitSelection() {
-    setSelecting(false)
-    setPicked(new Set())
-    setError(null)
-  }
+  const going = useMemo(() => goingShows(withNextHeard(watching(watch), audioFolders(files, watch), watch)), [files, watch])
+  const watchlist = useMemo(() => savedShows(collectionEntries('watchlist', collections), watch), [collections, watch])
+  const favourites = useMemo(() => inOrder(savedShows(collectionEntries('favourites', collections), watch)), [collections, watch])
+  const saved: Record<ListName, Saved[]> = { watchlist, favourites }
+  const counts: Record<LibraryTab, number> = { watching: going.length, watchlist: watchlist.length, favourites: favourites.length }
 
-  function changeTab(next: LibraryTab) {
-    setTab(next)
-    patchParams({ tab: next === 'watching' ? undefined : next })
-    setPickedGenres(new Set())
-    // Selection is per tab, so switching tabs discards it.
-    if (selecting) exitSelection()
-  }
-
-  function toggleGenre(genre: string) {
-    setPickedGenres(prev => {
-      const next = new Set(prev)
-      if (next.has(genre)) next.delete(genre)
-      else next.add(genre)
-      return next
-    })
-  }
-
-  function togglePicked(key: string) {
-    setPicked(prev => {
-      const next = new Set(prev)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
-  }
-
-  const files = useDownloadedLibrary()
-  const inProgress = withNextHeard(watching(watch), audioFolders(files, watch), watch)
-  const saved: Record<'watchlist' | 'favourites', CollectionEntry[]> = {
-    watchlist: collectionEntries('watchlist', collections),
-    favourites: collectionEntries('favourites', collections),
-  }
-
-  const counts: Record<LibraryTab, number> = {
-    watching: inProgress.length,
-    watchlist: saved.watchlist.length,
-    favourites: saved.favourites.length,
-  }
-
-  const layout = layouts[tab]
-  const openTitle = (entry: CollectionEntry) =>
-    onOpen(cardFor(entry.series, entry.season, entry.poster_url, entry.page_url, entry.source), 0, entry.lang || settings.lang)
-
-  // A saved title carries no year or kind flag of its own, so season 0 stands for
-  // "film" here exactly as it does where titles are saved.
+  // A video is not in TMDB: a film of the same name would lend it its picture.
   const titlesOf = (id: LibraryTab): TitleRef[] => id === 'watching'
-    ? inProgress.filter(i => i.source !== LISTEN_SOURCE).map(i => ({ key: `w-${i.series}-${i.season}`, name: i.series, isFilm: i.season === 0 }))
-    : saved[id].map(e => ({ key: refKey(e), name: e.series, isFilm: e.season === 0 }))
-
+    ? going.filter(s => s.kind !== 'videos').map(s => ({ key: s.key, name: s.series, isFilm: s.season === 0 }))
+    : saved[id].map(s => ({ key: s.key, name: s.name, isFilm: s.film }))
   const titles = titlesOf(tab)
   const metasHere = useTitlesMeta(titles, settings.tmdb_configured)
-  // The other tabs next: a page dragged into view already has its genres, so
-  // nothing is pushed down once it has landed.
+  // The other tabs next: a page dragged into view already has its pictures.
   const metasNext = useTitlesMeta(
     TABS.filter(t => t.id !== tab).flatMap(t => titlesOf(t.id)),
-    settings.tmdb_configured && (metasHere.size > 0 || !titles.length),
+    settings.tmdb_configured && (metasHere !== NO_METAS || !titles.length),
   )
-  const metas = new Map([...metasNext, ...metasHere])
+  const metas = useMemo(() => new Map([...metasNext, ...metasHere]), [metasNext, metasHere])
+  const waiting = settings.tmdb_configured && (tab === 'watchlist' ? metasHere : metasNext) === NO_METAS && watchlist.length > 0
 
-  // Accent-insensitive on purpose: the catalogue is French, so typing "tenebres"
-  // has to find "Ténèbres" — nobody reaches for the diacritics mid-search.
-  const needle = normalizeTitle(query)
-  const matchesQuery = (name: string) =>
-    !needle || normalizeTitle(name).includes(needle)
+  useKeptTop(`library|${place.see ?? ''}`, !(tab === 'watchlist' && waiting))
 
-  const sort = sorts[tab]
-  /** Rating and genres onto a poster card, exactly as search result cards show them. */
-  const withMeta = (item: MediaCardItem, meta = metas.get(item.key)): MediaCardItem =>
-    meta ? { ...item, rating: meta.rating, genres: meta.genres } : item
+  const genresOf = (key: string) => plainGenres(metas.get(key)?.genres)
 
-  /** What a tab shows, filtered and sorted: the open one, or the one it is dragged towards. */
+  /** What a tab shows, narrowed and in order: the open one, or the one it is dragged towards. */
   const lookAt = (id: LibraryTab) => {
-    // The genres picked are this tab's: the one it is dragged towards opens without them.
-    const matchesGenres = (key: string) =>
-      id !== tab || matchesAllGenres(metas.get(key)?.genres, pickedGenres)
-
-    // Sorted after filtering, so the order describes what is actually shown.
-    const visibleWatching = sortItems(
-      (id === 'watching' ? inProgress : [])
-        .filter(i => matchesGenres(`w-${i.series}-${i.season}`) && matchesQuery(i.series))
-        .map(i => {
-          const meta = metas.get(`w-${i.series}-${i.season}`)
-          return { ...i, title: i.series, rating: meta?.rating, year: meta?.year }
-        }),
-      sorts[id],
+    const f = now.filters[id]
+    const ofAnyKind = going.filter(s => id === 'watching' && passes(f, { name: s.series, langs: [s.lang], genres: genresOf(s.key) }))
+    const kinds: Record<Kind, number> = { series: 0, films: 0, videos: 0 }
+    ofAnyKind.forEach(s => { kinds[s.kind] += 1 })
+    const goingHere = sortItems(
+      ofAnyKind.filter(s => f.kind === 'all' || s.kind === f.kind).map(s => ({
+        ...s, title: s.series, rating: metas.get(s.key)?.rating,
+        left: goingProgress(s) ? s.resume.duration - s.resume.position : undefined,
+      })),
+      f.sort,
     )
-    const visibleSaved = sortItems(
-      (id === 'watching' ? [] : saved[id])
-        .filter(e => matchesGenres(refKey(e)) && matchesQuery(e.series))
-        .map(e => {
-          const meta = metas.get(refKey(e))
-          return { ...e, title: e.series, rating: meta?.rating, year: meta?.year }
-        }),
-      sorts[id],
-    )
-    const visibleCount = id === 'watching' ? visibleWatching.length : visibleSaved.length
-    // savedItems keys its cards `${list}-${series}-${season}`, not by refKey.
-    const visibleGridKeys = new Set(visibleSaved.map(e => `${id}-${e.series}-${e.season}`))
-    // The grid's own keys mapped back to the metas, which are keyed by refKey.
-    const savedGridMeta = new Map(
-      visibleSaved.map(e => [`${id}-${e.series}-${e.season}`, metas.get(refKey(e))]),
-    )
-
-    /** Every selectable key on the active tab — filtered, so select-all cannot
-     *  reach a title the genre filter is hiding. */
-    const keys = id === 'watching'
-      ? visibleWatching.map(i => `w-${i.series}-${i.season}`)
-      : visibleSaved.map(refKey)
-    return { visibleWatching, visibleSaved, visibleCount, visibleGridKeys, savedGridMeta, keys }
+    const savedHere = id === 'watching' ? [] : saved[id].filter(s => passes(f, { name: s.name, langs: s.entries.map(e => e.lang), genres: genresOf(s.key) }))
+    // A row opened whole is all there is on screen.
+    const row = id === 'watchlist' && place.see ? watchlistRows(savedHere, metas)[place.see as RowId] : undefined
+    const keys = (id === 'watching' ? goingHere : row?.length ? row : savedHere).map(s => s.key)
+    return { f, kinds, goingHere, savedHere, keys }
   }
-  const keysOnTab = lookAt(tab).keys
+  const { keys: here } = lookAt(tab)
+  const ticked = new Set(here.filter(k => picked.has(k)))
 
-  const allPicked = keysOnTab.length > 0 && picked.size === keysOnTab.length
-  const somePicked = picked.size > 0 && !allPicked
-
-  function toggleAll() {
-    setPicked(allPicked ? new Set() : new Set(keysOnTab))
+  const setFilters = (id: LibraryTab, next: Partial<Filters>) => keep({ filters: { ...now.filters, [id]: { ...now.filters[id], ...next } } })
+  function stopSelecting() {
+    setSelecting(false)
+    setPicked(new Set())
+  }
+  function selectFrom(key?: string) {
+    setSelecting(true)
+    setPicked(new Set(key ? [key] : []))
+  }
+  function changeTab(next: LibraryTab) {
+    setTab(next)
+    patchParams({ tab: next === 'watching' ? undefined : next }, true)
+    stopSelecting()
   }
 
-  /** Run a bulk mutation, surfacing failure since the store rolls itself back. */
-  async function runBulk(mutate: () => Promise<void>) {
-    setError(null)
+  /** Makes a change and offers to undo it, or says it was not kept and offers to try again. */
+  async function change(text: string, run: () => Promise<Undo>) {
     try {
-      await mutate()
-      exitSelection()
+      const undo = await run()
+      toast.show({ text, run: () => void undo().catch(() => toast.show({ text: 'Not undone: the server did not answer', failed: true, run: () => void undo().catch(() => {}) })) })
     } catch {
-      setError('That change could not be saved. Nothing was applied.')
+      toast.show({ text: 'Not saved: the server did not answer', failed: true, run: () => void change(text, run) })
+    }
+  }
+  const edit = (list: ListName, edits: Edits) => async (): Promise<Undo> => {
+    const back = await editList(list, edits)
+    return () => editList(list, back)
+  }
+  const howMany = (names: string[]) => (names.length === 1 ? names[0] : `${names.length} titles`)
+
+  const removeGoing = (shows: Going[]) =>
+    change(`Removed ${howMany(shows.map(s => s.series))}`, () => undoable(() => dismissMany(shows.flatMap(s => s.seasons))))
+  const removeSaved = (list: ListName, shows: Saved[]) =>
+    change(`Removed ${howMany(shows.map(s => s.name))}`, edit(list, onEach(shows, null)))
+  const watchedGoing = (shows: Going[]) =>
+    change(`Marked ${howMany(shows.map(s => s.series))} as watched`, () => undoable(() => shows.forEach(s => setWatched(playableFor(s), true))))
+  /** The whole show: it leaves Watching too. A film is one record, so that one is marked. */
+  const watchedSaved = (shows: Saved[]) => change(`Marked ${howMany(shows.map(s => s.name))} as watched`, async () => {
+    const under = going.filter(g => shows.some(s => s.key === g.key))
+    const undoWatch = await undoable(() => {
+      under.filter(g => g.kind === 'films').forEach(g => setWatched(playableFor(g), true))
+      return dismissMany(under.filter(g => g.kind !== 'films').flatMap(g => g.seasons))
+    })
+    const back = await editList('watchlist', onEach(shows, { seenAt: Date.now(), next: undefined }))
+    return async () => {
+      await editList('watchlist', back)
+      await undoWatch()
+    }
+  })
+
+  const openGoing = openWatching(onOpen)
+  /** Goes on where it was left, else opens the season played last, else the first one saved. */
+  const openSaved = (s: Saved) => {
+    const under = s.state === 'started' && going.find(g => g.key === s.key)
+    if (under) return openGoing(under)
+    const entry = s.entries.find(e => e.season === s.lastSeason) ?? [...s.entries].sort((a, b) => a.season - b.season)[0]
+    onOpen(cardFor(entry.series, entry.season, entry.poster_url, entry.page_url, entry.source), 0, entry.lang || settings.lang)
+  }
+
+  /** Puts a show in a list, or takes it out of it. */
+  const saving = (key: string, name: string, list: ListName, entry: () => CollectionEntry): Action => {
+    const label = list === 'watchlist' ? 'Watchlist' : 'Favourites'
+    const known = saved[list].find(s => s.key === key)
+    return {
+      label: known ? `Remove from ${label}` : `Add to ${label}`,
+      icon: list === 'watchlist' ? sheetIcon.watchlist : sheetIcon.favourite,
+      onSelect: () => {
+        const e = entry()
+        void change(`${known ? 'Removed' : 'Added'} ${name} ${known ? 'from' : 'to'} ${label}`, edit(list, known ? onEach([known], null) : { [refKey(e)]: e }))
+      },
     }
   }
 
-  /** Watching keys are prefixed for the grid; map back to the series they name. */
-  const pickedWatching = (): WatchingItem[] =>
-    inProgress.filter(i => picked.has(`w-${i.series}-${i.season}`))
+  const actionsOfGoing = (s: Going, at: HTMLElement): ActionsOf => ({
+    name: s.series, at,
+    picture: wide(metas.get(s.key), 'w300') || artFor(s),
+    facts: <><VersionChip lang={s.lang} />{goingDetail(s)}</>,
+    actions: [
+      { label: goingProgress(s) ? 'Resume' : 'Play', icon: sheetIcon.play, onSelect: () => openGoing(s) },
+      { label: 'Mark as watched', icon: sheetIcon.watched, onSelect: () => void watchedGoing([s]) },
+      // A folder of audio has no page to save.
+      ...(s.source === LISTEN_SOURCE ? [] : (['watchlist', 'favourites'] as const).map(list => saving(s.key, s.series, list, () => ({ ...entryFor(s), addedAt: Date.now() })))),
+      { label: 'Select several', icon: sheetIcon.select, onSelect: () => selectFrom(s.key) },
+      { label: 'Remove from Watching', icon: sheetIcon.bin, onSelect: () => void removeGoing([s]) },
+    ],
+  })
+  const actionsOfSaved = (list: ListName, s: Saved, at: HTMLElement): ActionsOf => {
+    const meta = metas.get(s.key)
+    const other = list === 'watchlist' ? 'favourites' : 'watchlist'
+    const queued = watchlist.filter(o => o.next !== undefined).sort((a, b) => a.next! - b.next!)
+    const inNext = s.next !== undefined
+    return {
+      name: s.name, at,
+      picture: wide(meta, 'w300') || s.poster_url,
+      facts: <>{meta?.rating ? <span>★ {meta.rating.toFixed(1)}</span> : null}{meta?.year ? <span>{meta.year}</span> : null}<span>{s.film ? 'Film' : 'Series'}</span><VersionChip lang={s.lang} /></>,
+      actions: [
+        { label: s.state === 'started' ? 'Resume' : s.state === 'finished' ? 'Watch again' : 'Watch', icon: sheetIcon.play, onSelect: () => openSaved(s) },
+        ...(list === 'watchlist' ? [{
+          label: inNext ? 'Take out of Next' : 'Add to Next',
+          icon: inNext ? sheetIcon.remove : sheetIcon.add,
+          onSelect: () => void change(`${inNext ? 'Took' : 'Added'} ${s.name} ${inNext ? 'out of' : 'to'} Next`, edit('watchlist', ranked(inNext ? queued.filter(o => o !== s) : [...queued, s], watchlist, 'next'))),
+        }] : []),
+        saving(s.key, s.name, other, () => ({ ...entryWithoutTimestamp(s.entries[0]), addedAt: Date.now() })),
+        ...(list === 'watchlist' && s.state !== 'finished' ? [{ label: 'Mark as watched', icon: sheetIcon.watched, onSelect: () => void watchedSaved([s]) }] : []),
+        ...(list === 'watchlist' && s.marked ? [{ label: 'Mark as not watched', icon: sheetIcon.watched, onSelect: () => void change(`Marked ${s.name} as not watched`, edit('watchlist', onEach([s], { seenAt: undefined }))) }] : []),
+        { label: 'Select several', icon: sheetIcon.select, onSelect: () => selectFrom(s.key) },
+        { label: `Remove from ${list === 'watchlist' ? 'Watchlist' : 'Favourites'}`, icon: sheetIcon.bin, onSelect: () => void removeSaved(list, [s]) },
+      ],
+    }
+  }
 
-  const bulkActions: BulkAction[] = [
-    {
-      id: 'watched',
-      label: 'Mark watched',
-      icon: sheetIcon.watched,
-      onSelect: () =>
-        runBulk(async () => {
-          for (const item of pickedWatching()) {
-            setWatched(
-              {
-                number: item.resume.number,
-                title: item.resume.title,
-                embed_urls: {},
-                series_name: item.series,
-                season: item.season,
-                poster_url: item.poster_url,
-                page_url: item.page_url,
-                lang: item.lang,
-                source: item.source,
-              },
-              true,
-            )
-          }
-        }),
-    },
-    {
-      id: 'remove',
-      label: 'Remove',
-      icon: sheetIcon.remove,
-      destructive: true,
-      // Same watermark as the single-item action, so both mean the same thing.
-      onSelect: () => runBulk(() => dismissMany(pickedWatching())),
-    },
-  ]
+  const picking = { selecting, picked: ticked, onPick: (key: string) => setPicked(was => toggled(was, key)) }
+  const removePicked = () => {
+    void (tab === 'watching' ? removeGoing(going.filter(s => ticked.has(s.key))) : removeSaved(tab, saved[tab].filter(s => ticked.has(s.key))))
+    stopSelecting()
+  }
+  const watchPicked = () => {
+    void (tab === 'watching' ? watchedGoing(going.filter(s => ticked.has(s.key))) : watchedSaved(watchlist.filter(s => ticked.has(s.key))))
+    stopSelecting()
+  }
 
   const page = (id: LibraryTab) => {
-    const { visibleWatching, visibleSaved, visibleCount, visibleGridKeys, savedGridMeta } = lookAt(id)
+    const label = TABS.find(t => t.id === id)!.label
+    const { f, kinds, goingHere, savedHere, keys } = lookAt(id)
+    let body
+    if (counts[id] === 0) {
+      body = <EmptyState title={EMPTY_COPY[id].title} message={EMPTY_COPY[id].message} action={{ label: 'Search', onClick: () => onNavigate('search') }} />
+    } else if (!keys.length) {
+      body = (
+        <EmptyState
+          title={f.find.trim() ? `Nothing here matches “${f.find.trim()}”` : 'No title matches those filters'}
+          message="It may be on another tab, or not saved yet."
+          action={{ label: 'Clear filters', onClick: () => setFilters(id, { ...NO_FILTERS, sort: f.sort }) }}
+        />
+      )
+    } else if (id === 'watching') {
+      body = (
+        <WatchingTab {...picking} shows={goingHere} metas={metas} filters={f} onOlder={older => setFilters(id, { older })} layout={layout}
+          onOpen={openGoing} onActions={(s, at) => setActions(actionsOfGoing(s, at))} />
+      )
+    } else if (id === 'watchlist') {
+      body = (
+        <WatchlistTab {...picking} shows={savedHere} metas={metas} files={files} waiting={waiting}
+          see={place.see} onSee={see => { goTo({ see }); window.scrollTo({ top: 0 }) }} onBack={goBack} onEdit={() => setArranging('next')}
+          onOpen={openSaved} onActions={(s, at) => setActions(actionsOfSaved(id, s, at))} />
+      )
+    } else {
+      body = (
+        <FavouritesTab {...picking} shows={savedHere} metas={metas} open={now.favourite} onShow={favourite => keep({ favourite })}
+          onArrange={() => setArranging('order')} onWatch={openSaved} onRemove={s => void removeSaved(id, [s])}
+          onSearch={q => onNavigate('search', { q })} onActions={(s, at) => setActions(actionsOfSaved(id, s, at))} />
+      )
+    }
     return (
-      <div
-        role="tabpanel"
-        id={`library-panel-${id}`}
-        aria-label={TABS.find(t => t.id === id)?.label}
-        tabIndex={0}
-        className="flex flex-col gap-5"
-      >
-        {/* Above the genre chips, since it is the coarser filter of the two and
-            the one you reach for first when you know the name. */}
-        {counts[id] > 0 && (
-          <div className="relative w-full sm:max-w-xs">
-            <input
-              type="search"
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-              placeholder="Filter by title…"
-              aria-label="Filter library by title"
-              className="input input-sm input-bordered w-full pl-9"
-            />
-            <svg
-              className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-base-content/40 pointer-events-none"
-              fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
-            </svg>
-          </div>
-        )}
-
-        {/* Below the tabs, above the list: the filter belongs to the tab it acts
-            on, and it only appears once TMDB has told us what is in there. */}
-        {counts[id] > 0 && (
-          <GenreChips
-            available={[...new Set(titlesOf(id).flatMap(t => metas.get(t.key)?.genres ?? []))].sort()}
-            selected={id === tab ? pickedGenres : NO_GENRES}
-            onToggle={toggleGenre}
-            onClear={() => setPickedGenres(new Set())}
+      <div role="tabpanel" id={`library-panel-${id}`} aria-label={label} tabIndex={0} className="flex flex-col gap-5 outline-none">
+        {counts[id] > 0 && (id !== 'favourites' || counts[id] >= MANY_FAVOURITES || isFiltered(f)) && (
+          <Toolbar
+            where={label} filters={f} onFilters={next => setFilters(id, next)} shown={keys.length}
+            genres={titlesOf(id).map(t => genresOf(t.key))}
+            selecting={selecting} onSelect={() => selectFrom()}
+            {...(id === 'watching' && { kinds, layout, onLayout: next => setLibraryLayout(surface, next) })}
           />
         )}
-
-        {/* Select-all lives in the content, not the action bar: as a text link
-            down beside the counter it was too easy to miss. Same indeterminate
-            checkbox idiom as the playlist's "select all for download". */}
-        {selecting && id === 'watching' && counts[id] > 0 && (
-          <label className="flex items-center gap-2.5 -mb-2 px-3 py-2.5 rounded-box bg-base-200/60 ring-1 ring-base-300 cursor-pointer text-sm font-medium">
-            <input
-              type="checkbox"
-              checked={allPicked}
-              ref={el => { if (el) el.indeterminate = somePicked }}
-              onChange={toggleAll}
-              className="checkbox checkbox-primary checkbox-sm"
-            />
-            {allPicked ? 'Select none' : 'Select all'}
-            <span className="text-base-content/50 font-normal">({keysOnTab.length})</span>
-          </label>
-        )}
-
-        {counts[id] === 0 ? (
-          <EmptyState
-            title={EMPTY_COPY[id].title}
-            message={EMPTY_COPY[id].message}
-            action={{ label: 'Search', onClick: () => onNavigate('search') }}
-          />
-        ) : visibleCount === 0 ? (
-          // Filtered to nothing, which is a different situation from an empty
-          // tab and needs a way back rather than a prompt to go and search. The
-          // text filter is named first when it is set, since it is the one the
-          // user just typed and the likelier cause.
-          needle ? (
-            <EmptyState
-              title={`Nothing here matches “${query.trim()}”`}
-              message="It may be on another tab, or not saved yet."
-              action={{ label: 'Clear filter', onClick: () => setQuery('') }}
-            />
-          ) : (
-            <EmptyState
-              title="No titles match those genres"
-              message="A title has to carry every genre you pick. Try dropping one."
-              action={{ label: 'Clear genres', onClick: () => setPickedGenres(new Set()) }}
-            />
-          )
-        ) : id === 'watching' ? (
-          layouts[id] === 'detail' ? (
-            <div className="flex flex-col gap-2">
-              {visibleWatching.map(item => {
-                const key = `w-${item.series}-${item.season}`
-                return (
-                  <WatchingRow
-                    key={key}
-                    item={item}
-                    onOpen={openWatching(onOpen)}
-                    meta={metas.get(key)}
-                    selection={
-                      selecting
-                        ? { selected: picked.has(key), onToggle: () => togglePicked(key) }
-                        : undefined
-                    }
-                  />
-                )
-              })}
-            </div>
-          ) : (
-            <PosterGrid
-              items={watchingItems(visibleWatching, onOpen).map(i => withMeta(i))}
-              selection={selecting ? { keys: picked, onToggle: togglePicked } : undefined}
-            />
-          )
-        ) : layouts[id] === 'detail' ? (
-          <div className="flex flex-col gap-2">
-            {visibleSaved.map(entry => {
-              const key = refKey(entry)
-              return (
-                <TitleRow
-                  key={key}
-                  entry={entry}
-                  onOpen={openTitle}
-                  meta={metas.get(key)}
-                />
-              )
-            })}
-          </div>
-        ) : (
-          <PosterGrid
-            // savedItems reads the store itself and keys cards its own way, so
-            // the filter is applied to what it produced rather than to its input.
-            items={savedItems(id, collections, onOpen, settings.lang)
-              .filter(i => visibleGridKeys.has(i.key))
-              .map(i => withMeta(i, savedGridMeta.get(i.key)))}
-          />
-        )}
+        {body}
       </div>
     )
   }
   const { pager, pick, pill } = useSwipeTabs({ tabs: TABS, tab, onTab: changeTab, page, keep: false, className: SWIPE_PAGE })
 
+  const arranged = arranging === 'next' ? watchlistRows(watchlist, metas).next : favourites
   return (
     <div className="flex flex-col gap-5">
-      {/* The page name, its tabs and its actions live in the top card. */}
+      {/* The page name and its tabs live in the top card. */}
       <PageHeader
         title="Library"
         status={<><em className="not-italic text-primary font-semibold">{counts[tab]}</em> {STATUS[tab]}</>}
-        tabs={TABS.map(t => ({ ...t, count: counts[t.id] }))}
+        tabs={TABS.map(t => ({ ...t }))}
         tab={tab}
         onTab={pick}
         pillRef={pill}
-        menu={
-          <>
-            {counts[tab] > 0 && (
-              <SortSelect
-                options={tab === 'watching' ? SORTS_FOR.watching : SORTS_FOR.saved}
-                value={sort}
-                onChange={key => setSorts(prev => ({ ...prev, [tab]: key }))}
-              />
-            )}
-            <LayoutToggle layout={layout} onChange={next => setLibraryLayout(tab, next)} />
-            {tab === 'watching' && (
-              <button
-                onClick={() => setSelecting(true)}
-                disabled={counts[tab] === 0 || selecting}
-                className="btn btn-sm btn-ghost justify-start"
-              >
-                Select titles…
-              </button>
-            )}
-          </>
-        }
       />
       {pager}
 
-      {selecting && (
-        <SelectionBar
-          count={picked.size}
-          onCancel={exitSelection}
-          actions={bulkActions}
-          error={error}
+      <TitleActions target={actions} onClose={() => setActions(null)} />
+      {arranging && (
+        <OrderSheet
+          title={arranging === 'next' ? 'Next, in your order' : 'Arrange your favourites'}
+          shows={arranged}
+          takeOut={arranging === 'next' ? 'Take out of Next' : undefined}
+          onClose={order => {
+            setArranging(null)
+            const [list, all] = arranging === 'next' ? ['watchlist', watchlist] as const : ['favourites', favourites] as const
+            if (order) void change('Order saved', edit(list, ranked(order, all, arranging)))
+          }}
         />
       )}
+      {selecting && (
+        <SelectionBar
+          count={ticked.size}
+          all={here.length}
+          onAll={() => setPicked(new Set(ticked.size === here.length ? [] : here))}
+          onWatched={tab === 'favourites' ? undefined : watchPicked}
+          onRemove={removePicked}
+          onCancel={stopSelecting}
+        />
+      )}
+      <ActivityToast note={toast.note} onAct={toast.act} />
     </div>
   )
 }

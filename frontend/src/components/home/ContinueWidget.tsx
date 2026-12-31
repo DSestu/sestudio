@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react'
 import { fileFor, useDownloadedLibrary } from '../../downloadedLibrary'
 import { minutesLeft } from '../../rowItems'
 import type { WatchingItem } from '../../watchState'
-import { episodeLabel, watchingContext } from '../library/watchingLabels'
+import { artFor, episodeLabel, watchingContext } from '../library/watchingLabels'
 import { LISTEN_SOURCE, fileOf } from '../../listen'
 import { parseFolderUrl } from '../../api'
 import { useStorages } from '../../storageChoice'
@@ -38,14 +38,6 @@ function Sentence({ item }: { item: WatchingItem }) {
   const audio = audioOf(item)
   const hidden = useStorages().some(s => s.id === audio?.storage && s.private)
   return useSentence(audio && { ...audio, private: hidden }, item.resume.position) || (audio ? item.resume.title : watchingContext(item))
-}
-
-/** The item's picture. Some saved videos have no thumbnail; a YouTube one can
- *  always be rebuilt from its watch URL. */
-function artFor(item: WatchingItem): string {
-  if (item.poster_url) return item.poster_url
-  const id = item.source === 'youtube' && item.page_url.match(/[?&]v=([\w-]{6,})|youtu\.be\/([\w-]{6,})/)
-  return id ? `https://i.ytimg.com/vi/${id[1] ?? id[2]}/hqdefault.jpg` : ''
 }
 
 /** "12 min left" for a started episode, "Up next" for one not begun. */

@@ -102,6 +102,16 @@ def test_enrich_normalises_the_payload(client, httpx_mock: HTTPXMock):
     assert data["recommendations"][0]["title"] == "1899"
     assert data["recommendations"][0]["kind"] == "tv"
     assert data["trailer_key"] == "abc123"  # the trailer, not the teaser
+    assert data["anime"] is False
+
+
+@pytest.mark.parametrize(
+    ("language", "genre", "anime"),
+    [("ja", 16, True), ("cn", 16, True), ("en", 16, False), ("ja", 18, False)],
+)
+def test_anime_is_animation_in_an_asian_language(language, genre, anime):
+    detail = {"original_language": language, "genres": [{"id": genre, "name": "x"}]}
+    assert tmdb._normalise(detail, "tv")["anime"] is anime
 
 
 def test_second_lookup_is_served_from_cache(client, httpx_mock: HTTPXMock):

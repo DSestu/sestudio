@@ -18,6 +18,8 @@ export interface Sortable {
   addedAt?: number
   /** When the user last watched it (library). */
   updatedAt?: number
+  /** Seconds left to watch (library); unknown for an episode not started. */
+  left?: number
 }
 
 export type SortKey =
@@ -30,6 +32,7 @@ export type SortKey =
   | 'rating.desc'
   | 'added.desc'
   | 'watched.desc'
+  | 'left.asc'
 
 export interface SortOption {
   value: SortKey
@@ -45,7 +48,8 @@ const OPTIONS: Record<SortKey, string> = {
   'year.asc': 'Oldest',
   'rating.desc': 'Top rated',
   'added.desc': 'Recently added',
-  'watched.desc': 'Recently watched',
+  'watched.desc': 'Last watched',
+  'left.asc': 'Least left',
 }
 
 function options(...keys: SortKey[]): SortOption[] {
@@ -60,7 +64,7 @@ export const SORTS_FOR = {
   /** Saved lists have no inherent order; most recently saved is the useful one. */
   saved: options('added.desc', 'title.asc', 'title.desc', 'year.desc', 'year.asc', 'rating.desc'),
   /** Continue-watching is already ordered by recency; keep that as default. */
-  watching: options('watched.desc', 'title.asc', 'title.desc', 'rating.desc'),
+  watching: options('watched.desc', 'left.asc', 'title.asc', 'rating.desc'),
   /** A filmography is read newest-first; TMDB's own billing/relevance order is
    *  still offered, just no longer the default. */
   credits: options('year.desc', 'natural', 'year.asc', 'title.asc', 'title.desc', 'rating.desc'),
@@ -101,6 +105,7 @@ export function sortItems<T extends Sortable>(items: T[], key: SortKey): T[] {
       case 'year.asc': return byNumberDesc(b.year, a.year) || byTitle(a, b)
       case 'rating.desc': return byNumberDesc(a.rating, b.rating) || byTitle(a, b)
       case 'added.desc': return byNumberDesc(a.addedAt, b.addedAt) || byTitle(a, b)
+      case 'left.asc': return (a.left ?? Infinity) === (b.left ?? Infinity) ? byTitle(a, b) : (a.left ?? Infinity) - (b.left ?? Infinity)
       case 'watched.desc': return byNumberDesc(a.updatedAt, b.updatedAt) || byTitle(a, b)
       default: return 0
     }

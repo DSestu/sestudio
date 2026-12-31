@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { deleteCollectionEntry, putCollectionEntry } from './api'
+import { batchLibrary, deleteCollectionEntry, putCollectionEntry } from './api'
 
 // Saved lists: "watchlist" (want to watch) and "favourites" (loved). Both hold
 // whole titles only — an individual episode carries no "I want to watch this"
@@ -27,6 +27,12 @@ export interface CollectionEntry extends CollectionRef {
   /** Id of the content site page_url belongs to; absent means 'fstream'. */
   source?: string
   addedAt: number
+  /** Its rank in the Watchlist's Next row (docs/SPEC-library.md §4). */
+  next?: number
+  /** Its rank among the Favourites. */
+  order?: number
+  /** When it was marked as watched on its card. */
+  seenAt?: number
 }
 
 type Store = Record<ListName, Record<string, CollectionEntry>>
@@ -66,11 +72,11 @@ export function foldToTitles(raw: Record<string, LegacyEntry>): FoldResult {
     const isTitleLevel = key === titleKey
     if (!isTitleLevel) staleKeys.push(key)
 
-    const folded: CollectionEntry = {
+    const folded: CollectionEntry = isTitleLevel ? entry : {
       series: entry.series,
       season: entry.season,
       // A folded episode's label was the episode title, which is wrong for a list of shows.
-      label: isTitleLevel ? entry.label : entry.series,
+      label: entry.series,
       poster_url: entry.poster_url,
       page_url: entry.page_url,
       lang: entry.lang,
@@ -156,6 +162,36 @@ export function unsave(list: ListName, ref: CollectionRef): void {
   store = { ...store, [list]: next }
   persist()
   void deleteCollectionEntry(list, key).catch(() => {})
+}
+
+/** An entry's new value by its key, null to take it out. */
+export type Edits = Record<string, CollectionEntry | null>
+
+/**
+ * Change several entries of a list at once, in one request: all of it or nothing.
+ * Returns the edit that puts them back.
+ */
+export async function editList(list: ListName, edits: Edits): Promise<Edits> {
+  const before = store
+  const next = { ...store[list] }
+  for (const [key, entry] of Object.entries(edits)) {
+    if (entry) next[key] = entry
+    else delete next[key]
+  }
+  const back = Object.fromEntries(Object.keys(edits).map(key => [key, before[list][key] ?? null]))
+  store = { ...store, [list]: next }
+  persist()
+  try {
+    await batchLibrary({
+      collections_delete: Object.keys(edits).filter(k => !edits[k]).map(key => ({ list, key })),
+      collections_put: Object.entries(edits).flatMap(([key, entry]) => (entry ? [{ list, key, entry }] : [])),
+    })
+  } catch (err) {
+    store = before
+    persist()
+    throw err
+  }
+  return back
 }
 
 /** Replace the whole store from a server snapshot (startup hydration, #24). */

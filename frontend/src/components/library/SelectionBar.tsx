@@ -1,69 +1,37 @@
-import type { ReactNode } from 'react'
-
-export interface BulkAction {
-  id: string
-  label: string
-  icon: ReactNode
-  onSelect: () => void
-  destructive?: boolean
-}
-
-interface Props {
-  count: number
-  onCancel: () => void
-  actions: BulkAction[]
-  /** Shown when a bulk mutation was rejected and the store rolled back. */
-  error?: string | null
-}
+import { sheetIcon } from './sheetIcons'
 
 /**
- * The action bar for selection mode.
- *
- * On mobile it takes the tab bar's slot rather than stacking above it: three
- * fixed `z-40` layers already exist (tab bar, Now-Casting bar, mini-player) and
- * a fourth would push fixed chrome to roughly a quarter of a short screen.
- * AppShell hides the tab bar while this is up, so total chrome height is
- * unchanged and the cast bar stays exactly where it was (#26).
+ * What can be done with the titles ticked. On a phone it takes the dock's place, which
+ * AppShell hides meanwhile; on a wider screen it sits at the foot of the page's column.
  */
-export default function SelectionBar({ count, onCancel, actions, error }: Props) {
+export default function SelectionBar({ count, all, onAll, onWatched, onRemove, onCancel }: {
+  count: number
+  /** How many there are to tick. */
+  all: number
+  onAll: () => void
+  /** Left out where it means nothing. */
+  onWatched?: () => void
+  onRemove: () => void
+  onCancel: () => void
+}) {
+  const act = 'btn h-12 flex-1 flex-nowrap gap-2 whitespace-nowrap px-2 sm:h-10 sm:flex-none sm:px-4'
   return (
     <div
       role="toolbar"
-      aria-label="Selection actions"
-      className="fixed inset-x-0 md:left-56 bottom-0 z-40 border-t border-base-300 bg-base-200/95 backdrop-blur pb-[env(safe-area-inset-bottom)]"
+      aria-label="Selection"
+      className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 grid gap-3 rounded-box border border-base-content/12 bg-base-200/95 p-3 shadow-[0_12px_32px_-8px_rgba(0,0,0,.6)] backdrop-blur sm:flex sm:items-center md:sticky md:inset-x-auto md:bottom-3"
     >
-      {error && (
-        <p role="alert" className="px-4 pt-2 text-xs text-error">
-          {error}
-        </p>
-      )}
-      <div className="flex items-center gap-2 px-3 py-2 min-h-16">
-        {/* Select-all is in the content section, where it's actually visible;
-            this count stays because the bar outlives the header on scroll. */}
-        <span aria-live="polite" className="text-sm font-medium whitespace-nowrap">
-          {count} selected
-        </span>
-
-        <div className="flex-1" />
-
-        {actions.map(action => (
-          <button
-            key={action.id}
-            onClick={action.onSelect}
-            disabled={count === 0}
-            aria-label={action.label}
-            title={action.label}
-            className={`btn btn-sm gap-1.5 ${action.destructive ? 'btn-error btn-outline' : 'btn-ghost'}`}
-          >
-            {action.icon}
-            {/* Labels appear once there's room; icons carry them on a phone. */}
-            <span className="hidden sm:inline">{action.label}</span>
-          </button>
-        ))}
-
-        <button onClick={onCancel} className="btn btn-sm btn-ghost">
-          Cancel
+      <div className="flex items-center gap-3 pl-1">
+        <span aria-live="polite" className="whitespace-nowrap text-sm font-semibold tabular-nums">{count} selected</span>
+        <button type="button" onClick={onAll} className="hit relative whitespace-nowrap text-sm text-primary underline-offset-4 hover:underline tabular-nums">
+          {count === all ? 'Select none' : `Select all ${all}`}
         </button>
+        <button type="button" onClick={onCancel} aria-label="Stop selecting" className="btn btn-ghost btn-square btn-sm hit ml-auto sm:hidden">{sheetIcon.remove}</button>
+      </div>
+      <div className="flex gap-2 sm:ml-auto">
+        {onWatched && <button type="button" onClick={onWatched} disabled={!count} className={act}>{sheetIcon.watched}Mark watched</button>}
+        <button type="button" onClick={onRemove} disabled={!count} className={act}>{sheetIcon.bin}Remove</button>
+        <button type="button" onClick={onCancel} className="btn btn-ghost h-10 max-sm:hidden">Cancel</button>
       </div>
     </div>
   )

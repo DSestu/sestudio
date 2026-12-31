@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { type EpisodeDetail, FOLDER_SOURCE, WEB_SOURCE, batchLibrary, putPrivateWatch, putWatchEntry } from './api'
+import { type EpisodeDetail, FOLDER_SOURCE, WEB_SOURCE, batchLibrary, deletePrivateWatch, putPrivateWatch, putWatchEntry } from './api'
 import type { PlayableEpisode } from './providers'
 import { privateOpenNow } from './privateMode'
 
@@ -226,21 +226,6 @@ export function setWatched(ep: PlayableEpisode, watched: boolean): void {
   })
 }
 
-/**
- * Drop a series from the Watching list until there's new activity on it. The
- * timestamp is compared against the series' newest `updatedAt`, so any later
- * playback brings it back.
- */
-export function dismissSeries(series: string, season: number): void {
-  const now = Date.now()
-  for (const [key, entry] of Object.entries(view)) {
-    if (entry.series !== series || entry.season !== season) continue
-    // updatedAt is deliberately preserved — bumping it would out-date the
-    // watermark on the spot and the series would never actually leave.
-    commit(key, { ...entry, dismissedAt: now })
-  }
-}
-
 /** Replace the whole store from a server snapshot (startup hydration, #24). */
 export function hydrateWatch(snapshot: Store): void {
   store = snapshot
@@ -248,8 +233,9 @@ export function hydrateWatch(snapshot: Store): void {
 }
 
 /**
- * Dismiss several series at once, in one request (#26). Same watermark semantics
- * as `dismissSeries`, so bulk and single removal mean exactly the same thing.
+ * Drops series from the Watching list until there is new activity on them, in one
+ * request. The time is compared against each one's newest `updatedAt`, which is
+ * kept as it was: later playback brings the series back.
  */
 export async function dismissMany(series: { series: string; season: number }[]): Promise<void> {
   if (!series.length) return
@@ -277,6 +263,36 @@ export async function dismissMany(series: { series: string; season: number }[]):
     store = previous
     persist()
     throw err
+  }
+}
+
+/**
+ * Runs *change*, and returns what puts back every record it wrote. Each is taken out
+ * before its former value goes in: the server keeps the newest of two, and this one is older.
+ */
+export async function undoable(change: () => void | Promise<void>): Promise<() => Promise<void>> {
+  const before = store
+  const done = change()
+  const keys = Object.keys(store).filter(k => store[k] !== before[k])
+  const hidden = (k: string) => (before[k] ?? store[k]).private
+  const secret = keys.filter(hidden), open = keys.filter(k => !hidden(k))
+  await done
+  return async () => {
+    const next = { ...store }
+    for (const k of keys) {
+      if (before[k]) next[k] = before[k]
+      else delete next[k]
+    }
+    store = next
+    persist()
+    await Promise.all(secret.map(async k => {
+      await deletePrivateWatch(k)
+      if (before[k]) await putPrivateWatch(k, before[k])
+    }))
+    if (open.length) await batchLibrary({
+      watch_delete: open,
+      watch_put: open.flatMap(key => (before[key] ? [{ key, entry: before[key] }] : [])),
+    })
   }
 }
 

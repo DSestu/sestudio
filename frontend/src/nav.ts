@@ -115,8 +115,11 @@ export function currentParams(): URLSearchParams {
  * Like replaceParams, but only the given keys change and the rest of the
  * current entry is kept — for a component nested in a view (the downloaded
  * shelf inside a Library tab) that must not wipe the params its host owns.
+ * *keepState* keeps what the entry remembers too (usePlace).
  */
-export function patchParams(patch: Record<string, string | undefined>) {
+export function patchParams(patch: Record<string, string | undefined>, keepState = false) {
   const { view, params } = parseHash()
+  const state: unknown = history.state
   replaceParams(view, { ...Object.fromEntries(params), ...patch })
+  if (keepState) history.replaceState(state, '')
 }

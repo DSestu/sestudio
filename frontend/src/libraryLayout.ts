@@ -17,15 +17,15 @@ import { putPreference } from './api'
 const STORAGE_KEY = 'sestudio.libraryLayout.v1'
 
 export type Layout = 'grid' | 'detail'
-export type LayoutTab = 'watching' | 'watchlist' | 'favourites'
-/** Every list that has a layout choice — the library's tabs, search and Activity. */
-export type LayoutSurface = LayoutTab | 'search' | 'browse' | 'activity'
+/** Every list that has a layout choice. Watching has one for phones and one for wider
+ *  screens, where cards have the room. Neither is the old `watching`: that one was picked
+ *  between two layouts that are gone. */
+export type LayoutSurface = 'watchingPhone' | 'watchingWide' | 'search' | 'browse' | 'activity'
 export type LayoutPrefs = Record<LayoutSurface, Layout>
 
 const DEFAULTS: LayoutPrefs = {
-  watching: 'detail',
-  watchlist: 'grid',
-  favourites: 'grid',
+  watchingPhone: 'detail',
+  watchingWide: 'grid',
   // Search and browse stay poster walls by default: they are scanned, not read.
   search: 'grid',
   browse: 'grid',
@@ -34,7 +34,7 @@ const DEFAULTS: LayoutPrefs = {
 }
 
 const SURFACES: LayoutSurface[] = [
-  'watching', 'watchlist', 'favourites', 'search', 'browse', 'activity',
+  'watchingPhone', 'watchingWide', 'search', 'browse', 'activity',
 ]
 
 function coerce(raw: unknown): LayoutPrefs {

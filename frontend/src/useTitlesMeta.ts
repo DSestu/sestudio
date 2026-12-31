@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { TmdbMeta } from './api'
-import { lookupTmdb } from './useTmdb'
+import { knownTmdb, lookupTmdb } from './useTmdb'
 
 // Metadata for a whole list of titles at once, resolved at the view rather than
 // in each row. The genre filter has to know every entry's genres before it can
@@ -13,7 +13,19 @@ export interface TitleRef {
   isFilm: boolean
 }
 
-const EMPTY: Map<string, TmdbMeta> = new Map()
+/** What useTitlesMeta gives until its titles were all looked up. */
+export const NO_METAS: Map<string, TmdbMeta> = new Map()
+
+/** The titles' metadata when every one was looked up before: coming back to a list then moves nothing. */
+function fromCache(titles: TitleRef[]): Map<string, TmdbMeta> {
+  const found = new Map<string, TmdbMeta>()
+  for (const t of titles) {
+    const meta = knownTmdb(t.name, 0, t.isFilm)
+    if (meta === undefined) return NO_METAS
+    if (meta) found.set(t.key, meta)
+  }
+  return found
+}
 
 // A library can hold far more titles than a page of search results, and firing
 // one request per entry at once would swamp the server on the first render.
@@ -48,7 +60,7 @@ export function useTitlesMeta(
   enabled: boolean,
   progressive = false,
 ): Map<string, TmdbMeta> {
-  const [metas, setMetas] = useState<Map<string, TmdbMeta>>(EMPTY)
+  const [metas, setMetas] = useState(() => (titles.length ? fromCache(titles) : NO_METAS))
   const batch = titles.map(t => t.key).join('|')
 
   useEffect(() => {
@@ -67,5 +79,5 @@ export function useTitlesMeta(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [batch, enabled])
 
-  return enabled ? metas : EMPTY
+  return enabled ? metas : NO_METAS
 }

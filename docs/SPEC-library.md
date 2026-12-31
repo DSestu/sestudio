@@ -39,8 +39,8 @@ Each tab now has its own page: **Watching** is for going on, **Watchlist** for d
   *Resume* or *Watch*, *Add to Next* (Watchlist), *Add to Watchlist*, *Add to Favourites*,
   *Mark as watched*, *Select several*, *Remove from …*. No icons under cards any more.
 - **Selecting** works on all tabs. Its bar holds the count, *Select all N*, *Mark watched* (not in
-  Favourites), *Remove* and ✕. It only ever acts on titles that are on screen: filtering drops the
-  hidden ones from the selection. A tap ticks; nothing plays.
+  Favourites), *Remove* and ✕. It only ever acts on titles that pass the filters: the
+  others are neither counted nor touched. A tap ticks; nothing plays.
 - **Undo**: removing and marking as watched show a toast for six seconds.
 - **Coming back** from a title finds the tab, the filters, the open row and the scroll as left.
   Opening Library anew starts clean, except for the layout.
@@ -99,7 +99,8 @@ Rows, each shown only when it holds something:
   client drops nothing it is not asked to write.
 - `/api/tmdb/enrich` gains `anime`, by the rule of the anime catalogue. Titles are looked up once
   again after the update.
-- Undo puts the former entries back, so the server must accept the older time they carry.
+- Undo takes the changed records out and puts the former ones in, in one request: the server keeps
+  the newer of two, and a former one is older.
 
 ## 7. Boundaries
 

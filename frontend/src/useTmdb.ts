@@ -23,8 +23,8 @@ function key(title: string, year: number, isFilm: boolean): string {
 // recommendations, so the whole listing would not fit in the ~5 MB a browser
 // allows. The most recent MAX_STORED are kept — the titles being browsed now —
 // and the rest fall back to a request, which still hits the server's cache.
-const STORE_KEY = 'tmdb-cache-v2'
-const MAX_STORED = 200
+const STORE_KEY = 'tmdb-cache-v3'
+const MAX_STORED = 400
 const TTL_MS = 7 * 24 * 60 * 60 * 1000
 
 interface StoredEntry {
@@ -37,8 +37,8 @@ let persisting = true
 
 function hydrate(): void {
   try {
-    // Its short titles could be matched to the wrong entry.
-    localStorage.removeItem('tmdb-cache-v1')
+    // Kept before each entry said whether it is an anime.
+    localStorage.removeItem('tmdb-cache-v2')
     const raw = localStorage.getItem(STORE_KEY)
     if (!raw) return
     const stored: Record<string, StoredEntry> = JSON.parse(raw)
@@ -86,6 +86,9 @@ export function lookupTmdb(
 ): Promise<TmdbMeta | null> {
   return lookup(title, year, isFilm)
 }
+
+/** What is already known of a title: null when TMDB has no such title, undefined when it was never asked. */
+export const knownTmdb = (title: string, year: number, isFilm: boolean) => cache.get(key(title, year, isFilm))
 
 function lookup(title: string, year: number, isFilm: boolean): Promise<TmdbMeta | null> {
   const k = key(title, year, isFilm)

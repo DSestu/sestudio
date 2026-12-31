@@ -25,10 +25,11 @@ describe('layout preferences', () => {
 
   // The server may still hold a blob written before search had a layout choice.
   it('falls back to the default for a surface the stored blob predates', () => {
-    hydrateLibraryLayout({ watching: 'detail', watchlist: 'grid', favourites: 'grid' })
+    hydrateLibraryLayout({ watching: 'grid', watchlist: 'grid', favourites: 'grid' })
     const prefs = stored()
     expect(prefs.search).toBe('grid')
-    expect(prefs.watching).toBe('detail')
+    expect(prefs.watchingPhone).toBe('detail')
+    expect(prefs.watchingWide).toBe('grid')
   })
 
   // Browse and search are separate surfaces, so one does not follow the other.
