@@ -111,7 +111,7 @@ def test_leaving_ends_the_session_unless_the_page_comes_back(c, monkeypatch):
     assert not is_open()  # closed
 
 
-def test_leaving_never_makes_a_session_last_longer(monkeypatch):
+def test_leaving_never_makes_a_session_last_longer(c, monkeypatch):
     now = [1000.0]
     monkeypatch.setattr(private.time, "monotonic", lambda: now[0])
     sid = private.open_session()
