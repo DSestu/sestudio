@@ -372,7 +372,7 @@ export default function App() {
         {route.view === 'music' && <MusicView params={route.params} navigate={navigate} />}
         {route.view === 'creators' && (
           <CreatorsView
-            source={route.params.get('src') ?? ''}
+            open={route.params.get('open') ?? ''}
             onOpen={card => openTitle(card, 0, settings.lang)}
             navigate={navigate}
           />
@@ -382,8 +382,11 @@ export default function App() {
           <ChannelView
             key={route.params.get('u') ?? ''}
             url={route.params.get('u') ?? ''}
+            source={route.params.get('src') ?? ''}
             tab={route.params.get('tab') ?? ''}
+            open={route.params.get('open') ?? ''}
             onOpen={card => openTitle(card, 0, settings.lang)}
+            navigate={navigate}
           />
         )}
         {route.view === 'person' && (
