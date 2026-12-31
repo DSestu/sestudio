@@ -59,6 +59,11 @@ Each tab now has its own page: **Watching** is for going on, **Watchlist** for d
 - *Sort by*: Last watched, Least left, Title, Rating. Any sort but the first drops the date groups
   and the wide card **(default)**.
 - Pictures are TMDB's wide ones for films and series, the thumbnail for videos, else the poster.
+- TMDB's score stands on the picture, coloured as in Search; with the mouse on a card, ⋮ takes its
+  place. A title on this PC is looked up by what Media says it is, not by its folder's name.
+- **Slideshow**: when what a press plays is a video on this PC, its ten frames go by over the picture
+  (SPEC-media.md §7), also on the wide cards of the Watchlist. Posters stay still, as in Media. The
+  next file of a folder is not known here, so that card keeps its picture.
 
 ## 4. Watchlist: decide
 
@@ -89,7 +94,8 @@ Rows, each shown only when it holds something:
   No captions, ratings or filters. *Find* appears from 100 favourites.
 - In your own order: *Arrange* opens the same list as Next's *Edit*. New ones go first **(default)**.
 - Tapping one opens it, in a sheet on a phone and in a panel under its row on desktop: wide
-  picture, name, year, kind, last watched, *Watch again* (*Watch* when it never was), a filled
+  picture, name, TMDB's score, year, kind, last watched, *Watch again* (*Watch* when it never was), a
+  filled
   heart that removes it, and *More like this* from TMDB, which searches for the title.
 
 ## 6. Data
