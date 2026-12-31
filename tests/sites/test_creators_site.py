@@ -163,7 +163,8 @@ def test_youtube_master_keeps_only_h264_variants():
 
 
 def test_youtube_channel_lists_its_videos_dated_by_the_feed(monkeypatch):
-    """yt-dlp's flat listing has no dates; the channel's RSS feed fills them in."""
+    """yt-dlp's flat listing has no dates and translates titles; the channel's
+    RSS feed has both."""
     calls: list[tuple] = []
 
     def fake(*args, **_kw):
@@ -183,8 +184,9 @@ def test_youtube_channel_lists_its_videos_dated_by_the_feed(monkeypatch):
     feeds: list[str] = []
     monkeypatch.setattr(
         creators,
-        "youtube_feed_dates",
-        lambda cid, playlist: feeds.append(playlist) or {"a": 1700000000},
+        "youtube_feed_recent",
+        lambda cid, playlist: feeds.append(playlist)
+        or {"a": {"timestamp": 1700000000, "title": "Le A"}},
     )
     monkeypatch.setattr(
         creators,
@@ -208,7 +210,7 @@ def test_youtube_channel_lists_its_videos_dated_by_the_feed(monkeypatch):
         "https://yt/avatar",
     )
     assert [(v["title"], v["timestamp"]) for v in channel["videos"]] == [
-        ("A", 1700000000),
+        ("Le A", 1700000000),
         ("B", 0),
     ]
     assert channel["videos"][0]["channel"] == "Blender"

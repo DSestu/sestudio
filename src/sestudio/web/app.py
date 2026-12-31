@@ -39,6 +39,7 @@ from sestudio.web.routes import (
     catalogs,
     creators,
     downloads,
+    explore,
     health,
     library,
     music_flows,
@@ -295,6 +296,7 @@ def _api() -> APIRouter:
     api.include_router(catalogs.router, prefix="/api")
     api.include_router(watchers.router, prefix="/api")
     api.include_router(creators.router, prefix="/api")
+    api.include_router(explore.router, prefix="/api")
     api.include_router(home.router, prefix="/api")
     api.include_router(music.router, prefix="/api")
     api.include_router(music_libraries.router, prefix="/api")

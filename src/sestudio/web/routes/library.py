@@ -12,7 +12,14 @@ from sestudio import lengths, library, private
 router = APIRouter()
 
 _LISTS = ("watchlist", "favourites")
-_PREF_KEYS = ("player", "playlist_collapsed", "library_layout", "check_sources")
+_PREF_KEYS = (
+    "player",
+    "playlist_collapsed",
+    "library_layout",
+    "check_sources",
+    "creators_topics",
+    "creators_hidden",
+)
 #: The AI voices picked for a series, and for a folder of audio, one preference each.
 _VOICES_KEY = re.compile(r"(ai_voices|listen):[^/]{1,300}")
 
