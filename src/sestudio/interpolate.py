@@ -87,10 +87,18 @@ _SCENE_CUT = 40.0
 _SPIKE = 3.0
 _SPIKE_FLOOR = 12.0
 _SPIKE_WINDOW = 4
-#: And below which the second is the first again: anime holds each drawing for
-#: two or three frames, and compression noise keeps the copies from being equal.
-#: Measured on an episode: copies sit near 0.1, new drawings above 1.
+#: And below which the second is the first again, if small beside the change that
+#: brought the first too (_HELD_SHARE of it): anime holds each drawing for two or
+#: three frames, and compression noise keeps the copies from being equal.
+#: Measured on an episode: copies sit near 0.1, new drawings above 1. Not alone:
+#: a slow pan or a mouth changes the picture by 0.05 to 0.9 a frame.
 _HELD = 1.0
+_HELD_SHARE = 0.35
+#: Below which it is the first again whatever moved before: the difference of the
+#: _STILL_BLOCK square of compared pixels that changed most. Measured on a
+#: YouTube video: copies sit under 0.2, the smallest movements above 0.4.
+_STILL = 0.5
+_STILL_BLOCK = 8
 
 _model_lock = threading.Lock()
 
@@ -915,6 +923,23 @@ def _differ(a: Any, b: Any) -> float:
     return float(np.abs(a[::8, ::8].astype(np.int16) - b[::8, ::8]).mean())
 
 
+def _still(a: Any, b: Any) -> bool:
+    """Whether *b* is *a* again, everywhere: no part of the picture moved."""
+    import numpy as np
+
+    moved = np.abs(a[::8, ::8].astype(np.int16) - b[::8, ::8]).mean(axis=2)
+    # The strips past the last whole block count with it: a block has to be
+    # large enough for noise to even out.
+    rows, columns = (
+        np.arange(max(1, size // _STILL_BLOCK)) * _STILL_BLOCK for size in moved.shape
+    )
+
+    def blocks(of: Any) -> Any:
+        return np.add.reduceat(np.add.reduceat(of, rows, axis=0), columns, axis=1)
+
+    return bool((blocks(moved) / blocks(np.ones_like(moved))).max() < _STILL)
+
+
 def _drawings(
     source: Iterator[Any], hold: int, before: Sequence[Any] = ()
 ) -> Iterator[tuple[int, Any]]:
@@ -923,20 +948,27 @@ def _drawings(
     Every frame, unless *hold*: then one repeating the drawing before it is
     skipped, so the in-betweens span the whole drawing (anime draws on twos and
     threes), unless the drawing is held longer than *hold* frames: a pause,
-    which stays still. *before* are the frames just ahead of *source*: a drawing
+    which stays still. One that slowly changed meanwhile is no pause: it goes on
+    from there. *before* are the frames just ahead of *source*: a drawing
     started there is drawn from where it started, not from the first frame.
     """
     drawing: Any = None
+    step = 0.0  # how much the picture changed when it came
     start = last = -len(before) - 1  # the drawing's number, and the last sent's
     i, frame = last, None
     for i, frame in enumerate(itertools.chain(before, source), -len(before)):
-        if drawing is None or not hold or _differ(drawing, frame) >= _HELD:
+        if drawing is None or not hold:
             start, drawing = i, frame
-        elif i - start < hold:
-            if i == 0:
-                last = start
-                yield start, drawing
-            continue
+        else:
+            diff, still = _differ(drawing, frame), _still(drawing, frame)
+            held = still or diff < min(_HELD, _HELD_SHARE * step)
+            if held and i - start < hold:
+                if i == 0:
+                    last = start
+                    yield start, drawing
+                continue
+            if not still:
+                start, drawing, step = i, frame, diff
         if i >= 0:
             last = i
             yield i, frame
@@ -977,7 +1009,7 @@ def frames_at(
         diff = _differ(left[1], right[1])
         spike = bool(recent) and diff > max(_SPIKE_FLOOR, _SPIKE * max(recent))
         recent.append(diff)
-        return diff > _SCENE_CUT or spike or diff < _HELD
+        return diff > _SCENE_CUT or spike or _still(left[1], right[1])
 
     repeat = not_drawn()
     for k in range(count):

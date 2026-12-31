@@ -68,6 +68,11 @@ _TS_OUTPUT = [
     "mpegts",
 ]
 
+#: Frames between a segment's keyframes. The picture visibly jumps at each, and
+#: encoders put one every 250 frames: every 4 s of a video slowed down to a tenth
+#: at 60 frames a second. Not only the first, as a seek decodes from the last one.
+_KEYFRAMES = ["-g", "1000"]
+
 #: Hardware H.264 encoders, tried in order before falling back to libx264.
 _GPU_ENCODERS = ("h264_nvenc", "h264_qsv", "h264_amf")
 
@@ -491,6 +496,7 @@ def _encode_segment(
         # rips) would otherwise be encoded 10-bit again, which is the High 10
         # profile no browser decodes — the very thing being fixed here.
         *_h264_args(h264_encoder(), 23, kbps),
+        *_KEYFRAMES,
         # No B-frames, so decode order matches presentation order. Each segment
         # here is encoded on its own rather than cut from one long run, and with
         # reordering on, the frames at a boundary carry decode timestamps that
@@ -688,7 +694,9 @@ def _draw_segment(
     from sestudio import interpolate
 
     at = index * HLS_SEGMENT_SECONDS if at is None else at
-    out = _hls_dir() / f"{raw.stem}-f{fps}{f'-h{hold}' if hold else ''}.ts"
+    # Numbered: those drawn before small movements were (see ``interpolate._still``)
+    # are in the cache under the name without.
+    out = _hls_dir() / f"{raw.stem}-2-f{fps}{f'-h{hold}' if hold else ''}.ts"
     if out.is_file() and out.stat().st_size > 0:
         out.touch()
         return out
@@ -765,6 +773,7 @@ def _draw_segment(
         "-color_trc",
         "bt709",
         *_h264_args(h264_encoder(), 23, int(kbps / pace)),
+        *_KEYFRAMES,
         # No B-frames, as in _encode_segment.
         "-bf",
         "0",
@@ -1096,7 +1105,7 @@ def live_segment(
                     "-i", str(source), "-map", "0:v:0", "-map", "0:a:0?", "-sn",
                     *(["-vf", ",".join(filters)] if filters else []),
                     # No B-frames, as in _encode_segment.
-                    *_h264_args(h264_encoder(), 23, kbps), "-bf", "0",
+                    *_h264_args(h264_encoder(), 23, kbps), *_KEYFRAMES, "-bf", "0",
                     *sound,
                     "-muxdelay", "0", "-muxpreload", "0", *_TS_OUTPUT, "-y", str(tmp),
                 ],

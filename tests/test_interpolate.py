@@ -105,13 +105,52 @@ def test_without_a_hold_repeats_stay_as_they_were(drawn):
 
 def test_a_still_picture_is_repeated_not_redrawn(drawn):
     """RIFE between two copies of a picture draws it softer: the lines would
-    pulse with each source frame. Compression noise (under _HELD) is a copy."""
+    pulse with each source frame. Compression noise (under _STILL) is a copy."""
     frames = _frames([50, 50, 50])
     frames[1][0, 0, 0] = 51
     out = list(interpolate.frames_at(iter(frames), 24, 120, 10))
 
     assert drawn == []
     assert all(f is frames[0] for f in out[:5])
+
+
+def _dot(values: list[int], still: int = 50) -> list[np.ndarray]:
+    """Frames of which only a square of 16 px changes, in 256."""
+    frames = [np.full((256, 256, 3), still, dtype=np.uint8) for _ in values]
+    for frame, value in zip(frames, values, strict=True):
+        frame[64:80, 64:80] = value
+    return frames
+
+
+@pytest.mark.parametrize("hold", [0, 4])
+def test_a_small_movement_is_drawn_not_held(drawn, hold):
+    """Held, each frame would freeze and then jump, which shows once the video is
+    slowed down."""
+    frames = _dot([50 + 30 * k for k in range(7)])
+    assert interpolate._differ(frames[0], frames[1]) < interpolate._HELD
+    out = list(interpolate.frames_at(iter(frames), 60, 600, 60, hold))
+
+    assert len(out) == 60
+    assert len(drawn) == 54  # all but the source's own six
+
+
+def test_a_small_movement_shown_twice_is_drawn_across_as_one(drawn):
+    frames = _dot([50, 80, 110, 110, 140, 170])
+    out = list(interpolate.frames_at(iter(frames), 60, 120, 10, 4))
+
+    assert len(out) == 10
+    assert len(drawn) == 6  # one between each pair, three across the one held
+
+
+def test_a_noisy_copy_after_a_large_change_is_still_a_copy(drawn):
+    """A badly compressed copy differs somewhere, but little beside the drawings."""
+    frames = _frames([0, 0, 30, 30, 60, 60, 90])
+    frames = [np.repeat(np.repeat(f, 64, 0), 64, 1) for f in frames]
+    frames[3][64:80, 64:80] += 30
+    assert not interpolate._still(frames[2], frames[3])
+    list(interpolate.frames_at(iter(frames), 24, 48, 12, 4))
+
+    assert len(drawn) == 9  # three across each pair
 
 
 def test_a_pause_longer_than_the_hold_stays_still(drawn):
