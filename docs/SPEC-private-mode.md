@@ -51,8 +51,8 @@ target for one download. A download in flight keeps going after the device locks
 row shows only to devices in private mode.
 
 **P8. Leave private mode.** A discreet lock control shows only while the device is in private
-mode; one tap locks. It also locks after 30 minutes without activity and when the app or tab
-closes. Locking leaves no private title, id or name in the device's storage.
+mode; one tap locks. It also locks after 30 minutes without activity, after 5 minutes in the
+background, and when the app or tab closes. Locking leaves no private title, id or name in the device's storage.
 
 **P9. Change the passphrase.** Only in private mode, from Settings › Storage › Private mode
 › *Change passphrase* (*New · Confirm*).
@@ -108,13 +108,19 @@ reset in the app.
 - `POST /api/private/unlock {passphrase}` checks the verifier. On success it sets an
   **HttpOnly, SameSite=Strict session cookie** `sst_p` (no `Max-Age`, so the browser drops it
   when it closes) holding a random session id. The server keeps `id → last_seen`.
-- Every request carrying a live session refreshes `last_seen`. After **30 min** without a
-  request, the server forgets the session.
+- A page in use asks `GET /api/private/state` every 10 s, which refreshes `last_seen`; no other
+  request does. After **5 min** without it, the server forgets the session: the app was left, the
+  phone sleeps, or the browser was killed (2026-12-31).
+- In use means on the screen, in the floating window, or playing a video or sound on this device.
+  A cast does not count: it plays on after the lock. A page in the background asks with
+  `?away=true`, which refreshes nothing and only tells it when to lock, so another tab in use
+  keeps both open. Back after the time is over, the page is covered before the server answers.
+- **30 min** without a tap or a key locks a page in use; the page counts it.
 - The cookie works for `<video src>`, HLS and thumbnails without changing their URLs.
 - `POST /api/private/lock` forgets the session and clears the cookie.
 - A page that goes away in private mode sends `lock?wipe=true&leaving=true`. It cannot tell a
-  refresh from a close, so the session ends 15 s later unless a request comes with it: a refresh
-  stays in private mode, a close ends it (2026-12-31).
+  refresh from a close, so the session ends 15 s later unless a page asks for the state: a refresh
+  stays in private mode, a close ends it (2026-12-31). Another tab in use keeps it.
 - An unlock failure answers `401 {}` with the same body and roughly the same time (a dummy
   scrypt run) whether no passphrase is set or the phrase is wrong.
 - Unlock attempts are limited to **5 per minute per client IP**. Past the limit the answer is
@@ -183,7 +189,7 @@ device-copies list is memory-only, like the rest.
 
 - **Unlock:** a large lock arrives shut over the page, swings open and fades (800 ms). Taps go
   through it.
-- **Lock** (button, *Lock now*, 30 min idle, session ended by the server): the whole page is
+- **Lock** (button, *Lock now*, 30 min idle, 5 min in the background, session ended by the server): the whole page is
   covered on the first frame and the lock shuts over it (320 ms). The page then reloads under
   the shut lock, which fades over the public page.
 - The page's other requests are dropped first: a browser opens six connections to the server,
@@ -321,7 +327,7 @@ def unlock(passphrase: str) -> str | None:
    to recent searches, the URL, the server log or any site request for the full phrase.
 4. A device that did not unlock never sees a private storage, title or queue row, through the
    UI or the API.
-5. Lock, 30 min idle, or closing the tab: after it, the device's localStorage holds no private
+5. Lock, 30 min idle, 5 min in the background, or closing the tab: after it, the device's localStorage holds no private
    name or id.
 6. `sestudio private reset` sets a new passphrase and every private record is still there.
 
@@ -341,7 +347,7 @@ def unlock(passphrase: str) -> str | None:
   cannot know a prefix is a passphrase. **Alternative:** the passphrase must start with a
   space, and the live search never fires for a query starting with a space (the field shows
   nothing different). Say if you want it.
-- **Q2. Idle time.** 30 min, from the interview. Not a setting in V1.
+- **Q2. Idle time.** 30 min, from the interview; 5 min in the background (2026-12-31). Not a setting in V1.
 - **Q3. Session cookie on the TV station page (`/?tv`).** It never unlocks; the station only
   plays what it is cast.
 
@@ -434,8 +440,8 @@ runs `./tests.sh`, `./precommit.sh` and, if it touches `frontend/`, the Windows 
       Max-Age), rate-limited to 5/min per IP with the same 401;
     - `POST /lock`;
     - `POST /passphrase` (change, session only).
-  - **Session check:** `private.session(request)` validates the session, enforces 30 min idle,
-    and touches it.
+  - **Session check:** `private.session(request)` validates the session; only a page in use
+    keeps it (§3.3).
   - **Search short-circuit:** `/api/search` (`search.py:44`), `/api/videos/search`,
     `/api/channels/search`, `/api/tmdb/people` and `/api/tmdb/suggest` compare
     `search_tag(q)` first and return their normal empty shape on a match.
@@ -507,7 +513,7 @@ runs `./tests.sh`, `./precommit.sh` and, if it touches `frontend/`, the Windows 
     with:
     - `usePrivateOpen()`, `tryUnlock(term)`, `lock()`;
     - a focus check on `/api/private/state` (there is no fetch wrapper to catch 401s);
-    - a 30 min idle timer;
+    - a 30 min idle timer, and 5 min in the background (§3.3);
     - `pagehide` → leaving (§3.3).
   - **Enter interception, before the existing branches:**
     - `DesktopSearch.tsx:75` (before :77);

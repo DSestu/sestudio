@@ -33,7 +33,13 @@ def c(tmp_path, monkeypatch):
     private_route._tries.clear()
 
 
-OPEN = {"set": True, "open": True, "cast_protection": True, "storages": []}
+OPEN = {
+    "set": True,
+    "open": True,
+    "left": pytest.approx(private.AWAY, abs=5),
+    "cast_protection": True,
+    "storages": [],
+}
 
 
 def _set(c: TestClient):
@@ -104,7 +110,7 @@ def test_leaving_ends_the_session_unless_the_page_comes_back(c, monkeypatch):
     leave()
     now[0] += private.LEFT - 1
     assert is_open()  # a refresh
-    now[0] += private.IDLE - 1
+    now[0] += private.AWAY - 1
     assert is_open()  # and it lasts as before
     leave()
     now[0] += private.LEFT + 1
@@ -115,7 +121,7 @@ def test_leaving_never_makes_a_session_last_longer(c, monkeypatch):
     now = [1000.0]
     monkeypatch.setattr(private.time, "monotonic", lambda: now[0])
     sid = private.open_session()
-    now[0] += private.IDLE - 1
+    now[0] += private.AWAY - 1
     private.leave_session(sid)
     now[0] += 2
     assert not private.session_ok(sid)
@@ -127,18 +133,24 @@ def test_bump_epoch_drops_sessions(c):
     assert c.get("/api/private/state").json()["open"] is False
 
 
-def test_idle_session_expires(c, monkeypatch):
-    _set(c)
+def test_only_a_page_in_use_keeps_the_session(c, monkeypatch):
     now = [1000.0]
     monkeypatch.setattr(private.time, "monotonic", lambda: now[0])
-    sid = private.open_session()
-    now[0] += private.IDLE - 1
-    assert private.session_ok(sid)  # touched
-    now[0] += private.IDLE - 1
-    assert private.session_ok(sid)
-    now[0] += private.IDLE + 1
-    assert not private.session_ok(sid)
-    assert sid not in private._sessions
+    _set(c)
+
+    def ask(away=False):
+        return c.get("/api/private/state", params={"away": away}).json()
+
+    now[0] += private.AWAY - 1
+    assert ask()["left"] == private.AWAY
+    now[0] += private.AWAY - 1
+    assert ask(away=True)["left"] == 1
+    c.get("/api/downloads")  # what a page in the background still asks for
+    c.get("/api/library")
+    now[0] += 2
+    assert not private.live()
+    assert ask(away=True) == {"set": True, "open": False}
+    assert not private._sessions
 
 
 def test_changing_the_passphrase_needs_a_session(c):

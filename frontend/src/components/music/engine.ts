@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { clockSkew, positionNow, type QueueItem, type QueueState, type TrackInfo } from '../../musicQueue'
+import { openWhile } from '../../privateMode'
 import { planBetween, rawOf } from './mix/analysis'
 import { lockPhase } from './mix/lock'
 import type { Plan } from './timeline/sampling'
@@ -126,6 +127,8 @@ class AudioEngine {
   /** Blend length for the next change of track, set by the event that causes it. */
   blend: number = BLEND.glide
   private queue: QueueState | null = null
+  /** Whether this tab is the one the music comes from, and it plays. */
+  get heard(): boolean { return isSoundTab() && !!this.queue?.playing }
   private resolve: (id: string) => TrackInfo | undefined = () => undefined
   /** Called when the track ends or is about to blend into the next one. */
   onAdvance: (sync: boolean) => void = () => {}
@@ -467,3 +470,4 @@ class AudioEngine {
 }
 
 export const engine = new AudioEngine()
+openWhile(() => engine.heard)

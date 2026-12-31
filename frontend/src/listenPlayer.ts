@@ -14,6 +14,7 @@ import { startCastQueue } from './castQueue'
 import { onTaken, takeSound } from './oneSound'
 import { getCastSession, startCastSession } from './playbackSession'
 import { loadPlayerPrefs, savePlayerPrefs } from './playerPrefs'
+import { openWhile } from './privateMode'
 import { changeSound, onScreens, playThere, screenState, seekThere, sendSound, stopThere, type Screen } from './soundOnTv'
 import { fileKey, fileProgress, saveProgress } from './watchState'
 import type { PlayableEpisode } from './providers'
@@ -621,6 +622,7 @@ function find(l: Listening) {
   }
 }
 
+openWhile(() => !!now?.playing && !now.screen)
 onTaken('listen', () => {
   // A TV plays on, whatever is heard here.
   if (!now || now.screen) return
