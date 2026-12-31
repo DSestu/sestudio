@@ -126,12 +126,12 @@ export default function LibraryView({ settings, onOpen, onNavigate }: Props) {
   }
 
   function togglePicked(key: string) {
-    setPicked(prev => {
-      const next = new Set(prev)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
+    const next = new Set(picked)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    // Unticking the last title is done selecting.
+    if (next.size) setPicked(next)
+    else exitSelection()
   }
 
   const files = useDownloadedLibrary()
@@ -224,7 +224,8 @@ export default function LibraryView({ settings, onOpen, onNavigate }: Props) {
   const somePicked = picked.size > 0 && !allPicked
 
   function toggleAll() {
-    setPicked(allPicked ? new Set() : new Set(keysOnTab))
+    if (allPicked) exitSelection()
+    else setPicked(new Set(keysOnTab))
   }
 
   /** Run a bulk mutation, surfacing failure since the store rolls itself back. */
