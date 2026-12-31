@@ -54,7 +54,7 @@ Language-first aggregation across sites: availability is collected from every si
 ## Evidence on Hand
 
 - `README.md`: feature descriptions and rationale.
-- `docs/RESEARCH-aggregator-ux.md`: market and feature study (Stremio, Jellyfin, Plex, JustWatch, Trakt).
+- Market study of August 2026 (Stremio, Jellyfin, Plex, JustWatch, Trakt), in git history. What still holds: people leave within about 3 s when a video does not start, so a fast start comes before more features. Its ideas not built: Trakt sync, skip intro, watching together.
 - `docs/SPEC-search-page.md`: search page redesign spec.
 - No testimonials, user counts or benchmarks exist; do not invent them.
 

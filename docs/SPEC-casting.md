@@ -156,6 +156,10 @@ film gets near it, so a cast played to its end asks for ten, and one stopped ear
 - A source that refuses, or is too slow (10 s), twice in a row is not asked again for this video: the still stays.
 - Kept in the server's memory, never on disk, and forgotten with the cast.
 - A live stream has none.
+- An MP4 link over 40 min has none until the owner says otherwise. Aim: under 3 s and 3 MB a frame. Measured
+  2026-12-27: uqload 0.2 s, 0.3-1.1 MB; kisskh 0.1 s, 1.2 MB; voe 0.5 s, 0.6-1.2 MB; YouTube 0.9 s, 0.1-0.3 MB;
+  uniquestream 0.9 s, 0.1-0.2 MB. An MP4 link misses it: 3 s, 5.2-6.2 MB for a 95 min film, as its index is read
+  again for each frame.
 
 ## Verdict
 

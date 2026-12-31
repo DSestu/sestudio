@@ -1,7 +1,7 @@
 # Spec: Listening in Media — V1
 
 Status: approved on autopilot (2026-12-26). The dock, the large text and the panel changed since:
-[SPEC-listen-ai-state.md](SPEC-listen-ai-state.md). Plan: [PLAN-media-listen.md](PLAN-media-listen.md). The mockup is
+[SPEC-listen-ai-state.md](SPEC-listen-ai-state.md). The mockup is
 [proto/media-audio/index.html](proto/media-audio/index.html): it plays, on desktop and phone.
 Decisions marked **(default)** were not discussed: change them here if wrong.
 

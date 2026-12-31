@@ -1,6 +1,6 @@
 # Spec: Media, for watching and for managing files — V1
 
-Status: approved (2026-12-26). Plan: [PLAN-media.md](PLAN-media.md). The decisions marked
+Status: approved (2026-12-26). The decisions marked
 **(default)** were proposed with it: change them here if wrong.
 
 ## 1. Objective

@@ -1,6 +1,6 @@
 # Spec: Freebox away from home (V1)
 
-Status: built 2026-12-28 (plan: `docs/PLAN-freebox-vpn.md`). Extends `SPEC-storage.md` §9 (servers read in the app) and replaces
+Status: built 2026-12-28. Extends `SPEC-storage.md` §9 (servers read in the app) and replaces
 the manual part of story B17 (§10.1: reach another home without a phone there).
 Mockups: `docs/proto/storage/mockups-round6.html`.
 
