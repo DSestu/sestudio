@@ -186,6 +186,19 @@ def test_youtube_channel_lists_its_videos_dated_by_the_feed(monkeypatch):
         "youtube_feed_dates",
         lambda cid, playlist: feeds.append(playlist) or {"a": 1700000000},
     )
+    monkeypatch.setattr(
+        creators,
+        "youtube_feed",
+        lambda cid, playlist: [
+            {
+                "id": "p",
+                "page_url": "https://www.youtube.com/watch?v=p",
+                "title": f"{playlist} {cid}",
+                "timestamp": 1500000000,
+                "thumbnail": "https://yt/p.jpg",
+            }
+        ],
+    )
     channel = YouTubeSite().channel("https://www.youtube.com/@BlenderOfficial/videos")
 
     assert calls[0][-1] == "https://www.youtube.com/@BlenderOfficial/videos"
@@ -200,12 +213,16 @@ def test_youtube_channel_lists_its_videos_dated_by_the_feed(monkeypatch):
     ]
     assert channel["videos"][0]["channel"] == "Blender"
     assert channel["tab"] == "videos" and feeds == ["UULF"]
+    [popular] = channel["popular"]
+    assert popular["title"] == "UULP UC1" and popular["channel"] == "Blender"
+    assert popular["page_url"] == "https://www.youtube.com/watch?v=p"
 
     streams = YouTubeSite().channel(
         "https://www.youtube.com/@BlenderOfficial", "streams"
     )
     assert calls[-1][-1] == "https://www.youtube.com/@BlenderOfficial/streams"
     assert streams["tab"] == "streams" and feeds[-1] == "UULV"
+    assert streams["popular"] == []
     assert [t["id"] for t in streams["tabs"]] == ["videos", "streams"]
 
 
