@@ -1,8 +1,5 @@
-import { expect, it, vi } from 'vitest'
-
-const kept = new Map<string, string>()
-vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, s: string) => kept.set(k, s) })
-const { visitStart } = await import('./creatorsFeed')
+import { expect, it } from 'vitest'
+import { visitStart } from './creatorsFeed'
 
 const HOUR = 3600, DAY = 86400, NOW = 1_800_000_000
 

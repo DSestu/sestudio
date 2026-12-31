@@ -86,9 +86,10 @@ def test_classics_take_turns_between_channels(client, monkeypatch):
 
     found = client.get("/api/creators/classics").json()
 
+    # The newest follow comes first.
     assert [(v["title"], v["channel"]) for v in found] == [
-        ("UULP", "UC1"),
         ("UULP", "UC2"),
+        ("UULP", "UC1"),
     ]
 
 
