@@ -389,15 +389,6 @@ def watcher_event_list(
         ]
 
 
-def watcher_unread_count(*, content_only: bool = False) -> int:
-    content = " AND event_type = 'new_item'" if content_only else ""
-    with library.read() as conn:
-        row = conn.execute(
-            f"SELECT COUNT(*) AS n FROM watcher_events WHERE read_at IS NULL{content}"
-        ).fetchone()
-    return int(row["n"])
-
-
 def watcher_mark_read(event_ids: list[int] | None = None) -> list[int]:
     """Mark the given events read, or every unread event when *event_ids* is None.
 

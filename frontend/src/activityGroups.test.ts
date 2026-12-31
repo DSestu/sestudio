@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { WatcherEvent } from './api'
-import { category, groupByDay, langsOf, summarize } from './activityGroups'
+import type { ActivityItem, LiveStream, WatcherEvent } from './api'
+import { mergeFirst } from './activity'
+import { describeChannel, groupByDay, groupByWeek, langsOf, summarize } from './activityGroups'
 
 const NOW = new Date(2026, 11, 21, 22, 0)
 const today = Math.floor(new Date(2026, 11, 21, 20, 0).getTime() / 1000)
@@ -14,25 +15,81 @@ const ev = (id: number, over: Partial<WatcherEvent> = {}): WatcherEvent => ({
   data: { page_url: '/frieren', series_name: 'Frieren', kind: 'episode', season: 2, ...over.data },
 })
 
+/** An item, from its events newest first. */
+const item = (...events: WatcherEvent[]): ActivityItem => ({ id: events[0].id, key: events[events.length - 1].id, events })
+
 describe('groupByDay', () => {
-  it('folds one title into one row per day and keeps channel videos apart', () => {
+  it('folds one title into one row per day and keeps channel items apart', () => {
     const days = groupByDay([
-      ev(1, { data: { number: 6, lang: 'vf' } }),
-      ev(2, { data: { number: 5, lang: 'vf' } }),
-      ev(3, { watcher_kind: 'channel', data: { page_url: undefined } }),
-      ev(4, { watcher_kind: 'channel', data: { page_url: undefined } }),
-      ev(5, { created_at: yesterday, data: { number: 4, lang: 'vostfr' } }),
+      item(ev(1, { data: { number: 6, lang: 'vf' } })),
+      item(ev(2, { data: { number: 5, lang: 'vf' }, read_at: 10 })),
+      item(ev(3, { watcher_kind: 'channel' }), ev(6, { watcher_kind: 'channel' })),
+      item(ev(4, { watcher_kind: 'channel' })),
+      item(ev(5, { created_at: yesterday, data: { number: 4, lang: 'vostfr' } })),
     ], NOW)
-    expect(days.map(d => [d.label, d.groups.map(g => g.events.map(e => e.id))])).toEqual([
-      ['Today', [[1, 2], [3], [4]]],
-      ['Yesterday', [[5]]],
+    expect(days.map(d => [d.label, d.rows.map(r => [r.unreadItems, r.events.map(e => e.id)])])).toEqual([
+      ['Today', [[1, [1, 2]], [1, [3, 6]], [1, [4]]]],
+      ['Yesterday', [[1, [5]]]],
     ])
+  })
+})
+
+describe('groupByWeek', () => {
+  it('starts weeks on Monday', () => {
+    // NOW is a Monday, so yesterday is last week.
+    const at = (days: number) => item(ev(days + 1, { watcher_kind: 'channel', created_at: today - days * 86_400 }))
+    expect(groupByWeek([at(0), at(1), at(7), at(8)], NOW).map(w => [w.label.split(' ')[0], w.rows.length]))
+      .toEqual([['This', 1], ['Last', 2], ['Week', 1]])
+  })
+})
+
+describe('describeChannel', () => {
+  const start = today - 7200
+  const on = (id: number, who: string, kind: 'live' | 'video', over: Partial<WatcherEvent> = {}) => ev(id, {
+    watcher_kind: 'channel', item_key: kind === 'live' ? `live:${start}` : `video:${id}`, ...over,
+    data: { kind, source: 'twitch', channel: who, channel_url: `https://www.twitch.tv/${who}`, ...over.data },
+  })
+  const airing = (who: string, timestamp = start) => [{ channel_url: `https://www.twitch.tv/${who}`, timestamp } as LiveStream]
+  const now = today * 1000
+  const look = (events: WatcherEvent[], live: LiveStream[] | null, at = now) => {
+    const { state, target, people } = describeChannel({ events }, live, at)
+    return [state, target?.id ?? null, people.map(p => p.play?.id ?? null)]
+  }
+
+  it('says what became of a stream', () => {
+    const live = on(1, 'a', 'live')
+    expect(look([live], airing('A'))).toEqual(['live', 1, [1]])
+    // On air again is another stream.
+    expect(look([live], airing('a', start + 9000))).toEqual(['ended', null, [null]])
+    expect(look([live], [])).toEqual(['ended', null, [null]])
+    expect(look([live], [], now + 37 * 3_600_000)).toEqual(['lost', null, [null]])
+    // Nobody knows: not over, still openable.
+    expect(look([live], null)).toEqual(['started', 1, [1]])
+    expect(look([on(1, 'a', 'live', { watcher_id: null })], [])).toEqual(['started', 1, [1]])
+    expect(look([on(2, 'a', 'video'), live], [])).toEqual(['streamed', 2, [2]])
+    expect(look([on(3, 'a', 'video', { data: { source: 'youtube' } })], [])).toEqual(['video', 3, [3]])
+  })
+
+  it('gives each channel its own copy, or none', () => {
+    const events = [on(4, 'b', 'video'), on(3, 'c', 'live'), on(2, 'b', 'live'), on(1, 'a', 'live')]
+    expect(look(events, [])).toEqual(['streamed', 4, [4, null, null]])
+    expect(look(events, airing('a'))).toEqual(['live', 1, [4, null, 1]])
+  })
+})
+
+describe('mergeFirst', () => {
+  it('keeps the older pages, without the item that moved up', () => {
+    const held = [item(ev(9)), item(ev(8)), item(ev(4)), item(ev(3))]
+    const grown = item(ev(10), ev(4))
+    const page = { items: [grown, held[0], held[1]], counts: { all: 0, titles: 0, channels: 0, watchers: {} }, more: true }
+    expect(mergeFirst(page, held).map(i => i.id)).toEqual([10, 9, 8, 3])
+    expect(mergeFirst({ ...page, more: false }, held).map(i => i.id)).toEqual([10, 9, 8])
   })
 })
 
 describe('summarize', () => {
   it('names the series, the episode range, and opens the first unread episode', () => {
-    const group = { key: 'g', events: [
+    const group = { events: [
       ev(1, { data: { number: 6, lang: 'vf' } }),
       ev(2, { data: { number: 5, lang: 'vostfr' } }),
       ev(3, { data: { number: 5, lang: 'vf' } }),
@@ -46,23 +103,14 @@ describe('summarize', () => {
   })
 
   it('falls back to the subtitle for a whole-language finding', () => {
-    const s = summarize({ key: 'g', events: [ev(1, { title: 'Frieren', subtitle: 'VF now available', data: { kind: 'title_lang', lang: 'vf' } })] })
+    const s = summarize({ events: [ev(1, { title: 'Frieren', subtitle: 'VF now available', data: { kind: 'title_lang', lang: 'vf' } })] })
     expect([s.title, s.what]).toEqual(['Frieren', 'VF now available'])
   })
 })
 
 describe('summarize, films', () => {
   it('does not call a film "S1 E1", though it carries an episode number', () => {
-    const s = summarize({ key: 'g', events: [ev(1, { title: 'Dune', subtitle: 'Film · VF', data: { is_film: true, number: 1, season: 1, lang: 'vf', series_name: 'Dune' } })] })
+    const s = summarize({ events: [ev(1, { title: 'Dune', subtitle: 'Film · VF', data: { is_film: true, number: 1, season: 1, lang: 'vf', series_name: 'Dune' } })] })
     expect([s.title, s.what]).toEqual(['Dune', 'Film · VF'])
-  })
-})
-
-describe('category', () => {
-  it('sorts findings into the filter chips', () => {
-    expect(category(ev(1, { watcher_kind: 'channel' }))).toBe('channels')
-    expect(category(ev(2, { data: { is_film: true } }))).toBe('films')
-    expect(category(ev(3, { watcher_kind: 'saved_search' }))).toBe('searches')
-    expect(category(ev(4))).toBe('episodes')
   })
 })

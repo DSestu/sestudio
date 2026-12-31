@@ -3,6 +3,8 @@ import type { Layout } from '../libraryLayout'
 interface Props {
   layout: Layout
   onChange: (layout: Layout) => void
+  /** Icons only, for a bar that is already full; stacked rows are then a List. */
+  compact?: boolean
 }
 
 const OPTIONS: { id: Layout; label: string; path: string }[] = [
@@ -18,28 +20,29 @@ const OPTIONS: { id: Layout; label: string; path: string }[] = [
  * arrow-key navigation, and the tablist beside this already owns that contract —
  * a second one on the same header reads as inconsistent.
  */
-export default function LayoutToggle({ layout, onChange }: Props) {
+export default function LayoutToggle({ layout, onChange, compact = false }: Props) {
   return (
     <div className="join" role="group" aria-label="Layout">
-      {OPTIONS.map(option => (
-        <button
-          key={option.id}
+      {OPTIONS.map(({ id, path, ...option }) => {
+        const label = compact && id === 'detail' ? 'List' : option.label
+        return <button
+          key={id}
           type="button"
-          onClick={() => onChange(option.id)}
-          aria-pressed={layout === option.id}
-          aria-label={`${option.label} layout`}
-          title={`${option.label} layout`}
-          className={`btn btn-sm join-item gap-1.5 ${
-            layout === option.id ? 'btn-active' : 'btn-ghost'
+          onClick={() => onChange(id)}
+          aria-pressed={layout === id}
+          aria-label={`${label} layout`}
+          title={`${label} layout`}
+          className={`btn btn-sm join-item gap-1.5 ${compact ? 'hit px-2.5 ' : ''}${
+            layout === id ? 'btn-active' : 'btn-ghost'
           }`}
         >
           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-            <path strokeLinecap="round" strokeLinejoin="round" d={option.path} />
+            <path strokeLinecap="round" strokeLinejoin="round" d={path} />
           </svg>
           {/* Label appears once there's room; the icon carries it on a phone. */}
-          <span className="hidden sm:inline">{option.label}</span>
+          {!compact && <span className="hidden sm:inline">{label}</span>}
         </button>
-      ))}
+      })}
     </div>
   )
 }

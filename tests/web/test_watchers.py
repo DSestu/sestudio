@@ -189,7 +189,7 @@ def test_a_site_failure_leaves_the_baseline_untouched(site, sites):
         poll_once(watcher, sites)
 
     assert watcher_store.watcher_seen_count(watcher.id) == before
-    assert watcher_store.watcher_unread_count() == 0
+    assert len(watcher_store.watcher_event_list(unread_only=True)) == 0
 
 
 def test_an_empty_result_after_a_good_poll_is_treated_as_a_failure(site, sites):
@@ -584,6 +584,17 @@ def test_notification_timeline_and_read_state(client, site):
         client.post("/api/notifications/read", json={"all": True}).json()["unread"] == 0
     )
     assert client.get("/api/notifications?unread_only=true").json()["events"] == []
+
+    # The Activity page's feed counts the same, and marks by what it shows.
+    client.post("/api/notifications/unread", json={"ids": [one]})
+    feed = client.get(f"/api/notifications/feed?show={watcher_id}").json()
+    assert feed["counts"]["watchers"] == {str(watcher_id): 1}
+    marked = client.post(
+        "/api/notifications/read", json={"show": str(watcher_id)}
+    ).json()
+    assert marked["ids"] == [one]
+    assert marked["counts"]["all"] == 0
+    assert client.get("/api/notifications/feed?show=nope").status_code == 422
 
 
 def test_missing_watcher_is_a_404(client):

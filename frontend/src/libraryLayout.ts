@@ -18,8 +18,8 @@ const STORAGE_KEY = 'sestudio.libraryLayout.v1'
 
 export type Layout = 'grid' | 'detail'
 export type LayoutTab = 'watching' | 'watchlist' | 'favourites'
-/** Every list that has a layout choice — the library's tabs, plus search. */
-export type LayoutSurface = LayoutTab | 'search' | 'browse'
+/** Every list that has a layout choice — the library's tabs, search and Activity. */
+export type LayoutSurface = LayoutTab | 'search' | 'browse' | 'activity'
 export type LayoutPrefs = Record<LayoutSurface, Layout>
 
 const DEFAULTS: LayoutPrefs = {
@@ -29,10 +29,12 @@ const DEFAULTS: LayoutPrefs = {
   // Search and browse stay poster walls by default: they are scanned, not read.
   search: 'grid',
   browse: 'grid',
+  // Activity is read top to bottom, titles first.
+  activity: 'detail',
 }
 
 const SURFACES: LayoutSurface[] = [
-  'watching', 'watchlist', 'favourites', 'search', 'browse',
+  'watching', 'watchlist', 'favourites', 'search', 'browse', 'activity',
 ]
 
 function coerce(raw: unknown): LayoutPrefs {
