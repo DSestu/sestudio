@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { DownloadedFile, DownloadedTitle } from '../api'
+import type { DownloadedFile, DownloadedTitle, FolderOrder } from '../api'
 import StorageSwitcher from '../components/downloaded/StorageSwitcher'
 import FilesMode from '../components/media/files/FilesMode'
 import WatchMode from '../components/media/WatchMode'
@@ -33,8 +33,8 @@ interface Props {
   canDelete: boolean
   onPlay: (title: DownloadedTitle, file: DownloadedFile) => void
   /** Play a file in its folder, as one season. */
-  onPlayFile: (file: DownloadedFile) => void
-  onPlayFolder: (storage: string, path: string, shuffle: boolean) => void
+  onPlayFile: (file: DownloadedFile, order?: FolderOrder) => void
+  onPlayFolder: (storage: string, path: string, shuffle: boolean, order?: FolderOrder) => void
   /** Open an audio file, to listen to it. */
   onListen: (storage: string, path: string, at?: number) => void
   /** Files were sent to the queue from here. */

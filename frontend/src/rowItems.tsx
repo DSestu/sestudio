@@ -1,6 +1,7 @@
 import type { SeasonCard } from './api'
 import type { CollectionEntry, ListName } from './collections'
 import { entries as collectionEntries, useCollections } from './collections'
+import { folderFileOf } from './listen'
 import type { WatchingItem } from './watchState'
 import SaveToggles from './components/SaveToggles'
 import RemoveFromWatching from './components/library/RemoveFromWatching'
@@ -8,7 +9,10 @@ import type { MediaCardItem } from './components/MediaCard'
 import { entryFor } from './components/library/watchingLabels'
 
 /** Opens a title's detail modal, optionally deep-linked to an episode. */
-export type OpenTitle = (card: SeasonCard, episode: number, lang: string) => void
+export type OpenTitle = (card: SeasonCard, episode: number, lang: string, at?: FileAsked) => void
+
+/** Which file of a folder to open at: its number moves when the folder changes. */
+export interface FileAsked { f?: string; after?: string }
 
 /** Synthesize a SeasonCard from stored identity so the library can reopen a
  * title without a fresh search. */
@@ -66,6 +70,7 @@ export function openWatching(open: OpenTitle) {
       cardFor(item.series, item.season, item.poster_url, item.page_url, item.source),
       item.resume.number,
       item.lang,
+      { f: folderFileOf(item), after: folderFileOf({ source: item.source, file_key: item.after_key }) },
     )
 }
 

@@ -1,10 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import type { DownloadedFile, DownloadedTitle, StorageInfo } from '../../../api'
+import type { DownloadedFile, DownloadedTitle, FolderOrder, StorageInfo } from '../../../api'
 import { browseFile, joinPath } from '../../../browsePath'
 import { fmtSize, useDownloadedLibrary, useDownloadedLoaded } from '../../../downloadedLibrary'
 import { buildFolders, folderAt } from '../../../downloadedFolders'
 import {
-  copiesIn, extraRows, flatRows, rowsFound, rowsIn, sortRows, unknownRows, type FileRow, type FileSort, type Reading,
+  NO_TITLE, copiesIn, extraRows, flatRows, rowsFound, rowsIn, sortRows, unknownRows, type FileRow, type FileSort, type Reading,
 } from '../../../mediaFiles'
 import { count, fileProgressIn, itemsOf, type Copy } from '../../../mediaItems'
 import { privateOpenNow } from '../../../privateMode'
@@ -46,9 +46,6 @@ let chosen: FileSort | undefined = (() => {
 /** What was typed in each place, for coming back. In memory only: it can name a private file. */
 const typed = new Map<string, string>()
 
-/** What a file nobody listed as a title stands in: one of a storage opened folder by folder. */
-const NO_TITLE = { key: '', series: '', season: 0, is_film: true, langs: [], files: [] } as unknown as DownloadedTitle
-
 const EMPTY: Record<string, [string, string]> = {
   folders: ['Nothing here yet', 'The files you download or keep on this storage are listed here.'],
   largest: ['Nothing here yet', 'The files you download or keep on this storage are listed here, the largest first.'],
@@ -80,8 +77,8 @@ interface Props {
   onSearch: () => void
   onPlay: (title: DownloadedTitle, file: DownloadedFile) => void
   /** Play a file in its folder, as one season. */
-  onPlayFile: (file: DownloadedFile) => void
-  onPlayFolder: (storage: string, path: string, shuffle: boolean) => void
+  onPlayFile: (file: DownloadedFile, order?: FolderOrder) => void
+  onPlayFolder: (storage: string, path: string, shuffle: boolean, order?: FolderOrder) => void
   /** Open an audio file, to listen to it. */
   onListen: (storage: string, path: string, at?: number) => void
   /** Files were sent to the queue from here. */
@@ -140,7 +137,9 @@ export default function FilesMode({ downloads, forDownloads, canDelete, onSearch
 
   const [folderSort, setFolderSort] = useState(chosen)
   const [largestSort, setLargestSort] = useState(LARGEST)
-  const usual: FileSort = { by: view === 'watched' ? 'watched' : view === 'folders' && !at && !unscanned ? 'size' : 'name', flip: false }
+  /** The order a folder has until one is picked: the top of a storage shows what takes the room. */
+  const usualAt = (path: string): FolderOrder => ({ by: path || unscanned ? 'name' : 'size', flip: false })
+  const usual: FileSort = view === 'watched' ? { by: 'watched', flip: false } : view === 'folders' ? usualAt(at) : { by: 'name', flip: false }
   const sort = view === 'largest' ? largestSort : folderSort ?? usual
   const onSort = (next: FileSort) => {
     if (view === 'largest') { setLargestSort(next); return }
@@ -230,16 +229,21 @@ export default function FilesMode({ downloads, forDownloads, canDelete, onSearch
     ? { names: [...mine.files.values()].map(f => f.title), entries: [...mine.files.values()].map(alone) }
     : pickedEntries(root, picked, everywhere, () => true)
 
+  /** The order a folder plays in: the one it is listed in, but by name when that is by last watched. */
+  const orderAt = (path: string): FolderOrder => {
+    const { by, flip } = folderSort ?? usualAt(path)
+    return by === 'watched' ? { by: 'name', flip: false } : { by, flip }
+  }
   const play = (copy: Copy) => {
     // Under way as an episode, it goes on there; else its folder is the season.
     const entry = fileProgressIn(copy, watched)
     if (entry && !entry.watched && !entry.file_key) onPlay(copy.title, copy.file)
-    else onPlayFile(copy.file)
+    else onPlayFile(copy.file, orderAt(joinPath(everywhere ? copy.file.storage ?? 'local' : '', parentOf(relOf(copy.file)))))
   }
   const playOf = (path: string): FolderPlay | undefined => {
     const n = unscanned ? (path === at ? browsed.length : 0) : folderAt(root, path ? path.split('/') : [])?.files.length ?? 0
     const [id, rel] = inside(path)
-    return n ? { count: n, onPlay: () => onPlayFolder(id, rel, false), onShuffle: () => onPlayFolder(id, rel, true) } : undefined
+    return n ? { count: n, onPlay: () => onPlayFolder(id, rel, false, orderAt(path)), onShuffle: () => onPlayFolder(id, rel, true, orderAt(path)) } : undefined
   }
   const entriesOf = (row: FileRow): TransferEntry[] => {
     const files = row.copies.map(c => c.file)

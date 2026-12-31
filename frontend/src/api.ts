@@ -1,4 +1,5 @@
 import type { CollectionEntry, ListName } from './collections'
+import type { SortBy } from './mediaFiles'
 import type { PlayerPrefs } from './playerPrefs'
 import type { WatchEntry } from './watchState'
 
@@ -1322,17 +1323,30 @@ export function downloadedPageUrl(series: string, season: number): string {
 /** Site id for a folder played as one season (docs/SPEC-browse-only.md). */
 export const FOLDER_SOURCE = 'folder'
 
-/** URL that stands in for a folder of videos: `folder:<storage>|<path>`. */
-export function folderPageUrl(storage: string, path: string): string {
-  return `folder:${storage}|${path}`
+/** The order a folder plays in. Not by last watched: playing a video would move it. */
+export interface FolderOrder { by: Exclude<SortBy, 'watched'>; flip: boolean }
+
+/** URL that stands in for a folder of videos: `folder:<storage>|<path>`, or
+ *  `folder:<storage>,-added|<path>` in an order picked in Media, `-` when flipped. */
+export function folderPageUrl(storage: string, path: string, order?: FolderOrder): string {
+  return `folder:${storage}${order ? `,${order.flip ? '-' : ''}${order.by}` : ''}|${path}`
 }
 
-/** Back to the storage id and folder path; the path may itself hold a `|`. */
-export function parseFolderUrl(url: string): { storage: string; path: string } {
+/** Back to the storage id, the folder path and the order; the path may itself hold a `|`. */
+export function parseFolderUrl(url: string): { storage: string; path: string; order?: FolderOrder } {
   const rest = url.replace(/^folder:/, '')
   const at = rest.indexOf('|')
-  return at < 0 ? { storage: rest, path: '' } : { storage: rest.slice(0, at), path: rest.slice(at + 1) }
+  const [storage, sort] = (at < 0 ? rest : rest.slice(0, at)).split(',')
+  const [, flip, by] = /^(-?)(name|added|size|length)$/.exec(sort ?? '') ?? []
+  return {
+    storage, path: at < 0 ? '' : rest.slice(at + 1),
+    ...(by && { order: { by: by as FolderOrder['by'], flip: !!flip } }),
+  }
 }
+
+/** The order something was played in, when it was played in its folder. */
+export const orderPlayed = (e: { source?: string; page_url: string }): FolderOrder | undefined =>
+  e.source === FOLDER_SOURCE ? parseFolderUrl(e.page_url).order : undefined
 
 export async function getSeason(url: string, lang: string, source?: string): Promise<SeasonDetail> {
   // A folder is listed when it is played, never cached: files come and go.

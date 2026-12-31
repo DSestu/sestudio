@@ -8,6 +8,11 @@ describe('opening another file of a folder', () => {
     expect(playerAfter(file('a.mp4', 1), file('b.mp4', 2), true)).toEqual(file('b.mp4', 2))
   })
 
+  it('moves to it when the folder is sorted another way since, and takes the new order', () => {
+    const sorted = { ...file('b.mp4', 2), u: 'folder:local,-added|Clips' }
+    expect(playerAfter(file('a.mp4', 1), sorted, true)).toEqual(sorted)
+  })
+
   it('plays it after the first one was stopped', () => {
     expect(isNewOpening(file('a.mp4', 1), file('b.mp4', 2))).toBe(true)
     expect(playerAfter(null, file('b.mp4', 2), true)).toEqual(file('b.mp4', 2))

@@ -20,6 +20,13 @@ describe('folder seasons', () => {
     expect(parseFolderUrl(folderPageUrl('local', ''))).toEqual({ storage: 'local', path: '' })
   })
 
+  it('carries the order picked in Media, beside a path that may hold anything', () => {
+    const added = { by: 'added', flip: true } as const
+    expect(folderPageUrl('nas', 'a,-size|b', added)).toBe('folder:nas,-added|a,-size|b')
+    expect(parseFolderUrl('folder:nas,-added|a,-size|b')).toEqual({ storage: 'nas', path: 'a,-size|b', order: added })
+    expect(parseFolderUrl('folder:nas,nonsense|a')).toEqual({ storage: 'nas', path: 'a' })
+  })
+
   it('getSeason lists the folder through the folder-season route, keeping it a folder', async () => {
     const body = { season: 1, is_film: false, source: 'downloaded', episodes: [{ number: 1, path: 'a/e1.mkv', storage: 'nas' }] }
     const f = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status: 200 }))

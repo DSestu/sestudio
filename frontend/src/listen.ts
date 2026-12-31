@@ -1,4 +1,4 @@
-import { folderPageUrl, type DownloadedFile, type DownloadedTitle, type RibbonFile, type Said, type Span, type VoicesState } from './api'
+import { FOLDER_SOURCE, folderPageUrl, type DownloadedFile, type DownloadedTitle, type RibbonFile, type Said, type Span, type VoicesState } from './api'
 import { LANGUAGE, voicesPhase, voicesSay, whatOf, writeAsk, type Dub, type VoicesAsk, type VoicesPhase } from './aiVoices'
 import { clock, segments } from './browsePath'
 import { fileKey, type WatchEntry, type WatchingItem } from './watchState'
@@ -249,6 +249,10 @@ export function fileOf(key: string | undefined): { storage: string; path: string
   const found = key && /^file\|([^|]*)\|(.+)$/s.exec(key)
   return found ? { storage: found[1], path: found[2] } : null
 }
+
+/** Where in its storage an episode of a folder is: what it is opened by, since its number moves. */
+export const folderFileOf = (ep: { source?: string; file_key?: string }): string | undefined =>
+  ep.source === FOLDER_SOURCE ? fileOf(ep.file_key)?.path : undefined
 
 /** The file last played in the folder a progress row stands for. */
 export function lastPlayed(folderUrl: string, entries: Iterable<WatchEntry>): { storage: string; path: string } | null {

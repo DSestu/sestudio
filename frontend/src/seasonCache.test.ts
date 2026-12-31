@@ -6,6 +6,7 @@ vi.mock('./downloadedLibrary', () => ({
   downloadedSnapshot: vi.fn(() => []),
   refreshDownloadedLibrary: vi.fn(() => Promise.resolve()),
 }))
+vi.mock('./folderOrder', () => ({ folderSeason: vi.fn() }))
 import type { DownloadedTitle } from './api'
 import { getSeason } from './api'
 import { downloadedSnapshot, refreshDownloadedLibrary } from './downloadedLibrary'

@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { downloadedThumbUrl, type DownloadedFile, type DownloadedTitle } from '../../api'
+import { downloadedThumbUrl, orderPlayed, type DownloadedFile, type FolderOrder, type DownloadedTitle } from '../../api'
 import { joinPath } from '../../browsePath'
 import { useDownloadedLibrary, useDownloadedLoaded } from '../../downloadedLibrary'
 import { matchesAllGenres } from '../../genreFilter'
@@ -54,7 +54,7 @@ let left = none('')
 interface Props {
   onPlay: (title: DownloadedTitle, file: DownloadedFile) => void
   /** Play a file in its folder, as one season. */
-  onPlayFile: (file: DownloadedFile) => void
+  onPlayFile: (file: DownloadedFile, order?: FolderOrder) => void
   onPlayFolder: (storage: string, path: string, shuffle: boolean) => void
   onListen: (storage: string, path: string, at?: number) => void
   onQueued: () => void
@@ -119,7 +119,7 @@ export default function WatchMode({ onPlay, onPlayFile, onPlayFolder, onListen, 
   const play = (copy: Copy) => {
     // Kept as a file of its folder, its progress is found there again.
     const entry = watched[`file|${copy.file.storage ?? 'local'}|${copy.file.rel ?? copy.file.path}`]
-    if (entry && !entry.watched && fileProgressIn(copy, watched) === entry) onPlayFile(copy.file)
+    if (entry && !entry.watched && fileProgressIn(copy, watched) === entry) onPlayFile(copy.file, orderPlayed(entry))
     else onPlay(copy.title, copy.file)
   }
   const openItem = (i: MediaItem) => open({ ...place, file: i.files[0].path })
