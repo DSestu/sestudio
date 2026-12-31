@@ -39,7 +39,9 @@ What a stream says:
 "Yet" is there because a recording is only reported once the stream is over and the next check has run.
 
 A stream several channels shared shows one pill per channel (avatar and name) that plays that channel's
-own copy. A single channel is plain text.
+own copy. A single channel's name opens its page.
+
+The whole row or card is the title's press area: it plays, or opens the channel when there is no recording.
 
 ## 2. API
 
