@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel
+from fastapi import APIRouter, HTTPException, Query, Request
+from pydantic import BaseModel, Field
 
+from sestudio.watchers import feed
 from sestudio.watchers import store as watcher_store
 from sestudio.watchers.models import (
     WATCHER_KINDS,
@@ -20,6 +21,9 @@ from sestudio.watchers.poller import (
 )
 
 router = APIRouter()
+
+# What the feed shows: everything, one category, or one watcher's items.
+SHOW = r"^(all|titles|channels|\d+)$"
 
 
 class WatcherCreateBody(BaseModel):
@@ -41,6 +45,7 @@ class WatcherPatchBody(BaseModel):
 class MarkReadBody(BaseModel):
     ids: list[int] | None = None
     all: bool = False
+    show: str | None = Field(default=None, pattern=SHOW)
 
 
 @router.get("/watchers")
@@ -147,33 +152,43 @@ async def list_notifications(
         unread_only=unread_only,
         content_only=True,
     )
-    unread = await asyncio.to_thread(
-        watcher_store.watcher_unread_count, content_only=True
+    counts = await asyncio.to_thread(feed.counts)
+    return {"events": events, "unread": counts["all"]}
+
+
+@router.get("/notifications/feed")
+async def activity_feed(
+    show: Annotated[str, Query(pattern=SHOW)] = "all",
+    unread_only: bool = False,
+    before: int | None = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> dict[str, Any]:
+    """The Activity page: a stream's notices joined, with the unread counts."""
+    return await asyncio.to_thread(
+        feed.page, show, unread_only=unread_only, before=before, limit=limit
     )
-    return {"events": events, "unread": unread}
 
 
 @router.post("/notifications/read")
 async def mark_notifications_read(body: MarkReadBody) -> dict[str, Any]:
-    """Mark specific events read, or every unread one with ``all``."""
-    if not body.all and body.ids is None:
-        raise HTTPException(status_code=422, detail="Provide ids or all=true")
-    ids = await asyncio.to_thread(
-        watcher_store.watcher_mark_read, None if body.all else (body.ids or [])
-    )
-    unread = await asyncio.to_thread(
-        watcher_store.watcher_unread_count, content_only=True
-    )
-    return {"marked": len(ids), "ids": ids, "unread": unread}
+    """Mark specific events read, what a filter shows, or everything with ``all``."""
+    if not body.all and body.ids is None and body.show is None:
+        raise HTTPException(status_code=422, detail="Provide ids, show or all=true")
+    if body.show is not None:
+        ids = await asyncio.to_thread(feed.mark_read, body.show)
+    else:
+        ids = await asyncio.to_thread(
+            watcher_store.watcher_mark_read, None if body.all else body.ids
+        )
+    counts = await asyncio.to_thread(feed.counts)
+    return {"marked": len(ids), "ids": ids, "unread": counts["all"], "counts": counts}
 
 
 @router.post("/notifications/unread")
-async def mark_notifications_unread(body: MarkReadBody) -> dict[str, int]:
+async def mark_notifications_unread(body: MarkReadBody) -> dict[str, Any]:
     """Undo a mark-read for the given ids."""
     if not body.ids:
         raise HTTPException(status_code=422, detail="Provide ids")
     await asyncio.to_thread(watcher_store.watcher_mark_unread, body.ids)
-    unread = await asyncio.to_thread(
-        watcher_store.watcher_unread_count, content_only=True
-    )
-    return {"unread": unread}
+    counts = await asyncio.to_thread(feed.counts)
+    return {"unread": counts["all"], "counts": counts}

@@ -83,7 +83,7 @@ export default function CriteriaWatcherForm({ tmdbConfigured }: Props) {
 
   if (!open) {
     return (
-      <button className="btn btn-sm btn-outline self-start" onClick={() => setOpen(true)}>
+      <button className="btn btn-ghost w-full h-11 border-dashed border-base-content/25 text-sm font-medium" onClick={() => setOpen(true)}>
         Watch for new releases…
       </button>
     )

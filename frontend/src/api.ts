@@ -2046,6 +2046,9 @@ export interface WatcherEvent {
     episode_name?: string
     kind?: string
     error?: string
+    /** A followed channel's finding: whose it is. */
+    channel?: string
+    channel_url?: string
   }
   created_at: number
   read_at: number | null
@@ -2058,6 +2061,36 @@ export interface NotificationPage {
   unread: number
 }
 
+/** One thing in the Activity feed: a stream's notices and recordings are one
+ *  item, anything else is an item of its own (docs/SPEC-activity.md §1). */
+export interface ActivityItem {
+  /** Its newest event, which is where it sorts and what the next page starts before. */
+  id: number
+  /** Its oldest event: stays the same while the item grows. */
+  key: number
+  /** Newest first. */
+  events: WatcherEvent[]
+}
+
+/** Everything, one category, or one watcher's items by its id. */
+export type ActivityShow = 'all' | 'titles' | 'channels' | `${number}`
+
+/** Unread items, over the whole timeline. */
+export interface ActivityCounts {
+  all: number
+  titles: number
+  channels: number
+  watchers: Record<string, number>
+}
+
+export interface ActivityPage {
+  items: ActivityItem[]
+  counts: ActivityCounts
+  more: boolean
+}
+
+export type ReadTarget = { ids: number[] } | { show: ActivityShow } | { all: true }
+
 export interface WatcherPollResult {
   events: WatcherEvent[]
   error: string | null
@@ -2067,7 +2100,7 @@ export interface WatcherPollResult {
 
 export async function getWatchers(): Promise<Watcher[]> {
   const res = await fetch(`${BASE}/watchers`)
-  if (!res.ok) return []
+  if (!res.ok) throw new Error(`Could not load watchers: ${res.status}`)
   return res.json()
 }
 
@@ -2103,7 +2136,8 @@ export async function patchWatcher(
 }
 
 export async function deleteWatcher(id: number): Promise<void> {
-  const res = await fetch(`${BASE}/watchers/${id}`, { method: 'DELETE' })
+  // keepalive: a removal still waiting on its Undo is sent as the page closes.
+  const res = await fetch(`${BASE}/watchers/${id}`, { method: 'DELETE', keepalive: true })
   if (!res.ok) throw new Error(`Could not delete watcher: ${res.status}`)
 }
 
@@ -2115,20 +2149,28 @@ export async function pollWatcher(id: number): Promise<WatcherPollResult> {
 }
 
 export async function getNotifications(
-  opts: { limit?: number; offset?: number; unreadOnly?: boolean } = {},
+  limit: number,
 ): Promise<NotificationPage> {
-  const q = new URLSearchParams()
-  if (opts.limit !== undefined) q.set('limit', String(opts.limit))
-  if (opts.offset !== undefined) q.set('offset', String(opts.offset))
+  const res = await fetch(`${BASE}/notifications?limit=${limit}`)
+  if (!res.ok) throw new Error(`Could not load notifications: ${res.status}`)
+  return res.json()
+}
+
+/** One page of the Activity feed; *before* is the last item held. */
+export async function getActivity(
+  opts: { show: ActivityShow; unreadOnly: boolean; before?: number },
+): Promise<ActivityPage> {
+  const q = new URLSearchParams({ show: opts.show })
   if (opts.unreadOnly) q.set('unread_only', 'true')
-  const res = await fetch(`${BASE}/notifications?${q}`)
-  if (!res.ok) return { events: [], unread: 0 }
+  if (opts.before !== undefined) q.set('before', String(opts.before))
+  const res = await fetch(`${BASE}/notifications/feed?${q}`)
+  if (!res.ok) throw new Error(`Could not load activity: ${res.status}`)
   return res.json()
 }
 
 export async function markNotificationsRead(
-  target: { ids: number[] } | { all: true },
-): Promise<{ marked: number; ids: number[]; unread: number }> {
+  target: ReadTarget,
+): Promise<{ marked: number; ids: number[]; unread: number; counts: ActivityCounts }> {
   const res = await fetch(`${BASE}/notifications/read`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -2139,7 +2181,7 @@ export async function markNotificationsRead(
 }
 
 /** Undo a mark-read: these events become unread again. */
-export async function markNotificationsUnread(ids: number[]): Promise<{ unread: number }> {
+export async function markNotificationsUnread(ids: number[]): Promise<{ unread: number; counts: ActivityCounts }> {
   const res = await fetch(`${BASE}/notifications/unread`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -2268,11 +2310,10 @@ export interface LiveStream extends VideoInfo {
   game: string
 }
 
-/** The followed channels live now; [] when the check fails, as Home's strip
- *  just hides then. */
-export async function fetchLive(): Promise<LiveStream[]> {
+/** The followed channels live now; null when the check fails. */
+export async function fetchLive(): Promise<LiveStream[] | null> {
   const res = await fetch(`${BASE}/live`).catch(() => null)
-  return res?.ok ? res.json() : []
+  return res?.ok ? res.json() : null
 }
 
 /** A followed series' next episode, airing within the week. */

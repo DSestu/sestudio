@@ -193,7 +193,7 @@ export default function HomeView({
             items={findings.slice(0, FINDINGS_LIMIT)}
             unseen={findings.filter(e => e.read_at === null).length}
             onOpen={event => {
-              if (event.read_at === null) void markRead({ ids: [event.id] })
+              if (event.read_at === null) markRead({ ids: [event.id] }).catch(() => {})
               onOpenEvent(event)
             }}
             onSeeAll={() => onNavigate('notifications')}

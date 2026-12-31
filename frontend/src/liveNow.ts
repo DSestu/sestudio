@@ -8,7 +8,9 @@ import { fetchLive } from './api'
 /** How often to check again while something shows it. */
 const REFRESH_MS = 120_000
 
-let live: LiveStream[] = []
+// Null until a check has answered, and after one that failed.
+let live: LiveStream[] | null = null
+const NONE: LiveStream[] = []
 let timer: ReturnType<typeof setInterval> | null = null
 // Components showing it; the polling stops when the last one goes.
 let users = 0
@@ -27,8 +29,14 @@ function subscribe(cb: () => void): () => void {
 }
 
 /** The followed channels live now. *follows* (how many are followed) re-checks
- *  when it changes, and skips asking at all when it is 0. */
+ *  when it changes, and skips asking at all when it is 0. Empty when unknown. */
 export function useLive(follows: number): LiveStream[] {
+  return useLiveCheck(follows) ?? NONE
+}
+
+/** The same, null while nobody knows: for what must not call a stream over
+ *  only because the check failed. */
+export function useLiveCheck(follows: number): LiveStream[] | null {
   useEffect(() => {
     if (!follows) return
     check()
@@ -40,5 +48,5 @@ export function useLive(follows: number): LiveStream[] {
     }
   }, [follows])
   const value = useSyncExternalStore(subscribe, () => live)
-  return follows ? value : []
+  return follows ? value : NONE
 }
