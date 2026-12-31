@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 from pytest_httpx import HTTPXMock
 
-from sestudio.sites import build_sites
+from sestudio.sites import build_sites, site_for
 from sestudio.sites.base import SiteBusy, SiteError
 from sestudio.sites.fstream import FstreamSite
 from tests.conftest import load_fixture
@@ -96,6 +96,26 @@ def test_owns_url_matches_own_host_only():
     assert site.owns_url(f"{BASE}/16676-x.html")
     assert not site.owns_url("https://french-manga.net/123-y.html")
     assert not site.owns_url("")
+    anime = FstreamSite("french-manga", "French-Manga", "https://french-manga.net")
+    assert anime.owns_url("https://w16.french-manga.net/123-y.html")
+    assert not anime.owns_url("https://notfrench-manga.net/123-y.html")
+
+
+@pytest.mark.parametrize(
+    ("source", "url", "expected"),
+    [
+        # Saved as "fstream", the old default, though the page is French-Manga's.
+        ("fstream", "https://w16.french-manga.net/165586-erased.html", "french-manga"),
+        # A domain FStream has left since is still FStream's.
+        ("fstream", "https://fs16.lol/1-x.html", "fstream"),
+        ("fstream", "", "fstream"),
+        ("flemmix", "https://w16.french-manga.net/165586-erased.html", "flemmix"),
+    ],
+)
+def test_an_old_fstream_label_gives_way_to_the_site_owning_the_page(
+    source, url, expected
+):
+    assert site_for(build_sites(BASE), source, url).id == expected
 
 
 LISTING_HTML = """

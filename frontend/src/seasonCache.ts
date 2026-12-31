@@ -43,6 +43,20 @@ async function downloadedSeason(url: string, lang: string): Promise<SeasonDetail
   return title ? seasonFromFiles(title) : getSeason(url, lang, DOWNLOADED_SOURCE)
 }
 
+/** The files saved from one of these pages, as a season: what still plays when no
+ *  site answers. Null when none of them was downloaded. */
+export async function seasonOnDisk(urls: string[]): Promise<{ url: string; detail: SeasonDetail } | null> {
+  const find = () => downloadedSnapshot().find(
+    t => t.kind !== 'audio' && t.page_url && urls.includes(t.page_url),
+  )
+  let title = find()
+  if (!title) {
+    await refreshDownloadedLibrary()
+    title = find()
+  }
+  return title ? { url: title.page_url, detail: seasonFromFiles(title) } : null
+}
+
 /** Same payload as the server's `/downloaded/season`: one episode per number,
  *  carrying every language it is stored in, and no embeds to resolve. */
 export function seasonFromFiles(title: DownloadedTitle): SeasonDetail {
