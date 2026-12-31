@@ -13,10 +13,8 @@ const SITES: { id: Site; label: string; unit: string }[] = [
   { id: 'twitch', label: 'Twitch', unit: 'followers' },
   { id: 'youtube', label: 'YouTube', unit: 'subscribers' },
 ]
-/** Results per site, fewer when both sites share the list: enough to tell
- *  namesakes apart, not a directory. */
-const SHOWN_ONE = 8
-const SHOWN_BOTH = 4
+/** Results per site: enough to tell namesakes apart, not a directory. */
+const SHOWN = 4
 
 function count(n: number): string {
   return n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n)
@@ -31,14 +29,13 @@ interface Found {
 /**
  * Find a YouTube or Twitch channel by name and follow it in place. Searches as
  * you pause typing; each site answers on its own, so Twitch is not held back
- * by YouTube. *source* narrows it to one site, as the page's filter does.
+ * by YouTube.
  */
-export default function FollowSearch({ source, autoFocus = false }: { source: string; autoFocus?: boolean }) {
+export default function FollowSearch({ autoFocus = false }: { autoFocus?: boolean }) {
   const [text, setText] = useState('')
   const [query, setQuery] = useState('')
   const [found, setFound] = useState<Partial<Record<Site, Found>>>({})
   const input = useRef<HTMLInputElement>(null)
-  const sites = SITES.filter(s => !source || s.id === source)
 
   // A pause, not every keystroke: each YouTube search counts toward the rate
   // limit YouTube puts on the server's IP.
@@ -51,14 +48,13 @@ export default function FollowSearch({ source, autoFocus = false }: { source: st
     if (query.length < 2) return
     let alive = true
     for (const site of SITES) {
-      if (source && site.id !== source) continue
       searchChannels(query, site.id).then(
         hits => { if (alive) setFound(f => ({ ...f, [site.id]: { query, hits } })) },
         (e: Error) => { if (alive) setFound(f => ({ ...f, [site.id]: { query, error: e.message } })) },
       )
     }
     return () => { alive = false }
-  }, [query, source])
+  }, [query])
 
   const active = query.length >= 2
 
@@ -74,7 +70,7 @@ export default function FollowSearch({ source, autoFocus = false }: { source: st
           autoFocus={autoFocus}
           onChange={e => setText(e.target.value)}
           onKeyDown={e => { if (e.key === 'Escape') setText('') }}
-          placeholder={source === 'youtube' ? 'A YouTube channel’s name' : source === 'twitch' ? 'A Twitch channel’s name' : 'A YouTube or Twitch channel’s name'}
+          placeholder="A YouTube or Twitch channel’s name"
           aria-label="Search channels to follow"
           className="grow bg-transparent outline-none text-sm min-w-0"
         />
@@ -82,7 +78,7 @@ export default function FollowSearch({ source, autoFocus = false }: { source: st
 
       {active && (
         <ul className="max-w-xl flex flex-col rounded-box border border-base-300 divide-y divide-base-300 overflow-hidden">
-          {sites.map(site => {
+          {SITES.map(site => {
             const result = found[site.id]?.query === query ? found[site.id] : undefined
             if (!result) {
               return (
@@ -98,7 +94,7 @@ export default function FollowSearch({ source, autoFocus = false }: { source: st
             if (!result.hits?.length) {
               return <li key={site.id} className="px-3 py-2.5 text-sm text-base-content/50">No {site.label} channel by that name.</li>
             }
-            return result.hits.slice(0, sites.length > 1 ? SHOWN_BOTH : SHOWN_ONE).map(c => (
+            return result.hits.slice(0, SHOWN).map(c => (
               <li key={c.url} className="flex items-center gap-3 px-3 py-2">
                 <span className={`shrink-0 rounded-full p-0.5 ${c.live ? 'bg-error' : ''}`}>
                   {c.avatar

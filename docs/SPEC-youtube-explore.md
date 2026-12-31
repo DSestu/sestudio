@@ -1,6 +1,6 @@
 # Spec delta: YouTube explore
 
-Status: in progress (2026-12-31). Changes `docs/SPEC-youtube-browsing.md` §3.1
+Status: implemented (2026-12-31). Changes `docs/SPEC-youtube-browsing.md` §3.1
 to §3.3. Approved on mockups; built on autopilot.
 
 ## 1. Objective
@@ -27,7 +27,8 @@ followed channels.
   age. In rows of channels not followed, Follow takes the age's place.
 - **⋯ menu** on every size: Play, Play next, Cast, Download, Not for me.
   - *Play next* puts the video next, marked "Next, added by you".
-  - *Not for me* hides that video only, everywhere, with Undo.
+  - *Not for me* hides that video only, everywhere, with Undo. It isn't offered
+    where nothing is hidden: search results and a channel's full list.
 - **Channel strip** (Discover and channel): "All", then the followed channels'
   faces with a count of new unwatched videos. A live channel comes first with a
   LIVE badge. The others are by newest upload.
@@ -49,7 +50,9 @@ followed channels.
   the line about subscriber-only VODs.
 - A visit lasts until the page has been closed for four hours, so opening a
   channel or a video and coming back keeps "New" as it was.
+- With nothing new, the first row is "Latest videos" instead.
 - Without any follows, the page stays the way to start following.
+- The Discover menu has one "YouTube & Twitch" link, as there is one page.
 
 ### 2.3 Channel (`#/channel?u=…`)
 
@@ -76,7 +79,8 @@ followed channels.
 
   Without one, Up next is the newest unwatched video, as today.
 - **Explore from here**, under the player, with a switch:
-  - *Everyone*: Channels like this, \<Game\> by others, Their classics;
+  - *Everyone*: Channels like this, \<Game\> by others, Their classics. A video
+    without a game has "Related to this video" in the second one's place;
   - *Only \<channel\>*: Newest, Their classics, By game.
 
   It starts on Everyone. It stays when another video of the same channel opens
@@ -89,7 +93,7 @@ followed channels.
   search, with the user's channels first) / *My channels* (searched in each
   followed YouTube channel).
 - "Add a topic" takes a name and suggests some from what was watched: game
-  names at the end of titles, and tags found on two watched videos or more.
+  names at the end of titles, and tags found on videos of two channels or more.
   Tags are kept when a video is played, which costs no request.
 - Topics and hidden videos are kept on the server, so the phone and the desktop
   share them.

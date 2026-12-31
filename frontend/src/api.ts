@@ -1522,7 +1522,7 @@ export async function batchLibrary(batch: LibraryBatch): Promise<void> {
   if (!res.ok) throw new Error('Library batch failed')
 }
 
-export type PreferenceKey = 'player' | 'playlist_collapsed' | 'library_layout' | 'check_sources'
+export type PreferenceKey = 'player' | 'playlist_collapsed' | 'library_layout' | 'check_sources' | 'creators_topics' | 'creators_hidden'
   | `ai_voices:${string}` | `listen:${string}`
 
 /** One preference, null when it was never set. */
@@ -2409,6 +2409,54 @@ export async function fetchForYou(urls: string[]): Promise<VideoInfo[]> {
   if (!res.ok) throw new Error('Could not load recommendations')
   return res.json()
 }
+
+// The rows of Discover, a channel and a video (docs/SPEC-youtube-explore.md).
+
+/** A channel's videos about one game. Each names its own, which may be narrower
+ *  ("Minecraft Hardcore" under "Minecraft"). Newest first. */
+export interface GameGroup {
+  name: string
+  videos: (VideoInfo & { game: string })[]
+}
+
+export interface ChannelPlaylist {
+  title: string
+  url: string
+  thumbnail: string
+  count: number
+}
+
+/** A subject to follow, as a tile. */
+export interface Topic {
+  name: string
+  thumbnail: string
+}
+
+async function exploreList<T>(path: string, params: Record<string, string | string[]> = {}): Promise<T[]> {
+  const q = new URLSearchParams(Object.entries(params).flatMap(([k, v]) => [v].flat().map(one => [k, one])))
+  const res = await fetch(`${BASE}${path}?${q}`)
+  if (!res.ok) {
+    const body = await res.json().catch(() => null)
+    throw new Error(body?.detail ?? 'Could not load these videos')
+  }
+  return res.json()
+}
+
+export const fetchGames = (url: string) => exploreList<GameGroup>('/channel/games', { url })
+export const fetchPlaylists = (url: string) => exploreList<ChannelPlaylist>('/channel/playlists', { url })
+/** A playlist's videos, in its order. */
+export const fetchPlaylist = (url: string) => exploreList<VideoInfo>('/playlist', { url })
+/** Videos from the channels like this one, without those already followed. */
+export const fetchSimilar = (url: string) => exploreList<VideoInfo>('/channel/similar', { url })
+/** Videos from the channels at least two followed ones lead to. */
+export const fetchLikeYours = () => exploreList<VideoInfo>('/creators/similar')
+/** The followed channels' most viewed videos, taking turns. */
+export const fetchClassics = () => exploreList<VideoInfo>('/creators/classics')
+/** A subject's videos, from everyone or from the followed channels only. */
+export const fetchTopic = (q: string, whose: 'all' | 'mine') => exploreList<VideoInfo>('/topics/videos', { q, whose })
+/** Subjects suggested by what was watched lately. */
+export const fetchTopicIdeas = (watched: { page_url: string; title: string }[]) =>
+  exploreList<Topic>('/topics/ideas', { u: watched.map(w => w.page_url), t: watched.map(w => w.title) })
 
 const warmed = new Set<string>()
 

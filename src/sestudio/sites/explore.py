@@ -228,7 +228,11 @@ def topic_search(query: str) -> list[Video]:
         "youtube:lang=fr",
         f"ytsearch24:{query}",
     )
-    return [creators.video_card(e, "youtube") for e in found.get("entries") or []]
+    # yt-dlp reads the French "190 k vues" as 190 views: none is better.
+    return [
+        {**creators.video_card(e, "youtube"), "view_count": 0}
+        for e in found.get("entries") or []
+    ]
 
 
 # --- channels like others ---------------------------------------------------
