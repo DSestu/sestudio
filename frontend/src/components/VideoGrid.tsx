@@ -3,6 +3,7 @@ import type { SeasonCard, VideoInfo } from '../api'
 import { postDownloads, videoSeasonCard, warmVideo } from '../api'
 import { requestCast, useWatchedVideo, videoDownloadItem } from '../creatorsFeed'
 import { hideVideo } from '../creatorsPrefs'
+import { WHY, type Group } from '../exploreRows'
 import { timeAgo } from '../notifications'
 import { useMedia } from '../useMedia'
 import { channelHref, videoMeta } from '../videoLinks'
@@ -53,17 +54,14 @@ export const STRIP_CARD = 'w-44 sm:w-64 shrink-0 snap-start'
 /** YouTube and Twitch videos with their watch progress: a grid on desktop,
  *  rows with the thumbnail on the left on phones, or one scrolling strip. */
 export default function VideoGrid({ videos, onOpen, showChannel = false, strip = false, four = false, isNew, actions = false, faces = false, follow = false, hides = false }: Props) {
-  const watch = useWatchState()
-  const isWatched = useWatchedVideo()
-  const rest = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const progressOf = useProgress()
+  const warm = useWarm()
   // Phones keep the row layout in a grid; a strip is cards at any width.
   const row = !strip
   return (
     <ul className={strip ? (four ? FOUR : STRIP) : GRID}>
       {videos.map(v => {
-        const entry = watch[watchKey(v.title, 0, 1)]
-        const watched = isWatched(v)
-        const fraction = watched ? 1 : entry?.duration ? entry.position / entry.duration : 0
+        const { watched, fraction } = progressOf(v)
         // One line in a phone's narrow cards: Watched takes the place of the views.
         const known = { ...v, channel: showChannel ? v.channel : '', view_count: strip && watched ? 0 : v.view_count }
         const meta = [videoMeta(known), watched ? 'Watched' : null].filter(Boolean).join(' · ')
@@ -72,10 +70,7 @@ export default function VideoGrid({ videos, onOpen, showChannel = false, strip =
             <button
               type="button"
               onClick={() => onOpen(videoSeasonCard(v))}
-              // Only a pointer that rests: sweeping across the grid must not look
-              // every tile up (YouTube rate-limits an IP that asks too much).
-              onPointerEnter={() => { clearTimeout(rest.current); rest.current = setTimeout(() => warmVideo(v.page_url), 400) }}
-              onPointerLeave={() => clearTimeout(rest.current)}
+              {...warm(v)}
               className={`flex ${row ? 'sm:flex-col gap-3 sm:gap-2' : 'flex-col gap-2'} w-full text-left rounded-box focus-visible:outline-2 focus-visible:outline-primary ${watched ? 'opacity-60' : ''}`}
             >
               <div className={`relative shrink-0 ${row ? 'w-40 sm:w-full' : 'w-full'}`}>
@@ -83,23 +78,83 @@ export default function VideoGrid({ videos, onOpen, showChannel = false, strip =
                 {isNew?.(v) && !watched && (
                   <span className="absolute left-1.5 top-1.5 rounded bg-primary px-1.5 text-[10px] font-bold text-primary-content">NEW</span>
                 )}
-                {fraction > 0 && (
-                  <div className="absolute inset-x-0 bottom-0 h-1 bg-black/50 rounded-b-box overflow-hidden">
-                    <div className="h-full bg-primary" style={{ width: `${Math.min(100, fraction * 100)}%` }} />
-                  </div>
-                )}
+                <Progress fraction={fraction} />
               </div>
               <div className={`min-w-0 flex-1 ${actions ? 'pr-8' : ''}`}>
                 <p className="text-sm font-medium leading-snug line-clamp-2">{v.title}</p>
                 {!faces && <p className="mt-0.5 text-xs text-base-content/50 line-clamp-2">{meta}</p>}
               </div>
             </button>
-            {faces && <Face video={v} follow={follow} watched={watched} className={row ? 'max-sm:pl-43 max-sm:-mt-8' : ''} />}
+            {faces && <Face video={v} follow={follow} watched={watched} className={row ? 'max-sm:pl-43 max-sm:-mt-7' : ''} />}
             {actions && <CardActions video={v} onOpen={onOpen} row={row} hides={hides} />}
           </li>
         )
       })}
     </ul>
+  )
+}
+
+/** How far each video was watched. */
+function useProgress() {
+  const watch = useWatchState()
+  const isWatched = useWatchedVideo()
+  return (v: VideoInfo) => {
+    const entry = watch[watchKey(v.title, 0, 1)]
+    const watched = isWatched(v)
+    return { watched, fraction: watched ? 1 : entry?.duration ? entry.position / entry.duration : 0 }
+  }
+}
+
+function Progress({ fraction }: { fraction: number }) {
+  return fraction > 0 && (
+    <div className="absolute inset-x-0 bottom-0 h-1 bg-black/50 rounded-b-box overflow-hidden">
+      <div className="h-full bg-primary" style={{ width: `${Math.min(100, fraction * 100)}%` }} />
+    </div>
+  )
+}
+
+/** Looks a video up ahead of its click, once the pointer rests on it: sweeping
+ *  across the grid must not look every tile up (YouTube rate-limits an IP that
+ *  asks too much). */
+function useWarm() {
+  const rest = useRef<ReturnType<typeof setTimeout>>(undefined)
+  return (v: VideoInfo) => ({
+    onPointerEnter: () => { clearTimeout(rest.current); rest.current = setTimeout(() => warmVideo(v.page_url), 400) },
+    onPointerLeave: () => clearTimeout(rest.current),
+  })
+}
+
+/** One video of the list beside the player: small, with *why* it is offered
+ *  when the list mixes several reasons (docs/SPEC-youtube-explore.md §2.4). */
+export function VideoRow({ video, why, follow, onOpen }: { video: VideoInfo; why?: Group; follow?: boolean; onOpen: (card: SeasonCard) => void }) {
+  const { watched, fraction } = useProgress()(video)
+  const warm = useWarm()
+  const when = watched ? 'Watched' : video.timestamp ? timeAgo(video.timestamp) : ''
+  return (
+    <li className="group relative flex flex-wrap items-start gap-x-2.5 rounded-lg p-1.5 hover:bg-base-300" {...warm(video)}>
+      <div className={`relative w-28 @sm:w-40 shrink-0 ${watched ? 'opacity-60' : ''}`}>
+        <VideoThumb info={video} className="w-full rounded-md!" />
+        <Progress fraction={fraction} />
+      </div>
+      <div className="min-w-0 flex-1 text-xs max-lg:text-[13px] @sm:text-sm leading-snug">
+        {/* The whole row opens it; what else is in the row sits above. */}
+        <button
+          type="button"
+          onClick={() => onOpen(videoSeasonCard(video))}
+          className="block w-full text-left font-medium outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-primary"
+        >
+          <span className={`line-clamp-2 ${watched ? 'text-base-content/60' : ''}`}>{video.title}</span>
+        </button>
+        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-base-content/60">
+          {why && <span className={`max-w-28 truncate rounded px-1.5 font-medium ${WHY[why.tone]}`}>{why.label}</span>}
+          <span className="flex min-w-0 grow basis-full @[22rem]:basis-24 items-center gap-2">
+            <a href={channelHref(video.channel_url, video.source)} className="relative min-w-0 truncate hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary">{video.channel}</a>
+            {follow ? <FollowLink video={video} /> : when && <span className="ml-auto shrink-0 tabular-nums">{when}</span>}
+          </span>
+        </div>
+      </div>
+      <CardActions video={video} onOpen={onOpen} hides />
+    </li>
   )
 }
 
@@ -111,7 +166,7 @@ function Face({ video, follow, watched, className }: { video: VideoInfo; follow:
   const when = watched ? 'Watched' : video.timestamp ? timeAgo(video.timestamp) : ''
   if (!name && !when) return null
   return (
-    <div className={`mt-1 flex h-6 items-center gap-2 text-xs text-base-content/60 ${className}`}>
+    <div className={`mt-auto pt-1 flex h-7 items-center gap-2 text-xs text-base-content/60 ${className}`}>
       <a href={channelHref(video.channel_url, video.source)} className="flex min-w-0 items-center gap-1.5 rounded-full hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary">
         {avatar && <img src={avatar} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-5 w-5 shrink-0 rounded-full object-cover bg-base-300" />}
         <span className="truncate">{name}</span>
@@ -124,8 +179,10 @@ function Face({ video, follow, watched, className }: { video: VideoInfo; follow:
 type Queued = 'idle' | 'busy' | 'done' | 'failed'
 
 /** Play · Cast · Download over the thumbnail on hover, and the ⋯ menu beside the
- *  title: a popover, or a sheet on phones. */
-function CardActions({ video, onOpen, row, hides }: { video: VideoInfo; onOpen: (card: SeasonCard) => void; row: boolean; hides: boolean }) {
+ *  title: a popover, or a sheet on phones. Without *row*, it is the ⋯ alone, for
+ *  a list that places it itself. */
+function CardActions({ video, onOpen, row, hides }: { video: VideoInfo; onOpen: (card: SeasonCard) => void; row?: boolean; hides: boolean }) {
+  const over = row !== undefined
   const [queued, setQueued] = useState<Queued>('idle')
   const [menu, setMenu] = useState(false)
   // The menu is built on its first opening: a page has a hundred cards.
@@ -136,7 +193,7 @@ function CardActions({ video, onOpen, row, hides }: { video: VideoInfo; onOpen: 
   const play = () => onOpen(videoSeasonCard(video))
   const download = () => {
     setQueued('busy')
-    postDownloads([videoDownloadItem(video)]).then(() => setQueued('done'), () => setQueued('failed'))
+    postDownloads([videoDownloadItem(video)]).then(() => { setQueued('done'); if (!over) toast('Added to downloads') }, () => setQueued('failed'))
   }
   const quick: [string, string, () => void, boolean][] = [
     ['Play', PLAY, play, false],
@@ -166,49 +223,54 @@ function CardActions({ video, onOpen, row, hides }: { video: VideoInfo; onOpen: 
     </ul>
   )
   const close = () => setMenu(false)
+  const more = (
+    <button
+      ref={dots}
+      type="button"
+      onClick={() => { setUsed(true); setMenu(m => !m) }}
+      aria-expanded={menu}
+      aria-haspopup="dialog"
+      aria-label={`More for ${video.title}`}
+      className={`btn btn-ghost btn-sm btn-square pointer-events-auto text-base-content/60 hover:text-base-content ${over ? `mt-1 -mr-1.5 ${row ? 'max-sm:mt-0' : ''}` : 'relative -ml-2.5 -mr-1'}`}
+    >
+      {icon('M5 12h.01M12 12h.01M19 12h.01')}
+    </button>
+  )
   return (
     <>
-      <div className="max-sm:hidden absolute inset-x-0 top-0 aspect-video flex items-end justify-start gap-1.5 p-2 rounded-box bg-gradient-to-t from-black/70 via-black/10 to-transparent opacity-0 pointer-events-none transition-opacity duration-200 ease-out group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto motion-reduce:transition-none">
-        {/* The rest of the picture still opens the video. */}
-        <button type="button" tabIndex={-1} aria-hidden="true" onClick={play} className="absolute inset-0 cursor-pointer" />
-        {quick.map(([label, d, run, off], i) => (
-          <button
-            key={label}
-            type="button"
-            onClick={run}
-            disabled={off}
-            aria-label={`${label} ${video.title}`}
-            title={label}
-            className={`relative ${i === 0
-              ? 'btn btn-primary btn-xs h-7 gap-1 px-2.5'
-              : 'btn btn-xs h-7 w-7 px-0 bg-black/60 border-0 text-white hover:bg-black/80 disabled:bg-black/40 disabled:text-white/60'}`}
-          >
-            {icon(d)}{i === 0 && 'Play'}
-          </button>
-        ))}
-        {queued === 'done' && <span className="relative ml-1 self-center text-xs font-medium text-white">Queued</span>}
-      </div>
-      {/* Beside the title: under the picture, whose height only its width says. */}
-      <div className="absolute inset-x-0 top-0 flex flex-col items-end pointer-events-none">
-        <div className={`w-full aspect-video ${row ? 'max-sm:hidden' : ''}`} aria-hidden="true" />
-        <button
-          ref={dots}
-          type="button"
-          onClick={() => { setUsed(true); setMenu(m => !m) }}
-          aria-expanded={menu}
-          aria-haspopup="dialog"
-          aria-label={`More for ${video.title}`}
-          className={`btn btn-ghost btn-sm btn-square pointer-events-auto mt-1 -mr-1.5 text-base-content/60 hover:text-base-content ${row ? 'max-sm:mt-0' : ''}`}
-        >
-          {icon('M5 12h.01M12 12h.01M19 12h.01')}
-        </button>
-      </div>
+      {over ? <>
+        <div className="max-sm:hidden absolute inset-x-0 top-0 aspect-video flex items-end justify-start gap-1.5 p-2 rounded-box bg-gradient-to-t from-black/70 via-black/10 to-transparent opacity-0 pointer-events-none transition-opacity duration-200 ease-out group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto motion-reduce:transition-none">
+          {/* The rest of the picture still opens the video. */}
+          <button type="button" tabIndex={-1} aria-hidden="true" onClick={play} className="absolute inset-0 cursor-pointer" />
+          {quick.map(([label, d, run, off], i) => (
+            <button
+              key={label}
+              type="button"
+              onClick={run}
+              disabled={off}
+              aria-label={`${label} ${video.title}`}
+              title={label}
+              className={`relative ${i === 0
+                ? 'btn btn-primary btn-xs h-7 gap-1 px-2.5'
+                : 'btn btn-xs h-7 w-7 px-0 bg-black/60 border-0 text-white hover:bg-black/80 disabled:bg-black/40 disabled:text-white/60'}`}
+            >
+              {icon(d)}{i === 0 && 'Play'}
+            </button>
+          ))}
+          {queued === 'done' && <span className="relative ml-1 self-center text-xs font-medium text-white">Queued</span>}
+        </div>
+        {/* Beside the title: under the picture, whose height only its width says. */}
+        <div className="absolute inset-x-0 top-0 flex flex-col items-end pointer-events-none">
+          <div className={`w-full aspect-video ${row ? 'max-sm:hidden' : ''}`} aria-hidden="true" />
+          {more}
+        </div>
+      </> : more}
       {used && (wide ? (
         <Popover id={id} label={`More for ${video.title}`} open={menu} onClose={close} anchor={dots} own className="w-48 p-1.5">{list}</Popover>
       ) : (
         <BottomSheet title={video.title} open={menu} onClose={close}>{list}</BottomSheet>
       ))}
-      {queued === 'failed' && <p role="alert" className="mt-1 text-xs text-error">The download did not start. Try again.</p>}
+      {queued === 'failed' && <p role="alert" className="w-full mt-1 text-xs text-error">The download did not start. Try again.</p>}
     </>
   )
 }
