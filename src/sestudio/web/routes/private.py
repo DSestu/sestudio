@@ -84,9 +84,17 @@ def unlock(body: Unlock, request: Request, response: Response) -> dict[str, bool
 
 
 @router.post("/lock")
-def lock(request: Request, response: Response, wipe: bool = False) -> dict[str, bool]:
-    private.close_session(request.cookies.get(private.COOKIE))
-    response.delete_cookie(private.COOKIE, path="/")
+def lock(
+    request: Request, response: Response, wipe: bool = False, leaving: bool = False
+) -> dict[str, bool]:
+    """*leaving*: the page was closed or refreshed, it cannot tell which; only a refresh
+    comes back, and finds its session."""
+    sid = request.cookies.get(private.COOKIE)
+    if leaving:
+        private.leave_session(sid)
+    else:
+        private.close_session(sid)
+        response.delete_cookie(private.COOKIE, path="/")
     if wipe:
         # Videos and subtitles of private files the browser kept go too. It holds this
         # answer until its cache is empty, half a minute on a phone: nothing may wait for it.

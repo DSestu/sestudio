@@ -133,3 +133,46 @@ describe('lock', () => {
     expect(f).toHaveBeenCalledOnce()
   })
 })
+
+describe('a page that goes away', () => {
+  const sendBeacon = vi.fn()
+  let kept: Map<string, string>
+  /** A page of the same tab: what the one before left in sessionStorage is there. */
+  const page = async (answer: unknown) => {
+    vi.stubGlobal('window', new EventTarget())
+    vi.stubGlobal('navigator', { sendBeacon })
+    vi.stubGlobal('sessionStorage', {
+      getItem: (k: string) => kept.get(k) ?? null,
+      setItem: (k: string, v: string) => { kept.set(k, v) },
+      removeItem: (k: string) => { kept.delete(k) },
+    })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(answer))))
+    vi.resetModules()
+    mode = await import('./privateMode')
+  }
+  beforeEach(() => { kept = new Map(); sendBeacon.mockClear() })
+
+  it('is still open after a refresh, from the first line on', async () => {
+    await page({ set: true, open: true })
+    await mode.tryUnlock('velvet')
+    window.dispatchEvent(new Event('pagehide'))
+    expect(sendBeacon).toHaveBeenCalledWith('/api/private/lock?wipe=true&leaving=true')
+    await page({ set: true, open: true })
+    expect(mode.privateOpenNow()).toBe(true)
+    expect(kept.size).toBe(0)
+  })
+  it('locks for good when it goes away while locking', async () => {
+    await page({ set: true, open: true })
+    await mode.tryUnlock('velvet')
+    const done = mode.lock()
+    window.dispatchEvent(new Event('pagehide'))
+    expect(sendBeacon.mock.calls).toEqual([['/api/private/lock']])
+    expect(kept.has('sestudio.private')).toBe(false)
+    await done
+  })
+  it('says nothing when private mode is closed', async () => {
+    await page({ set: true, open: false })
+    window.dispatchEvent(new Event('pagehide'))
+    expect(sendBeacon).not.toHaveBeenCalled()
+  })
+})
