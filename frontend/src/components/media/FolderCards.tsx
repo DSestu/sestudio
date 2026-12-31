@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { browseFolder, downloadedThumbUrl, type DownloadedFile, type StorageInfo } from '../../api'
+import { FOLDER_SOURCE, browseFolder, downloadedThumbUrl, folderPageUrl, orderPlayed, type DownloadedFile, type FolderOrder, type StorageInfo } from '../../api'
 import { browseFile, folderOf, joinPath, parentPath, segments, videosOf } from '../../browsePath'
+import { folderSeason } from '../../folderOrder'
 import { count, pickUp, timeLeft } from '../../mediaItems'
 import { matchKey } from '../../topMatch'
 import type { Folder } from '../../useFolder'
@@ -30,7 +31,7 @@ interface Props {
   fresh: boolean
   progressOf: Progress
   watched: Record<string, WatchEntry>
-  onPlayFile: (file: DownloadedFile) => void
+  onPlayFile: (file: DownloadedFile, order?: FolderOrder) => void
   onPlayFolder: (storage: string, path: string, shuffle: boolean) => void
   onListen: (storage: string, path: string, at?: number) => void
   onQueued: () => void
@@ -171,7 +172,7 @@ export function FolderMark() {
 /** How many folders are looked into for what comes next. */
 const LOOKED_INTO = 8
 
-interface Going { key: string; file: DownloadedFile; name: string; detail: string; progress?: number }
+interface Going { key: string; file: DownloadedFile; name: string; detail: string; progress?: number; order?: FolderOrder }
 
 /** What is under way in a storage that is never scanned, read from the progress kept
  *  for its files. A finished video's folder is listed once, to find the next. */
@@ -185,13 +186,15 @@ function FolderContinue({ storage, watched, onPlayFile }: Pick<Props, 'storage' 
     if (entry.updatedAt > (latest.get(dir)?.entry.updatedAt ?? entry.dismissedAt ?? 0)) latest.set(dir, { path, entry })
   }
   const recent = [...latest].sort((a, b) => b[1].entry.updatedAt - a[1].entry.updatedAt).slice(0, LOOKED_INTO)
-  const finished = recent.filter(([, l]) => l.entry.watched).map(([dir]) => dir).join('\n')
+  // In the order it was played in, so the next one is the one that was coming.
+  const urlOf = (dir: string, e: WatchEntry) => (e.source === FOLDER_SOURCE ? e.page_url : folderPageUrl(storage.id, dir))
+  const finished = recent.filter(([, l]) => l.entry.watched).map(([dir, l]) => urlOf(dir, l.entry)).join('\n')
   const [listed, setListed] = useState<Record<string, DownloadedFile[]>>({})
   useEffect(() => {
     let gone = false
-    for (const dir of finished ? finished.split('\n') : []) {
-      browseFolder(storage.id, dir).then(
-        r => { if (!gone) setListed(prev => ({ ...prev, [dir]: videosOf(r.files).map(f => browseFile(storage.id, f)) })) },
+    for (const url of finished ? finished.split('\n') : []) {
+      folderSeason(url, '').then(
+        s => { if (!gone) setListed(prev => ({ ...prev, [url]: s.episodes.map(e => browseFile(storage.id, { name: e.filename, path: e.path!, size: 0, mtime: 0 })) })) },
         () => {}, // the shelf does without it
       )
     }
@@ -203,17 +206,17 @@ function FolderContinue({ storage, watched, onPlayFile }: Pick<Props, 'storage' 
       const name = segments(path).pop() ?? path
       return [{
         key: dir, name: plain(name), detail: timeLeft(entry), progress: entry.duration ? entry.position / entry.duration : undefined,
-        file: browseFile(storage.id, { name, path, size: 0, mtime: 0 }),
+        file: browseFile(storage.id, { name, path, size: 0, mtime: 0 }), order: orderPlayed(entry),
       }]
     }
-    const files = listed[dir] ?? []
+    const files = listed[urlOf(dir, entry)] ?? []
     const next = pickUp(files, f => watched[prefix + f.rel])
-    return next ? [{ key: dir, file: next, name: segments(dir).pop() ?? storage.label, detail: `Next: ${files.indexOf(next) + 1} of ${files.length}` }] : []
+    return next ? [{ key: dir, file: next, order: orderPlayed(entry), name: segments(dir).pop() ?? storage.label, detail: `Next: ${files.indexOf(next) + 1} of ${files.length}` }] : []
   })
   if (!going.length) return null
   return (
     <Shelf title="Continue">
-      {going.map(g => <ContinueCard key={g.key} name={g.name} detail={g.detail} progress={g.progress} thumb={downloadedThumbUrl(g.file.path)} onPlay={() => onPlayFile(g.file)} />)}
+      {going.map(g => <ContinueCard key={g.key} name={g.name} detail={g.detail} progress={g.progress} thumb={downloadedThumbUrl(g.file.path)} onPlay={() => onPlayFile(g.file, g.order)} />)}
     </Shelf>
   )
 }

@@ -1,4 +1,4 @@
-import type { DownloadedFile } from './api'
+import type { DownloadedFile, DownloadedTitle } from './api'
 import { UNKNOWN_LANG, versionName } from './downloadedLibrary'
 import type { FolderNode } from './downloadedFolders'
 import { count, fileProgressIn, progressOf, type Copy, type MediaItem } from './mediaItems'
@@ -158,8 +158,11 @@ export function folderRow(node: FolderNode, reading: Reading): FileRow {
 const manyItems = (copies: Copy[], reading: Reading) =>
   new Set(copies.map(c => reading.itemOf.get(c.file.path)?.key)).size > 1
 
+/** What a file nobody listed as a title stands in: one of a storage opened folder by folder. */
+export const NO_TITLE = { key: '', series: '', season: 0, is_film: true, langs: [], files: [] } as unknown as DownloadedTitle
+
 /** What is in one folder. */
-export const rowsIn = (node: FolderNode, reading: Reading): FileRow[] => {
+export const rowsIn = (node: Pick<FolderNode, 'folders' | 'files'>, reading: Reading): FileRow[] => {
   const several = manyItems(node.files, reading)
   return [
     ...[...node.folders.values()].map(f => folderRow(f, reading)),

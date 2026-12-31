@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { reducedMotion } from './motion'
 import { flushSync } from 'react-dom'
 import type { DownloadJob, DownloadedFile, DownloadedTitle, SeasonCard, WatcherEvent } from './api'
-import { DOWNLOADED_SOURCE, FOLDER_SOURCE, downloadedPageUrl, downloadedThumbUrl, folderPageUrl } from './api'
+import { DOWNLOADED_SOURCE, FOLDER_SOURCE, downloadedPageUrl, downloadedThumbUrl, folderPageUrl, type FolderOrder } from './api'
 import { folderOf, segments } from './browsePath'
 import { setShuffle } from './useShuffle'
 import { useStorages } from './storageChoice'
@@ -45,10 +45,11 @@ import { useActiveServerWatch } from './servers'
 import { downloadedSnapshot, playsAs, versionParam } from './downloadedLibrary'
 import { fileProgressIn, pickUp } from './mediaItems'
 import { watchSnapshot } from './watchState'
-import { LISTEN_SOURCE, audioFolders, goingFolders, lastPlayed } from './listen'
+import { LISTEN_SOURCE, audioFolders, folderFileOf, goingFolders, lastPlayed } from './listen'
 import { listenTo, useListening, useShownHere } from './listenPlayer'
 import ListenBar from './components/media/listen/ListenBar'
 import ListenView from './views/ListenView'
+import type { FileAsked } from './rowItems'
 import { rememberPages } from './titlePages'
 import { isNewOpening, playerAfter, type WatchRecord } from './watchOpen'
 
@@ -145,6 +146,7 @@ export default function App() {
       lang: route.params.get('lang') || settings.lang,
       ep: route.params.has('ep') ? Number(route.params.get('ep')) : undefined,
       f: route.params.get('f') ?? undefined,
+      after: route.params.get('after') ?? undefined,
       v: route.params.get('v') ?? undefined,
       alt: route.params.get('alt') ?? undefined,
       src: route.params.get('src') ?? undefined,
@@ -179,7 +181,7 @@ export default function App() {
 
   /** Open a title in the watch view. Identity travels in the URL so the route
    *  is self-contained (SeasonDetail carries no series name or poster). */
-  function openTitle(card: SeasonCard, episode: number, lang: string) {
+  function openTitle(card: SeasonCard, episode: number, lang: string, at?: FileAsked) {
     // A folder of audio: the file played last in it.
     if (card.source === LISTEN_SOURCE) {
       const watched = watchSnapshot()
@@ -197,6 +199,8 @@ export default function App() {
       p: card.poster_url,
       lang,
       ep: episode || undefined,
+      f: at?.f,
+      after: at?.after,
       src: card.source,
       alt: alts ? alts.map(a => a.page_url).join('|') : undefined,
       altsrc: alts ? alts.map(a => a.source ?? 'fstream').join('|') : undefined,
@@ -212,7 +216,7 @@ export default function App() {
     if (!ep) return
     navigate('watch', {
       u: ep.page_url, t: ep.series_name, p: ep.poster_url, lang: ep.lang, ep: ep.number,
-      src: ep.source,
+      f: folderFileOf(ep), src: ep.source,
     })
     // navigate is stable enough for this one-shot handoff; re-running on every
     // render would fight the user's own navigation.
@@ -282,16 +286,16 @@ export default function App() {
   }
 
   /** Play one file with its folder as the season. */
-  const playInFolder = (file: DownloadedFile) => file.kind === 'audio'
+  const playInFolder = (file: DownloadedFile, order?: FolderOrder) => file.kind === 'audio'
     ? listen(file.storage ?? 'local', file.rel ?? file.path)
-    : openFolderSeason(file.storage ?? 'local', folderOf(file.rel ?? file.path), { file: file.rel ?? file.path })
+    : openFolderSeason(file.storage ?? 'local', folderOf(file.rel ?? file.path), { file: file.rel ?? file.path, order })
   /** Play a folder as one season (docs/SPEC-browse-only.md). With `file`, it opens
    *  at that file (its path in the storage): the season is only listed once the
    *  watch page loads, so the file travels as `f` and becomes an episode number there. */
-  function openFolderSeason(storage: string, path: string, opts: { shuffle?: boolean; file?: string } = {}) {
+  function openFolderSeason(storage: string, path: string, opts: { shuffle?: boolean; file?: string; order?: FolderOrder } = {}) {
     if (opts.shuffle !== undefined) setShuffle(opts.shuffle)
     navigate('watch', {
-      u: folderPageUrl(storage, path),
+      u: folderPageUrl(storage, path, opts.order),
       t: segments(path).pop() ?? storages.find(s => s.id === storage)?.label ?? storage,
       p: '',
       lang: settings.lang,
@@ -422,7 +426,7 @@ export default function App() {
             onPlayFile={playInFolder}
             onListen={listen}
             onQueued={() => setDownloadTick(t => t + 1)}
-            onPlayFolder={(storage, path, shuffle) => openFolderSeason(storage, path, { shuffle })}
+            onPlayFolder={(storage, path, shuffle, order) => openFolderSeason(storage, path, { shuffle, order })}
           />
         )}
         {/* Kept mounted (hidden off-route) so playback continues in the
@@ -443,11 +447,12 @@ export default function App() {
               lang={String(rec.lang || settings.lang)}
               episode={rec.ep !== undefined ? Number(rec.ep) : undefined}
               file={rec.f ? String(rec.f) : undefined}
+              after={rec.after ? String(rec.after) : undefined}
               openVersion={rec.v ? String(rec.v) : undefined}
               ask={Number(rec.ask ?? 0)}
               visible={visible}
               playerNode={owner ? playerNode : null}
-              onRequestPlayback={ep => setPlayingWatch(ep === undefined ? rec : { ...rec, ep, f: undefined })}
+              onRequestPlayback={(ep, f) => setPlayingWatch(ep === undefined ? rec : { ...rec, ep, f, after: undefined })}
               onSwitchSeason={params => {
                 // The record the route derives from these params, so the playing
                 // title follows the move instead of being left on the old season.
