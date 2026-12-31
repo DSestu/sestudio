@@ -195,6 +195,6 @@ if (typeof window !== 'undefined') {
   for (const ev of ['pointerdown', 'keydown'])
     window.addEventListener(ev, () => { if (state.open) armIdle() }, { passive: true })
   window.addEventListener('pagehide', () => {
-    if (state.open) navigator.sendBeacon('/api/private/lock')
+    if (state.open) navigator.sendBeacon('/api/private/lock?wipe=true')
   })
 }

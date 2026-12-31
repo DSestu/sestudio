@@ -203,8 +203,10 @@ def test_a_private_still_is_sealed_and_never_kept_by_the_browser(
     assert not kept[0].read_bytes().startswith(b"\xff\xd8\xff")
     # Its length was read for it, and is kept without its name.
     assert lengths.known() and b"Zebra" not in _db_bytes(tmp_path)
-    # Locked, the picture is nobody's; and the browser drops what it kept.
-    r = c.post("/api/private/lock")
+    # Locked, the picture is nobody's; and the browser drops what it kept, on the
+    # request the page does not wait for.
+    assert "clear-site-data" not in c.post("/api/private/lock").headers
+    r = c.post("/api/private/lock?wipe=true")
     assert r.headers["clear-site-data"] == '"cache"'
     c.cookies.clear()
     assert c.get(f"/api/downloaded/{picture}", params=ask).status_code == 404

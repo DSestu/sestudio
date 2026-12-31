@@ -98,5 +98,9 @@ export function finishLocking(): void {
     if (!sessionStorage.getItem(LOCKED)) return
     sessionStorage.removeItem(LOCKED)
   } catch { return }
+  // Wipes the browser's cache. Asked here, where nothing waits for it: it can take half a
+  // minute, and a beacon from the page before is lost when a service worker controls it.
+  void fetch('/api/private/lock?wipe=true', { method: 'POST' }).catch(() => {})
+  if (typeof document === 'undefined') return
   leave(draw(false, false, 'Locked'), 260)
 }

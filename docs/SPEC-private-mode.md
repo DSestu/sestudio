@@ -187,6 +187,9 @@ device-copies list is memory-only, like the rest.
   and thumbnails or videos holding all six kept the lock request waiting.
 - The page reloads only once the server took the lock. Until then it stays covered, says
   "Locked. Waiting for the server…" and asks again every second.
+- The browser's cache is wiped by the page after the reload (`/api/private/lock?wipe=true`), not
+  by the lock request: the browser holds that answer until the wipe is done, which kept a phone
+  under the shut lock for half a minute (2026-12-31).
 - A private video's page names it in its address, so locking there leads to Media.
 - Reduced motion: the lock is drawn shut (or open) at once, and only fades.
 
