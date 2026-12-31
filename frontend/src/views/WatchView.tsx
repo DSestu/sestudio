@@ -123,6 +123,8 @@ interface Props {
   /** A folder season: the file (its path in the storage) to open at, resolved to
    *  an episode number once the folder is listed. */
   file?: string
+  /** The file of a folder to go on after: the next one is opened. */
+  after?: string
   /** The version on disk to open at (see `versionParam`), when a file was picked. */
   openVersion?: string
   /** Numbers the openings of this title: a higher one asks for `file` or `episode` anew. */
@@ -144,7 +146,7 @@ interface Props {
   playerNode: PortalNode | null
   /** Ask to take over the player and start playing, optionally at an episode.
    *  Only called while browsing (playerNode === null). */
-  onRequestPlayback: (episode?: number) => void
+  onRequestPlayback: (episode?: number, file?: string) => void
   /** Move to another season of this show without leaving the page: the route
    *  changes and the playing title follows, but this view stays mounted. */
   onSwitchSeason: (params: Record<string, string | number | undefined>) => void
@@ -156,7 +158,7 @@ interface Props {
  * old stack of season → player → cast modals.
  */
 export default function WatchView({
-  pageUrl, source: sourceProp, altPageUrls, altSources, seriesName, posterUrl, lang, episode, file, openVersion, ask,
+  pageUrl, source: sourceProp, altPageUrls, altSources, seriesName, posterUrl, lang, episode, file, after, openVersion, ask,
   settings, onUpdateSettings, navigate, jobs, onCancelJob, onJobsCreated, visible, playerNode,
   onRequestPlayback, onSwitchSeason,
 }: Props) {
@@ -291,7 +293,13 @@ export default function WatchView({
   const playableHere = (e: EpisodeDetail) => playableIn(e.number, e.embed_urls, activeLang)
 
   // A folder opened at a file: that file's number, found now the folder is listed.
-  const asked = (file ? detail?.episodes.find(e => e.path === file)?.number : undefined) ?? episode
+  // One opened to go on after a file: the number after that file's.
+  const numberOf = (path?: string) => (path ? detail?.episodes.find(e => e.path === path)?.number : undefined)
+  const last = numberOf(after)
+  const asked = numberOf(file) ?? (last === undefined ? episode : last + 1)
+  /** Ask for the player at an episode: by its file in a folder, whose numbers move. */
+  const requestPlayback = (n?: number) =>
+    onRequestPlayback(n, isFolder ? detail?.episodes.find(e => e.number === n)?.path : undefined)
 
   // On a (re)fetched season: back to downloading all of it, and pick the
   // episode to play — the deep-linked one, else the first playable.
@@ -1050,7 +1058,7 @@ export default function WatchView({
   const selectEpisode = (ep: EpisodeDetail) => {
     if (!fine) setPeek(false)
     setCurrent(ep)
-    if (!playing) onRequestPlayback(ep.number)
+    if (!playing) requestPlayback(ep.number)
   }
 
   /** The playlist; the desktop copy carries the pin. */
@@ -1337,7 +1345,7 @@ export default function WatchView({
   const pickDisk = () => {
     setSourcesOpen(false)
     if (onDisk && versions.length > 1) { setVersionsOpen(o => !o); return }
-    if (!playing) { onRequestPlayback(currentNumber ?? undefined); return }
+    if (!playing) { requestPlayback(currentNumber ?? undefined); return }
     playDownloaded(epDiskFile ? undefined : diskElse?.lang)
   }
   const pickVersion = (file: DownloadedFile) => {
@@ -1345,7 +1353,7 @@ export default function WatchView({
     setVersion(file)
     // The same tracks in the same order: the language playing goes on.
     if (playing) setAudioFor(file.path)
-    else onRequestPlayback(currentNumber ?? undefined)
+    else requestPlayback(currentNumber ?? undefined)
   }
   const pickOnline = () => {
     setVersionsOpen(false)
@@ -1569,7 +1577,7 @@ export default function WatchView({
                   // Browsing only: nothing has been claimed or started, so the
                   // poster stands in for the player until playback is asked for.
                   <button
-                    onClick={() => onRequestPlayback(current.number)}
+                    onClick={() => requestPlayback(current.number)}
                     className="group relative w-full h-full flex items-center justify-center"
                     aria-label={`Play ${current.title}`}
                   >

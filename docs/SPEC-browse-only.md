@@ -106,6 +106,11 @@ next episode in order after the current one.
   - A new route `GET /api/downloaded/folder-season?storage=&path=` returns the same shape as
     `/downloaded/season`: one episode per video file, numbered in natural name order
     (`2` before `10`), titled by file name.
+  - Played from Media's Files, it takes the order the folder is listed in there. The order
+    is part of the address (`folder:<storage>,-added|<path>`, `-` when flipped), and the
+    client numbers the videos by it (`folderOrder.ts`). Last watched is the exception: it
+    plays by name, since playing a video would move it.
+  - Continue Watching and the TV open it at a file, not at a number, which moves.
   - It lists that one folder, not what is below it, and only when *Play* is pressed. That
     holds in browse-only mode too: no walk, no background scan.
   - Watch progress for a folder season is kept per file (the same key as browse rows), so

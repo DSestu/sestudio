@@ -201,6 +201,14 @@ describe('an episode that had another key', () => {
   })
 })
 
+describe('a folder in Watching', () => {
+  it('says which file to go on after, once it is watched', () => {
+    const clip = { series: 'Clips', source: 'folder', file_key: 'file|nas|Clips/a.mkv', seasonEpisodes: 9 }
+    expect(watching({ k: entry(clip) })[0]).toMatchObject({ file_key: clip.file_key, after_key: undefined })
+    expect(watching({ k: entry({ ...clip, watched: true }) })[0]).toMatchObject({ file_key: undefined, after_key: clip.file_key })
+  })
+})
+
 describe('a slowed copy, whose times are not the video’s', () => {
   it('keeps no progress, and leaves the video’s own alone', () => {
     hydrateWatch({})

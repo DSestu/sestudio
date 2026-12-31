@@ -3,6 +3,7 @@ import { useBarsHidden } from '../../barsHidden'
 import { useBrowserPlayerControls } from '../../browserPlayerControls'
 import { playNext, useLockedNext } from '../../castQueue'
 import { sayLostPlace } from '../../castState'
+import { folderFileOf } from '../../listen'
 import { listening, bringBack } from '../../listenPlayer'
 import { pullBackFromTv } from '../../musicCast'
 import { queueActions } from '../../musicQueue'
@@ -107,7 +108,7 @@ function Casting({ play, open, setOpen, wide, navigate }: {
     if (!wide) close()
     const file = sound && listening()
     if (file) return navigate('listen', file.private ? {} : { s: file.storage, p: file.path })
-    navigate('watch', { u: ep.page_url, t: ep.series_name, p: ep.poster_url, lang: ep.lang, ep: ep.number, src: ep.source })
+    navigate('watch', { u: ep.page_url, t: ep.series_name, p: ep.poster_url, lang: ep.lang, ep: ep.number, f: folderFileOf(ep), src: ep.source })
   }
 
   /** The browser's player, if it is on the same episode, goes on from there. */

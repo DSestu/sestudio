@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { minutesLeft, relativeTime } from './rowItems'
+import { describe, expect, it, vi } from 'vitest'
+import { minutesLeft, openWatching, relativeTime } from './rowItems'
+import type { WatchingItem } from './watchState'
 
 const DAY = 86_400_000
 const NOW = 1_700_000_000_000
@@ -33,5 +34,26 @@ describe('minutesLeft', () => {
 
   it('never goes negative when position overshoots duration', () => {
     expect(minutesLeft(1400, 1320)).toBe('0 min left')
+  })
+})
+
+describe('openWatching', () => {
+  const item = (over: Partial<WatchingItem>) => ({
+    series: 'Clips', season: 1, poster_url: '', page_url: 'folder:nas|Clips', lang: 'vf', source: 'folder',
+    resume: { number: 2, title: '', position: 0, duration: 0 }, isNextUp: false, watchedCount: 0, updatedAt: 1, ...over,
+  }) as WatchingItem
+  const askedOf = (i: WatchingItem) => {
+    const open = vi.fn()
+    openWatching(open)(i)
+    return open.mock.calls[0][3]
+  }
+
+  it('opens a folder at its file, whose number may have moved', () => {
+    expect(askedOf(item({ file_key: 'file|nas|Clips/b.mkv' }))).toEqual({ f: 'Clips/b.mkv', after: undefined })
+    expect(askedOf(item({ isNextUp: true, after_key: 'file|nas|Clips/a.mkv' }))).toEqual({ f: undefined, after: 'Clips/a.mkv' })
+  })
+
+  it('opens any other title by its number', () => {
+    expect(askedOf(item({ source: 'web', file_key: 'file|nas|Clips/b.mkv' }))).toEqual({})
   })
 })

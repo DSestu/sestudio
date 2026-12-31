@@ -1,4 +1,14 @@
+import { FOLDER_SOURCE, parseFolderUrl } from './api'
+
 export type WatchRecord = Record<string, string | number | undefined>
+
+/** Whether two pages are one, a folder being the same one in whatever order it is listed. */
+function samePage(a: WatchRecord, b: WatchRecord): boolean {
+  if (a.u === b.u) return true
+  if (a.src !== FOLDER_SOURCE || b.src !== FOLDER_SOURCE) return false
+  const x = parseFolderUrl(String(a.u)), y = parseFolderUrl(String(b.u))
+  return x.storage === y.storage && x.path === y.path
+}
 
 /** Whether *opened* (what the watch URL says) is to be taken up: another page, or the
  *  same one asked for again. `ask` numbers the openings; it is 0 when the page was only
@@ -20,8 +30,8 @@ export function playerAfter(playing: WatchRecord | null, opened: WatchRecord, pl
   // player until it is closed, and this title is only browsed.
   if (!playing) return playOnOpen ? opened : null
   // Another file or episode of the title playing: the player moves to it, as from the playlist.
-  if (opened.ask && playing.u === opened.u && (opened.f || opened.ep !== undefined)) {
-    return { ...playing, lang: opened.lang, ep: opened.ep, f: opened.f, v: opened.v, ask: opened.ask }
+  if (opened.ask && samePage(playing, opened) && (opened.f || opened.ep !== undefined)) {
+    return { ...playing, u: opened.u, lang: opened.lang, ep: opened.ep, f: opened.f, after: opened.after, v: opened.v, ask: opened.ask }
   }
   return playing
 }

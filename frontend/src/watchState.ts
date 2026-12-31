@@ -296,6 +296,8 @@ export interface WatchingItem {
   isNextUp: boolean
   /** The key of the file to resume, when its progress is kept under one. */
   file_key?: string
+  /** The key of the file watched last, when the next one is what is offered. */
+  after_key?: string
   /** Episodes of this series marked watched, for the "4 of 20 watched" line. */
   watchedCount: number
   /** Season length when known, the denominator of that same line. */
@@ -343,6 +345,7 @@ export function watching(state: Store = view): WatchingItem[] {
       source: latest.source,
       watchedCount: entries.filter(e => e.watched).length,
       file_key: latest.watched ? undefined : latest.file_key,
+      after_key: latest.watched ? latest.file_key : undefined,
       seasonEpisodes: latest.seasonEpisodes,
       updatedAt: latest.updatedAt,
     }
