@@ -217,7 +217,8 @@ export default function FilesMode({ downloads, forDownloads, canDelete, onSearch
   const pick = (row: FileRow, on: boolean) => setSelection(prev => {
     const files = new Map(prev.choice === choice ? prev.files : [])
     for (const { file } of row.copies) if (on) files.set(file.path, file); else files.delete(file.path)
-    return { choice, files, on: prev.on }
+    // Unticking the last file is done selecting.
+    return { choice, files, on: prev.on && files.size > 0 }
   })
   const [sending, setSending] = useState<TransferRequest | null>(null)
   const [deleting, setDeleting] = useState<DownloadedFile[] | null>(null)

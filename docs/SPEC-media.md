@@ -129,7 +129,7 @@ on a 4K file.
   folder opens it. A tap on a file plays it, with its folder as the season (SPEC-browse-only).
 - **Selecting:** checkboxes on desktop, *Select* or a long press on phone. The bar then shows the
   count, the size, *Copy to…*, *Move to…* and *Delete…*. Copy and Move use the existing
-  `TransferMenu`.
+  `TransferMenu`. Unticking the last file ends selecting.
 - **Delete** shows one summary: how many files, the space freed, one line per item with what is
   not watched yet, and "The files cannot be brought back". It is absent when *Allow file deletion*
   is off, and the server refuses it too.
