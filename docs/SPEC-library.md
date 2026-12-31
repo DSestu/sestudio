@@ -62,8 +62,8 @@ Each tab now has its own page: **Watching** is for going on, **Watchlist** for d
 - TMDB's score stands on the picture, coloured as in Search; with the mouse on a card, ⋮ takes its
   place. A title on this PC is looked up by what Media says it is, not by its folder's name.
 - **Slideshow**: when what a press plays is a video on this PC, its ten frames go by over the picture
-  (SPEC-media.md §7), also on the wide cards of the Watchlist. Posters stay still, as in Media. The
-  next file of a folder is not known here, so that card keeps its picture.
+  (SPEC-media.md §7), also on every Watchlist card, posters included, where it is the first file of
+  the title. The next file of a folder is not known here, so that card keeps its picture.
 
 ## 4. Watchlist: decide
 
