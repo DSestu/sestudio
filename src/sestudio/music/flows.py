@@ -159,12 +159,12 @@ def fit(kind: str | None, want: str = "match") -> float:
         return 1.0
     if kind == "break":
         return 0.0
-    if want == "match":
-        return 0.8 if kind == "relative" else 0.6
     if want == "break":
         return 0.2
     if kind in ("lift", "lower"):
         return 0.3  # a transposition nobody asked for: a last resort, short of a break
+    if want == "match":
+        return 0.8 if kind == "relative" else 0.6
     return 0.5 if kind == "match" else 0.6  # an event is pending
 
 

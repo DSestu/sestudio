@@ -1,6 +1,7 @@
 # Playlist edit mode
 
-Status: design approved 2026-11-07. Mockups: `.impeccable/mocks/playlist-edit/index.html` (scenes) and
+Status: built (2026-11-07). Checked against the code 2026-12-31. Ordinary and blend playlists now open in
+the Music page's board ([SPEC-blend-playlists.md](SPEC-blend-playlists.md)), so this editor is for playlists with parts. Mockups: `.impeccable/mocks/playlist-edit/index.html` (scenes) and
 `proto.html` (the interactive prototype the three open questions were decided in, picks A · A · A).
 
 ## Stories
@@ -15,7 +16,7 @@ Status: design approved 2026-11-07. Mockups: `.impeccable/mocks/playlist-edit/in
 
 | Question | Decision |
 |---|---|
-| Entry | A toggle on a playlist page: **Edit** opens the editor, **Done** closes it (`?edit=1` in the URL, so Back leaves it). Same on phones. Smart lists have no edit mode |
+| Entry | A toggle on the page of a playlist with parts: **Edit** opens the editor, **Done** closes it (`?edit=1` in the URL, so Back leaves it). Same on phones. Other playlists are edited in the board and have no Edit button; `?edit=1` still opens them here. Smart lists have no edit mode |
 | Layout, wide screens (64rem and up, where Fits already docks today) | Three columns: **Add from** (Library / Online) · the playlist · **Fits**. The libraries and playlists sidebar is hidden while editing |
 | Layout, phones and narrow windows | The playlist fills the page; a strip of three buttons (Library · Online · Fits) under the header opens each as a sheet |
 | When Fits changes | It follows what the pointer rests on for **250 ms** and stays on it after the pointer leaves. Moving into the Fits column never changes it. **Pin** freezes it. On phones it follows the last tap |
@@ -52,16 +53,7 @@ track gets, `online.kick_analysis`). 400 for a track that is not online, 409 whe
 read from `GET /api/music/tracks/analysis?ids=` (`partial`, `progress`, then `bpm`) and the summary when done.
 Adding an online track to a playlist does not analyse it (decision 3 above); the queue still does on add.
 
-## Not in this round
+## Left out
 
 - Hold-to-lift drag on phones: phones add with the row's **+**, **Put here** and Fits' **+**. HTML drag and drop does not work on touch.
 - "Added this week" and "Not analysed yet" shortcuts in the library root (the library has no added date yet).
-
-## Plan
-
-1. Server: the analyse endpoint, with a test.
-2. Edit focus store (target, 250 ms follow, pin, drag) and the Edit / Done toggle with the three-column layout.
-3. Add from: Library folder browser.
-4. Add from: Online search with Analyse.
-5. Playlist drop targets for outside tracks with the gap line, Fits rows draggable, Where it fits and Drop preview in Fits.
-6. Phone: the Library · Online · Fits strip and sheets.

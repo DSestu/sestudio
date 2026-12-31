@@ -1,9 +1,9 @@
 # Fits between: insert anywhere in the queue
 
-Status: prototype approved 2026-11-07 (`docs/proto/music/fits-between.html`). Directions F1 (the queue is the map)
+Status: built (2026-11-07), from the prototype `docs/proto/music/fits-between.html`. Checked against the code 2026-12-31. Directions F1 (the queue is the map)
 and F2 (the panel follows the music) together, plus inserting at any gap.
 
-Today the player's **Fits next** only ranks what plays after the queue's last track. Mixing ahead means
+Before this, the player's **Fits next** only ranked what plays after the queue's last track. Mixing ahead means
 fixing transitions *inside* the queue: a clash three tracks away, a tempo jump before the next track.
 
 ## User stories
@@ -19,7 +19,7 @@ fixing transitions *inside* the queue: a clash three tracks away, a tempo jump b
 | Question | Decision |
 |---|---|
 | What is rough | The app's own join model (`crates/proximity.ts`): a key **clash**, or a **tempo jump** inside one genre (`!tempoOk`, over 6 %). Not the prototype's stand-in scoring |
-| Kept transitions | "Keep it as is" stores the pair (item ids) with `useKeptJoins('queue')`; a kept pair is no longer flagged |
+| Kept transitions | "Keep it as is" stores the pair (item ids) on the device (`queueGaps.ts`); a kept pair is no longer flagged |
 | Which gaps | Only gaps after the playing track. Played gaps show nothing |
 | Insertion point | Layer's existing `aim` (queue index an add goes to). Opening a gap sets it; the timeline's join marks already set it |
 | Bridge ranking | `gapBridges`: the strict `bridges()` first (safe on both sides, tempo ok), then the rest of the library by cost, a rough side costing more. Never empty when the library has tracks |
@@ -59,15 +59,8 @@ A line above the list says which: "Coming up in 2:40 · Aurora → Best Of Me ·
   **Fix** opens that gap inline on the Queue page, › steps to the next one.
 - Gaps, pills, the open gap and the rail as on desktop (marks and rail sized for a thumb).
 
-## Not in this round
+## Left out
 
 - Per-gap fit preview while dragging (drag already inserts at any gap with the drop line).
 - The ruler of upcoming tracks from the prototype's panel: the countdown line carries the same information.
 - Flagging rough transitions on the timeline itself.
-
-## PRs
-
-1. `gapBridges`, `isRough`, `bestGap` in `musicFits.ts` with tests; `FitsNext` "between" uses `gapBridges`.
-2. Queue: transition marks, gap hover and open gap with Insert / More / Keep; header count; rail.
-3. Fits next: One gap / Anywhere, focus gap with Follow playback and countdown; inserts at the focus gap.
-4. Phone: coming-up strip with Fix.

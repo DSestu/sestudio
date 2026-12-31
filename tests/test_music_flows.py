@@ -57,6 +57,13 @@ def test_fit_is_a_score_not_a_gate():
     assert flows.fit(None) == 0.4
 
 
+@pytest.mark.parametrize("kind", ["lift", "lower"])
+def test_a_transposition_nobody_asked_for_is_a_last_resort(kind):
+    assert flows.fit(kind) == flows.fit(kind, "up") == 0.3
+    assert flows.fit("break") < flows.fit(kind) < flows.fit("up")
+    assert flows.fit(kind, kind) == 1
+
+
 LIB = [trk(i, bpm=170 + i % 6, tonic=NAMES[i % 12], e=i * 3) for i in range(30)]
 #: The same, every track close in energy: harmony decides.
 NEAR = [trk(i, bpm=170 + i % 6, tonic=NAMES[i % 12], e=50 + i % 5) for i in range(30)]
