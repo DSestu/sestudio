@@ -79,7 +79,7 @@ function Failed({ failure }: { failure: Failure | null }) {
 
 const action = 'btn btn-ghost btn-sm h-11 lg:h-9 px-2.5 font-medium'
 
-function Broken({ watcher, onRemove, onChecked }: { watcher: Watcher } & Pick<Props, 'onRemove' | 'onChecked'>) {
+function Broken({ watcher, on, onShow, onRemove, onChecked }: { watcher: Watcher; on: boolean } & Pick<Props, 'onShow' | 'onRemove' | 'onChecked'>) {
   const [details, setDetails] = useState(false)
   const { busy, failure, check } = useChanges(watcher, onChecked)
   const n = watcher.consecutive_failures
@@ -87,10 +87,15 @@ function Broken({ watcher, onRemove, onChecked }: { watcher: Watcher } & Pick<Pr
   const cause = causeOf(watcher.last_error ?? '')
   return (
     <li className="mx-0.5 mb-1.5 rounded-box border border-warning/40 bg-warning/7 px-3 pt-3 pb-1.5">
-      <div className="flex items-center gap-2.5">
+      <button
+        className={`w-full flex items-center gap-2.5 text-left rounded-box transition-colors ${on ? 'text-primary' : 'hover:text-primary'}`}
+        aria-pressed={on}
+        aria-label={`Only ${fullNameOf(watcher)}`}
+        onClick={() => onShow(on ? 'all' : `${watcher.id}`)}
+      >
         <WatcherPicture watcher={watcher} />
-        <p className="min-w-0 font-semibold leading-snug break-words">{nameOf(watcher)}</p>
-      </div>
+        <span className="min-w-0 font-semibold leading-snug break-words">{nameOf(watcher)}</span>
+      </button>
       <p className="mt-2 text-[13px] text-warning leading-snug">
         {watcher.enabled
           ? `The last ${checks} failed: ${cause}. It will be tried again.`
@@ -241,7 +246,7 @@ export default function WatchersPanel({ watchers, show, onShow, counts, onRemove
       <div className={`${open ? 'flex' : 'hidden'} lg:flex flex-col min-h-0`}>
         <div className="min-h-0 lg:overflow-y-auto overscroll-contain px-1.5 [scrollbar-width:thin]">
           <ul>
-            {watchers.filter(failing).map(w => <Broken key={w.id} watcher={w} {...{ onRemove, onChecked }} />)}
+            {watchers.filter(failing).map(w => <Broken key={w.id} watcher={w} on={show === `${w.id}`} onShow={pick} {...{ onRemove, onChecked }} />)}
             {watchers.filter(w => !failing(w)).map(w => (
               <Line key={w.id} watcher={w} on={show === `${w.id}`} unread={counts.watchers[w.id] ?? 0} onShow={pick} {...{ onRemove, onChecked }} />
             ))}

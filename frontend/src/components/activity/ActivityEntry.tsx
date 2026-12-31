@@ -5,6 +5,7 @@ import {
   type ChannelState, type Person, type Row,
 } from '../../activityGroups'
 import { dayLabel } from '../../notifications'
+import { channelHref } from '../../videoLinks'
 import { Avatar } from './WatcherPicture'
 
 interface Props {
@@ -81,36 +82,62 @@ function Picture({ src, poster, gone }: { src: string; poster: boolean; gone: bo
   )
 }
 
-function Title({ title, unread }: { title: string; unread: boolean }) {
-  return (
-    <>
-      {unread && <span className="inline-block size-2 rounded-full bg-primary mr-1.5 align-middle" role="img" aria-label="New" />}
-      {title}
-    </>
-  )
+const channelOf = (row: Row, url: string) => channelHref(url, row.events[0].data.source ?? '')
+
+/** The title, whose press area is the whole row or card: it plays, or opens the
+ *  channel when there is nothing to play. Controls beside it sit above (z-1). */
+function Title({ title, unread, play, row, className }: { title: string; unread: boolean; play?: () => void; row: Row; className: string }) {
+  const channel = row.events[0].data.channel_url
+  const props = {
+    'data-title': true,
+    className: `block w-full text-left ${className} ${unread ? 'font-semibold' : 'font-medium text-base-content/70'}`,
+    children: (
+      // Clamped inside, so the clamp does not cut the press area.
+      <span className="wrap-anywhere tracking-tight leading-snug line-clamp-3 sm:line-clamp-2">
+        {unread && <span className="inline-block size-2 rounded-full bg-primary mr-1.5 align-middle" role="img" aria-label="New" />}
+        {title}
+      </span>
+    ),
+  }
+  const area = 'cursor-pointer after:absolute after:inset-0 after:rounded-box'
+  if (play) return <button {...props} className={`${props.className} ${area}`} onClick={play} />
+  if (channel) return <a {...props} className={`${props.className} ${area}`} href={channelOf(row, channel)} title="Open the channel" />
+  return <p {...props} tabIndex={-1} />
 }
 
-/** Who it comes from: plain for one channel, one button each when shared. */
+/** Who it comes from: one channel opens its page; shared, each plays its own copy. */
 function People({ people, title, row, watchers, onOpen }: { people: Person[]; title: string } & Pick<Props, 'row' | 'watchers' | 'onOpen'>) {
   const avatar = (url: string) =>
     String(watchers.find(w => w.kind === 'channel' && w.config.channel_url === url)?.config.avatar ?? '')
   return people.map(({ name, url, play }) => {
     const face = <><Avatar src={avatar(url)} name={name} className="size-5" /><span className="truncate">{name}</span></>
-    if (people.length < 2) return <span key={url} className="inline-flex items-center gap-1.5 min-w-0 max-w-full text-base-content/90">{face}</span>
+    if (people.length < 2 || !play) {
+      return (
+        <a
+          key={url}
+          href={channelOf(row, url)}
+          title={`Open ${name}’s channel`}
+          className={`relative z-1 inline-flex items-center gap-1.5 min-w-0 max-w-full text-base-content/90 ${people.length < 2 ? 'min-h-6 hover:text-primary transition-colors' : pill}`}
+        >
+          {face}
+        </a>
+      )
+    }
     return (
       <button
         key={url}
-        disabled={!play}
-        onClick={() => play && onOpen(row, play)}
-        aria-label={play ? `Watch ${title} on ${name}’s channel` : `${name}: no recording`}
-        title={play ? `Watch on ${name}’s channel` : undefined}
-        className="relative hit inline-flex items-center gap-1.5 min-w-0 max-w-full h-6 pl-0.5 pr-2 rounded-full bg-base-200 border border-base-300 text-base-content/90 enabled:hover:border-primary transition-colors"
+        onClick={() => onOpen(row, play)}
+        aria-label={`Watch ${title} on ${name}’s channel`}
+        title={`Watch on ${name}’s channel`}
+        className={`relative hit z-1 inline-flex items-center gap-1.5 min-w-0 max-w-full text-base-content/90 ${pill}`}
       >
         {face}
       </button>
     )
   })
 }
+
+const pill = 'h-6 pl-0.5 pr-2 rounded-full bg-base-200 border border-base-300 hover:border-primary transition-colors'
 
 function DownloadNote({ events }: { events: WatcherEvent[] }) {
   const states = new Set(events.map(e => e.download_state))
@@ -145,27 +172,15 @@ export function ActivityRow(props: Props) {
   const play = target ? () => onOpen(row, target) : undefined
   const isLive = state === 'live'
   return (
-    <div data-item className="group flex items-start sm:items-center gap-3 sm:gap-3.5 py-2.5 sm:py-2 sm:px-2 sm:-mx-2 rounded-box sm:hover:bg-base-200/60">
-      {/* The title is the button people reach; the picture repeats it for a pointer. */}
-      <button
-        tabIndex={-1}
-        aria-hidden="true"
-        disabled={!play}
-        onClick={play}
+    <div data-item className="group relative flex items-start sm:items-center gap-3 sm:gap-3.5 py-2.5 sm:py-2 sm:px-2 sm:-mx-2 rounded-box sm:hover:bg-base-200/60">
+      <div
         className={`relative shrink-0 w-28 aspect-video rounded-box overflow-hidden bg-base-300 ring-1 ring-white/5 ${unread ? '' : 'opacity-70'}`}
       >
         <Picture src={picture} poster={poster} gone={!target} />
-      </button>
+      </div>
 
       <div className="min-w-0 flex-1">
-        <button
-          data-title
-          aria-disabled={!play}
-          onClick={play}
-          className={`w-full wrap-anywhere text-left text-[15px] leading-snug tracking-tight line-clamp-3 sm:line-clamp-2 ${play ? '' : 'cursor-default'} ${unread ? 'font-semibold' : 'font-medium text-base-content/70'}`}
-        >
-          <Title title={title} unread={unread} />
-        </button>
+        <Title {...{ title, unread, play, row }} className="text-[15px]" />
         <div className="flex items-end sm:block">
           <div className={`min-w-0 flex-1 flex items-center gap-x-2 gap-y-1 mt-1.5 ${state === 'video' ? '' : 'flex-wrap'} ${quiet}`}>
             <People {...{ people, title, row, watchers, onOpen }} />
@@ -180,7 +195,7 @@ export function ActivityRow(props: Props) {
           </div>
           {unread && (
             <button
-              className="sm:hidden btn btn-ghost btn-square size-11 -mr-2.5 -my-2 text-base-content/70"
+              className="relative z-1 sm:hidden btn btn-ghost btn-square size-11 -mr-2.5 -my-2 text-base-content/70"
               aria-label={`Mark ${title} read`}
               onClick={e => markAndStay(e, () => onMarkRead(row))}
             >
@@ -194,7 +209,7 @@ export function ActivityRow(props: Props) {
         <button
           tabIndex={-1}
           aria-hidden="true"
-          className={`max-sm:hidden btn btn-sm shrink-0 ${unread ? 'btn-primary' : 'btn-ghost'}`}
+          className={`relative z-1 max-sm:hidden btn btn-sm shrink-0 ${unread ? 'btn-primary' : 'btn-ghost'}`}
           onClick={play}
         >
           Watch
@@ -202,7 +217,7 @@ export function ActivityRow(props: Props) {
       )}
       {unread ? (
         <button
-          className="max-sm:hidden btn btn-ghost btn-square shrink-0 size-11 text-base-content/70 hover:text-primary"
+          className="relative z-1 max-sm:hidden btn btn-ghost btn-square shrink-0 size-11 text-base-content/70 hover:text-primary"
           aria-label={`Mark ${title} read`}
           title="Mark read"
           onClick={e => markAndStay(e, () => onMarkRead(row))}
@@ -228,20 +243,12 @@ export function ActivityCard(props: Props) {
     <div data-item className="group relative min-w-0">
       <div className={`relative aspect-video rounded-box overflow-hidden bg-base-300 ring-1 ring-white/5 ${unread ? '' : 'opacity-70'}`}>
         <Picture src={picture} poster={poster} gone={!target} />
-        <button tabIndex={-1} aria-hidden="true" disabled={!play} onClick={play} className="absolute inset-0" />
         {isLive && <span className="absolute left-2 top-2 rounded-sm bg-error text-error-content px-1.5 text-[11px] font-bold leading-5 tracking-wide pointer-events-none">LIVE</span>}
         {play && (
           <span aria-hidden="true" className="max-sm:hidden absolute left-2 bottom-2 btn btn-primary btn-sm pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150">Play</span>
         )}
       </div>
-      <button
-        data-title
-        aria-disabled={!play}
-        onClick={play}
-        className={`mt-2 w-full wrap-anywhere text-left text-sm leading-snug tracking-tight line-clamp-3 sm:line-clamp-2 ${play ? '' : 'cursor-default'} ${unread ? 'font-semibold' : 'font-medium text-base-content/70'}`}
-      >
-        <Title title={title} unread={unread} />
-      </button>
+      <Title {...{ title, unread, play, row }} className="mt-2 text-sm" />
       {/* One long channel name gives way to the date beside it, given the room. */}
       <div className={`flex items-center flex-wrap gap-x-2 gap-y-1 mt-1 ${people.length === 1 ? 'sm:flex-nowrap' : ''} ${quiet}`}>
         <People {...{ people, title, row, watchers, onOpen }} />
@@ -253,7 +260,7 @@ export function ActivityCard(props: Props) {
       {/* After the title in reading order, over the picture on screen. */}
       {unread && (
         <button
-          className="group/check absolute right-0 top-0 size-11 grid place-items-center"
+          className="group/check absolute z-1 right-0 top-0 size-11 grid place-items-center"
           aria-label={`Mark ${title} read`}
           title="Mark read"
           onClick={e => markAndStay(e, () => onMarkRead(row))}
