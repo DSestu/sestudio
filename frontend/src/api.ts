@@ -562,6 +562,9 @@ export interface StreamSource {
   provider: string
   /** Empty for hardsubbed releases, which is most of them. */
   subtitles?: StreamSubtitle[]
+  /** Where to ask for them, when their host is too slow for the video to wait
+   *  (see `subtitlesOf`). */
+  subtitles_url?: string
   /** Already known to load (a stored file the server has just read), so it
    *  is played without the check every other source gets first. */
   ready?: boolean

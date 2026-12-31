@@ -24,7 +24,7 @@ from sestudio import hls_encode
 from sestudio import tv_encode
 from sestudio import warp
 from sestudio.media import is_hls
-from sestudio.models import StreamSource
+from sestudio.models import StreamSource, Subtitle
 from sestudio.http_client import (
     BROWSER_UA,
     IMPERSONATE_PROVIDERS,
@@ -314,20 +314,50 @@ def described(secret: bytes, provider: str, source: StreamSource) -> dict[str, A
         "kind": "hls" if is_hls(source.url) else "mp4",
         "provider": provider,
         **({"loop": True} if source.loop else {}),
-        # Sidecar subtitles go through the same proxy: they are fetched from
-        # the stream host and need its Referer just as the segments do.
-        "subtitles": [
-            {
-                "proxy_url": _proxy_url(
-                    secret, sub.url, source.referer, source.provider, via
-                ),
-                "lang": sub.lang,
-                "label": sub.label,
-                "default": sub.default,
-            }
-            for sub in source.subtitles
-        ],
+        "subtitles": _described_subtitles(
+            secret, source.subtitles, source.referer, source.provider, via
+        ),
+        # Their host is slow: the player asks for them once this one plays.
+        **(
+            {"subtitles_url": _subtitles_url(secret, source.subtitles_from, source)}
+            if source.subtitles_from
+            else {}
+        ),
     }
+
+
+def _described_subtitles(
+    secret: bytes, subtitles: list[Subtitle], referer: str, provider: str, via: str = ""
+) -> list[dict[str, Any]]:
+    """Sidecar subtitles go through the same proxy: they are fetched from
+    the stream host and need its Referer just as the segments do."""
+    return [
+        {
+            "proxy_url": _proxy_url(secret, sub.url, referer, provider, via),
+            "lang": sub.lang,
+            "label": sub.label,
+            "default": sub.default,
+        }
+        for sub in subtitles
+    ]
+
+
+def _subtitles_url(secret: bytes, asked: tuple[str, str], source: StreamSource) -> str:
+    site_id, path = asked
+    token = sign(secret, path, source.referer, site_id)
+    return "/api/stream/subtitles?" + urllib.parse.urlencode({"token": token})
+
+
+@router.get("/stream/subtitles")
+def late_subtitles(token: str, request: Request) -> list[dict[str, Any]]:
+    """The subtitles of a stream that did not wait for them (``subtitles_url``)."""
+    asked = _verify(request, token)
+    site = request.app.state.sites.get(asked["p"])
+    if site is None:  # a stream's own token, whose "p" is a host
+        raise HTTPException(status_code=403, detail="Not a token for subtitles")
+    return _described_subtitles(
+        request.app.state.proxy_secret, site.subtitles(asked["u"]), asked["r"], site.id
+    )
 
 
 @router.post("/stream/resolve")
@@ -587,7 +617,9 @@ def _ask_quality(
             return upstream
         upstream.close()
     # Nothing to stand in for it: some hosts answer a 504 now and then.
-    req = client.build_request("GET", url, headers=headers)
+    # A subtitle file holds nothing up, and BFlix's took up to 15 s to come.
+    patience = 30 if url.endswith(".vtt") else client.timeout
+    req = client.build_request("GET", url, headers=headers, timeout=patience)
     return _ask(client, req, (429, 502, 503, 504))
 
 

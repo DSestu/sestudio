@@ -197,8 +197,11 @@ def test_resolve_decrypts_the_stream_and_merges_subtitles(site, httpx_mock: HTTP
         "https://moviesapi.to/",
         "allmovies",
     )
+    # Left to ask for: their host is slow, and the video does not wait.
+    assert (source.subtitles, source.subtitles_from) == ([], ("bflix", "tv/1399/1/1"))
     # French first and on; v2 wins over v1 for English.
-    assert [(s.lang, s.url, s.default) for s in source.subtitles] == [
+    found = site.with_subtitles(source).subtitles
+    assert [(s.lang, s.url, s.default) for s in found] == [
         ("fr", "https://cache.vdrk.site/fr.vtt", True),
         ("en", "https://cache.vdrk.site/en.vtt", False),
     ]
@@ -211,15 +214,29 @@ def test_resolve_takes_a_top_level_url_and_survives_subtitle_failures(
         url=_vidnest("flixhq/movie/550"),
         json=_sealed({"status": "success", "url": "https://w.test/hls/x.m3u8"}),
     )
-    httpx_mock.add_response(url="https://sub.vdrk.site/v2/movie/550", status_code=500)
-    httpx_mock.add_response(url="https://sub.vdrk.site/v1/movie/550", status_code=500)
+    for version in ("v2", "v1"):
+        httpx_mock.add_response(
+            url=f"https://sub.vdrk.site/{version}/movie/550",
+            status_code=500,
+            is_reusable=True,
+        )
     httpx_mock.add_response(url="https://w.test/hls/x.m3u8", text=MASTER)
     source = site.resolve_candidate(StreamCandidate("flixhq", "movie/550"), {})
-    assert (source.url, source.referer, source.subtitles) == (
+    assert (source.url, source.referer) == (
         "https://w.test/hls/x.m3u8",
         "https://vidnest.fun/",
-        [],
     )
+    assert site.with_subtitles(source).subtitles == []
+
+
+def test_a_subtitle_list_that_failed_is_asked_for_again(site, httpx_mock: HTTPXMock):
+    v2 = "https://sub.vdrk.site/v2/movie/603"
+    httpx_mock.add_response(url=v2, status_code=522)
+    httpx_mock.add_response(
+        url=v2, json=[{"label": "French", "file": "https://cache.vdrk.site/fr.vtt"}]
+    )
+    httpx_mock.add_response(url="https://sub.vdrk.site/v1/movie/603", json=[])
+    assert [s.lang for s in site.subtitles("movie/603")] == ["fr"]
 
 
 def test_a_rotated_secret_is_reread_from_the_bundle(site, httpx_mock: HTTPXMock):
@@ -236,8 +253,6 @@ def test_a_rotated_secret_is_reread_from_the_bundle(site, httpx_mock: HTTPXMock)
         url="https://vidnest.fun/_next/static/chunks/a1.js",
         text=f'let r="{secret}",n="{API}";',
     )
-    httpx_mock.add_response(url="https://sub.vdrk.site/v2/movie/550", json=[])
-    httpx_mock.add_response(url="https://sub.vdrk.site/v1/movie/550", json=[])
     httpx_mock.add_response(url="https://w.test/x.m3u8", text=MASTER)
     source = site.resolve_candidate(StreamCandidate("flixhq", "movie/550"), {})
     assert source.url == "https://w.test/x.m3u8"
@@ -260,8 +275,6 @@ def test_a_moved_api_host_is_reread_from_the_bundle(site, httpx_mock: HTTPXMock)
         url=re.compile(re.escape(f"{moved}/flixhq/movie/550") + r"\?_n=[\w-]+$"),
         json=_sealed({"url": "https://w.test/x.m3u8"}),
     )
-    httpx_mock.add_response(url="https://sub.vdrk.site/v2/movie/550", json=[])
-    httpx_mock.add_response(url="https://sub.vdrk.site/v1/movie/550", json=[])
     httpx_mock.add_response(url="https://w.test/x.m3u8", text=MASTER)
     source = site.resolve_candidate(StreamCandidate("flixhq", "movie/550"), {})
     assert (source.url, site._api) == ("https://w.test/x.m3u8", moved)
@@ -411,7 +424,5 @@ def test_primesrc_plays_its_original_stream(site, httpx_mock: HTTPXMock):
         json=_sealed({"streams": [{"url": url, "language": "Original"}]}),
     )
     httpx_mock.add_response(url=url, text=MASTER)
-    httpx_mock.add_response(url="https://sub.vdrk.site/v2/movie/550", json=[])
-    httpx_mock.add_response(url="https://sub.vdrk.site/v1/movie/550", json=[])
     source = site.resolve_candidate(StreamCandidate("primesrc", "movie/550"), {})
     assert source.url == url
