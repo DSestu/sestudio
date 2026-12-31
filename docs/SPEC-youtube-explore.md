@@ -9,7 +9,8 @@ Watching YouTube in sestudio should lead somewhere new without an account:
 to other channels, to a channel's older videos, and to subjects the user picks.
 
 **Discover, a channel and a video are the same page at three zoom levels.**
-They share the channel strip, the rows, the card, its ⋯ menu and Follow.
+They share the channel strip, the groups of videos, the ⋯ menu and Follow. A
+video has them as one list beside the player instead of rows (§2.4).
 
 Today: Discover is one shelf of newest videos per followed channel, a channel
 is one list newest first, and Up next offers the newest unrelated video of the
@@ -69,26 +70,35 @@ followed channels.
 
 ### 2.4 Video (YouTube and Twitch on the watch page)
 
-- **Up next** beside the player (desktop), or under it folded to one line
-  (phone). Within a series it shows the name, "1 of 4", Autoplay, and the
-  episodes with Playing and Next. The first that applies:
+Everything a video leads to is in **one bar**: beside the player on desktop, as
+tall as the window and scrolling by itself, with nothing left under the video;
+under the player on phones, where the page scrolls. The player is as wide as
+lets its title and buttons fit in the window with it; the bar has the rest.
+
+- **Up next** at the top, folded to the next video; ▾ shows every episode.
+  Within a series it has the name, "1 of 4", Autoplay, and the episodes with
+  Playing and Next. The first that applies:
   1. the playlist the video was opened from;
   2. a numbered series ("[6/10]", "#6", "Partie 6");
   3. the videos of the channel whose title ends with the same "(Game)", in the
      order they came out.
 
-  Without one, Up next is the newest unwatched video, as today.
-
-  On desktop the player is as wide as lets its title and buttons fit in the
-  window with it. Up next has the rest of the width and ends after its last video.
-- **Explore from here**, under the player, with a switch:
-  - *Everyone*: Channels like this, \<Game\> by others, Their classics. A video
+  Without one, Up next is the newest unwatched video, as before.
+- **Chips**: *All*, *Only \<channel\>* (on or off), then the groups:
+  - everyone: Channels like this, \<Game\> by others, Their classics. A video
     without a game has "Related to this video" in the second one's place;
-  - *Only \<channel\>*: Newest, Their classics, By game.
-
-  It starts on Everyone. It stays when another video of the same channel opens
-  and resets for another channel. On *Only*, autoplay never leaves the channel.
-- Twitch has no suggestions: it shows Newest, without a switch.
+  - only the channel: Newest, Their classics, then its ten biggest games.
+- **One list.** On *All* it takes the first video of each group, then the second
+  of each, up to ten (three games at most), and each has a tinted label saying
+  why it is there: Like this, the game, Classic, New. A chip shows its whole
+  group, without labels. A group that loads keeps its places, so nothing moves.
+- **A row**: thumbnail, title on two lines, label, channel, Follow for channels
+  not followed (else the age), and the ⋯ menu.
+- **Colours**: violet like this, pink games, lime classics, teal new; a chip has
+  the colour of its labels.
+- *Only* starts off. It stays when another video of the same channel opens and
+  resets for another channel. While on, autoplay never leaves the channel.
+- Twitch has no suggestions: its newest videos under their name, without chips.
 
 ### 2.5 Topics
 

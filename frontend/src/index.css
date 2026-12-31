@@ -43,6 +43,17 @@
   /* A folder in Media's files, its back and its front (docs/SPEC-media.md §7). */
   --color-folder: color-mix(in oklab, var(--color-primary) 28%, var(--color-base-200));
   --color-folder-front: color-mix(in oklab, var(--color-primary) 17%, var(--color-base-200));
+
+  /* Why a video is offered beside the player: its label and its chip, fill and
+     text (docs/SPEC-youtube-explore.md §2.4). */
+  --color-why-like: oklch(36% .13 300);
+  --color-why-like-ink: oklch(86% .13 300);
+  --color-why-game: oklch(38% .15 350);
+  --color-why-game-ink: oklch(86% .12 350);
+  --color-why-classic: oklch(36% .09 115);
+  --color-why-classic-ink: oklch(92% .19 115);
+  --color-why-new: oklch(36% .08 185);
+  --color-why-new-ink: oklch(90% .14 185);
 }
 
 /* Continue watching: the widget's top edge is the lead item's timeline, filled

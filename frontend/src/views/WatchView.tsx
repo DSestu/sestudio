@@ -343,7 +343,7 @@ export default function WatchView({
   const isSingle = !!detail?.is_film
   const video = isVideo && !isPage && videoLink ? { ...videoLink, page_url: sourceUrl, source: sourceId } : null
   const upNext = useVideoNext(video)
-  const side = isSingle && !!video && !!(upNext.next || upNext.series)
+  const side = isSingle && !!video && !!(upNext.next || upNext.series || upNext.channel)
   // Something for TitleHeader to show (it renders nothing otherwise).
   const about = !!meta && !!(meta.backdrop_url || meta.overview || meta.genres.length || meta.cast.length)
   const tabs: readonly MobileTab[] = (isSingle ? SINGLE_TABS : MOBILE_TABS)
@@ -1510,7 +1510,7 @@ export default function WatchView({
         <div
           className={`flex flex-col gap-4 lg:grid lg:items-start lg:gap-5 lg:transition-[grid-template-columns] lg:duration-[180ms] ease-smooth motion-reduce:transition-none ${
             isSingle
-              // A video is as wide as lets its title and buttons fit in the window with it; Up next has the rest,
+              // A video is as wide as lets its title and buttons fit in the window with it; the bar has the rest,
               // kept free while the channel loads so that the player doesn't shrink under the pointer.
               ? side || (video && !upNext.channel) ? 'lg:grid-cols-[minmax(0,max(28rem,calc((100dvh-11.5rem)*16/9)))_minmax(20rem,1fr)]' : 'lg:grid-cols-[minmax(0,1fr)]'
               : collapsed ? 'lg:grid-cols-[minmax(0,1fr)_5.25rem] lg:[--col-w:5.25rem]' : 'lg:grid-cols-[minmax(0,1fr)_24rem] lg:[--col-w:24rem]'
@@ -1717,12 +1717,6 @@ export default function WatchView({
               </div>
             )}
 
-            {side && (
-              <div className="lg:hidden rounded-box bg-base-200 p-3">
-                <UpNext upNext={upNext} onOpen={openVideo} phone />
-              </div>
-            )}
-
             {/* Phone: episodes, about and sources, one tab at a time. A title with
                 only its sources (a file with no TMDB match) shows them without tabs. */}
             <div className="lg:hidden scroll-mt-24" ref={tabsBox}>
@@ -1806,19 +1800,14 @@ export default function WatchView({
             </div>
           )}
 
-          {/* A video: what plays next beside the player, no taller than it. */}
+          {/* A video: what plays next and what else to watch, as tall as the window
+              beside the player (the margin takes back what would make the page scroll);
+              under it on phones, where the page does. */}
           {side && (
-            <aside className="hidden lg:block relative self-stretch min-h-72">
-              <div className="absolute inset-x-0 top-0 max-h-full flex flex-col rounded-box bg-base-200 p-3">
-                <UpNext upNext={upNext} onOpen={openVideo} />
-              </div>
+            <aside aria-label="What to watch next" className="flex flex-col rounded-box bg-base-200 lg:sticky lg:top-24 lg:-mb-5 lg:h-[calc(100dvh-7.25rem)] lg:overflow-hidden">
+              <UpNext upNext={upNext} onOpen={openVideo} />
+              {upNext.channel && <ExploreHere key={sourceUrl} video={video} channel={upNext.channel} upNext={upNext} onOpen={card => { openCard(card); scrollTo({ top: 0 }) }} />}
             </aside>
-          )}
-
-          {video && upNext.channel && (
-            <div className="lg:col-span-full mt-2">
-              <ExploreHere key={sourceUrl} video={video} channel={upNext.channel} upNext={upNext} onOpen={card => { openCard(card); scrollTo({ top: 0 }) }} />
-            </div>
           )}
 
         </div>
