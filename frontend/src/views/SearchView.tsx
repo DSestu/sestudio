@@ -484,7 +484,7 @@ export default function SearchView({ settings, params, onOpenDetail, onUpdateSet
           folds the search away so only the kinds stay. */}
       <div
         className={`md:hidden flex flex-col ${lastQuery !== ''
-          ? `sticky top-[calc(3.5rem+env(safe-area-inset-top))] transition-[translate,opacity] ${AWAY(barsHidden, '-translate-y-[calc(100%+3.5rem+env(safe-area-inset-top))]')} z-20 mx-[calc(-1*var(--gutter))] -mt-5 px-(--gutter) pt-3 pb-3 border-b border-base-300 bg-base-100/95 backdrop-blur`
+          ? `sticky top-[calc(var(--top-card-h,4.25rem)+env(safe-area-inset-top))] transition-[translate,opacity] ${AWAY(barsHidden, '-translate-y-[calc(100%+var(--top-card-h,4.25rem)+env(safe-area-inset-top))]')} z-20 mx-[calc(-1*var(--gutter))] -mt-5 px-(--gutter) pt-3 pb-3 border-b border-base-300 bg-base-100/95 backdrop-blur`
           : ''}`}
       >
         <div
