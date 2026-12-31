@@ -18,5 +18,9 @@ export const sheetIcon = {
   favourite: pathIcon('M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z'),
   watched: pathIcon('M5 13l4 4L19 7'),
   remove: pathIcon('M6 18L18 6M6 6l12 12'),
+  play: <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg>,
+  add: pathIcon('M12 5v14M5 12h14'),
+  select: pathIcon('M8 12l3 3 5-6M5 4h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1z'),
+  bin: pathIcon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13'),
   open: pathIcon('M13 5h6v6M19 5l-7 7M10 5H5v14h14v-5'),
 }

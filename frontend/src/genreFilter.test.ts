@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matchesAllGenres } from './genreFilter'
+import { matchesAllGenres, plainGenres } from './genreFilter'
 
 const sel = (...names: string[]) => new Set(names)
 
@@ -27,5 +27,12 @@ describe('matchesAllGenres', () => {
 
   it('is exact about names rather than matching loosely', () => {
     expect(matchesAllGenres(['Action & Adventure'], sel('Action'))).toBe(false)
+  })
+})
+
+describe('plainGenres', () => {
+  it('merges the French and the paired names into one English list', () => {
+    expect(plainGenres(['Action & Adventure', 'Aventure', 'Comédie', 'Crime'])).toEqual(['Action', 'Adventure', 'Comedy', 'Crime'])
+    expect(plainGenres(undefined)).toEqual([])
   })
 })

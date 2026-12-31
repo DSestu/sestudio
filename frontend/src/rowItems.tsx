@@ -4,9 +4,7 @@ import { entries as collectionEntries, useCollections } from './collections'
 import { folderFileOf } from './listen'
 import type { WatchingItem } from './watchState'
 import SaveToggles from './components/SaveToggles'
-import RemoveFromWatching from './components/library/RemoveFromWatching'
 import type { MediaCardItem } from './components/MediaCard'
-import { entryFor } from './components/library/watchingLabels'
 
 /** Opens a title's detail modal, optionally deep-linked to an episode. */
 export type OpenTitle = (card: SeasonCard, episode: number, lang: string, at?: FileAsked) => void
@@ -39,6 +37,7 @@ export function entryWithoutTimestamp(e: CollectionEntry): Omit<CollectionEntry,
     poster_url: e.poster_url,
     page_url: e.page_url,
     lang: e.lang,
+    source: e.source,
   }
 }
 
@@ -59,10 +58,6 @@ export function relativeTime(timestamp: number, now: number = Date.now()): strin
   return months <= 1 ? 'last month' : `${months} months ago`
 }
 
-function seasonLabel(season: number, number: number): string {
-  return `S${String(season).padStart(2, '0')}E${String(number).padStart(2, '0')}`
-}
-
 /** Open a Watching item at the episode it says to resume. */
 export function openWatching(open: OpenTitle) {
   return (item: WatchingItem) =>
@@ -72,32 +67,6 @@ export function openWatching(open: OpenTitle) {
       item.lang,
       { f: folderFileOf(item), after: folderFileOf({ source: item.source, file_key: item.after_key }) },
     )
-}
-
-/** Watching items as poster cards, for the grid layout of that tab. */
-export function watchingItems(items: WatchingItem[], open: OpenTitle): MediaCardItem[] {
-  const onOpen = openWatching(open)
-  return items.map(item => ({
-    key: `w-${item.series}-${item.season}`,
-    title: item.series,
-    subtitle: item.isNextUp
-      ? `Up next · ${seasonLabel(item.season, item.resume.number)}`
-      : item.season > 0
-        ? `${seasonLabel(item.season, item.resume.number)} · ${minutesLeft(item.resume.position, item.resume.duration)}`
-        : minutesLeft(item.resume.position, item.resume.duration),
-    poster_url: item.poster_url,
-    progress:
-      item.resume.duration > 0 ? item.resume.position / item.resume.duration : undefined,
-    onClick: () => onOpen(item),
-    // The same ☆/♥ pair the saved tabs put on their cards, so saving works
-    // identically wherever a poster appears, plus a direct remove.
-    actions: (
-      <>
-        <SaveToggles size="sm" entry={entryFor(item)} />
-        <RemoveFromWatching item={item} size="sm" />
-      </>
-    ),
-  }))
 }
 
 /** Saved titles as row items, opening the season they belong to. */

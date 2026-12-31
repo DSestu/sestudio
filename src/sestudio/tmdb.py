@@ -38,7 +38,7 @@ _RECOMMENDATION_LIMIT = 12
 # Bumped whenever _normalise gains fields, so stale disk-cache entries
 # (missing the new fields) are refetched instead of served. Also when a title
 # may now match another entry.
-_CACHE_VERSION = 5
+_CACHE_VERSION = 6
 
 # Up to this many letters, a title is in too many others for TMDB's first hit to
 # be trusted on its own: "Up" finds "Keeping Up with the Kardashians".
@@ -283,6 +283,12 @@ def _directors(detail: dict[str, Any], kind: str) -> list[dict[str, Any]]:
     ]
 
 
+#: TMDB has no anime category: here it is animation made in one of these, Cantonese
+#: ("cn") under a code of its own. By country it would hold cartoons drawn in Asia.
+ANIME_LANGUAGES = ("ja", "zh", "ko", "th", "cn")
+ANIMATION = 16
+
+
 def _normalise(detail: dict[str, Any], kind: str) -> dict[str, Any]:
     """Reduce a TMDB payload to the fields the UI actually renders."""
     date = detail.get("release_date") or detail.get("first_air_date") or ""
@@ -308,6 +314,8 @@ def _normalise(detail: dict[str, Any], kind: str) -> dict[str, Any]:
         "poster_url": _image(detail.get("poster_path"), "w342"),
         "backdrop_url": _image(detail.get("backdrop_path"), "w1280"),
         "genres": [g["name"] for g in detail.get("genres") or [] if g.get("name")],
+        "anime": detail.get("original_language") in ANIME_LANGUAGES
+        and any(g.get("id") == ANIMATION for g in detail.get("genres") or []),
         "cast": [
             {
                 "id": c.get("id"),

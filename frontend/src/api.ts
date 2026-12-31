@@ -203,6 +203,8 @@ export interface TmdbMeta {
   poster_url: string
   backdrop_url: string
   genres: string[]
+  /** Animation in Japanese, Chinese, Korean or Thai. */
+  anime: boolean
   cast: TmdbCast[]
   directors: TmdbPersonRef[]
   recommendations: TrendingCard[]
@@ -1503,6 +1505,10 @@ export async function putPrivateWatch(key: string, entry: WatchEntry): Promise<v
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(entry),
   })
+}
+
+export async function deletePrivateWatch(key: string): Promise<void> {
+  await fetch(`${BASE}/private/watch/${encodeURIComponent(key)}`, { method: 'DELETE' })
 }
 
 export async function putCollectionEntry(list: ListName, key: string, entry: CollectionEntry): Promise<void> {

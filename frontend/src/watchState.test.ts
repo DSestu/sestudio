@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { PlayableEpisode } from './providers'
 import type { WatchEntry } from './watchState'
 import {
-  dismissSeries,
+  dismissMany,
   getProgress,
   hydrateWatch,
   saveProgress,
@@ -164,12 +164,12 @@ describe('seasonEpisodes and dismissal round-trip through the store', () => {
     expect(getProgress(playable())?.seasonEpisodes).toBe(20)
   })
 
-  it('dismissSeries does not bump updatedAt, or the watermark would be stale', () => {
+  it('dismissMany does not bump updatedAt, or the watermark would be stale', () => {
     const ep = playable()
     saveProgress(ep, 500, 1000)
     const before = getProgress(ep)!.updatedAt
 
-    dismissSeries('Bleach', 1)
+    void dismissMany([{ series: 'Bleach', season: 1 }]).catch(() => {})
     const after = getProgress(ep)!
     expect(after.updatedAt).toBe(before)
     expect(after.dismissedAt).toBeGreaterThanOrEqual(before)

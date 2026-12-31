@@ -10,10 +10,12 @@ type Entry = { close: () => void }
 const stack: Entry[] = []
 let ignoreNextPop = 0
 let attached = false
+const waiting: (() => void)[] = []
 
 function handlePop() {
   if (ignoreNextPop > 0) {
     ignoreNextPop -= 1
+    if (!ignoreNextPop) waiting.splice(0).forEach(go => go())
     return
   }
   const top = stack.pop()
@@ -56,4 +58,14 @@ export function useModalBack(open: boolean, onClose: () => void): void {
     if (!open) return
     return pushEntry(() => onCloseRef.current())
   }, [open])
+}
+
+/**
+ * Runs *go*, which navigates, once the modal it was chosen in has left the history.
+ * Going at once would put the new page after the modal's entry, and the modal's own
+ * step back would then undo it. Call it right after closing the modal.
+ */
+export function afterModal(go: () => void): void {
+  if (stack.length || ignoreNextPop) waiting.push(go)
+  else go()
 }

@@ -268,8 +268,7 @@ _TMDB_LANGUAGES = [
     ("th", "Thai"),
     ("tr", "Turkish"),
 ]
-# TMDB has no anime category: here it is animation made in one of these. Asking
-# by country instead would add Western cartoons drawn in Asia.
+# The languages of tmdb.ANIME_LANGUAGES, but Cantonese, which TMDB files apart.
 _ANIME_LANGUAGES = [
     ("", "Any"),
     ("ja", "Japanese"),
@@ -277,9 +276,8 @@ _ANIME_LANGUAGES = [
     ("ko", "Korean"),
     ("th", "Thai"),
 ]
-# TMDB files Cantonese under a code of its own.
-_ANIME_ORIGINS = "|".join([*(v for v, _ in _ANIME_LANGUAGES if v), "cn"])
-_ANIMATION = "16"
+_ANIME_ORIGINS = "|".join(tmdb.ANIME_LANGUAGES)
+_ANIMATION = str(tmdb.ANIMATION)
 # Without this, Korean anime is mostly cartoons for toddlers. Films have no such
 # genre, only Family, which Ghibli's are in too.
 _KIDS = "10762"
