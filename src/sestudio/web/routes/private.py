@@ -84,11 +84,13 @@ def unlock(body: Unlock, request: Request, response: Response) -> dict[str, bool
 
 
 @router.post("/lock")
-def lock(request: Request, response: Response) -> dict[str, bool]:
+def lock(request: Request, response: Response, wipe: bool = False) -> dict[str, bool]:
     private.close_session(request.cookies.get(private.COOKIE))
     response.delete_cookie(private.COOKIE, path="/")
-    # Pictures and subtitles of private files the browser kept go too.
-    response.headers["Clear-Site-Data"] = '"cache"'
+    if wipe:
+        # Videos and subtitles of private files the browser kept go too. It holds this
+        # answer until its cache is empty, half a minute on a phone: nothing may wait for it.
+        response.headers["Clear-Site-Data"] = '"cache"'
     return {"open": False}
 
 
