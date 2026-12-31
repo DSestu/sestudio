@@ -102,6 +102,28 @@ describe('lock', () => {
     await done
     expect(order).toEqual(['hook', ...Array(3).fill('/api/private/lock')])
   })
+  it('leaves the wipe of the browser cache to the page after the reload', async () => {
+    const kept = new Map<string, string>()
+    vi.stubGlobal('sessionStorage', {
+      getItem: (k: string) => kept.get(k) ?? null,
+      setItem: (k: string, v: string) => { kept.set(k, v) },
+      removeItem: (k: string) => { kept.delete(k) },
+    })
+    const reload = vi.fn()
+    vi.stubGlobal('location', { reload })
+    const f = reply(200, { open: true })
+    vi.stubGlobal('fetch', f)
+    await mode.tryUnlock('velvet')
+    await mode.lock()
+    expect(f.mock.lastCall?.[0]).toBe('/api/private/lock')
+    expect(reload).toHaveBeenCalledOnce()
+    const { finishLocking } = await import('./components/private/bigLock')
+    finishLocking()
+    expect(f.mock.lastCall?.[0]).toBe('/api/private/lock?wipe=true')
+    f.mockClear()
+    finishLocking() // a page that does not come from a lock wipes nothing
+    expect(f).not.toHaveBeenCalled()
+  })
   it('asks once when tapped twice', async () => {
     vi.stubGlobal('fetch', reply(200))
     await mode.tryUnlock('velvet')
