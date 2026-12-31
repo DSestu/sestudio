@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { reloadLocked, sayWaiting, showLocking, showUnlocked } from './components/private/bigLock'
+import { getPiPWindow } from './pipSession'
 
 // Private mode (docs/SPEC-private-mode.md): the server holds the session in an
 // HttpOnly cookie, so the client only knows {set, open} from /api/private/state.
@@ -44,7 +45,7 @@ const lockHooks = new Set<() => void>()
 let idleTimer: ReturnType<typeof setTimeout> | undefined
 /** When the session ends unless a page in use asks again. */
 let ends = Infinity
-const inUseChecks: (() => boolean)[] = []
+const soundChecks: (() => boolean)[] = []
 
 const emit = () => listeners.forEach(l => l())
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }
@@ -62,14 +63,22 @@ export function onOpen(cb: () => void): void { openHooks.add(cb) }
 /** Run something as private mode ends, while the page still knows what is private; the page reloads after. */
 export function onLock(cb: () => void): void { lockHooks.add(cb) }
 
-/** Leaving the app does not start the way to the lock while *using* answers true. */
-export function openWhile(using: () => boolean): void { inUseChecks.push(using) }
+/** Neither timer runs out while *heard* answers true: a sound plays on this device. */
+export function openWhile(heard: () => boolean): void { soundChecks.push(heard) }
 
-/** On the screen, or still playing behind another app. */
+/** The videos not paused, here or in the floating window, which has its own document. */
+const running = () => [document, getPiPWindow()?.document]
+  .flatMap(d => [...d?.querySelectorAll('video') ?? []]).filter(v => !v.paused)
+const heard = () => soundChecks.some(c => c())
+
+/** On the screen, in the floating window, or still playing behind another app. */
 function inUse(): boolean {
   if (typeof document === 'undefined' || !document.hidden) return true
-  return [...document.querySelectorAll('video')].some(v => !v.paused) || inUseChecks.some(c => c())
+  return !!getPiPWindow() || running().length > 0 || heard()
 }
+
+/** A video stuck on an error or a dead source is not paused, but has nothing to show next. */
+const playing = () => running().some(v => v.readyState > 2) || heard()
 
 export const isPrivateCommand = (term: string) => term.trim().toLowerCase() === '/private'
 
@@ -110,9 +119,9 @@ function leave(told: boolean): Promise<void> {
   })()
 }
 
-function armIdle() {
+function armIdle(ms = IDLE_MS) {
   clearTimeout(idleTimer)
-  idleTimer = setTimeout(() => { void lock() }, IDLE_MS)
+  idleTimer = setTimeout(() => { void lock() }, ms)
 }
 
 export async function refreshPrivate(): Promise<void> {
@@ -226,9 +235,15 @@ if (typeof window !== 'undefined') {
   if (state.open) armIdle()
   void refreshPrivate()
   window.addEventListener('focus', () => { void refreshPrivate() })
+  // Locking one tab locks them all, so a tab that plays holds off the others' timers too.
+  const tabs = new BroadcastChannel('sestudio.private')
+  // Checked every ASK_MS only: it may have played until just before the next check.
+  const played = () => { if (state.open) armIdle(IDLE_MS + ASK_MS) }
+  tabs.onmessage = played
   // In use, asking keeps the session; in the background it only tells when it ended.
   setInterval(() => {
     if (!state.open) return
+    if (playing()) { played(); tabs.postMessage('played') }
     if (!inUse() && Date.now() > ends) void lock()
     else void refreshPrivate()
   }, ASK_MS)

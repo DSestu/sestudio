@@ -51,8 +51,9 @@ target for one download. A download in flight keeps going after the device locks
 row shows only to devices in private mode.
 
 **P8. Leave private mode.** A discreet lock control shows only while the device is in private
-mode; one tap locks. It also locks after 30 minutes without activity, after 5 minutes in the
-background, and when the app or tab closes. Locking leaves no private title, id or name in the device's storage.
+mode; one tap locks. It also locks after 30 minutes without activity (a video or sound playing
+on this device is activity), after 5 minutes in the background, and when the app or tab closes.
+Locking leaves no private title, id or name in the device's storage.
 
 **P9. Change the passphrase.** Only in private mode, from Settings › Storage › Private mode
 › *Change passphrase* (*New · Confirm*).
@@ -115,7 +116,10 @@ reset in the app.
   A cast does not count: it plays on after the lock. A page in the background asks with
   `?away=true`, which refreshes nothing and only tells it when to lock, so another tab in use
   keeps both open. Back after the time is over, the page is covered before the server answers.
-- **30 min** without a tap or a key locks a page in use; the page counts it.
+- **30 min** without a tap or a key locks a page in use; the page counts it. A video or sound
+  that plays on this device holds it off, in any tab: the lock closes them all, so the tab that
+  plays tells the others. Once it is paused, ended or stuck, a full 30 min start (2026-12-31). A
+  cast does not hold it off, and plays on after the lock.
 - The cookie works for `<video src>`, HLS and thumbnails without changing their URLs.
 - `POST /api/private/lock` forgets the session and clears the cookie.
 - A page that goes away in private mode sends `lock?wipe=true&leaving=true`. It cannot tell a
@@ -347,7 +351,7 @@ def unlock(passphrase: str) -> str | None:
   cannot know a prefix is a passphrase. **Alternative:** the passphrase must start with a
   space, and the live search never fires for a query starting with a space (the field shows
   nothing different). Say if you want it.
-- **Q2. Idle time.** 30 min, from the interview; 5 min in the background (2026-12-31). Not a setting in V1.
+- **Q2. Idle time.** 30 min, from the interview, not counted while something plays; 5 min in the background (2026-12-31). Not a setting in V1.
 - **Q3. Session cookie on the TV station page (`/?tv`).** It never unlocks; the station only
   plays what it is cast.
 
@@ -513,7 +517,7 @@ runs `./tests.sh`, `./precommit.sh` and, if it touches `frontend/`, the Windows 
     with:
     - `usePrivateOpen()`, `tryUnlock(term)`, `lock()`;
     - a focus check on `/api/private/state` (there is no fetch wrapper to catch 401s);
-    - a 30 min idle timer, and 5 min in the background (§3.3);
+    - a 30 min idle timer, held off by playback, and 5 min in the background (§3.3);
     - `pagehide` → leaving (§3.3).
   - **Enter interception, before the existing branches:**
     - `DesktopSearch.tsx:75` (before :77);

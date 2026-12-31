@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom'
 import { OutPortal } from './reversePortal'
 import type { PortalNode } from './portalNode'
 import { setPiPWindow, usePiPWindow } from './pipSession'
-import { openWhile } from './privateMode'
 import { applyPiPSubtitleStyle } from './subtitleStyle'
 
 /**
@@ -37,9 +36,6 @@ function api(): DocumentPiP | null {
   return (window as unknown as { documentPictureInPicture?: DocumentPiP })
     .documentPictureInPicture ?? null
 }
-
-// The floating window is on the screen, whatever hides the page.
-openWhile(() => !!api()?.window)
 
 // eslint-disable-next-line react-refresh/only-export-components -- a helper beside its component; only costs a full reload in dev
 export function isDocumentPiPSupported(): boolean {

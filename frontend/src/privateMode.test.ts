@@ -8,6 +8,8 @@ let mode: typeof import('./privateMode')
 // Leaving private mode reloads the page, so each test starts on a fresh one.
 beforeEach(async () => {
   localStorage.clear()
+  // A real one would reach the pages other tests left behind.
+  vi.stubGlobal('BroadcastChannel', class { postMessage() {} })
   vi.resetModules()
   mode = await import('./privateMode')
 })
@@ -180,11 +182,15 @@ describe('a page that goes away', () => {
 describe('a page in the background', () => {
   const MIN = 60_000
   let hidden: boolean, left: number, asked: string[]
+  let videos: { paused: boolean, readyState: number }[]
+  let tab: { onmessage?: () => void, postMessage: () => void }
   const show = (on: boolean) => { hidden = !on; document.dispatchEvent(new Event('visibilitychange')) }
   beforeEach(async () => {
     vi.useFakeTimers()
-    hidden = false; left = 300; asked = []
-    const doc = Object.assign(new EventTarget(), { querySelectorAll: () => [] })
+    hidden = false; left = 300; asked = []; videos = []
+    tab = { postMessage: vi.fn() }
+    vi.stubGlobal('BroadcastChannel', function () { return tab })
+    const doc = Object.assign(new EventTarget(), { querySelectorAll: () => videos })
     Object.defineProperty(doc, 'hidden', { get: () => hidden })
     // `bigLock` draws nothing without a real page.
     vi.doMock('./components/private/bigLock', () => ({
@@ -250,6 +256,60 @@ describe('a page in the background', () => {
     await vi.advanceTimersByTimeAsync(29 * MIN)
     expect(locks()).toBe(0)
     await vi.advanceTimersByTimeAsync(1.5 * MIN)
+    expect(locks()).toBe(1)
+  })
+  it('does not count the 30 minutes while a video plays, then starts them in full', async () => {
+    const video = { paused: false, readyState: 4 }
+    videos = [video]
+    await vi.advanceTimersByTimeAsync(95 * MIN)
+    expect(locks()).toBe(0)
+    await vi.advanceTimersByTimeAsync(9_000) // it stops between two checks
+    video.paused = true
+    await vi.advanceTimersByTimeAsync(30 * MIN)
+    expect(locks()).toBe(0)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(locks()).toBe(1)
+  })
+  it('does not count them while a sound plays', async () => {
+    let heard = true
+    mode.openWhile(() => heard)
+    await vi.advanceTimersByTimeAsync(45 * MIN)
+    expect(locks()).toBe(0)
+    heard = false
+    await vi.advanceTimersByTimeAsync(30.5 * MIN)
+    expect(locks()).toBe(1)
+  })
+  it('counts them for a video that is stuck, though it is not paused', async () => {
+    videos = [{ paused: false, readyState: 2 }]
+    await vi.advanceTimersByTimeAsync(30.5 * MIN)
+    expect(locks()).toBe(1)
+  })
+  it('looks at the video in the floating window, open is not enough', async () => {
+    const { setPiPWindow } = await import('./pipSession')
+    const video = { paused: false, readyState: 4 }
+    setPiPWindow({ document: { querySelectorAll: () => [video] } } as unknown as Window)
+    await vi.advanceTimersByTimeAsync(45 * MIN)
+    expect(locks()).toBe(0)
+    video.paused = true
+    show(false)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(asked.at(-1)).toBe('/api/private/state') // the 5 minutes: still in use
+    await vi.advanceTimersByTimeAsync(30.5 * MIN)
+    expect(locks()).toBe(1)
+  })
+  it('stays open while another tab plays, and tells the others when it does', async () => {
+    await vi.advanceTimersByTimeAsync(29 * MIN)
+    expect(tab.postMessage).not.toHaveBeenCalled()
+    tab.onmessage?.()
+    await vi.advanceTimersByTimeAsync(29 * MIN)
+    expect(locks()).toBe(0)
+    videos = [{ paused: false, readyState: 4 }]
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(tab.postMessage).toHaveBeenCalledOnce()
+  })
+  it('locks by hand while a video plays', async () => {
+    videos = [{ paused: false, readyState: 4 }]
+    await mode.lock()
     expect(locks()).toBe(1)
   })
 })
