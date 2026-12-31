@@ -3,8 +3,9 @@
 Status: implemented (design approved and built 2026-12-25)
 
 Changes [SPEC-below-player.md](SPEC-below-player.md) (the Playback row and
-sheet) and [SPEC-perf-panel.md](SPEC-perf-panel.md) (cards and matrix). What
-isn't named here stays as those say. With AI voices or AI subtitles on offer,
+sheet) and replaces the performance panel of 2026-12-09 (cards and matrix), whose
+rules that still hold are under "What fits" and "Server". What isn't named here
+stays as the first says. With AI voices or AI subtitles on offer,
 [SPEC-playback-faces.md](SPEC-playback-faces.md) splits it in Picture and Sound.
 
 The approved mockup holds captures of a real watch page, so it isn't in the repo.
@@ -26,7 +27,7 @@ Stories, ranked:
 3. I see how many seconds are loaded, and how many of them are AI's.
 4. When it stutters, one sentence says why, with a button that fixes it.
 
-## Current behavior
+## Before this change
 
 `WatchView` shows `PlaybackPickers`, `SmoothnessReadout` and
 `BrowserPerformance` (verdict, KPI cards, matrix) in a row that folds open
@@ -74,12 +75,35 @@ remembered.
    from when the panel opened).
 7. **Audio**, for a file on disk with several tracks, as today.
 
-A choice whose cell in today's matrix is not "Fits" carries a triangle, and its
+A choice that doesn't fit (see "What fits") carries a triangle, and its
 accessible name says why. Hovering or focusing a choice shows what it would
 cost in the AI speed and Connection metrics; the others dim.
 
 The matrix, the KPI cards' borders, "Playing now" and `SmoothnessReadout` go
-away. Cells' fit rules (`perfMatrix.ts`) stay.
+away.
+
+### What fits (`perfMatrix.ts`)
+
+- **Connection:** `need × 1.15 ≤ link` fits, `need ≤ link` is tight, above that
+  it won't fit.
+- **GPU:** 1.2× real time or more fits, below that is tight. Below 1× the
+  source's rate plays.
+- The worse of the two decides.
+- **AI speed** is the live draw speed of the setting playing, from how long drawn
+  segments take to build. Before one is built, it is the server's estimate from
+  its benchmark.
+- **The hill** (`AiHill`), over the next 30 s from what plays now: flat at the
+  source's rate, raised where the frames are AI's. Outlined is ready on the
+  server, filled is in the browser. The outline pours at the GPU's pace, the fill
+  in 0.7 s once a piece arrives.
+
+### Server
+
+- `/media/options`: `ai_speeds` (for each offered rate and height, the estimated
+  × real time, null at rates not drawn), `ai` ("ready", "no_gpu", "disabled" or
+  "preparing") and `drawable_rates` (the rates AI could draw above the source's).
+- `/media/metrics`: `ai_speed`, the live × real time of the drawn builds, null
+  when none was built lately.
 
 ### The verdict
 

@@ -1,6 +1,6 @@
 # Transposed joins
 
-Status: built (2026-11-07), uncommitted on feat/key-spans-everywhere. Colour: cyan oklch(82% .12 200).
+Status: built (2026-11-07). Checked against the code 2026-12-31. Colour: cyan oklch(82% .12 200).
 
 ## Why
 
@@ -22,12 +22,10 @@ Every harmony judgement in the app counts the notes two keys share (`proximity.p
 - **Name:** kind `transposed`, shown as "Up 2" / "Down 1" (Plain) or "Transposed +2" (Theory), with "lift" for up and "drop" for down in the reason line.
 - **Colour:** its own verdict colour, distinct from flows (green), next door (blue) and clash (amber). *(Picked in the mockups.)*
 - **Camelot fallback** (a key without its harmony pass yet): same letter and 2 to 6 steps apart on the wheel (one step is a fifth: 2 steps = 2 semitones, 3 = 3, 4 = 4, 5 = 1, 6 = the tritone).
-- **Ranking (revised 2026-11-08):** a transposition is a last resort, used to fix a clash, not a recommendation like shared keys. Fits next, the set builder and the fits API rank it after every shared-notes move and just ahead of a clash (notes cost 1.75: Next door is 1, a 5-shared clash 2; builder slot cost 4, after an unread key's 3, before a clash's 9). It stays a safe join, so it still counts as a clash fix. Asking for it (Fits next "Lift"/"Drop", a flow join that wants `lift`/`lower`) still puts it first. Fits next gets a "Lift" choice next to the other moves.
-- **Flows:** new modulation kinds `lift` and `lower` (same mode, up or down) beside up, down, mode+, mode-, relative, break; `fit()` scores them 1 when the join wants them, 0.3 otherwise (other modulations 0.6, a break 0).
+- **Ranking (revised 2026-11-08):** a transposition is a last resort, used to fix a clash, not a recommendation like shared keys. Fits next, the set builder and the fits API rank it after every shared-notes move and just ahead of a clash (in the Blend score its harmony part is .5: Next door is .6, a clash 0; builder slot cost 4, after an unread key's 3, before a clash's 9). It stays a safe join, so it still counts as a clash fix. Asking for it (Fits next "Lift"/"Drop", a flow join that wants `lift`/`lower`) still puts it first. Fits next gets a "Lift" choice next to the other moves.
+- **Flows:** new modulation kinds `lift` and `lower` (same mode, up or down) beside up, down, mode+, mode-, relative, break; `fit()` scores them 1 when the join wants them, .6 when it wants a match (as any other modulation), .2 when it wants a break and .3 when it wants another event. A break nobody asked for is 0.
 - **Drawing (picked T2 "Step", 2026-11-07):** for a transposition the panel shows two plain bars, no notes: the incoming one steps up one level per semitone (down for a drop), joined by a riser with "+N" on it, the key names under the bars, and "Same scale" over "up N semitone(s) · Lift" (or "down N · Drop"). Board: `.impeccable/mocks/key-transposition-r2/`.
 
-## Scope
+## Out of scope
 
-Server: `proximity.py`, `flows.py` (and their tests). Frontend: `crates/proximity.ts`, `flowFits.ts`, `musicFits.ts`, `musicFlows.ts` (KINDS), `setBuilder.ts`, `FitsNext.tsx`, `harmonyListen.ts` (panel and pair drawing), the timeline verdict colour.
-
-Not in scope: pitch-shifting a track to make a join work.
+Pitch-shifting a track to make a join work.

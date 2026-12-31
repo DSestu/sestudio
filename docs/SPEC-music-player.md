@@ -25,6 +25,12 @@
 > **Earlier audio prototype** (`index.html`, older layout): superseded by `scrub.html`, which contains the same
 > crossfade engine plus beat sync.
 
+> **Checked against the code 2026-12-31. The app is the reference now;** the prototype and the static mocks
+> above are history, kept for the reasons in §2. This text was corrected where the app had moved on. Newer
+> specs own some parts: opening and closing ([SPEC-music-player-motion.md](SPEC-music-player-motion.md)),
+> adding inside the queue ([SPEC-fits-between.md](SPEC-fits-between.md)), joins and their score
+> ([SPEC-blend.md](SPEC-blend.md)). Section numbers are kept because the code cites them.
+
 ## 1. What was decided, in one paragraph
 
 The music player has **two modes of one page**, like the watch page's floating and pinned playlist.
@@ -37,7 +43,7 @@ timeline becomes a **life-size** window inside it, and the queue **docks** as a 
 Switching between the two is **one continuous motion** (620 ms, everything on the same beat, the same both
 ways): nothing crossfades, every element travels from where it is to where it goes. The timeline draws the
 **spectral balance of the whole queue as one continuous curve per band**: bass hanging below the horizon
-(solid, slightly blurred), mids as a veil above it, highs in front with a fine edge line, in the **Reef**
+(solid), mids as a veil above it, highs in front with a fine edge line, in the **Reef**
 palette, with a soft glow, a minute grid and beat ticks on the horizon. The timeline is the controller: you drag
 it to scrub, double tap it to jump, tap a track label to edit that transition, double tap the label to jump
 to its track. Each queue row carries a small bass / mids / highs **balance meter**. Transitions between tracks
@@ -103,7 +109,7 @@ are either a 4 s fade or a **beat sync** (tempo-matched, phrase-aligned, with a 
   bottom. **Activity leaves the nav** and becomes a bell with its count in the top card (phone: left of
   Settings; desktop: right end of the header card), on every page. Music icon: two beamed notes
   (lucide-style `music`, 1.8 stroke). Active state as every nav item (Signal Blue pill).
-- **The Music tab** is where music is browsed (Albums / Tracks / Playlists). **The player is a layer**, not
+- **The Music tab** is where music is browsed ([SPEC-music-library.md](SPEC-music-library.md)). **The player is a layer**, not
   a page: it opens full screen over the app (the same picture as the TV) from the player bar, and a **player
   bar** stays on every page while music plays (desktop: floating at the bottom of the content; phone: a pill
   above the dock). Playing from a list does not open the layer (2026-11-04), so the user keeps browsing;
@@ -141,7 +147,7 @@ Outside the stage the page is `--b1`. (The earlier radial "light" is gone.)
 
 ### 5.3 Covers (no artwork)
 
-Not in `scrub.html` (rows show no cover); decided in earlier rounds, kept, see §11. Tracks carry no artwork. A cover is the track's
+**Not built:** queue rows show no cover. The decision, if they ever do: tracks carry no artwork. A cover is the track's
 **waveform print**: a square, background `oklch(24% .05 h)`, 24 vertical rounded bars of the track's
 whole-length loudness envelope (max per bin), centred on the middle line, 68 % of the height at most, fill
 `oklch(76% .14 h)`, corner radius 6 px at 40 px. Real artwork, when a source has it, replaces the print.
@@ -151,18 +157,21 @@ whole-length loudness envelope (max per bin), centred on the middle line, 68 % o
 Padding 7 px 12 px; gap 10 px; font 13 px; no radius on the row. Left to right:
 
 1. **Grip** (14 px, six dots, 30 % text, padding 4 px 2 px, cursor grab) — drag handle that starts a drag at once.
-2. **Title** 13 px / 500, one line, ellipsis; under it **artist** 11 px, 52 % text, followed by the tempo as a small
+2. **Title** 13 px / 500, one line, ellipsis; under it **artist** 12 px, 65 % text, followed by the tempo as a small
    muted number (`.bpmq`: 55 % opacity, 7 px left margin, "174"; integer when within .05 of one, else one decimal).
 3. **Balance meter**: three bars 4 px wide, 2 px apart, radius 2 px, bottom-aligned in a 16 px box; heights
    `max(3, value × 30)` px for the track's mean **bass, mids, highs** (§6.1); colours the **timeline palette's**
    `lo`, `mi`, `hi` (§5.9), each with `box-shadow: 0 0 6px <colour at .8>`. Tooltip "Bass, mids, highs". Shown on every row.
-4. **Duration** `m:ss`, 11 px, 42 % text, 30 px wide, right-aligned.
+   Until a track's key is read, the row shows the notes heard so far, then the key.
+   Before the meter, the **Blend mark** of the join with the next track (SPEC-blend); after it, the track's
+   **energy thread** (`RowThread.tsx`).
+4. **Duration** `m:ss`, 12 px, 65 % text, 30 px wide, right-aligned.
 5. **No remove button.** A row leaves the queue by gesture: a finger swipes it left (§5.4); a mouse drags it out of
    the queue panel, where the ghost and the panel edge turn red with "Release to remove"; Delete or Backspace on a
    focused row. Every removal toasts with Undo. The playing row cannot be removed.
 
 States are driven by one number per row, `--hl` (0…1), animated (§6.11): background `color-mix(in oklch, Signal Blue hl × 22 %, transparent)`,
-title colour `color-mix(in oklch, Signal Blue hl × 100 %, text)`. Rows before the track under the view are **played**: 42 %
+an accent edge at the left, and the title going to white (blue text on the blue wash was hard to read). Rows before the track under the view are **played**: 42 %
 opacity (`transition: opacity .35s`). Hover adds `rgb(255 255 255 / .05)`. Click / tap / Enter on a row (not on the
 grip, not within 350 ms after a drag ended, nothing for the playing row) **glides to that track** (§6.10). Rows
 are `user-select: none` and have no context menu while dragging.
@@ -172,9 +181,9 @@ vibration; a touch that moves more than 8 px before the hold ends cancels it and
 a **ghost** (clone, glass, scale 1.02, `0 14px 34px rgb(0 0 0 / .55)`) follows the pointer, a **drop line** (2 px Signal Blue, radius 1, a 3 px ring of
 Signal Blue at 22 %, inset 10 px from the queue's sides, 80 ms move transition) shows the insertion point
 (the nearest row boundary by the rows' vertical middles). The queue scrolls 8 px per move event within 50 px of its top or 40 px of its bottom. Esc or a
-cancelled pointer aborts. Dropping outside the queue (more than 20 px away) does nothing. **Rules:** a dragged queue row may go anywhere,
-including right before the playing row but never to its own place or the place right after it; a library row can never go above the row after
-the playing one. Reordering and adding/removing are refused while a transition is running (toast "Wait for the blend to finish"). The same row
+cancelled pointer aborts. Dropping outside the queue (more than 20 px away) does nothing. **Rules:** a dragged queue row can go no higher than
+right before the playing row (the playing row itself can go anywhere), and never to its own place or the place right after it; a library row can never go above the row after
+the playing one. The queue can be changed while a transition runs. The same row
 drag works from the add panel (library rows have no grip dependency, the ghost also follows horizontally).
 
 ### 5.5 Queue header and adding to the queue
@@ -231,10 +240,11 @@ The crate closes with ×, the "+ Add" controls again, **Esc** (before Esc closes
 
 ### 5.6 Transport and seek
 
-- **Seek row**: current time · 4 px bar (track `rgb(255 255 255 / .16)`, fill Signal Blue) · duration; times 12 px, 42 % text, tabular numbers. The
+- **Seek row**: once the track is analysed, the bar is its **energy thread**, lit up to the playhead. It takes 80 % of the width when another
+  track follows; the rest previews that track's start, faded. Before that, a plain bar. Current time · 4 px bar (track `rgb(255 255 255 / .16)`, fill Signal Blue) · duration; times 12 px, 42 % text, tabular numbers. The
   hit area is 20 px tall; on hover or while dragging the bar grows to 6 px, a 14 px thumb appears and a tooltip with the time under the pointer floats 16 px
-  above (11 px / 600, glass-dark). Pressing starts a **scrub of the playing track**: while dragging, the sound follows live (a seek every 90 ms with a
-  0.12 s crossfade), the view follows; on release a final seek with a 0.3 s crossfade. Keyboard: ← → ±5 s, Page Up / Down ±30 s (0.3 s crossfade).
+  above (11 px / 600, glass-dark). Pressing starts a **scrub of the playing track**: while dragging, the sound follows live
+  (each move seeks directly, with no crossfade), the view follows; on release a final seek. Keyboard: ← → ±5 s, Page Up / Down ±30 s.
   `role="slider"` with `aria-valuenow / valuetext`.
 - **Transport row** (gap 14 px, centred, 12 px under the seek row): previous (48 px, radius 12, `rgb(255 255 255 / .06)`) · **play/pause** (64 px, radius 22,
   Signal Blue, ink icon 28 px) · next (48) · **Send to TV** (48). Shuffle and repeat are not in the prototype (§11). Previous and next always blend over **3 s** from the
@@ -245,11 +255,10 @@ The crate closes with ×, the "+ Add" controls again, **Esc** (before Esc closes
 
 ### 5.7 Title
 
-Artist line 15 px, 60 % text, 4 px above the title, formed as "‹artist› · neuro soundcloud" (the folder / source) followed by the **tempo**
-(§9.2). Title 96 px, weight 700, line-height .95, letter-spacing −.04em. Expanded, the same element is **scaled** to 0.73
-(phones: default 0.56, expanded 0.42 of the 96 px) from its top-left corner — scaled, not re-laid-out, so it travels smoothly (§8). The prototype
-keeps the title on **one line without wrapping** (`white-space: nowrap`); the earlier rule (balanced wrapping, 16 ch per line, two lines at most, ellipsis)
-is kept for the product (§11). The title shows the track under the **view position** and changes instantly (the prototype has no title crossfade).
+Artist line 15 px, 60 % text, 4 px above the title: "‹artist› · ‹album›", then the **tempo** (both tempos during a beat sync, amber while it
+locks, Signal Blue once it has) and the key. Title `clamp(2.25rem, 8vw, 6rem)`, weight 700, line-height .95, letter-spacing −.04em. Expanded, the same element is **scaled** to 0.73
+(phones: default 1, expanded 0.62) from its top-left corner, scaled and not re-laid-out, so it travels smoothly (§8). It wraps on
+**two balanced lines at most**, then an ellipsis. The title shows the track under the **view position** and changes instantly (the prototype has no title crossfade).
 
 ### 5.8 The spectral background
 
@@ -258,7 +267,7 @@ A canvas behind the timeline and above the sky. Prototype shortcut: it is drawn 
 the product, a small canvas scaled up is fine (it is blurred anyway) and keeps the cost negligible. It is live: it reads the `AnalyserNode` of the output (§9.1)
 every frame and is silent (decays) when paused.
 
-#### 5.8.1 Settings (the Rollers preset, the default)
+#### 5.8.1 Settings (the Rollers preset)
 
 Every key of `SX` after applying the `roll` preset (keys not in the preset take their default from §5.8.6):
 
@@ -372,7 +381,7 @@ the canvas size (a 96-wide canvas: 3 px ≈ 40 px on a 1280 px screen). In the p
 
 #### 5.8.6 Other styles and presets (available, not default)
 
-The prototype implements eight styles and eight presets; the product may expose presets later (§11). **Rollers is the default and the chosen look.** Keys not listed take the default of
+The prototype implements eight styles and eight presets; the product may expose presets later (§11). **Drive is the default (§5.8.7)**; Rollers was, until 2026-11-04. Keys not listed take the default of
 this table: `nb 24, lo 30, hi 16000, att 35, rel 230, sm .55, pk 3.6, fl 1.8, rng 14, gain 1, crv 1, tilt 0, lw .5, op .62, alpha 1, sat 1.15, ht 1, wd 1, ch .16, hue 0, lt 0, zoom 1.08, spd 1, beat 1, add 1, anc 0, cmap 1, rx 1, rfix .75, swing 8, ipow 1.8, ko .85, kb 3` and blur 40 px (per-style blur defaults: wash 40, bloom 48, field 64, mirror 14, aurora 36, ridge 22, fall 30, pulse 56).
 
 | Preset | Style | Blur | Overrides | Description |
@@ -461,7 +470,7 @@ s(x) = sign(d)·B·(exp(|d|/k) − 1), d = x − px, k = A or AL      # the inve
 
 ### 6.3 Life-size mapping (expanded)
 
-Rect `e` (the stage): desktop `x 128, y 92, w = W − 128 − 400, h = min(520, .62 H)`; phones `x 14, y 88, w W − 28, h min(250, .3 H)`. Linear: `x(s) = px + s · (e.w / win)` with `px = e.x + e.w · PHE`,
+Rect `e` (the stage): desktop `x 128, y 92, w = W − 128 − 400, h = min(520, .62 H)`; phones `x 14, y 84, w W − 28, h 140`. Linear: `x(s) = px + s · (e.w / win)` with `px = e.x + e.w · PHE`,
 `PHE = min(.34, PH · 1.7)` (**13.6 %** with PH .08), `win = 70` s (desktop), `40` s (phones). Ticks at 16 px above the stage's bottom: `−20 s`, `−10 s`, `+20 s`, `+40 s`, `+60 s`
 (same filters as §6.2).
 
@@ -537,6 +546,9 @@ so the curves are at full light at the playhead and 62 % from three quarters of 
 
 ### 6.5 Layers and treatment
 
+Drawn in **WebGL** since 2026-11-04 (#328, `timeline/render.ts`); ticks and labels are on a 2D canvas of their own. The order and the alphas are
+those of the table.
+
 Everything is in screen pixels of the page (`W × H`, device pixel ratio capped at 2 for the main canvases). Back to front:
 
 | # | Layer | Drawn on | Colour | Alpha | Blur | Blend |
@@ -544,22 +556,22 @@ Everything is in screen pixels of the page (`W × H`, device pixel ratio capped 
 | 1 | Joins (§6.7), drawn over the curves | page canvas | Signal Blue | vertical gradient 0 → .85 → .85 → 0; × .6 left of the playhead | none | normal |
 | 2 | Minute grid (§6.7) | page canvas | white | ≤ .09 | none | normal |
 | 3 | Beat ticks (§6.7) | page canvas | white | .22 / .42 | none | normal |
-| 4 | Glow (§6.6) | offscreen | the three colours | `min(1, glow · .5)` (+ a second pass if `glow · .5 > 1`) | quarter-res 14 px + 7 px | `lighter` |
-| 5 | Bass | offscreen | `lo` | `alo = .9` × spotlight | **3.5 px** | normal |
+| 4 | Glow (§6.6) | offscreen | the three colours | `min(1, glow · .5)` (+ a second pass if `glow · .5 > 1`) | 1/8 resolution (§6.6) | `lighter` |
+| 5 | Bass | offscreen | `lo` | `alo = .9` × spotlight | none | normal |
 | 6 | Mids | offscreen | `mi` | `ami = .5` × spotlight | none | normal |
 | 7 | Highs | offscreen | `hi` | `ahi = .82` × spotlight | none | normal |
 | 8 | Highs edge | offscreen | `edge` | 1 × spotlight, stroke **1 px** (`edge = 1`) | none | normal |
 | 9 | Playhead and dot (§6.7, §6.8) | page canvas | white | | | |
 
 The offscreen canvas is composited onto the page twice: the part **left of the playhead** at **42 %** opacity, the part right of it at 100 %. The page canvas is clipped to the light (the stage in expanded). To keep the cost down, the veil
-layers are drawn only in the vertical band `from max(0, y0 − 1.5·amp) to min(H, y0 + 1.05·amp)`. Bass is drawn on its own layer at CSS-pixel resolution and blurred once with `ctx.filter = blur(3.5px)`; mids, highs and the
-edge share one layer. Two blurs per frame in total (bass and glow).
+layers are drawn only in the vertical band `from max(0, y0 − 1.5·amp) to min(H, y0 + 1.05·amp)`. The
+glow is the only blur.
 
 ### 6.6 Glow and halo source
 
-A quarter-resolution layer (`GQ = .25`) is painted with the **same curve shapes** (bass `lo` at alpha 1, mids `mi` at .8, highs `hi` at .7, additive; the spotlight applies after). That layer then feeds:
+A layer at 1/8 resolution (`GQ = .125`) is painted with the **same curve shapes** (bass `lo` at alpha 1, mids `mi` at .8, highs `hi` at .7, additive; the spotlight applies after). That layer then feeds:
 
-1. **The glow**: onto a second quarter-res canvas with `lighter`, `blur(14px)` at alpha 1 plus `blur(7px)` at alpha .45 (14 px at a quarter ≈ a 56 px halo on screen); that canvas is scaled up to the page
+1. **The glow**: onto a second canvas of the same size with `lighter`, a 7 px blur at alpha 1 plus a 3.5 px one at alpha .45 (7 px at an eighth ≈ a 56 px halo on screen); that canvas is scaled up to the page
    and drawn first onto the offscreen canvas with `globalAlpha = min(1, glow·.5)`. **Default `glow = .75`** (so alpha .375). The glow sits under the curves.
 2. **The halo** (§5.8.5): the second canvas is the layer that knocks the spectral background out.
 
@@ -580,6 +592,9 @@ The curves **never change height** with the live sound. The only live element is
 (it is content), drop the dot's pulse. The spectral background (§5.8) is the other live element and is not part of the timeline.
 
 ### 6.9 Transition labels
+
+Since this was written, a label also has a **key line** (how the two keys join, in the join's harmony colour), and near the right edge it slides
+left to fit rather than vanish.
 
 Above each visible join: the incoming title (12 px / 600, `oklch(92% .01 240 / .92)`) at `y0 − 1.02·amp − 22`, and under it (11 px / 500, Signal Blue) at `y0 − 1.02·amp − 8`:
 **"in 0:26 · 8 bars · +0.4 %"** (sync with a tempo change), **"in 0:26 · 8 bars · synced"** (sync, tempos equal) or **"in 0:26 · 4 s blend"** (fade), where the time is `a + i0` seconds from now, and the text reads **"later"** instead of "in m:ss" at 10 minutes or more.
@@ -641,7 +656,7 @@ Reference frame below: desktop 1280 × 800, phone 390 × 844 (`small` = viewport
 | Top row | x 128, y 18, full content width | glass back button (40) · "Music · neuro soundcloud" (13 px, 60 % text) · right: **Send to TV** glass chip · ⋯ glass button. **No header card** in this mode. (Not in `scrub.html`, kept from the earlier rounds.) |
 | Title | x 136, y 118 | artist line + 96 px title (§5.7) |
 | Seek + transport | x 136, y 250, 420 px wide | §5.6 |
-| Queue sheet | left `W − 20 − w`, top 72, `w` × 430 with `w = clamp(W − 590, 350, 525)` (1.5 × 350 on a wide screen) | **glass**, radius 16, header §5.5, rows §5.4 from the first track of the queue (played ones dimmed), scrolling |
+| Queue sheet | left `W − 20 − w`, top 72, `w` × 430 with `w = clamp(W − 730, 350, 525)` (the title keeps 560 px first) | **glass**, radius 16, header §5.5, rows §5.4 from the first track of the queue (played ones dimmed), scrolling |
 | Timeline | full page width, the bottom strip `d` (§6.2) | fisheye; `y0` at 58 % of the strip, `amp` 46 % of it; playhead at 8 % of the width; labels and ticks |
 
 The sheet floats over the sky and over the top of the timeline; nothing else covers the timeline.
@@ -665,31 +680,29 @@ Stage and column share the top edge; the column is 360 px wide with a 20 px gap 
 | Element | Where | What |
 |---|---|---|
 | Sky + spectral background | full screen | §5.2, §5.8 |
-| Top row | x 14, y 14 | glass back button · right: **TV** glass chip (not in `scrub.html`) |
-| Title | x 22, y 76 | artist line + title scaled .56 (≈ 54 px) |
-| Seek + transport | x 14, width `W − 28`, y = strip bottom + 14 (strip `d`: y .30 H, h .26 H) | seek row above transport |
-| Timeline | full width, strip `d` | fisheye with `H0 = 900` s, playhead at 8 %; `y0` 58 %, `amp` 46 % of the strip |
-| Queue sheet | left 12, width `W − 24`, top `H − 170`, height 150, radius 16 | glass; the **handle** at the top (sticky), the header below it (sticky, `top 22 px`), rows from the first queue row; the rest is cut off (no scroll in default) |
-| Dock | as everywhere | Music active |
+| Timeline | the strip `d`: x 0, y 60, full width, `.56 H − 144` high | fisheye (§6.2) |
+| Title | x 22, 6 px under the strip | artist line + title at full scale (§5.7) |
+| Seek + transport | x 14, width `W − 28`, 98 px under the strip | seek row above transport |
+| Queue sheet | left 12, width `W − 24`, top `H − 170`, height 150, radius 16 | glass; the **handle** at the top, the header below it, rows from the first queue row; the rest is cut off (no scroll in default) |
 
 ### 7.5 Phone, expanded
 
 | Element | Where | What |
 |---|---|---|
-| Header card | top, the app's phone top card | back · title + artist · cast button (not in `scrub.html`) |
-| Sky + spectral background | clipped to the stage: x 14, y 88, `(W − 28) × min(250, .3 H)`, radius 12 | |
-| Title | x 32, y 102, scale .42 | inside the stage |
-| Timeline | inside the stage | life size, 40 s across, playhead at 13.6 % |
-| Seek + transport | x 14, width `W − 28`, y = stage bottom + 12 | |
-| Queue list | left 14, width `W − 28`, top = stage bottom + 120, height `H − (stage bottom + 132)`, radius 8 | flat `--b2`; the handle at its top; rows from the first queue row; scrolls |
-| Dock | as everywhere | |
+| Sky + spectral background, timeline | clipped to the stage: x 14, y 84, `W − 28` × 140 | life size (§6.3) |
+| Title | x 18, 8 px under the stage, scale .62 | beside the transport |
+| Transport | right 14, 8 px under the stage, 156 px wide | one row: previous, play, next; the timeline is the seek bar |
+| Queue list | left 14, width `W − 28`, 72 px under the stage, to 12 px from the bottom, radius 8 | flat `--b2`; the handle at its top; scrolls |
+
+The numbers of both views are `frameAt` in `mode.ts` and `rects` in `timeline/mapping.ts`. A short, wide screen (a phone on its side) has a layout
+of its own there.
 
 ### 7.6 Phone gestures
 
 The player is **one sheet with three heights** (picked 2026-11-04, mock `.impeccable/mocks/mobile-nav.html` variant A): the player bar, the default
 view and the expanded view. Every gesture and **Back** move one height at a time; the queue handle is three dots, the lit one is where you are.
-- **Bar to default**: tap the player bar, or drag it up by more than 40 px.
-- **Default to bar**: swipe down anywhere outside the queue, ⌄, or Back.
+- **Bar to default**: tap the player bar, or drag it up; the player follows the finger ([SPEC-music-player-motion.md](SPEC-music-player-motion.md) §4).
+- **Default to bar**: drag the stage down, ⌄, or Back (same spec).
 - **Expanded to default** also by Back or a swipe down on the stage (no longer closes the player).
 - **Expanded layout**: a 140 px stage, then the title (scale .62) beside a one-row transport (previous, play, next; the timeline is the seek bar),
   then the list to the bottom. The top card's search is an icon until tapped.
@@ -739,6 +752,7 @@ What does **not** move: the nav rail, the dock, the sky's gradient, the music it
 ### 9.1 Audio graph
 
 Two `<audio>` elements (`preservesPitch = true`), each: `MediaElementSource → BiquadFilter (lowshelf, 180 Hz, gain 0 dB) → GainNode → master GainNode → AnalyserNode (fftSize 4096) → volume GainNode → destination`.
+Each element also has a gain for its track's loudness normalisation, and a delay sits between the analyser and the volume so that sound and picture meet.
 The analyser sits **before** the volume node, so the visuals do not change with the volume. The AudioContext is created on the first user gesture (the prototype shows a "Play neuro soundcloud" button; in the product the play press does it). A 40 ms `setInterval` runs the engine. A transition
 schedules **equal-power curves** (`setValueCurveAtTime`, **48 points**: `cos(p·π/2)` on the outgoing gain from its current value, `sin(p·π/2)` on the incoming) on both gains over its length. The idle element is loaded when the transition starts (**prototype shortcut**:
 no preload; production preloads the next track in the idle element before its transition).
@@ -747,7 +761,7 @@ no preload; production preloads the next track in the idle element before its tr
 
 - **Next / previous / glide / scrub step**: `xfade(track, offset, length)`. Next and previous: the target track at 0 over **3 s** (prototype; the earlier `min(blend length, 3 s)` is the same for the 4 s default). Row click, label click, timeline tap and Hear it: glide, sound crossfade **.6 s**. Scrub steps: .12 s (live), final seek .3–.4 s (bar / drag release).
   A seek inside the playing track just sets `currentTime`.
-- **Seeking is allowed during a transition** in the prototype: a new `xfade` ends the running one at once and starts the new one. Adding, removing and reordering are refused during a transition (toast "Wait for the blend to finish"). **Pausing during a transition ends it at once** (the incoming track takes over), then pauses.
+- **Seeking is allowed during a transition** in the prototype: a new `xfade` ends the running one at once and starts the new one. Adding, removing and reordering stay possible. **Pausing during a transition ends it at once** (the incoming track takes over), then pauses.
 - **Automatic transition**: the engine starts the planned transition when the playing element reaches `mixOut` of the current plan (§9.3): `xfade(next, startOff + (now − mixOut)·rate, plan.len, plan)`.
 - The title shows the track under the view position and the hue follows it; there is no title crossfade in the prototype (§11).
 
@@ -769,6 +783,13 @@ sync plan: { mixOut: a.bar0 + n·4·bar,                 # the start of a 4-bar 
              rate: tempo-match ? r : 1 }                # incoming plays at a's tempo
 ```
 
+The plan has three more rules when the tracks' sections are known (`mix/plan.ts`):
+
+- **It fits the incoming intro:** `bars` is cut (never under 4) so that the blend ends before the incoming track's first drop.
+- **It avoids drops:** among the last 8 phrases that fit, those that overlap a drop of the outgoing track are skipped. Only the last 8, so that a
+  track is never cut minutes short.
+- **It leaves on the outro:** of what remains, the last phrase inside the last outro (else the last breakdown) wins, else the last phrase.
+
 During a **sync** transition (`xfade`): the incoming element's `playbackRate = plan.rate`; with **bass swap** on, the incoming low shelf starts at **−26 dB**, then at the **midpoint** of the transition it goes to 0 dB and the outgoing one to −26 dB, both with
 `setTargetAtTime(…, midpoint, .04)` (the two basses never add). At the end the low shelves return to 0. If the rate was not 1, the incoming rate **glides back to 1 over 32 beats (8 bars) of its own tempo** with smoothstep `p²(3 − 2p)`.
 
@@ -782,11 +803,14 @@ else: inc.playbackRate = plan.rate · (1 − clamp(e·.3, −.03, +.03))        
 lock = |errMs| < 12
 ```
 
+The rate moves a quarter of the way to that value at each tick, in .1 % steps: `currentTime` is read in coarse steps, and the raw correction made the
+tempo warble.
+
 **Display of the plan**: the join's width is `len`; the label (§6.9) shows the mode, bars and the tempo change (`±x.x %`) or "synced"; with `why = "tempo"` or `"short"` the pair is shown as a fade and the popover says why.
 
 ### 9.4 The transition popover
 
-Opened by a press on a label's **second line** (§6.9) (a glass popover, width 296 px, padding 12, radius 14, 12 px text, opacity/translate 200 ms), placed at the label's x (clamped 8 to `W − 312`) and 40 px under its top. Closes with ×, Esc or a press outside (a press on the timeline closes it and keeps working as usual).
+Opened by a press anywhere on a label (§6.9) (a popover, width 296 px, padding 12, radius 14, 12 px text, opacity/translate 200 ms), placed at the label's x (clamped 8 to `W − 312`) and 8 px above it. Closes with ×, Esc or a press outside (a press on the timeline closes it and keeps working as usual).
 Contents:
 
 1. Header: "‹outgoing title› → ‹incoming title›" (13 px) and ×.
@@ -796,17 +820,19 @@ Contents:
 5. **Tempo**: **Match** | **Off** (disabled unless Beat sync).
 6. **Bass swap**: **On** | **Off** (disabled unless Beat sync).
 7. **Nudge**: **−** [ "+5 ms" ] **+** (steps of 5 ms; **1 ms with Shift**; disabled unless Beat sync). It moves where the incoming track enters.
-8. Footer: a status line and **Hear it**. Status: the reason when the plan fell back ("Tempos 9.1 % apart, fading instead", "Track too short for that length, fading instead"), else "6.9 s · on the downbeat" (sync) or "4 s equal-power fade"; while that very transition is playing: **"Locking · +3 ms" / "Locked · +1 ms"**. **Hear it** glides to
-   8 s before `mixOut` (`glideTo(TS[k] + mixOut − 8)`), so the transition starts on its own 8 s later.
+8. Footer: a status line and **Hear it**. Status: the reason when the plan fell back ("Tempos 9.1 % apart, fading instead", "Track too short for that length, fading instead"), else "6.9 s · on the downbeat" (sync) or "4 s equal-power fade"; while that very transition is playing: **"Locking · +3 ms" / "Locked · +1 ms"**. **Hear it** seeks to
+   8 s before `mixOut`, so the transition starts on its own 8 s later.
+
+9. **Default mix** (Fade 4 s | Beat sync), for every pair without its own settings.
+10. **Harmony**: how the two keys join, with tracks that would fit between.
 
 Every change updates the plan at once: the timeline morphs (650 ms), queue rows re-time. The settings are **stored per pair** (`outgoingId>incomingId`) and sent to the TV; they also apply when the pair comes up again (prototype: `localStorage`; production: on the server queue,
 `SPEC-music.md` PR 4). The **Default mix** control (Fade 4 s | Beat sync) sets the default for every pair without its own stored mode (in the product: in the player's options; a pair keeps only the fields it changed).
 
 ### 9.5 The TV and casting
 
-- **The TV is the desktop default view** at 1920 × 1080, with controls removed (`?tv`; §2). In the prototype the sender and the TV are two windows of the same page and talk over a **`BroadcastChannel('sestudio-cast')`**: the sender posts operations only while casting
-  (`ins {id, at}`, `rm {k}`, `mv {from, to}`, `mix {key, v}`, `mixd {v}`, `go {k, off}`, `vol {vol, muted}`), the TV never replies. **Prototype shortcut:** in the product the TV renders from the **server queue and station** (`SPEC-music.md`): it receives the same operations as pushes from the server, and its position
-  comes from the station's clock, not from messages.
+- **The TV is the desktop default view** at 1920 × 1080, with controls removed (`?tv`; §2). It renders from the **server queue and station** (`SPEC-music.md`): changes
+  come as pushes from the server, and its position from the station's clock.
 - **Sound** while casting is on the TV only: the sender's output gain is 0 while casting (the analyser still runs there). TV gain = `(VOL / 100)²` (a perceptual curve), 0 when muted. Prototype shortcut: the TV's volume is its stream gain; in the product it is the **Cast session volume**.
 - **Controls on the sender**: the Send-to-TV button toggles casting (lit, label "Stop sending to TV", toast "Playing on Living room TV"); the cast strip (§5.6) has mute, the slider (default 60), wheel ±5 on the slider, ↑/↓ ±5 anywhere when casting.
 - **Volume overlay on the TV**: a glass pill, top-centre (`top 40 px`), padding 12 px 18 px, radius 16: speaker icon (waves reduce below 45, a cross at 0 or muted) · a 240 × 6 px bar (Signal Blue, 150 ms width transition) · the value (15 px, 34 px wide; "Muted" when muted). Fades in over 250 ms, **held 1.6 s** after the last change.
@@ -830,13 +856,12 @@ Every change updates the plan at once: the timeline morphs (650 ms), queue rows 
 **Prototype defaults the user never explicitly confirmed:**
 
 - **Scrub mode "Grab · live sound"** (the sound follows the finger every 90 ms), **inertia on**, **tap to jump on**, **playhead 8 %**, **glow .75** (Medium), minute grid strength (.09), beat ticks on, sampling constants (psp 8 px, win 1), **default mix = Beat sync / 8 bars / tempo match / bass swap on**. All are the prototype's defaults; the Scrub / Inertia / Playhead / Glow / Tap options are review aids.
-- **Queue-row highlight colour with the Reef palette**: the playing row's `--hl` background (Signal Blue at 22 %) and title colour (Signal Blue) clashed visibly in one session: the playing row became a solid cyan block hiding its title. Needs a fix (lower the background mix, or use text colour only) and a check against all palettes.
 - **Phone performance** of ~1,200 points per frame plus two blurs, a 96 × 54 background and the glow layers: not measured on a mid phone. Budget in `SPEC-music.md` PR 8 (ask if over 8 ms per frame).
 - **The centred wash on phones**: the wash does not look centred on the timeline on a phone in the prototype (accepted as a prototype limitation); production must centre it on the horizon (§5.8.4).
 - **Whether the Look presets are exposed to users** (background styles and presets, background palette, timeline palette, sampling): the prototype exposes them in a "Look" panel; the product may keep them behind the lab flag, or expose only presets / palettes.
 
-**In the earlier text, not in the prototype (kept unless asked, to be confirmed):** the **legend** chip (Highs · Mids · Bass); **cover** thumbnails in rows (§5.3); **shuffle, repeat and the "ends 21:38" clock** and the **pin** in the queue header (the prototype shows "N left · M min" and a "+ Add" chip); the **top row / header card** and their swap; the **title crossfade** during a blend and the sky's **hue drift** (the prototype changes the title and hue instantly);
-the **N** shortcut; **balanced two-line wrapping** of the title (the prototype uses one line, `nowrap`); **no labels on phones** in default (the prototype shows them); "at 21:18" clock times in labels (the prototype says "later" at 10 minutes or more); `aria-current`, keyboard reorder, loading skeletons, reduced-motion swap.
+**In the earlier text, not in the prototype (not checked in the app one by one):** the **legend** chip (Highs · Mids · Bass); **cover** thumbnails in rows (not built, §5.3); **shuffle, repeat and the "ends 21:38" clock** in the queue header; the **top row / header card** and their swap; the **title crossfade** during a blend and the sky's **hue drift** (the prototype changes the title and hue instantly);
+the **N** shortcut; **no labels on phones** in default (the prototype shows them); "at 21:18" clock times in labels (the prototype says "later" at 10 minutes or more); loading skeletons.
 
 **Other:**
 
@@ -845,18 +870,6 @@ the **N** shortcut; **balanced two-line wrapping** of the title (the prototype u
 - **Tablet / touch desktop**: the floating sheet's size on narrow desktops (< 1100 px) is not designed; `small` is a single 760 px breakpoint.
 - **Transition length** shown in labels follows the plan (4 s fade or n bars); the fade length is fixed at 4 s in the prototype (the earlier "setting 1–12 s" is not implemented).
 - **Seeking and pausing during a transition**: the prototype ends the transition at once (§9.2); the earlier rule was to disable seeking and to finish the blend before pausing.
-- **Timeline Reset** in the prototype's Look panel resets the timeline palette to Twilight, not to Reef (a prototype bug; the default is Reef).
-
-## 12. How to check an implementation against this
-
-1. Run the prototype (see the header) and the implementation side by side at 1280 × 800 and 390 × 844, both modes, with the **Reef** timeline palette, the **Abyss / Rollers** background and the default options (Beat grid on, Glow Medium, Playhead 8 %).
-   Positions within a few pixels, sizes, colours, and type as above. For layout only, also `docs/assets/music-player-modes.html`.
-2. Play a d&b section: the background breathes with the music (bass left, highs right), a drop is clearly brighter than an intro, and the dark halo follows the curves. Scrub across tracks: the curve never jumps (no frame-to-frame jump over 2 % of the curve height at 60 fps), points do not shimmer, the minute grid fades where the lens compresses.
-3. Click a title, a row, the timeline and a label: all glide the same way (700 ms), every track crossed flashes. Drag from the middle of a row, from the grip, and from the add panel (touch: hold 300 ms): the drop line, the ghost, then the 420 ms settle.
-4. Add a track (gap, then slide in), remove one (slide out, then gap closes), and edit a transition's mix, length, tempo, bass swap and nudge: the timeline morphs, the label updates, **Hear it** lands 8 s before the mix, the status shows Locking, then Locked within ±12 ms.
-5. Turn on Slow motion x4 in the static mock and slow animations x4 in Chrome DevTools for the implementation: the same parts move the same way, all on one beat, none fades where the mock travels. Switch mid-motion: it reverses from where it is. On phones, pull the list down past its top.
-6. Open `?tv`-style TV picture at 1920 × 1080 and cast: every change plays there; the volume pill appears for 1.6 s.
-7. Review with the user, live, with the test music (`R:\Musique\Android\neuro soundcloud`), per SPEC-music §8.
 
 ## Appendix: review aids (lab only, not product)
 
