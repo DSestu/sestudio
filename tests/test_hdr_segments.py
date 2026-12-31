@@ -101,3 +101,10 @@ def test_a_segment_for_a_slowed_video_holds_every_frame_evenly(tmp_path, monkeyp
     assert abs(len(times) - 600) <= 25
     gaps = np.diff(times)
     assert gaps.min() >= 149 and gaps.max() <= 151
+    packets = subprocess.run(
+        [ffmpeg_binary(), "-v", "error", "-i", str(drawn), "-map", "0:v",
+         "-c", "copy", "-f", "framecrc", "-"],
+        capture_output=True, text=True,
+    ).stdout  # fmt: skip
+    keys = [x for x in packets.splitlines() if x[0] != "#" and "F=0x0" not in x]
+    assert len(keys) == 1  # the picture jumps at each
