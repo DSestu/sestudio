@@ -24,7 +24,7 @@ from urllib.parse import urlencode, urlsplit
 import yt_dlp
 
 from sestudio import warp
-from sestudio.catalogs import TtlCache
+from sestudio.catalogs import TtlCache, parallel
 from sestudio.config import config_dir, load_config
 from sestudio.downloader import js_runtime_args
 from sestudio.http_client import BROWSER_UA, new_client
@@ -458,15 +458,34 @@ class YouTubeSite(_YtDlpSite):
         listing = ytdlp_json("--flat-playlist", "--playlist-end", "30", f"{base}/{tab}")
         name = listing.get("channel") or listing.get("uploader") or ""
         channel_url = listing.get("channel_url") or base
-        dates = youtube_feed_dates(
-            listing.get("channel_id") or "", "UULV" if tab == "streams" else "UULF"
+        channel_id = listing.get("channel_id") or ""
+        dates, popular_feed = parallel(
+            [
+                lambda: youtube_feed_dates(
+                    channel_id, "UULV" if tab == "streams" else "UULF"
+                ),
+                lambda: (
+                    youtube_feed(channel_id, "UULP")
+                    if channel_id and tab == "videos"
+                    else []
+                ),
+            ]
         )
+        dates = dates or {}
         videos = []
         for entry in listing.get("entries") or []:
             card = video_card(entry, self.id)
             card.update(channel=name, channel_url=channel_url)
             card["timestamp"] = card["timestamp"] or dates.get(entry.get("id") or "", 0)
             videos.append(card)
+        popular = [
+            {
+                **video_card(entry, self.id, entry["page_url"]),
+                "channel": name,
+                "channel_url": channel_url,
+            }
+            for entry in popular_feed or []
+        ]
         thumbs = listing.get("thumbnails") or []
         avatar = next(
             (t["url"] for t in thumbs if t.get("id") == "avatar_uncropped"), ""
@@ -479,6 +498,7 @@ class YouTubeSite(_YtDlpSite):
             "avatar": re.sub(r"=s0$", "=s176", avatar),
             "live": None,
             "videos": videos,
+            "popular": popular,
         }
 
 
@@ -542,7 +562,8 @@ def youtube_feed(channel_id: str, playlist: str = "UULF") -> list[dict[str, Any]
     """A channel's last 15 uploads of one kind, newest first, from its RSS feed.
 
     ``UULF`` is its uploads without Shorts and streams, matching its Videos
-    tab; ``UULV`` its past streams. One free request, no key; raises SiteError.
+    tab; ``UULV`` its past streams; ``UULP`` its most popular videos, most
+    viewed first. One free request, no key; raises SiteError.
     """
     try:
         with new_client(headers={"User-Agent": BROWSER_UA}) as client:
