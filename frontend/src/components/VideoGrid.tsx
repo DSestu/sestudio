@@ -94,7 +94,7 @@ export default function VideoGrid({ videos, onOpen, showChannel = false, strip =
                 {!faces && <p className="mt-0.5 text-xs text-base-content/50 line-clamp-2">{meta}</p>}
               </div>
             </button>
-            {faces && <Face video={v} follow={follow} watched={watched} className={row ? 'max-sm:pl-43 max-sm:-mt-9' : ''} />}
+            {faces && <Face video={v} follow={follow} watched={watched} className={row ? 'max-sm:pl-43 max-sm:-mt-7' : ''} />}
             {actions && <CardActions video={v} onOpen={onOpen} row={row} hides={hides} />}
           </li>
         )
