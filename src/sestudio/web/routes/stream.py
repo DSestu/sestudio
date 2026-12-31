@@ -150,6 +150,26 @@ def _is_playlist(url: str, content_type: str) -> bool:
     )
 
 
+def _sent_playlist(upstream: httpx.Response, asked: str = "") -> bool:
+    """Whether *upstream* sent a playlist, by its name or that of *asked*.
+
+    A .txt is read to tell: a playlist for some hosts (yflix's master.txt), but
+    vidnest names its video segments at random, one in ten of them .txt, and
+    rewriting those as text broke every film. Reading it again gives the same bytes.
+    """
+    content_type = upstream.headers.get("content-type", "")
+    names = [str(upstream.url), *([asked] if asked else [])]
+    if not any(_is_playlist(name, content_type) for name in names):
+        return False
+    if "mpegurl" in content_type.lower() or not any(
+        urllib.parse.urlparse(name).path.lower().endswith(".txt") for name in names
+    ):
+        return True
+    # shortcut: such a segment is relayed once it is all here; peek at its first
+    # bytes instead if a slow host makes players give up on it.
+    return upstream.read().lstrip().startswith(b"#EXTM3U")
+
+
 #: Short stand-ins for proxy tokens, handed to TVs (see `short_token`).
 # shortcut: one entry per cast, never pruned; expire them with their token if
 # a long-running server ever holds enough to matter.
@@ -657,9 +677,7 @@ def _kept(
             upstream = _ask_quality(client, target_url, upstream_headers)
             try:
                 content_type = upstream.headers.get("content-type", "")
-                playlist = _is_playlist(str(upstream.url), content_type) or (
-                    via is not None and _is_playlist(target_url, "")
-                )
+                playlist = _sent_playlist(upstream, target_url if via else "")
                 length = upstream.headers.get("content-length", "")
                 if not playlist and not (
                     length.isdigit() and int(length) <= _CACHE_ITEM
@@ -815,9 +833,13 @@ def proxy_stream(
 
     # HLS playlists are fetched whole and rewritten so the client only ever
     # talks to this proxy; media segments are streamed through byte-for-byte.
-    if _is_playlist(str(upstream.url), upstream.headers.get("content-type", "")) or (
-        via is not None and _is_playlist(target_url, "")
-    ):
+    try:
+        playlist = _sent_playlist(upstream, target_url if via else "")
+    except Exception:
+        upstream.close()
+        _release(client, via)
+        raise
+    if playlist:
         try:
             raw = upstream.read()
         finally:

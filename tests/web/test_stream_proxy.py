@@ -986,6 +986,28 @@ def test_proxy_uncovers_a_stream_hidden_behind_an_image(httpx_mock, hidden, cach
     assert resp.headers["content-type"].startswith(kind)
 
 
+@pytest.mark.parametrize("cache", [0, 1])
+def test_a_txt_is_a_playlist_only_when_it_holds_one(httpx_mock, cache):
+    """vidnest gives its video segments made-up extensions, .txt among them."""
+    client = _client()
+    segment = b"\x00\x00\x00 stypiso6\n//[\xff\n" + bytes(range(256))
+    sent = {
+        f"https://v.example/{cache}/seg.txt": segment,
+        f"https://v.example/{cache}/master.txt": b"#EXTM3U\n#EXTINF:6,\nseg.txt\n",
+    }
+    got = []
+    for url, content in sent.items():
+        httpx_mock.add_response(
+            url=url, headers={"Content-Type": "text/plain"}, content=content
+        )
+        token = sign(client.app.state.proxy_secret, url, "https://v/", "flixhq")
+        got.append(
+            client.get("/api/stream/proxy", params={"token": token, "cache": cache})
+        )
+    assert got[0].content == segment
+    assert "/api/stream/proxy?token=" in got[1].text
+
+
 # --------------------------------------------------------------------------- #
 # A dead quality never stops the video
 # --------------------------------------------------------------------------- #
