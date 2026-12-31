@@ -12,7 +12,7 @@ import SelectionBar from '../components/library/SelectionBar'
 import { sheetIcon } from '../components/library/sheetIcons'
 import TitleActions, { type Action, type ActionsOf } from '../components/library/TitleActions'
 import Toolbar from '../components/library/Toolbar'
-import { artFor, entryFor, goingDetail, goingProgress, playableFor } from '../components/library/watchingLabels'
+import { artFor, askedAs, entryFor, goingDetail, goingProgress, playableFor } from '../components/library/watchingLabels'
 import WatchingTab from '../components/library/WatchingTab'
 import WatchlistTab from '../components/library/WatchlistTab'
 import PageHeader from '../components/PageHeader'
@@ -113,9 +113,10 @@ export default function LibraryView({ settings, onOpen, onNavigate }: Props) {
   const counts: Record<LibraryTab, number> = { watching: going.length, watchlist: watchlist.length, favourites: favourites.length }
 
   // A video is not in TMDB: a film of the same name would lend it its picture.
+  const goingTitles = useMemo(() => going.filter(s => s.kind !== 'videos').map((s): TitleRef => ({ key: s.key, ...askedAs(s, files) })), [going, files])
   const titlesOf = (id: LibraryTab): TitleRef[] => id === 'watching'
-    ? going.filter(s => s.kind !== 'videos').map(s => ({ key: s.key, name: s.series, isFilm: s.season === 0 }))
-    : saved[id].map(s => ({ key: s.key, name: s.name, isFilm: s.film }))
+    ? goingTitles
+    : saved[id].map(s => ({ key: s.key, ...askedAs(s.entries[0], files) }))
   const titles = titlesOf(tab)
   const metasHere = useTitlesMeta(titles, settings.tmdb_configured)
   // The other tabs next: a page dragged into view already has its pictures.
@@ -225,10 +226,14 @@ export default function LibraryView({ settings, onOpen, onNavigate }: Props) {
     }
   }
 
+  const rated = (key: string) => {
+    const rating = metas.get(key)?.rating
+    return rating ? <span>★ {rating.toFixed(1)}</span> : null
+  }
   const actionsOfGoing = (s: Going, at: HTMLElement): ActionsOf => ({
     name: s.series, at,
     picture: wide(metas.get(s.key), 'w300') || artFor(s),
-    facts: <><VersionChip lang={s.lang} />{goingDetail(s)}</>,
+    facts: <>{rated(s.key)}<VersionChip lang={s.lang} />{goingDetail(s)}</>,
     actions: [
       { label: goingProgress(s) ? 'Resume' : 'Play', icon: sheetIcon.play, onSelect: () => openGoing(s) },
       { label: 'Mark as watched', icon: sheetIcon.watched, onSelect: () => void watchedGoing([s]) },
@@ -246,7 +251,7 @@ export default function LibraryView({ settings, onOpen, onNavigate }: Props) {
     return {
       name: s.name, at,
       picture: wide(meta, 'w300') || s.poster_url,
-      facts: <>{meta?.rating ? <span>★ {meta.rating.toFixed(1)}</span> : null}{meta?.year ? <span>{meta.year}</span> : null}<span>{s.film ? 'Film' : 'Series'}</span><VersionChip lang={s.lang} /></>,
+      facts: <>{rated(s.key)}{meta?.year ? <span>{meta.year}</span> : null}<span>{s.film ? 'Film' : 'Series'}</span><VersionChip lang={s.lang} /></>,
       actions: [
         { label: s.state === 'started' ? 'Resume' : s.state === 'finished' ? 'Watch again' : 'Watch', icon: sheetIcon.play, onSelect: () => openSaved(s) },
         ...(list === 'watchlist' ? [{
@@ -295,7 +300,7 @@ export default function LibraryView({ settings, onOpen, onNavigate }: Props) {
       )
     } else if (id === 'watching') {
       body = (
-        <WatchingTab {...picking} shows={goingHere} metas={metas} filters={f} onOlder={older => setFilters(id, { older })} layout={layout}
+        <WatchingTab {...picking} shows={goingHere} metas={metas} files={files} filters={f} onOlder={older => setFilters(id, { older })} layout={layout}
           onOpen={openGoing} onActions={(s, at) => setActions(actionsOfGoing(s, at))} />
       )
     } else if (id === 'watchlist') {

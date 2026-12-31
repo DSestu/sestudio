@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { parseFolderUrl, type TmdbMeta } from '../../api'
+import { parseFolderUrl, type DownloadedTitle, type TmdbMeta } from '../../api'
 import type { Filters } from '../../libraryFilters'
 import type { Layout } from '../../libraryLayout'
 import { byAge, type Going } from '../../libraryShows'
@@ -7,7 +7,7 @@ import { LISTEN_SOURCE, fileOf } from '../../listen'
 import Picture from '../media/listen/Picture'
 import { Poster } from '../MediaCard'
 import ShowCard, { type Picking } from './ShowCard'
-import { artFor, goingDetail, goingProgress } from './watchingLabels'
+import { artFor, fileToPlay, goingDetail, goingProgress } from './watchingLabels'
 import { wide } from './pictures'
 
 /** Beside the big card, on a grid of four: its two rows hold as many. */
@@ -17,6 +17,7 @@ interface Props extends Picking {
   /** What the filters leave, in order. */
   shows: Going[]
   metas: ReadonlyMap<string, TmdbMeta>
+  files: DownloadedTitle[]
   filters: Filters
   onOlder: (open: boolean) => void
   layout: Layout
@@ -25,7 +26,7 @@ interface Props extends Picking {
 }
 
 /** What is under way: the last one big, then the rest by when it was watched (docs/SPEC-library.md §3). */
-export default function WatchingTab({ shows, metas, filters, onOlder, layout, selecting, picked, onPick, onOpen, onActions }: Props) {
+export default function WatchingTab({ shows, metas, files, filters, onOlder, layout, selecting, picked, onPick, onOpen, onActions }: Props) {
   const cards = layout === 'grid'
   const dated = filters.sort === 'watched.desc'
   const card = (show: Going, shape: 'lead' | 'row' | 'wide', className = '') => {
@@ -39,7 +40,9 @@ export default function WatchingTab({ shows, metas, filters, onOlder, layout, se
         verb={goingProgress(show) ? 'Resume' : 'Play'}
         picture={wide(metas.get(show.key), big) || artFor(show)}
         art={heard && <Picture storage={heard.storage} folder={parseFolderUrl(show.page_url).path} path={heard.path} at={show.resume.position} />}
+        file={fileToPlay(show, files)}
         lang={show.lang}
+        rating={metas.get(show.key)?.rating}
         detail={goingDetail(show)}
         progress={goingProgress(show)}
         selecting={selecting}

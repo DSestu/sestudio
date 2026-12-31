@@ -1,33 +1,13 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { downloadedThumbUrl } from '../../api'
 import { clock } from '../../browsePath'
 import type { EpisodeLayout, EpisodeSource } from '../../episodeLayout'
+import { useInSight } from '../../useInSight'
 import { useMedia } from '../../useMedia'
 import { Poster } from '../MediaCard'
 import Slides from '../media/files/Slides'
 import { aiSaved } from './mist'
 import { ShuffleIcon } from './PlaylistRail'
-
-/** Whether an element has ever been in sight, and has stayed there while the list is still.
- *  `idle`: it cannot be seen, wherever it is. */
-function useInSight(idle: boolean) {
-  const box = useRef<HTMLDivElement>(null)
-  const [seen, setSeen] = useState(false)
-  const [settled, setSettled] = useState(false)
-  useEffect(() => {
-    if (idle) return
-    let timer = 0
-    const watch = new IntersectionObserver(([e]) => {
-      clearTimeout(timer)
-      if (!e.isIntersecting) { setSettled(false); return }
-      setSeen(true)
-      timer = window.setTimeout(() => setSettled(true), 150)
-    })
-    watch.observe(box.current!)
-    return () => { clearTimeout(timer); watch.disconnect() }
-  }, [idle])
-  return { box, seen, settled }
-}
 
 interface Props {
   layout: Exclude<EpisodeLayout, 'list'>

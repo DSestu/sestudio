@@ -11,6 +11,8 @@ export interface TitleRef {
   key: string
   name: string
   isFilm: boolean
+  /** When known, it tells a title from its namesakes. */
+  year?: number
 }
 
 /** What useTitlesMeta gives until its titles were all looked up. */
@@ -20,7 +22,7 @@ export const NO_METAS: Map<string, TmdbMeta> = new Map()
 function fromCache(titles: TitleRef[]): Map<string, TmdbMeta> {
   const found = new Map<string, TmdbMeta>()
   for (const t of titles) {
-    const meta = knownTmdb(t.name, 0, t.isFilm)
+    const meta = knownTmdb(t.name, t.year ?? 0, t.isFilm)
     if (meta === undefined) return NO_METAS
     if (meta) found.set(t.key, meta)
   }
@@ -61,14 +63,14 @@ export function useTitlesMeta(
   progressive = false,
 ): Map<string, TmdbMeta> {
   const [metas, setMetas] = useState(() => (titles.length ? fromCache(titles) : NO_METAS))
-  const batch = titles.map(t => t.key).join('|')
+  const batch = titles.map(t => `${t.key}|${t.name}`).join('|')
 
   useEffect(() => {
     if (!enabled || !titles.length) return
     let cancelled = false
     const found = new Map<string, TmdbMeta>()
     void eachLimited(titles, CONCURRENCY, async title => {
-      const meta = await lookupTmdb(title.name, 0, title.isFilm)
+      const meta = await lookupTmdb(title.name, title.year ?? 0, title.isFilm)
       if (!meta) return
       found.set(title.key, meta)
       if (progressive && !cancelled) setMetas(new Map(found))

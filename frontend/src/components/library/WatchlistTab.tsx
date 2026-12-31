@@ -41,6 +41,7 @@ export default function WatchlistTab({ shows, metas, files, waiting, see, onSee,
   const rows = watchlistRows(shows, metas)
   const card = (s: Saved, i: number, row: (typeof ROWS)[number], className: string) => {
     const meta = metas.get(s.key)
+    const title = s.entries.map(e => titleFor(files, e.series, e.season)).find(Boolean)
     return (
       <ShowCard
         key={s.key}
@@ -48,10 +49,11 @@ export default function WatchlistTab({ shows, metas, files, waiting, see, onSee,
         name={s.name}
         verb={s.state === 'started' ? 'Resume' : 'Watch'}
         picture={row.wide ? wide(meta, 'w780') || s.poster_url : posterOf(meta, s.poster_url)}
+        file={row.wide ? title?.files[0]?.path : undefined}
         lang={s.lang}
         rating={meta?.rating}
         year={row.wide ? meta?.year : undefined}
-        here={s.entries.some(e => titleFor(files, e.series, e.season))}
+        here={!!title}
         progress={s.state === 'new' ? undefined : s.progress}
         rank={row.id === 'next' ? i + 1 : undefined}
         selecting={selecting}
