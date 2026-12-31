@@ -1,5 +1,9 @@
-import { LISTEN_SOURCE, long } from '../../listen'
+import { DOWNLOADED_SOURCE, type DownloadedTitle } from '../../api'
+import { mediaKey } from '../../browsePath'
+import { fileFor, titleFor } from '../../downloadedLibrary'
+import { LISTEN_SOURCE, fileOf, long } from '../../listen'
 import type { PlayableEpisode } from '../../providers'
+import type { TitleRef } from '../../useTitlesMeta'
 import type { WatchingItem } from '../../watchState'
 
 // Label helpers for the Watching surfaces. Kept out of the component files so
@@ -44,6 +48,32 @@ export function goingDetail(item: WatchingItem): string {
 /** 0..1 of the episode it goes on with; none for one not started. */
 export const goingProgress = ({ resume }: WatchingItem) =>
   resume.position > 0 && resume.duration > 0 ? resume.position / resume.duration : undefined
+
+/** The video on this PC it goes on with, if there is one. */
+export function fileToPlay(item: WatchingItem, files: DownloadedTitle[]): string | undefined {
+  if (item.source === LISTEN_SOURCE) return undefined
+  // Kept under a key of its own, its number moves: only the key says which file it is.
+  if (item.file_key || item.after_key) {
+    const own = fileOf(item.file_key)
+    return own ? mediaKey(own.storage, own.path) : undefined
+  }
+  return fileFor(files, item.series, item.season, item.resume.number, item.lang)?.path
+}
+
+/** What TMDB is asked about a title. One on this PC can be called "Season 03": what Media
+ *  says its files are, except for a private one, which nobody is asked about. */
+export function askedAs(item: Pick<WatchingItem, 'series' | 'season' | 'source' | 'file_key' | 'after_key'>, files: DownloadedTitle[]): Omit<TitleRef, 'key'> {
+  const own = fileOf(item.file_key ?? item.after_key)
+  const path = own && mediaKey(own.storage, own.path)
+  const found = path ? files.find(t => t.files.some(f => f.path === path))
+    : item.source === DOWNLOADED_SOURCE ? titleFor(files, item.series, item.season) : undefined
+  const title = found?.private ? undefined : found
+  return {
+    name: title?.meta?.title || title?.name || item.series,
+    isFilm: title?.is_film ?? item.season === 0,
+    year: title?.meta?.year,
+  }
+}
 
 /** The episode it goes on with, as watch-state writes key off it. */
 export function playableFor(item: WatchingItem): PlayableEpisode {

@@ -100,7 +100,7 @@ function Details({ show, meta, panel, onWatch, onRemove, onSearch }: {
   onRemove: () => void
   onSearch: (title: string) => void
 }) {
-  const facts = [meta?.year, show.film ? 'Film' : 'Series', show.watchedAt && `Last watched ${relativeTime(show.watchedAt)}`].filter(Boolean).join(' · ')
+  const facts = [meta?.rating && `★ ${meta.rating.toFixed(1)}`, meta?.year, show.film ? 'Film' : 'Series', show.watchedAt && `Last watched ${relativeTime(show.watchedAt)}`].filter(Boolean).join(' · ')
   const picture = wide(meta, panel ? 'w780' : 'w1280') || show.poster_url
   const like = (meta?.recommendations ?? []).filter(r => r.poster_url).slice(0, panel ? 5 : 4)
   return (
