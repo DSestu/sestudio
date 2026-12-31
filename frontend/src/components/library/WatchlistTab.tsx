@@ -49,7 +49,7 @@ export default function WatchlistTab({ shows, metas, files, waiting, see, onSee,
         name={s.name}
         verb={s.state === 'started' ? 'Resume' : 'Watch'}
         picture={row.wide ? wide(meta, 'w780') || s.poster_url : posterOf(meta, s.poster_url)}
-        file={row.wide ? title?.files[0]?.path : undefined}
+        file={title?.files[0]?.path}
         lang={s.lang}
         rating={meta?.rating}
         year={row.wide ? meta?.year : undefined}

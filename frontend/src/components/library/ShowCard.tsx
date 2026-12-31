@@ -92,7 +92,7 @@ export default function ShowCard({ shape, name, verb, picture, art, file, lang, 
           {/* Under the picture: what is seen while it loads, or when there is none. */}
           <svg className="absolute left-1/2 top-1/2 w-8 h-8 -translate-x-1/2 -translate-y-1/2 text-base-content/25" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} strokeLinejoin="round" aria-hidden="true"><path d="M4 5h16v14H4zM8 5v14M16 5v14M4 12h16M4 8.5h4M4 15.5h4M16 8.5h4M16 15.5h4" /></svg>
           {art ?? (picture && <Poster url={picture} className="absolute inset-0 h-full w-full" />)}
-          {plays && settled && <Slides path={file} cropped={false} marks={shape === 'wide'} />}
+          {plays && settled && <Slides path={file} cropped={shape === 'poster'} marks={shape === 'wide' || shape === 'poster'} />}
           {lead && <span className="absolute inset-0 bg-linear-to-t from-base-100/95 via-base-100/40 to-transparent" aria-hidden="true" />}
           {!selecting && !lead && !row && !bare && (
             <span className="btn btn-circle btn-primary pointer-events-none absolute left-1/2 top-1/2 hidden -translate-x-1/2 -translate-y-1/2 opacity-0 transition-opacity [@media(hover:hover)]:inline-flex group-hover/card:opacity-100 group-has-data-playing/card:hidden!" aria-hidden="true">{playIcon}</span>
