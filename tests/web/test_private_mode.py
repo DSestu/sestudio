@@ -89,6 +89,38 @@ def test_lock_closes_the_session(c):
     assert c.get("/api/private/state").json()["open"] is False
 
 
+def test_leaving_ends_the_session_unless_the_page_comes_back(c, monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(private.time, "monotonic", lambda: now[0])
+    _set(c)
+
+    def leave():
+        r = c.post("/api/private/lock?wipe=true&leaving=true")
+        assert r.headers["clear-site-data"] == '"cache"'
+
+    def is_open():
+        return c.get("/api/private/state").json()["open"]
+
+    leave()
+    now[0] += private.LEFT - 1
+    assert is_open()  # a refresh
+    now[0] += private.IDLE - 1
+    assert is_open()  # and it lasts as before
+    leave()
+    now[0] += private.LEFT + 1
+    assert not is_open()  # closed
+
+
+def test_leaving_never_makes_a_session_last_longer(c, monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(private.time, "monotonic", lambda: now[0])
+    sid = private.open_session()
+    now[0] += private.IDLE - 1
+    private.leave_session(sid)
+    now[0] += 2
+    assert not private.session_ok(sid)
+
+
 def test_bump_epoch_drops_sessions(c):
     _set(c)
     private.bump_epoch()

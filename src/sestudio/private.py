@@ -312,6 +312,7 @@ def bump_epoch() -> int:
 
 COOKIE = "sst_p"
 IDLE = 30 * 60
+LEFT = 15  # long enough for a phone to load the page again after a refresh
 _sessions: dict[str, tuple[int, float]] = {}  # id -> (epoch, last_seen)
 
 
@@ -345,6 +346,15 @@ def live() -> bool:
         return bool(_sessions) and any(
             e >= sessions_epoch() and now - t <= IDLE for e, t in _sessions.values()
         )
+
+
+def leave_session(sid: str | None) -> None:
+    """The page went away: the session ends in LEFT seconds, unless a request touches it."""
+    with _lock:
+        got = _sessions.get(sid or "")
+        if got:
+            ends = time.monotonic() - IDLE + LEFT
+            _sessions[sid or ""] = (got[0], min(got[1], ends))
 
 
 def close_session(sid: str | None) -> None:

@@ -18,7 +18,21 @@ export type SheetMode = 'enter' | 'set' | 'change'
 
 const IDLE_MS = 30 * 60 * 1000
 
-let state: PrivateState = { set: false, open: false }
+/** Left by a page that went away in private mode, for the page a refresh brings. */
+const KEPT = 'sestudio.private'
+
+function wasOpen(): boolean {
+  try {
+    const kept = sessionStorage.getItem(KEPT) !== null
+    sessionStorage.removeItem(KEPT)
+    return kept
+  } catch { return false }
+}
+
+// After a refresh it counts as open before the server says so: nothing may write a
+// private name to the device meanwhile. If the session is over, the page locks.
+const kept = wasOpen()
+let state: PrivateState = { set: kept, open: kept }
 let sheet: SheetMode | null = null
 const listeners = new Set<() => void>()
 const openHooks = new Set<() => void>()
@@ -190,11 +204,21 @@ export async function submitSearch(term: string, normal: () => void, done: () =>
 }
 
 if (typeof window !== 'undefined') {
+  if (state.open) armIdle()
   void refreshPrivate()
   window.addEventListener('focus', () => { void refreshPrivate() })
   for (const ev of ['pointerdown', 'keydown'])
     window.addEventListener(ev, () => { if (state.open) armIdle() }, { passive: true })
   window.addEventListener('pagehide', () => {
-    if (state.open) navigator.sendBeacon('/api/private/lock?wipe=true')
+    if (!state.open) return
+    if (leaving) { navigator.sendBeacon('/api/private/lock'); return } // the server may not have taken it yet
+    try { sessionStorage.setItem(KEPT, '1') } catch { /* a refresh starts closed until the server answers */ }
+    navigator.sendBeacon('/api/private/lock?wipe=true&leaving=true')
+  })
+  // Back to a page the browser kept whole: its session may be over.
+  window.addEventListener('pageshow', e => {
+    if (!e.persisted) return
+    wasOpen()
+    void refreshPrivate()
   })
 }
