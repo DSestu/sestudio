@@ -264,7 +264,8 @@ export async function castToChromecast(
   url: string,
   contentType: string,
   title: string,
-  subtitles: CastTextTrack[] = [],
+  /** Those still to come are waited for once the device is picked: its picker needs a fresh press. */
+  textTracks: CastTextTrack[] | Promise<CastTextTrack[]> = [],
   /** Told each step as it starts, so a long wait reads as progress, not a hang. */
   onStep: (text: string) => void = () => {},
   /** Runs once the device is picked, before the media loads (the station starting, which must not eat the press the picker needs). */
@@ -294,6 +295,7 @@ export async function castToChromecast(
   if (!session) throw new Error('No Chromecast session')
   const device = session.getCastDevice?.()?.friendlyName || 'the Chromecast'
   await beforeLoad()
+  const subtitles = await textTracks
   onStep(`${device} is loading it from the server…`)
   const mediaInfo = new w.chrome.cast.media.MediaInfo(url, contentType)
   mediaInfo.metadata = new w.chrome.cast.media.GenericMediaMetadata()

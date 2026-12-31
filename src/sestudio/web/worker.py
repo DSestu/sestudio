@@ -673,7 +673,9 @@ class JobStore:
                 continue
             try:
                 if site is not None:
-                    source = site.resolve_candidate(cand, self._providers)
+                    source = site.with_subtitles(
+                        site.resolve_candidate(cand, self._providers)
+                    )
                 else:
                     handler = self._providers.get(cand.provider)
                     if handler is None:

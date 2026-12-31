@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import dataclasses
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from sestudio.models import Episode, SeasonCard, StreamSource
+from sestudio.models import Episode, SeasonCard, StreamSource, Subtitle
 from sestudio.providers.base import StreamProvider
 
 # Preferred host-resolver order shared by stream resolution and downloads.
@@ -184,3 +185,14 @@ class ContentSite(ABC):
         if handler is None:
             raise SiteError(f"No resolver for provider {candidate.provider!r}")
         return handler.get_stream_url(candidate.embed_url)
+
+    def subtitles(self, path: str) -> list[Subtitle]:
+        """The subtitles a StreamSource left to ask for (``subtitles_from``)."""
+        return []
+
+    def with_subtitles(self, source: StreamSource) -> StreamSource:
+        """*source* with those it left to ask for, for what saves or needs them."""
+        if source.subtitles_from is None:
+            return source
+        found = self.subtitles(source.subtitles_from[1])
+        return dataclasses.replace(source, subtitles=found, subtitles_from=None)

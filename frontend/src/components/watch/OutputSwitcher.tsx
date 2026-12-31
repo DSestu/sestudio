@@ -15,6 +15,7 @@ import { sameEpisode, startCastSession, useCastSession } from '../../playbackSes
 import { useTvNow } from '../../tvNow'
 import { castMediaBase } from '../../serverLan'
 import { loadPlayerPrefs, savePlayerPrefs } from '../../playerPrefs'
+import { subtitlesOf, useSubtitles } from '../../subtitles'
 import type { PlayableEpisode } from '../../providers'
 import { castAsk, readAsk, useVoicesAsk, useVoicesOf, voicesAsk } from '../../aiVoices'
 import { Glyph } from '../private/glyphs'
@@ -106,7 +107,7 @@ export default function OutputSwitcher({
 
   // The AI voices it would be sent with, being made while the sheet is open.
   const ai = useVoicesAsk(ep ?? null, source)
-  const captions = source?.subtitles ?? []
+  const captions = useSubtitles(source)
   const [voices] = useVoicesOf(picking && source ? source.url : '', {
     ask: ai, position: handoffAt, playing: false,
     captions: captions.map(s => ({ url: s.proxy_url, lang: s.lang, label: s.label })),
@@ -223,7 +224,7 @@ export default function OutputSwitcher({
   async function sendTo(
     // Its sidecar subtitles are side-loaded; not on DLNA, which has no
     // portable way to carry them.
-    src: Pick<StreamSource, 'url' | 'kind' | 'subtitles'>,
+    src: Pick<StreamSource, 'url' | 'kind' | 'subtitles' | 'subtitles_url'>,
     title: string,
     mode: 'dlna' | 'chromecast',
     udn: string | undefined,
@@ -249,25 +250,24 @@ export default function OutputSwitcher({
       // rewrite has nothing to point at: keep the media on this origin, whose
       // cert the receiver can verify.
       const base = await castMediaBase()
-      const shown = captionShown(src.subtitles ?? [], mode)
       const plan = await mediaPlan({ url: src.url, screen: 'chromecast', quality, fps, ai })
       await castToChromecast(
         `${base}${await castPath(plan, quality)}`,
         castMime(plan),
         title,
-        (src.subtitles ?? []).map((sub, i) => ({
+        subtitlesOf(src).then(list => list.map((sub, i) => ({
           // A private file has no cookie on the receiver: its token rides on every URL.
           url: `${base}${withPt(sub.proxy_url, plan.pt)}`,
           lang: sub.lang,
           label: sub.label,
-          default: i === shown,
-        })),
+          default: i === captionShown(list, mode),
+        }))),
         undefined,
         undefined,
         undefined,
         plan.untouched && { url: `${base}${plan.untouched.url}`, mime: castMime(plan.untouched) },
         // AI subtitles come in the picture.
-        shown !== -1 && !readAsk(ai).subs,
+        prefs.subtitleLang !== null && !readAsk(ai).subs,
       )
     }
   }

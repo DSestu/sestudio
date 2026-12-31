@@ -81,6 +81,9 @@ class StreamSource:
     )
     # Sidecar subtitle tracks, empty when the host serves none (or burns them in).
     subtitles: list[Subtitle] = field(default_factory=list)
+    # Where they are still to be asked for, when their host is too slow for the
+    # video to wait: the site's id, and what its subtitles() finds them by.
+    subtitles_from: tuple[str, str] | None = None
     # Only playable through the app's own stream proxy, which applies the site's
     # proxy_fix (an obfuscated HLS key): downloads read it from there too.
     via_proxy: bool = False
