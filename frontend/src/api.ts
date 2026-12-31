@@ -2245,6 +2245,8 @@ export interface ChannelInfo {
   /** Its stream, when it is live now (Twitch). */
   live: VideoInfo | null
   videos: VideoInfo[]
+  /** Its most viewed videos of all time (YouTube, on the Videos tab). */
+  popular?: VideoInfo[]
   /** The tab these videos are from, and every tab the channel page offers. */
   tab: string
   tabs: { id: string; label: string }[]
