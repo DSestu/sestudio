@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { SeasonDetail } from '../../api'
-import { getSeasonCached } from '../../seasonCache'
+import { getSeasonCached, seasonOnDisk } from '../../seasonCache'
 
 /** Stable empty map, so consumers don't see a fresh identity every render. */
 const EMPTY_LANGS: Record<number, string[]> = {}
@@ -75,9 +75,16 @@ export function useSeasonDetail(
           () => null,
         ),
       ),
-    ).then(results => {
-      if (cancelled) return
+    ).then(async results => {
       const ok = results.filter((r): r is Probe => r !== null)
+      if (!ok.length && !cancelled) {
+        // No site has it any more, but the files saved from it still play. The
+        // page stays the title's identity, so its progress is found again.
+        const disk = await seasonOnDisk(targets.map(t => t.url))
+        const page = targets.find(t => t.url === disk?.url)
+        if (disk && page) ok.push({ ...page, detail: disk.detail })
+      }
+      if (cancelled) return
       if (!ok.length) {
         setError('Could not load this title from any source.')
         setLoading(false)
