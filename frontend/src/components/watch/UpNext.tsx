@@ -5,13 +5,12 @@ import type { VideoNext } from '../../useVideoNext'
 
 /**
  * What plays after a video (docs/SPEC-youtube-explore.md §2.4): the episodes of
- * its series with where it is in them, else the one video that is next. Beside
- * the player on desktop; under it on phones, folded to the next one.
+ * its series with where it is in them, else the one video that is next. Folded to
+ * the next one, as what else to watch comes below it.
  */
-export default function UpNext({ upNext, onOpen, phone = false }: { upNext: VideoNext; onOpen: (v: VideoInfo) => void; phone?: boolean }) {
+export default function UpNext({ upNext, onOpen }: { upNext: VideoNext; onOpen: (v: VideoInfo) => void }) {
   const { next, added, series, autoplay, setAutoplay } = upNext
   const [unfolded, setUnfolded] = useState(false)
-  const all = !phone || unfolded
   const list = useRef<HTMLOListElement>(null)
   const at = series?.at
 
@@ -19,7 +18,7 @@ export default function UpNext({ upNext, onOpen, phone = false }: { upNext: Vide
   useEffect(() => {
     const el = list.current?.querySelector<HTMLElement>('[aria-current]')
     if (el && list.current) list.current.scrollTop = el.offsetTop
-  }, [at, series?.name, all])
+  }, [at, series?.name, unfolded])
 
   if (!next && !series) return null
   const mine = added.map((v, i) => ({ v, note: i ? 'Added by you' : 'Next, added by you', next: !i, now: false }))
@@ -35,11 +34,11 @@ export default function UpNext({ upNext, onOpen, phone = false }: { upNext: Vide
     ...(next && !added.length && at === (series?.videos.length ?? 0) - 1 || (!series && next && !added.length)
       ? [{ v: next!, note: 'Next', next: true, now: false }] : []),
   ]
-  const shown = all ? rows : rows.filter(r => r.next)
-  const foldable = phone && rows.length > shown.length || unfolded
+  const shown = unfolded ? rows : rows.filter(r => r.next)
+  const foldable = rows.length > shown.length || unfolded
   const name = series?.name ?? 'Up next'
   return (
-    <section aria-label={series ? `Up next in ${name}` : name} className="flex min-h-0 flex-col gap-2">
+    <section aria-label={series ? `Up next in ${name}` : name} className="@container flex shrink-0 flex-col gap-2 p-3 pb-2">
       <div className="flex items-center gap-2">
         <h3 className="min-w-0 truncate text-[13px] font-semibold">{name}</h3>
         {series && <span className="shrink-0 text-xs text-base-content/60 tabular-nums">{series.at + 1} of {series.videos.length}</span>}
@@ -54,7 +53,7 @@ export default function UpNext({ upNext, onOpen, phone = false }: { upNext: Vide
         )}
       </div>
       {/* `relative`: the scroll above measures from this list. */}
-      <ol ref={list} className={`relative -mx-1.5 flex flex-col gap-0.5 overflow-y-auto overscroll-contain ${phone ? 'max-h-80' : ''}`}>
+      <ol ref={list} className="relative -mx-1.5 flex max-h-80 flex-col gap-0.5 overflow-y-auto overscroll-contain lg:max-h-[45dvh]">
         {shown.map(({ v, note, next, now }) => (
           <li key={`${note}${v.page_url}`} aria-current={now || undefined}>
             <button
@@ -63,13 +62,13 @@ export default function UpNext({ upNext, onOpen, phone = false }: { upNext: Vide
               disabled={now}
               className={`group flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${next ? 'bg-base-300/60' : ''} ${now ? '' : 'hover:bg-base-300'}`}
             >
-              <span className="relative w-28 shrink-0">
+              <span className="relative w-28 @sm:w-40 shrink-0">
                 {v.thumbnail
                   ? <img src={v.thumbnail} alt="" loading="lazy" className={`w-full aspect-video rounded-md object-cover bg-base-300 ${now ? 'opacity-60' : ''}`} />
                   : <span className="block w-full aspect-video rounded-md bg-base-300" />}
                 {v.duration > 0 && <span className="absolute right-1 bottom-1 rounded bg-black/80 px-1 text-[10px] tabular-nums text-white">{clock(v.duration)}</span>}
               </span>
-              <span className="min-w-0 flex-1 text-xs leading-snug">
+              <span className="min-w-0 flex-1 text-xs max-lg:text-[13px] @sm:text-sm leading-snug">
                 <span className={`line-clamp-2 font-medium ${now ? 'text-base-content/60' : ''}`}>{v.title}</span>
                 {(note || !series) && (
                   <span className="mt-0.5 block truncate text-[11px] text-base-content/60">

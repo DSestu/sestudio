@@ -131,6 +131,8 @@ A one-hue dark ramp (navy-black, hue 240, chroma ≤ 0.025) plus one action blue
 ### Named Rules
 **The Art Carries the Color Rule.** Chrome stays on the hue-240 ramp. Saturated color on a screen should come from posters and backdrops, plus Signal Blue on the one thing that is active or actionable.
 
+*Exception, the user's pick:* beside a YouTube video, the label and the chip that say why a video is offered are tinted: violet "like this", pink for a game, lime for a classic, teal for new (the `why-*` tokens in `index.css`). A fill and a text of one hue, always with the word, and nowhere else.
+
 **The One Hue Ramp Rule.** New surfaces are a step of base-100/200/300 (or one of them at opacity with a backdrop blur), never a new gray or a new tint.
 
 ## Typography

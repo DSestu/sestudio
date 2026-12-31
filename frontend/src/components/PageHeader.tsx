@@ -107,7 +107,7 @@ export function ViaChip({ className = '' }: { className?: string }) {
 export function CardTitle({ title, status, wrap = false, as: Heading = 'h2' }: { title: ReactNode; status?: ReactNode; wrap?: boolean; as?: 'h1' | 'h2' }) {
   return (
     <div className="min-w-0 flex-1 flex flex-col justify-center leading-tight">
-      <Heading className={`text-xl font-semibold tracking-tight ${wrap ? "line-clamp-2 break-words" : "truncate"}`}>{title}</Heading>
+      <Heading title={typeof title === 'string' ? title : undefined} className={`text-xl font-semibold tracking-tight ${wrap ? "line-clamp-2 break-words" : "truncate"}`}>{title}</Heading>
       {status && <p className="mt-0.5 text-xs text-base-content/60 truncate">{status}</p>}
       <ViaChip className="mt-1 self-start" />
     </div>
@@ -145,7 +145,7 @@ interface Props<T extends string> {
   pillRef?: React.Ref<HTMLElement>
   /** Let the phone card scroll off with the page (a page that pins its own content). */
   inPage?: boolean
-  /** Let a long title take two lines instead of ending in an ellipsis. */
+  /** Phone: let a long title take two lines instead of ending in an ellipsis. */
   wrapTitle?: boolean
   /** A control that says where the page is looking (the Media storage switcher):
    *  beside the title on a desktop, a full-width row under it on a phone. */
@@ -188,7 +188,7 @@ export default function PageHeader<T extends string>({ title, status, onBack, me
       {desk.title && createPortal(
         <div className={`flex items-center gap-2 min-w-0 ${scope ? 'max-w-[55%]' : 'max-w-[30%]'}`}>
           {back}
-          <CardTitle title={title} status={status} wrap={wrapTitle} as={as} />
+          <CardTitle title={title} status={status} as={as} />
           {scope && <div className="min-w-0 ml-2">{scope}</div>}
         </div>,
         desk.title,
