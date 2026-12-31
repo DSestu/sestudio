@@ -366,6 +366,13 @@ def test_qsv_caps_in_its_bitrate_mode():
     assert args[args.index("-b:v") + 1] == "2500k"
 
 
+def test_nvenc_looks_ahead_so_segments_join_without_a_jump():
+    args = hls_encode._h264_args("h264_nvenc", 23, 2500)
+
+    assert args[args.index("-rc-lookahead") + 1] == "8"
+    assert args[args.index("-maxrate") + 1] == "2500k"
+
+
 def test_a_tv_rung_is_a_smaller_frame_at_its_bitrate():
     command = tv_encode.tv_stream_command(Path("film.mkv"), 0.0, 0, None, False, 480)
 

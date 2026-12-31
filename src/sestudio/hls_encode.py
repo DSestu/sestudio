@@ -120,6 +120,11 @@ def _h264_args(encoder: str, quality: int, kbps: int = 0) -> list[str]:
             q,
             "-b:v",
             "0",
+            # Without it the picture visibly jumps at every segment: its opening
+            # keyframe differs too much from the frames before. More than 8
+            # frames measured no better.
+            "-rc-lookahead",
+            "8",
             *cap,
             "-pix_fmt",
             "yuv420p",
