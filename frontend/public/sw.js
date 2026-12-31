@@ -9,6 +9,9 @@
 const CACHE = 'sestudio-shell-v1'
 
 self.addEventListener('install', (event) => {
+  // The API goes straight to the network, not through this worker: Chromium loses the
+  // beacon a closing page sends (the end of private mode) when it has to wake a worker.
+  event.addRoutes?.({ condition: { urlPattern: { pathname: '/api/*' } }, source: 'network' })
   event.waitUntil(
     caches.open(CACHE).then((c) => c.addAll(['/'])).then(() => self.skipWaiting()),
   )

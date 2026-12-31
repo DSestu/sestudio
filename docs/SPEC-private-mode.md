@@ -112,6 +112,9 @@ reset in the app.
   request, the server forgets the session.
 - The cookie works for `<video src>`, HLS and thumbnails without changing their URLs.
 - `POST /api/private/lock` forgets the session and clears the cookie.
+- A page that goes away in private mode sends `lock?wipe=true&leaving=true`. It cannot tell a
+  refresh from a close, so the session ends 15 s later unless a request comes with it: a refresh
+  stays in private mode, a close ends it (2026-12-31).
 - An unlock failure answers `401 {}` with the same body and roughly the same time (a dummy
   scrypt run) whether no passphrase is set or the phrase is wrong.
 - Unlock attempts are limited to **5 per minute per client IP**. Past the limit the answer is
@@ -161,7 +164,7 @@ Client caches that would keep private names after a lock:
 - recent searches
 
 While in private mode, they write private entries to **memory only**. On lock (button, 401
-from an expired session, `pagehide`), the app drops those entries and reloads the current
+from an expired session), the app drops those entries and reloads the current
 route. A private title saved to the device as a file is the owner's business. Its entry in the
 device-copies list is memory-only, like the rest.
 
@@ -505,7 +508,7 @@ runs `./tests.sh`, `./precommit.sh` and, if it touches `frontend/`, the Windows 
     - `usePrivateOpen()`, `tryUnlock(term)`, `lock()`;
     - a focus check on `/api/private/state` (there is no fetch wrapper to catch 401s);
     - a 30 min idle timer;
-    - `pagehide` → lock.
+    - `pagehide` → leaving (§3.3).
   - **Enter interception, before the existing branches:**
     - `DesktopSearch.tsx:75` (before :77);
     - `DiscoverMenu` submit (`SourcePicker.tsx:216-223`);
