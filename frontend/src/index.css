@@ -217,8 +217,12 @@
 }
 
 /* A 44px touch target around a smaller control, without changing how it looks.
-   The control must be positioned (relative or absolute). */
+   Positioned here, or the area would spread over the nearest positioned parent;
+   at no specificity, so `absolute` and the like still win. */
 @utility hit {
+  :where(&) {
+    position: relative;
+  }
   &::after {
     content: '';
     position: absolute;
