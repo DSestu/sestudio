@@ -23,6 +23,7 @@ import { dropStreamCaptions } from '../../streamCaptions'
 import { setBrowserPlayerControls, type BrowserPlayerControls } from '../../browserPlayerControls'
 import { loadPlayerPrefs, savePlayerPrefs } from '../../playerPrefs'
 import { applySubtitleStyle } from '../../subtitleStyle'
+import { subtitlesOf, useSubtitles } from '../../subtitles'
 import { addLine, AI_TRACK, fillNative, isAi, LATE_TRACK, lateLines } from '../../aiTrack'
 import { usePiPWindow } from '../../pipSession'
 import { usePrivateUrl } from '../../privateMode'
@@ -213,6 +214,7 @@ export default function VideoPane({
     return () => asked.abort()
   }, [source, quality, fps, speed, offered, ai])
   const displaySource = shown?.source ?? null
+  const sidecars = useSubtitles(displaySource)
 
   // A source whose re-encoding fell behind for good plays untouched instead
   // (see `STUCK_MS`); the pick stays for the next source, and another rate or
@@ -426,8 +428,12 @@ export default function VideoPane({
       // A live playlist counts from its own first segment.
       if (await keepsUp(url, onAir ? 0 : at, probe.signal) && live && !p.paused) setPlainFor(null)
     }
-    const captions = displaySource?.subtitles?.map(s => ({ url: s.proxy_url, lang: s.lang, label: s.label }))
     const tell = async () => {
+      // With voices asked for, those still to come are waited for: made from
+      // what is heard meanwhile, they would be made again.
+      const listed = displaySource && (ai ? await subtitlesOf(displaySource) : displaySource.subtitles)
+      if (!live) return
+      const captions = listed?.map(s => ({ url: s.proxy_url, lang: s.lang, label: s.label }))
       const p = playerRef.current
       const at = p?.currentTime ?? 0
       const state = await voicesState({ url: voicesUrl, position: at, ask: ai, playing: p ? !stopped(p) : false, captions, have })
@@ -895,7 +901,7 @@ export default function VideoPane({
           <MediaProvider key={mediaKind} mediaProps={isPrivate ? NO_REMOTE : undefined}>
             {/* Sidecar subtitles. Keyed by URL so swapping episodes replaces the
                 tracks rather than reusing the previous episode's cues. */}
-            {(displaySource.subtitles ?? []).map((sub) => (
+            {sidecars.map((sub) => (
               <Track
                 key={sub.proxy_url}
                 src={sub.proxy_url}

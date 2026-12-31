@@ -564,16 +564,22 @@ class BflixSite(ContentSite, TmdbCatalog):
             url=stream["url"],
             referer=referer,
             provider=candidate.provider,
-            subtitles=self._subtitles(candidate.embed_url),
+            # Not waited for: vdrk took 6 to 19 s to list them, and the video,
+            # ready in one, lost to every other source.
+            subtitles_from=(self.id, candidate.embed_url),
         )
 
-    def _subtitles(self, path: str) -> list[Subtitle]:
+    def subtitles(self, path: str) -> list[Subtitle]:
         """French then English WebVTT sidecars, from vdrk's v2 list, then its v1
         for a language v2 lacks. Best effort: none is not an error."""
 
         def listed(version: str) -> list[Subtitle]:
-            with new_client(headers={"User-Agent": BROWSER_UA}) as client:
-                found = client.get(f"https://sub.vdrk.site/{version}/{path}").json()
+            with new_client(headers={"User-Agent": BROWSER_UA}, timeout=30) as client:
+                url = f"https://sub.vdrk.site/{version}/{path}"
+                resp = client.get(url)
+                if resp.is_server_error:  # a 522 now and then, for lists it has
+                    resp = client.get(url)
+                found = resp.json()
             labelled = [
                 (s["label"], lang[1], s["file"])
                 for s in found

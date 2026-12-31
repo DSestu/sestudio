@@ -433,6 +433,7 @@ async def queue_download(
         logger.warning("Could not resolve %s: %s", name, last_error)
         return QueueResult(spec.episode_name, "error", error=last_error)
 
+    source = await asyncio.to_thread(site.with_subtitles, source)
     audio = (
         spec.audio_only
         and not spec.improve

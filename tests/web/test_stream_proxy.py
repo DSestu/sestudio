@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pytest_httpx import HTTPXMock
 
-from sestudio.models import StreamSource
+from sestudio.models import StreamSource, Subtitle
 from sestudio.providers.base import ProviderError
 from sestudio.web.app import create_app
 from sestudio.web.proxy import TokenError, rewrite_playlist, sign, stand_ins, verify
@@ -749,6 +749,42 @@ def test_resolve_lets_youtube_be_played_at_its_own_qualities():
         "/api/media/plan", json={"url": body["url"], "screen": "browser"}
     ).json()
     assert plan["mode"] == "untouched" and plan["url"] == body["url"]
+
+
+def test_late_subtitles_are_asked_for_after_the_stream():
+    client = _client()
+    site = client.app.state.sites["bflix"]
+    site.resolve_candidate = lambda cand, providers: StreamSource(
+        url="https://cdn.example/m.m3u8",
+        referer="https://vidnest.fun/",
+        provider="primesrc",
+        subtitles_from=("bflix", cand.embed_url),
+    )
+    asked = []
+
+    def subtitles(path):
+        asked.append(path)
+        return [Subtitle("https://cache.example/fr.vtt", "fr", "Français", True)]
+
+    site.subtitles = subtitles
+    body = client.post(
+        "/api/stream/resolve",
+        json={"embed_urls": {"primesrc": "movie/550"}, "source": "bflix"},
+    ).json()
+    assert (body["subtitles"], asked) == ([], [])
+
+    (late,) = client.get(body["subtitles_url"]).json()
+    assert asked == ["movie/550"]
+    assert (late["lang"], late["label"], late["default"]) == ("fr", "Français", True)
+    token = urllib.parse.parse_qs(urllib.parse.urlsplit(late["proxy_url"]).query)[
+        "token"
+    ][0]
+    assert verify(client.app.state.proxy_secret, token)["u"].endswith("/fr.vtt")
+
+    # The stream's own token is not one for subtitles, nor is a forged one.
+    stream = body["url"].split("?")[1]
+    assert client.get(f"/api/stream/subtitles?{stream}").status_code == 403
+    assert client.get("/api/stream/subtitles?token=x.y").status_code == 403
 
 
 def test_proxy_relays_a_compressed_body_decoded_without_its_length(
