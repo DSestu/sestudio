@@ -56,12 +56,15 @@ def _open(request: Request, response: Response) -> None:
 
 
 @router.get("/state")
-def state(request: Request) -> dict[str, Any]:
-    if not private.session(request):
+def state(request: Request, away: bool = False) -> dict[str, Any]:
+    """*away*: the page is in the background, so asking does not keep the session."""
+    sid = request.cookies.get(private.COOKIE)
+    if not private.session_ok(sid, keep=not away):
         return {"set": private.has_passphrase(), "open": False}
     return {
         "set": True,
         "open": True,
+        "left": private.session_left(sid),
         "cast_protection": private.cast_protected(),
         # What the app shows locked; the server refuses the rest by itself.
         "storages": sorted(private.ids()),
