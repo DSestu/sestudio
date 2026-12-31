@@ -1510,7 +1510,9 @@ export default function WatchView({
         <div
           className={`flex flex-col gap-4 lg:grid lg:items-start lg:gap-5 lg:transition-[grid-template-columns] lg:duration-[180ms] ease-smooth motion-reduce:transition-none ${
             isSingle
-              ? side ? 'lg:grid-cols-[minmax(0,1fr)_20rem] lg:[--col-w:20rem]' : 'lg:grid-cols-[minmax(0,1fr)]'
+              // A video is as wide as lets its title and buttons fit in the window with it; Up next has the rest,
+              // kept free while the channel loads so that the player doesn't shrink under the pointer.
+              ? side || (video && !upNext.channel) ? 'lg:grid-cols-[minmax(0,max(28rem,calc((100dvh-11.5rem)*16/9)))_minmax(20rem,1fr)]' : 'lg:grid-cols-[minmax(0,1fr)]'
               : collapsed ? 'lg:grid-cols-[minmax(0,1fr)_5.25rem] lg:[--col-w:5.25rem]' : 'lg:grid-cols-[minmax(0,1fr)_24rem] lg:[--col-w:24rem]'
           }`}
         >
@@ -1807,7 +1809,7 @@ export default function WatchView({
           {/* A video: what plays next beside the player, no taller than it. */}
           {side && (
             <aside className="hidden lg:block relative self-stretch min-h-72">
-              <div className="absolute inset-0 flex flex-col rounded-box bg-base-200 p-3">
+              <div className="absolute inset-x-0 top-0 max-h-full flex flex-col rounded-box bg-base-200 p-3">
                 <UpNext upNext={upNext} onOpen={openVideo} />
               </div>
             </aside>

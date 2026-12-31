@@ -94,7 +94,7 @@ export default function VideoGrid({ videos, onOpen, showChannel = false, strip =
                 {!faces && <p className="mt-0.5 text-xs text-base-content/50 line-clamp-2">{meta}</p>}
               </div>
             </button>
-            {faces && <Face video={v} follow={follow} watched={watched} className={row ? 'max-sm:pl-43 max-sm:-mt-8' : ''} />}
+            {faces && <Face video={v} follow={follow} watched={watched} className={row ? 'max-sm:pl-43 max-sm:-mt-9' : ''} />}
             {actions && <CardActions video={v} onOpen={onOpen} row={row} hides={hides} />}
           </li>
         )
@@ -111,7 +111,7 @@ function Face({ video, follow, watched, className }: { video: VideoInfo; follow:
   const when = watched ? 'Watched' : video.timestamp ? timeAgo(video.timestamp) : ''
   if (!name && !when) return null
   return (
-    <div className={`mt-1 flex h-6 items-center gap-2 text-xs text-base-content/60 ${className}`}>
+    <div className={`mt-auto pt-1 flex h-7 items-center gap-2 text-xs text-base-content/60 ${className}`}>
       <a href={channelHref(video.channel_url, video.source)} className="flex min-w-0 items-center gap-1.5 rounded-full hover:text-base-content focus-visible:outline-2 focus-visible:outline-primary">
         {avatar && <img src={avatar} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-5 w-5 shrink-0 rounded-full object-cover bg-base-300" />}
         <span className="truncate">{name}</span>

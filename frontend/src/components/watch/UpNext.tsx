@@ -39,7 +39,7 @@ export default function UpNext({ upNext, onOpen, phone = false }: { upNext: Vide
   const foldable = phone && rows.length > shown.length || unfolded
   const name = series?.name ?? 'Up next'
   return (
-    <section aria-label={series ? `Up next in ${name}` : name} className="flex min-h-0 flex-col gap-2">
+    <section aria-label={series ? `Up next in ${name}` : name} className="@container flex min-h-0 flex-col gap-2">
       <div className="flex items-center gap-2">
         <h3 className="min-w-0 truncate text-[13px] font-semibold">{name}</h3>
         {series && <span className="shrink-0 text-xs text-base-content/60 tabular-nums">{series.at + 1} of {series.videos.length}</span>}
@@ -63,13 +63,13 @@ export default function UpNext({ upNext, onOpen, phone = false }: { upNext: Vide
               disabled={now}
               className={`group flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${next ? 'bg-base-300/60' : ''} ${now ? '' : 'hover:bg-base-300'}`}
             >
-              <span className="relative w-28 shrink-0">
+              <span className="relative w-28 @sm:w-40 shrink-0">
                 {v.thumbnail
                   ? <img src={v.thumbnail} alt="" loading="lazy" className={`w-full aspect-video rounded-md object-cover bg-base-300 ${now ? 'opacity-60' : ''}`} />
                   : <span className="block w-full aspect-video rounded-md bg-base-300" />}
                 {v.duration > 0 && <span className="absolute right-1 bottom-1 rounded bg-black/80 px-1 text-[10px] tabular-nums text-white">{clock(v.duration)}</span>}
               </span>
-              <span className="min-w-0 flex-1 text-xs leading-snug">
+              <span className="min-w-0 flex-1 text-xs @sm:text-sm leading-snug">
                 <span className={`line-clamp-2 font-medium ${now ? 'text-base-content/60' : ''}`}>{v.title}</span>
                 {(note || !series) && (
                   <span className="mt-0.5 block truncate text-[11px] text-base-content/60">

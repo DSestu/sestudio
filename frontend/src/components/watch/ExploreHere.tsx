@@ -50,9 +50,9 @@ export default function ExploreHere({ video, channel, upNext, onOpen }: {
   return (
     <section aria-labelledby="explore-here" className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <h2 id="explore-here" className="text-lg font-semibold tracking-tight">Explore from here</h2>
+        <h2 id="explore-here" className="text-xl font-semibold tracking-tight">Explore from here</h2>
         {youtube && (
-          <div className="w-full sm:ml-auto sm:w-80">
+          <div className="w-full sm:ml-auto sm:w-fit sm:max-w-[70%]">
             <Segmented
               tabs={[{ id: 'all', label: 'Everyone' }, { id: 'only', label: `Only ${channel.name}` }]}
               tab={only ? 'only' : 'all'}

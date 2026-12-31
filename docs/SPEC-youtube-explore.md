@@ -78,6 +78,9 @@ followed channels.
      order they came out.
 
   Without one, Up next is the newest unwatched video, as today.
+
+  On desktop the player is as wide as lets its title and buttons fit in the
+  window with it. Up next has the rest of the width and ends after its last video.
 - **Explore from here**, under the player, with a switch:
   - *Everyone*: Channels like this, \<Game\> by others, Their classics. A video
     without a game has "Related to this video" in the second one's place;
