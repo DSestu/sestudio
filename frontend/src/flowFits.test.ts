@@ -28,6 +28,8 @@ describe('joins, as the server reads them', () => {
   it('fit is a score, not a gate', () => {
     expect([fit('match'), fit('relative'), fit('up'), fit('break'), fit(null)]).toEqual([1, 0.8, 0.6, 0, 0.4])
     expect([fit('up', 'up'), fit('match', 'up'), fit('break', 'break')]).toEqual([1, 0.5, 1])
+    // A transposition nobody asked for is a last resort, short of a break.
+    expect([fit('lift'), fit('lower'), fit('lift', 'up'), fit('lift', 'lift')]).toEqual([0.3, 0.3, 0.3, 1])
   })
 })
 

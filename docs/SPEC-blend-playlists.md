@@ -1,6 +1,6 @@
 # Spec: blend playlists (one object for playlists, the set and mixes)
 
-Status: approved 2026-11-21 (defaults 1–3 confirmed). Mockup: `.impeccable/mocks/mix-phone/blend.html` (D1–D3 desktop, P1–P4 phone).
+Status: built 2026-11-22 (#586). Checked against the code 2026-12-31. This is the reference for playlists; the joins between rows are [SPEC-music-queue-room.md](SPEC-music-queue-room.md)'s. Mockup: `.impeccable/mocks/mix-phone/blend.html` (D1–D3 desktop, P1–P4 phone).
 Supersedes: the set lane (SPEC-music-library §2.6), the mix view and Mixes list (SPEC-music-flows §7).
 
 ## 1. Why
@@ -11,7 +11,7 @@ The critique of the Music board and the mix view (20/40, `.impeccable/critique/`
 
 | Topic | Decision |
 |---|---|
-| One object | A mix is a **playlist in blend mode**. No separate Mixes list, no Your set tray. |
+| One object | A mix is a **playlist in blend mode**. No separate Mixes list, no Your set tray. With no playlist open, the **Draft** (an unsaved playlist, #634) takes the same place in the board, with the same rows and joins. |
 | Order | **Blend orders it, your pins win.** Same engine as Best blend today (`builder.order_set`, Blend by, Harmony moves, shape). |
 | Drop | A dropped or dragged track is **always pinned where it lands**. |
 | Stay put | Re-ordering keeps rows where they are unless moving them clearly helps: a **stay-put cost** in `order_set` (§4.1). A pin moves 1–3 neighbours, not the whole list. **Re-blend all** (in ⋯) ignores the cost once. |
@@ -30,17 +30,17 @@ The critique of the Music board and the mix view (20/40, `.impeccable/critique/`
 - **Centre**: tape on top (unchanged). Under it, the open playlist:
   - Header: name, `n tracks · length · blend score · k rough joins`; **Blend · Hand order** switch; **Shape** chip (Hold / Lift / Ease / Arc, then each flow by name); **Blend by** chip (the existing panel); **Fill from a flow**; **Play**.
   - Energy line: actual energy, the shape dashed, pins as dots.
-  - Rows (today's set list *Rows* view): # · sigil · title · `BPM · key` · pin, with a **join line** between rows (diamond, kind, score, problem, **Fix**).
+  - Rows (today's set list *Rows* view): # · sigil · title · `BPM · key` · pin, with a mark between rows: nothing when smooth, a ◆ when close, one line with **Fix** when rough (SPEC-music-queue-room).
   - After any re-order, **moved rows get a dot** for 4 s and a toast says what happened with **Undo**: `Damage pinned at 4 · 2 tracks moved · Undo`.
 - **Right column** follows the selection: a row → its info and **Swap for** (fits between its neighbours); a join → the breakdown, **Put one between**, **Move B to #n**, **Keep, I like it** (today's Fix panel). Nothing selected → today's track info / orbit.
 - **Fill from a flow** (D2): popover from the chip: flow (radio, with how many tracks fit), Add 15 min / 30 min / 1 h (`≈ n tracks`), **Use its shape for the whole order** (on by default), Cancel / **Add n tracks**. While open, the new tracks preview as dashed rows and the flow's curve shows on the energy line.
 - **Playing** (D3): header `● Playing · order locked`, played rows dimmed, the playing row tinted, Play becomes Pause. An edit re-blends after the playing row; toast `re-blended 5–13 · playing track unchanged · Undo`.
-- **Empty playlist**: today's empty editor slots (`EmptyEdit.tsx`, numbered dashed slots).
+- **Empty playlist**: one dashed box, "Drag tracks, albums or a selection here, or press + on a track", which lights when a drag is over it.
 
 ### 3.2 Phone (P1–P4)
 
-- **P1 Open**: header card (back, name, `Blend · n tracks · length`, ⋯), chips **Shape · Fill · + Add**, energy line, rows with join lines, **Play** sticky above the dock. ⋯ holds Blend / Hand order, Blend by, Re-blend all, Rename, Delete. The list ends above the dock.
-- **P2 Tap a row**: bottom sheet `n · Title`, the join from the previous track, four buttons **Play from here · Pin here · Earlier · Remove**, then **Swap for · fits between A and B** (3–5 tracks with score). A swap pins the new track there. **Hold a row** to drag it (the queue's `rowDrag.ts`).
+- **P1 Open**: header card (back, name, `Blend · n tracks · length`, ⋯), chips **Shape · Fill · + Add**, energy line, rows with their joins, **Play** sticky above the dock. ⋯ holds Blend / Hand order, Blend by, Re-blend all, Rename, Delete. The list ends above the dock.
+- **P2 Tap a row**: bottom sheet `n · Title`, the join from the previous track, the buttons **Play from here · Pin here · Move up · Move down · Remove**, then **Swap for · fits between A and B** (3–5 tracks with score). A swap pins the new track there. **Hold a row** to drag it.
 - **P3 Fill**: the same choices as D2 in a sheet; after Add, new rows are marked and Undo shows.
 - **P4 Playing**: as D3; Pause sticky.
 
@@ -67,8 +67,8 @@ The critique of the Music board and the mix view (20/40, `.impeccable/critique/`
 
 ### 4.3 Migration and removals
 
-- One-time migration: each row of `music_mixes` → a blend playlist named after the mix (rendered tracks, pins → pins, `shape = flow:<flow id>`), in a folder **Mixes** if there are any. The table stays one release, then goes.
-- `/music/mixes*` routes and `/music/set/*` routes that only served the set go in the cleanup PR, after their callers are gone. `/music/set/order|fix|spot` logic moves behind the playlist routes (same functions).
+- One-time migration: each row of `music_mixes` → a blend playlist named after the mix (rendered tracks, pins → pins, `shape = flow:<flow id>`), in a folder **Mixes** if there are any. The `music_mixes` table stays: `POST /music/mixes` ("save a playing flow") writes to it, and the mix lands as a blend playlist in **Mixes**.
+- Still in use from the set: `/music/set/order` (the tape's Best blend) and `/music/set/spot` (a join's better spot, and Fix all). `/music/set/fix` is gone.
 
 ## 5. Frontend
 
@@ -76,22 +76,5 @@ The critique of the Music board and the mix view (20/40, `.impeccable/critique/`
 - `?pl=<id>` opens a playlist **in the board** (not a separate page). `New playlist` creates one with `blend: true` and opens it there.
 - Moved / added marks and the Undo toast come from `moved` / `added` in the responses.
 - Lock: `musicQueue` remembers the source playlist of the playing run. While it plays, playlist edits send `start = playing index + 1` and replace the queue after the playing track with the new order.
-- Phone: P1–P4 as §3.2; `rowDrag.ts` for hold-to-drag; the swap list uses the fits-between ranking.
+- Phone: P1–P4 as §3.2; hold-to-drag is `useHoldDrag` in `PlaylistPhone.tsx`; the swap list uses the fits-between ranking.
 - Removed: `MixView.tsx`, `MixesList.tsx`, the Mixes explorer section, `musicSet.ts` and the set lane, `?mx=` and `?tab=mixes` (redirect to the migrated playlist / to the board).
-
-## 6. Build plan (PRs)
-
-1. **Server: stay-put order.** `order_set` `prev` / `start` / curve shape + tests (one pin moves ≤ 3 on the fixture).
-2. **Server: blend playlists.** Node fields, `/blend`, blend-aware item routes with `moved`, `/fill`, tests.
-3. **Server: migrate mixes** to blend playlists, test on a copy of the live DB.
-4. **Board: open playlist in the centre** replacing the set lane (desktop D1): header, energy line, rows + joins, right column follows selection, moved marks + Undo, New playlist opens here, explorer glyphs, Mixes section gone.
-5. **Shape and Fill** (D2): Shape chip with flows, Fill popover with preview.
-6. **Lock on Play** (D3): queue source, start index, header state.
-7. **Phone** (P1–P4): sticky Play, ⋯ menu, row sheet with swap, hold-to-drag, Fill sheet.
-8. **Cleanup**: remove mix view, Mixes list, set store and lane, unused `/music/set/*` and `/music/mixes*` routes; redirects; docs.
-
-Each PR: frontend build, tests, phone + desktop check on a preview backend over a copy of the DB.
-
-## 7. Open
-
-- `STAY` value: set in PR 1 from the fixture, then by ear.

@@ -3,6 +3,10 @@
 > Agreed through mockups, 2026-11-01. Decisions: all three jobs (paste a link, follow creators,
 > archive Twitch), **no accounts**, and playback through **yt-dlp streams** (not the YouTube embed).
 > Channel names in the mockups were *invented*.
+>
+> Status: built (2026-11-01, #143 to #153). Checked against the code 2026-12-31. The pages changed since:
+> [SPEC-youtube-browsing.md](SPEC-youtube-browsing.md) and [SPEC-youtube-explore.md](SPEC-youtube-explore.md)
+> win over §6. This file is the reference for playback (§4) and following without an account (§5).
 
 ## 1. Why
 
@@ -17,12 +21,11 @@ and casting.
 2. **Follow a channel like a show**: videos are episodes, so watched state, Next up and auto-download carry over.
 3. **Know who is live**, and watch, cast or record it.
 4. **Archive Twitch VODs** automatically before Twitch deletes them.
-5. No account, no API key, no Google Cloud project.
+5. No account, no API key, no Google Cloud project. Twitch channels are searched through its public web endpoint too (§5).
 
 ### Non-goals
 
 - Signing in to Google or Twitch, Watch Later, comments, live chat.
-- Searching Twitch (yt-dlp can't do it without the API). You follow a Twitch channel by name or link.
 - Mixing videos into **Everything** search results. They get their own **Videos** kind.
 - SponsorBlock, Shorts, members-only videos.
 
@@ -52,8 +55,8 @@ So `stream_url()` takes the HLS master whenever yt-dlp lists one and only falls 
 file without it. The `sidx` → HLS playlist idea from the first draft isn't needed.
 
 - **URL expiry:** googlevideo URLs last about 6 hours. The resolution is cached for 4 hours.
-- **VP9:** Chrome plays the VP9 variants. Chromecast, Safari and many TVs can't, so PR 3 drops the VP9
-  variants from the master as it passes through the proxy (a `proxy_fix` transform).
+- **VP9:** Chrome plays the VP9 variants. Chromecast, Safari and many TVs can't, so the VP9
+  variants are dropped from the master as it passes through the proxy (a `proxy_fix` transform).
 - **DLNA:** many TVs can't play fMP4 HLS with a separate audio track. *To confirm on your TV.*
 - **Downloads** give yt-dlp the page itself (`StreamSource.extract_url`), so it picks and merges the best
   H.264 + AAC ≤ 1080p.
@@ -97,27 +100,3 @@ See the mockups in the 2026-11-01 discussion. Summary:
   `uvx` installs stay on whatever version they got. A follow-up could add a version check in Settings.
 - Downloading from YouTube breaks its terms of service. Add one line to the README.
 - Browser cookies are never passed to yt-dlp (that risks a ban on the Google account).
-
-## 8. Plan (one PR each, in order)
-
-| # | PR | Size |
-|---|---|---|
-| 1 | yt-dlp JS-runtime detection + Settings warning; bump yt-dlp | S |
-| 2 | `youtube` + `twitch` sites: resolve a pasted video/live URL, play Twitch through the proxy, download through the queue | M |
-| 3 | Drop the VP9 variants from YouTube's HLS master for Chromecast/TVs; video labels in the player | S |
-| 4 | Search bar URL detection: desktop card + phone bottom sheet | M |
-| 5 | Channel pages (`fetch_page` on a channel URL), 16:9 grid / rows | M |
-| 6 | Watcher kinds `channel_videos` + `channel_live`, Follow button, Creators group in Discover | M |
-| 7 | Live now strip on Home, Record button (live download job) | S |
-| 8 | Auto-archive for Twitch VODs, Takeout CSV import, Twitch name import | S |
-| 9 | Videos kind in search (`ytsearch20:`) | S |
-
-PRs 1–4 cover paste a link, 5–8 cover following and archiving, and 9 adds search.
-Rough total: 5–8 days of work.
-
-## 9. Files this touches (starting points)
-
-`src/sestudio/sites/` (new `youtube.py`, `twitch.py`, register in `__init__.py`),
-`src/sestudio/sites/creators.py`, `src/sestudio/downloader.py` (JS runtime flag, `extract_url`), `src/sestudio/watchers/kinds.py` + `poller.py`,
-`frontend/src/components/SearchBar.tsx`, `frontend/src/views/HomeView.tsx`,
-`frontend/src/components/discover/DiscoverMenu.tsx`, `frontend/src/components/watch/VideoPane.tsx`.
