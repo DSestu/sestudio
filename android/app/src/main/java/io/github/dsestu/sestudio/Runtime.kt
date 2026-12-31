@@ -280,7 +280,8 @@ class Runtime(private val context: Context) {
     ) {
         companion object {
             // The browser that draws the music station's TV picture; slim Debian has no fonts.
-            private val browser = listOf("chromium", "fonts-liberation")
+            // DejaVu is what fontconfig maps sans-serif to: with Liberation alone it picks Liberation Mono.
+            private val browser = listOf("chromium", "fonts-liberation", "fonts-dejavu-core")
 
             fun of(abi: String) = when (abi) {
                 "arm64" -> Arch("arm64", null, "aarch64-unknown-linux-musl", packages = browser)
