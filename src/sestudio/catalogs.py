@@ -12,9 +12,11 @@ a multi is comma-joined, a range is "lo,hi".
 
 from __future__ import annotations
 
+import threading
 import time
 from abc import ABC, abstractmethod
 from calendar import monthrange
+from collections import defaultdict
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -167,6 +169,42 @@ class TtlCache:
 
     def drop(self, key: str) -> None:
         self._items.pop(key, None)
+
+
+class StaleCache:
+    """A cache for lists that take seconds to make and change by the day: past
+    its *ttl*, or once made from another *version* of its inputs, the old list
+    is given at once and a new one made behind it."""
+
+    def __init__(self, ttl: float) -> None:
+        self.ttl = ttl
+        self._items: dict[str, tuple[float, str, Any]] = {}
+        # One maker per key: two pages opened together must not ask twice.
+        self._locks: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
+
+    def get(self, key: str, compute: Callable[[], T], version: str = "") -> T:
+        lock = self._locks[key]
+        if key not in self._items:
+            with lock:
+                if key not in self._items:
+                    value = compute()
+                    self._items[key] = (time.monotonic(), version, value)
+        made, was, value = self._items[key]
+        old = time.monotonic() - made >= self.ttl or was != version
+        if old and lock.acquire(blocking=False):
+
+            def refresh() -> None:
+                try:
+                    self._items[key] = (time.monotonic(), version, compute())
+                except Exception:  # noqa: BLE001
+                    # Keep the old list, and wait before asking again.
+                    again = time.monotonic() - self.ttl + 600
+                    self._items[key] = (again, version, value)
+                finally:
+                    lock.release()
+
+            threading.Thread(target=refresh, daemon=True).start()
+        return value
 
 
 # --- TMDB -------------------------------------------------------------------

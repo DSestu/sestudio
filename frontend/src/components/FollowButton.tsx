@@ -44,7 +44,7 @@ export default function FollowButton({ channel, autoDownload = false, block = fa
 
   return (
     <div className={`flex flex-col gap-1.5 shrink-0 ${block ? '' : 'items-end'}`}>
-      <div className={`flex items-center gap-3 ${block ? 'w-full' : ''}`}>
+      <div className={`flex items-center gap-3 ${block ? 'w-full' : ''} ${autoDownload ? 'max-sm:flex-col-reverse max-sm:items-end max-sm:gap-2' : ''}`}>
         {autoDownload && watcher && (
           <label className="flex items-center gap-2 text-xs text-base-content/60 cursor-pointer">
             <input

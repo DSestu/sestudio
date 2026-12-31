@@ -7,10 +7,8 @@ import SourceIcon from './SourceIcon'
 /**
  * The YouTube and Twitch channels you follow, managed in place: each opens its
  * page, and carries its auto-download switch and a way to stop following.
- * *source* narrows the list to one site, as the page's filter does.
  */
-export default function FollowedChannels({ source, inPanel = false }: {
-  source?: string
+export default function FollowedChannels({ inPanel = false }: {
   /** In the Manage panel: one column, under the panel's own title. */
   inPanel?: boolean
 }) {
@@ -19,7 +17,6 @@ export default function FollowedChannels({ source, inPanel = false }: {
   const [busy, setBusy] = useState<number | null>(null)
   const [error, setError] = useState('')
   const channels = all
-    .filter(w => !source || w.config.source === source)
     .map(w => ({
       watcher: w,
       url: String(w.config.channel_url ?? ''),

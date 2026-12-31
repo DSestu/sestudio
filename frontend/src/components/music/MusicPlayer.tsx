@@ -23,7 +23,7 @@ export default function MusicPlayer({ onMusicPage, under }: {
     <>
       <div className="contents" inert={under}><PlayerBar onMusicPage={onMusicPage} /></div>
       <Announcer />
-      {layer ? <Layer /> : <ToastBar />}{/* the layer carries the toast once it is mounted; before, nothing would show an Undo */}
+      {layer ? <Layer /> : <ToastBar overDock />}{/* the layer carries the toast once it is mounted; before, nothing would show an Undo */}
     </>
   )
 }

@@ -27,8 +27,8 @@ import DownloadPanel from '../components/watch/DownloadPanel'
 import EpisodeList from '../components/watch/EpisodeList'
 import PlaylistRail from '../components/watch/PlaylistRail'
 import { useFinePointer } from '../useFinePointer'
-import { useChannelVideos } from '../useChannelVideos'
-import { VideoSide } from '../components/watch/VideoSide'
+import ExploreHere from '../components/watch/ExploreHere'
+import UpNext from '../components/watch/UpNext'
 import { useVideoNext } from '../useVideoNext'
 import OutputSwitcher from '../components/watch/OutputSwitcher'
 import PlaybackPanel from '../components/watch/PlaybackPanel'
@@ -341,18 +341,18 @@ export default function WatchView({
   // there is something real for it (docs/SPEC-watch-page.md, A).
   // A film's similar titles sit under its About instead (docs/SPEC-below-player.md).
   const isSingle = !!detail?.is_film
-  const moreVideos = useChannelVideos(isVideo ? videoLink?.channel_url : undefined, sourceUrl)
-  const upNext = useVideoNext(isVideo && !isPage && videoLink ? { title: videoLink.title, page_url: sourceUrl, source: sourceId } : null, moreVideos)
-  const side = isSingle && (moreVideos.length || upNext.next || upNext.related.length) ? 'more' : null
+  const video = isVideo && !isPage && videoLink ? { ...videoLink, page_url: sourceUrl, source: sourceId } : null
+  const upNext = useVideoNext(video)
+  const side = isSingle && !!video && !!(upNext.next || upNext.series)
   // Something for TitleHeader to show (it renders nothing otherwise).
   const about = !!meta && !!(meta.backdrop_url || meta.overview || meta.genres.length || meta.cast.length)
   const tabs: readonly MobileTab[] = (isSingle ? SINGLE_TABS : MOBILE_TABS)
-    .filter(t => t !== 'about' || about || side === 'more')
+    .filter(t => t !== 'about' || about)
   const shownTab: MobileTab = tabs.includes(tab) ? tab : tabs[0]
-  const openVideo = (v: VideoInfo) => {
-    const c = videoSeasonCard(v)
+  const openCard = (c: ReturnType<typeof videoSeasonCard>) => {
     navigate('watch', { u: c.page_url, t: c.series_name, p: c.poster_url, lang: activeLang, src: c.source })
   }
+  const openVideo = (v: VideoInfo) => openCard(videoSeasonCard(v))
   const openVideoRef = useRef(openVideo)
   openVideoRef.current = openVideo
 
@@ -1715,6 +1715,12 @@ export default function WatchView({
               </div>
             )}
 
+            {side && (
+              <div className="lg:hidden rounded-box bg-base-200 p-3">
+                <UpNext upNext={upNext} onOpen={openVideo} phone />
+              </div>
+            )}
+
             {/* Phone: episodes, about and sources, one tab at a time. A title with
                 only its sources (a file with no TMDB match) shows them without tabs. */}
             <div className="lg:hidden scroll-mt-24" ref={tabsBox}>
@@ -1734,11 +1740,6 @@ export default function WatchView({
                 ) : (
                   <div className="flex flex-col gap-4">
                     <TitleHeader meta={meta} navigate={navigate} />
-                    {side === 'more' && videoLink && (
-                      <div className="rounded-box bg-base-200 p-3 flex flex-col gap-3">
-                        <VideoSide layout="phone" upNext={upNext} channel={videoLink.channel} channelLink={channelHref(videoLink.channel_url, sourceId)} channelVideos={moreVideos} onOpen={openVideo} top={underPlayer} />
-                      </div>
-                    )}
                   </div>
                 )}
               />}
@@ -1803,14 +1804,18 @@ export default function WatchView({
             </div>
           )}
 
-          {/* A film or a video: a right column only when there is a list for it. */}
-          {isSingle && side && (
-            <div className="hidden lg:block">
-            <aside className="flex flex-col gap-3 rounded-box bg-base-200 p-3 lg:fixed lg:top-24 lg:w-(--col-w) lg:max-h-[calc(100dvh-7.25rem)] overflow-y-auto">
-              {videoLink && (
-                <VideoSide layout="desk" upNext={upNext} channel={videoLink.channel} channelLink={channelHref(videoLink.channel_url, sourceId)} channelVideos={moreVideos} onOpen={openVideo} />
-              )}
+          {/* A video: what plays next beside the player, no taller than it. */}
+          {side && (
+            <aside className="hidden lg:block relative self-stretch min-h-72">
+              <div className="absolute inset-0 flex flex-col rounded-box bg-base-200 p-3">
+                <UpNext upNext={upNext} onOpen={openVideo} />
+              </div>
             </aside>
+          )}
+
+          {video && upNext.channel && (
+            <div className="lg:col-span-full mt-2">
+              <ExploreHere key={sourceUrl} video={video} channel={upNext.channel} upNext={upNext} onOpen={card => { openCard(card); scrollTo({ top: 0 }) }} />
             </div>
           )}
 

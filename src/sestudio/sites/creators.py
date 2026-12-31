@@ -392,6 +392,18 @@ class YouTubeSite(_YtDlpSite):
             return None
         return ProxyFix({}, lambda body: original_audio_first(h264_only(body)))
 
+    def resolve_candidate(
+        self,
+        candidate: StreamCandidate,
+        host_resolvers: dict[str, StreamProvider],
+    ) -> StreamSource:
+        # Imported here: explore reads this module.
+        from sestudio.sites.explore import keep_tags
+
+        source = super().resolve_candidate(candidate, host_resolvers)
+        keep_tags(self.info(candidate.embed_url))
+        return source
+
     def search_channels(self, query: str) -> list[dict[str, Any]]:
         """YouTube channels matching a query: one yt-dlp run on YouTube's own
         search, filtered to channels."""
@@ -459,9 +471,9 @@ class YouTubeSite(_YtDlpSite):
         name = listing.get("channel") or listing.get("uploader") or ""
         channel_url = listing.get("channel_url") or base
         channel_id = listing.get("channel_id") or ""
-        dates, popular_feed = parallel(
+        recent, popular_feed = parallel(
             [
-                lambda: youtube_feed_dates(
+                lambda: youtube_feed_recent(
                     channel_id, "UULV" if tab == "streams" else "UULF"
                 ),
                 lambda: (
@@ -471,12 +483,15 @@ class YouTubeSite(_YtDlpSite):
                 ),
             ]
         )
-        dates = dates or {}
+        recent = recent or {}
         videos = []
         for entry in listing.get("entries") or []:
             card = video_card(entry, self.id)
             card.update(channel=name, channel_url=channel_url)
-            card["timestamp"] = card["timestamp"] or dates.get(entry.get("id") or "", 0)
+            # The feed has the title as written, which the listing may translate.
+            if known := recent.get(entry.get("id") or ""):
+                card["timestamp"] = card["timestamp"] or known["timestamp"]
+                card["title"] = known["title"] or card["title"]
             videos.append(card)
         popular = [
             {
@@ -591,20 +606,19 @@ def youtube_feed(channel_id: str, playlist: str = "UULF") -> list[dict[str, Any]
     return entries
 
 
-def youtube_feed_dates(channel_id: str, playlist: str = "UULF") -> dict[str, int]:
-    """Upload time of a channel's latest videos, by video id.
+def youtube_feed_recent(
+    channel_id: str, playlist: str = "UULF"
+) -> dict[str, dict[str, Any]]:
+    """A channel's latest videos from its feed, by video id.
 
-    yt-dlp's flat listing has no dates. Empty on any failure: the dates are a
-    nicety, the listing still stands.
+    yt-dlp's flat listing has no dates and may translate titles. Empty on any
+    failure: both are a nicety, the listing still stands.
     """
     try:
-        return (
-            {e["id"]: e["timestamp"] for e in youtube_feed(channel_id, playlist)}
-            if channel_id
-            else {}
-        )
+        feed = youtube_feed(channel_id, playlist) if channel_id else []
     except SiteError:
         return {}
+    return {e["id"]: e for e in feed}
 
 
 # Twitch's own web client id, the one yt-dlp sends too: public, no account.
@@ -868,24 +882,29 @@ def parse_related(
     return out
 
 
-def youtube_related(video_id: str) -> list[dict[str, Any]]:
-    """YouTube's related videos for one video, from the endpoint its web page
-    uses (no account, no key). A 429 starts the same pause as yt-dlp's."""
+def innertube(endpoint: str, **ask: str) -> dict[str, Any]:
+    """An answer from the endpoints YouTube's own web page uses (no account, no
+    key). A 429 starts the same pause as yt-dlp's."""
     global _youtube_blocked_until
     _youtube_gate()
     try:
         with new_client(headers={"User-Agent": BROWSER_UA}) as client:
             resp = client.post(
-                "https://www.youtube.com/youtubei/v1/next",
+                f"https://www.youtube.com/youtubei/v1/{endpoint}",
                 params={"prettyPrint": "false"},
-                json={"context": _INNERTUBE_CONTEXT, "videoId": video_id},
+                json={"context": _INNERTUBE_CONTEXT, **ask},
             )
         if resp.status_code == 429:
             _youtube_blocked_until = time.monotonic() + _YOUTUBE_COOLDOWN
         resp.raise_for_status()
-        return parse_related(resp.json())
+        return resp.json()
     except Exception as exc:  # noqa: BLE001
-        raise SiteError(f"youtube related: {exc}") from exc
+        raise SiteError(f"youtube {endpoint}: {exc}") from exc
+
+
+def youtube_related(video_id: str) -> list[dict[str, Any]]:
+    """YouTube's related videos for one video."""
+    return parse_related(innertube("next", videoId=video_id))
 
 
 def youtube_video_id(url: str) -> str:

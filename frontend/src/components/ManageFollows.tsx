@@ -9,7 +9,7 @@ import ImportFollows from './ImportFollows'
  * (docs/SPEC-youtube-browsing.md §3.2): a side panel on desktop, a bottom
  * sheet on phones, over a scrim that closes it.
  */
-export default function ManageFollows({ count, source, onClose }: { count: number; source: string; onClose: () => void }) {
+export default function ManageFollows({ count, onClose }: { count: number; onClose: () => void }) {
   useModalBack(true, onClose)
   const panel = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -43,8 +43,8 @@ export default function ManageFollows({ count, source, onClose }: { count: numbe
             </svg>
           </button>
         </div>
-        <FollowSearch source={source} />
-        <FollowedChannels source={source || undefined} inPanel />
+        <FollowSearch />
+        <FollowedChannels inPanel />
         <details className="group rounded-box border border-base-300 px-4 py-3 shrink-0">
           <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
             <svg className="w-4 h-4 transition-transform group-open:rotate-90 motion-reduce:transition-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">

@@ -37,6 +37,9 @@ Twitch. Nothing recommended anything.
 
 ## 3. Screens
 
+> §3.1, §3.3 and the channel page of §3.5 were replaced by
+> `docs/SPEC-youtube-explore.md` on 2026-12-31.
+
 ### 3.1 YouTube & Twitch page (`#/creators`)
 
 Top card: title, `<n> new since <day> · <n> followed`, the All / YouTube / Twitch tabs, and a
