@@ -3,26 +3,25 @@ import {
   getNotifications,
   markNotificationsRead,
   markNotificationsUnread,
-  type NotificationPage,
+  type ReadTarget,
   type WatcherEvent,
 } from './api'
 
-// The notification timeline, held once for the whole app: the nav badge needs the
-// unread count on every screen, and the timeline view needs the rows. A shared
-// store rather than a per-caller hook, so both cost one request — and so marking
-// something read updates the badge without a refetch.
+// The latest notifications, held once for the whole app: the nav badge needs the
+// unread count on every screen, and Home needs the rows. A shared store rather
+// than a per-caller hook, so both cost one request — and so marking something
+// read updates the badge without a refetch. The Activity page has its own,
+// filtered and paged (activity.ts), and marks through here.
 
-const PAGE_SIZE = 50
+const LATEST = 50
 
 interface State {
   events: WatcherEvent[]
   unread: number
   loaded: boolean
-  /** False once a page comes back short, so the view can stop offering "more". */
-  hasMore: boolean
 }
 
-let state: State = { events: [], unread: 0, loaded: false, hasMore: false }
+let state: State = { events: [], unread: 0, loaded: false }
 let inflight: Promise<void> | null = null
 const listeners = new Set<() => void>()
 
@@ -35,21 +34,11 @@ function set(next: Partial<State>): void {
   listeners.forEach(l => l())
 }
 
-function apply(page: NotificationPage, replace: boolean): void {
-  const events = replace ? page.events : [...state.events, ...page.events]
-  set({
-    events,
-    unread: page.unread,
-    loaded: true,
-    hasMore: page.events.length === PAGE_SIZE,
-  })
-}
-
-/** Reload the first page. Concurrent callers share the one request in flight. */
+/** Reload the latest events. Concurrent callers share the one request in flight. */
 export function refreshNotifications(): Promise<void> {
   if (inflight) return inflight
-  inflight = getNotifications({ limit: PAGE_SIZE })
-    .then(page => apply(page, true))
+  inflight = getNotifications(LATEST)
+    .then(page => set({ ...page, loaded: true }))
     .catch(() => {
       // Server down: keep whatever is on screen rather than blanking it.
     })
@@ -59,56 +48,35 @@ export function refreshNotifications(): Promise<void> {
   return inflight
 }
 
-/** Append the next page. No-op while a load is already running. */
-export async function loadMoreNotifications(): Promise<void> {
-  if (inflight || !state.hasMore) return
-  const offset = state.events.length
-  try {
-    apply(await getNotifications({ limit: PAGE_SIZE, offset }), false)
-  } catch {
-    // Leave the list as it is; the user can try again.
-  }
+/** *events* with the given ones read (or unread again). */
+export function stamped<T extends WatcherEvent>(events: T[], ids: Set<number>, read: boolean): T[] {
+  const at = read ? Math.floor(Date.now() / 1000) : null
+  return events.map(e => (ids.has(e.id) && (e.read_at !== null) !== read ? { ...e, read_at: at } : e))
 }
 
 /**
- * Mark rows read. Applied locally first so the badge responds immediately, then
- * reconciled with the count the server reports. Resolves to the ids the server
- * actually changed, which is what an Undo has to restore.
+ * Mark events read, and keep Home's rows and the nav badge in step. Resolves to
+ * what the server changed, which is what an Undo has to restore; rejects when
+ * it could not be saved.
  */
-export async function markRead(target: { ids: number[] } | { all: true }): Promise<number[]> {
-  const ids = 'all' in target ? null : new Set(target.ids)
-  const stamp = Math.floor(Date.now() / 1000)
-  const flipped = state.events.filter(e => e.read_at === null && (ids === null || ids.has(e.id))).length
-  set({
-    events: state.events.map(e =>
-      e.read_at === null && (ids === null || ids.has(e.id)) ? { ...e, read_at: stamp } : e,
-    ),
-    unread: ids === null ? 0 : Math.max(0, state.unread - flipped),
-  })
+export async function markRead(target: ReadTarget) {
+  // Rows on screen answer at once; the refresh below puts back a wrong guess.
+  if ('ids' in target) set({ events: stamped(state.events, new Set(target.ids), true) })
   try {
     const result = await markNotificationsRead(target)
-    set({ unread: result.unread })
-    return result.ids
-  } catch {
-    // The optimistic state was wrong; the next refresh corrects it.
+    set({ events: stamped(state.events, new Set(result.ids), true), unread: result.unread })
+    return result
+  } catch (error) {
     void refreshNotifications()
-    return []
+    throw error
   }
 }
 
 /** Undo a markRead with the ids it resolved to. */
-export async function markUnread(ids: number[]): Promise<void> {
-  if (ids.length === 0) return
-  const back = new Set(ids)
-  set({
-    events: state.events.map(e => (back.has(e.id) ? { ...e, read_at: null } : e)),
-    unread: state.unread + state.events.filter(e => back.has(e.id) && e.read_at !== null).length,
-  })
-  try {
-    set({ unread: (await markNotificationsUnread(ids)).unread })
-  } catch {
-    void refreshNotifications()
-  }
+export async function markUnread(ids: number[]) {
+  const result = await markNotificationsUnread(ids)
+  set({ events: stamped(state.events, new Set(ids), false), unread: result.unread })
+  return result
 }
 
 function subscribe(cb: () => void): () => void {

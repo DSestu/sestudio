@@ -103,7 +103,7 @@ def test_duplicate_events_are_ignored(watcher):
     )
     assert first is not None
     assert second is None
-    assert watcher_store.watcher_unread_count() == 1
+    assert len(watcher_store.watcher_event_list(unread_only=True)) == 1
 
 
 def test_error_events_are_not_deduplicated(watcher):
@@ -118,9 +118,11 @@ def test_error_events_are_not_deduplicated(watcher):
             )
             is not None
         )
-    assert watcher_store.watcher_unread_count() == 2
+    assert len(watcher_store.watcher_event_list(unread_only=True)) == 2
     # The Activity feed counts and lists findings only; problems live on the watcher.
-    assert watcher_store.watcher_unread_count(content_only=True) == 0
+    assert (
+        len(watcher_store.watcher_event_list(unread_only=True, content_only=True)) == 0
+    )
     assert watcher_store.watcher_event_list(content_only=True) == []
 
 
@@ -152,13 +154,13 @@ def test_mark_read_targets_specific_events(watcher):
         for key in ("a", "b", "c")
     ]
     assert watcher_store.watcher_mark_read([ids[0]]) == [ids[0]]
-    assert watcher_store.watcher_unread_count() == 2
+    assert len(watcher_store.watcher_event_list(unread_only=True)) == 2
     assert watcher_store.watcher_mark_read([]) == []
     assert sorted(watcher_store.watcher_mark_read()) == sorted(ids[1:])
-    assert watcher_store.watcher_unread_count() == 0
+    assert len(watcher_store.watcher_event_list(unread_only=True)) == 0
     # Undo restores exactly what was marked.
     assert watcher_store.watcher_mark_unread(ids[1:]) == 2
-    assert watcher_store.watcher_unread_count() == 2
+    assert len(watcher_store.watcher_event_list(unread_only=True)) == 2
 
 
 def test_pruning_drops_read_events_but_never_seen_state(watcher):

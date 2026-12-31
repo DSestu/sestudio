@@ -1,81 +1,32 @@
-// The visual vocabulary for watcher kinds, in one place so the watcher list and
-// the timeline cannot drift into two different colour schemes.
-//
-// Tones avoid `primary` (the app's own action colour, used by the Active toggles
-// right next to these) and `warning`/`error`, which the same rows use for failure
-// badges. Reusing either would make a healthy search watcher look like a problem.
-//
-// Colour is never the only signal: every use pairs the tone with an icon and a
-// word, so the kinds stay distinguishable without relying on hue.
+// What a watcher watches, in words, and how often it can check.
 
-export type KindFamily = 'series' | 'film' | 'search' | 'criteria' | 'channel'
+import type { Watcher } from './api'
 
-export interface KindMeta {
-  family: KindFamily
-  /** Full label for the watcher list. */
-  label: string
-  /** Short label for dense timeline rows. */
-  short: string
-  /** daisyUI badge tone. */
-  badge: string
-  /** Left-edge accent, for grouping a list at a glance. */
-  edge: string
+const LABELS: Record<string, string> = {
+  title_lang: 'Episodes and languages',
+  series_episodes: 'New episodes',
+  film_available: 'Film availability',
+  saved_search: 'Saved search',
+  tmdb_criteria: 'Genre and rating',
+  channel: 'Channel',
 }
 
-const SERIES: KindMeta = {
-  family: 'series',
-  label: 'Episodes & languages',
-  short: 'Episode',
-  badge: 'badge-info',
-  edge: 'border-info',
-}
+/** Falls back to a plain word for a kind this build predates. */
+export const kindLabel = (kind: string) => LABELS[kind] ?? 'Watcher'
 
-const META: Record<string, KindMeta> = {
-  title_lang: SERIES,
-  // A language-filtered series watcher is the same thing to the eye: it reports
-  // episodes of one title, just fewer of them.
-  series_episodes: { ...SERIES, label: 'New episodes', short: 'Episode' },
-  film_available: {
-    family: 'film',
-    label: 'Film availability',
-    short: 'Film',
-    badge: 'badge-secondary',
-    edge: 'border-secondary',
-  },
-  saved_search: {
-    family: 'search',
-    label: 'Saved search',
-    short: 'Search',
-    badge: 'badge-accent',
-    edge: 'border-accent',
-  },
-  tmdb_criteria: {
-    family: 'criteria',
-    label: 'Genre & rating',
-    short: 'Criteria',
-    badge: 'badge-success',
-    edge: 'border-success',
-  },
-  channel: {
-    family: 'channel',
-    label: 'Followed channel',
-    short: 'Channel',
-    badge: 'badge-neutral',
-    edge: 'border-neutral',
-  },
-}
+export const platformOf = (w: Watcher) =>
+  w.kind !== 'channel' ? '' : w.config.source === 'twitch' ? 'Twitch' : 'YouTube'
 
-const UNKNOWN: KindMeta = {
-  family: 'series',
-  label: 'Watcher',
-  short: 'Watcher',
-  badge: 'badge-ghost',
-  edge: 'border-base-300',
-}
+export const nameOf = (w: Watcher) => w.label || `Watcher ${w.id}`
 
-/** Styling for a kind. Falls back to neutral for a kind this build predates. */
-export function kindMeta(kind: string): KindMeta {
-  return META[kind] ?? UNKNOWN
+/** "Skyyart on Twitch": the same name can be followed on both. */
+export const fullNameOf = (w: Watcher) => (platformOf(w) ? `${nameOf(w)} on ${platformOf(w)}` : nameOf(w))
+
+/** The cause of a failed check, in words. The raw error is under Details. */
+export function causeOf(error: string): string {
+  if (/\b(404|410)\b/.test(error)) return 'its page is gone'
+  if (/time(d )?out|connect|resolve|unreachable|\b5\d\d\b/i.test(error)) return 'its site did not answer'
+  return 'its site may have changed'
 }
 
 /** Check frequencies offered for watchers and their per-source defaults. */
