@@ -213,7 +213,8 @@ class FstreamSite(ContentSite, DleCatalog):
     def owns_url(self, url: str) -> bool:
         host = urlsplit(url).hostname or ""
         own = urlsplit(self.base_url).hostname or ""
-        return bool(host) and host == own
+        # French-Manga serves its pages from a numbered subdomain (w16.).
+        return bool(own) and (host == own or host.endswith(f".{own}"))
 
     def parse_listing(
         self, html: str, origin: str, kind: Kind

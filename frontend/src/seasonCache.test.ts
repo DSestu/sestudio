@@ -9,7 +9,7 @@ vi.mock('./downloadedLibrary', () => ({
 import type { DownloadedTitle } from './api'
 import { getSeason } from './api'
 import { downloadedSnapshot, refreshDownloadedLibrary } from './downloadedLibrary'
-import { clearSeasonCache, getSeasonCached } from './seasonCache'
+import { clearSeasonCache, getSeasonCached, seasonOnDisk } from './seasonCache'
 
 const detail = { episodes: [] } as unknown as SeasonDetail
 
@@ -87,5 +87,19 @@ describe('a title held only on disk', () => {
     await expect(getSeasonCached('downloaded:Nope|1', 'vf', 'downloaded')).rejects.toBe(gone)
     expect(refreshDownloadedLibrary).toHaveBeenCalledTimes(1)
     expect(getSeason).toHaveBeenCalledWith('downloaded:Nope|1', 'vf', 'downloaded')
+  })
+
+  it('stands in for a site page that is gone, found by its address', async () => {
+    const saved = { ...show, page_url: 'https://site/1-my-show.html' }
+    vi.mocked(downloadedSnapshot).mockReturnValue([show, saved])
+    const found = await seasonOnDisk(['https://other/2.html', saved.page_url])
+    expect(found?.url).toBe(saved.page_url)
+    expect(found?.detail.episodes.map(e => e.number)).toEqual([1, 2])
+  })
+
+  it('is nothing for a page none of whose files was saved', async () => {
+    vi.mocked(downloadedSnapshot).mockReturnValue([show])
+    expect(await seasonOnDisk(['', 'https://site/3.html'])).toBeNull()
+    expect(refreshDownloadedLibrary).toHaveBeenCalledTimes(1)
   })
 })

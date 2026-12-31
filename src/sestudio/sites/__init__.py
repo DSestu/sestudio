@@ -69,9 +69,11 @@ def site_for(
 
     Explicit unknown source raises KeyError (routes map it to 400); an absent
     source falls back to owns_url() and finally to "fstream" so pre-multi-site
-    deep links, library entries and API callers keep working.
+    deep links, library entries and API callers keep working. An explicit
+    "fstream" is checked the same way: it was the default label for years, so
+    old downloads carry it for pages of French-Manga.
     """
-    if source:
+    if source and source != "fstream":
         return sites[source]
     if url:
         for site in sites.values():
