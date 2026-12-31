@@ -7,10 +7,14 @@ const arrow = 'btn btn-circle btn-sm absolute top-(--arrow-top,35%) z-20 hidden 
 const left = new Map<string, number>()
 
 /** A row of cards that scrolls sideways, under its name and how many it holds. */
-export default function Shelf({ title, count, onSeeAll, children }: {
+export default function Shelf({ title, count, note, onSeeAll, action, children }: {
   title: string
   count?: number
+  /** Said beside the name, in place of a count. */
+  note?: string
   onSeeAll?: () => void
+  /** What the row's own button does, in place of See all. */
+  action?: { label: string; onClick: () => void }
   children: ReactNode
 }) {
   const row = useRef<HTMLDivElement>(null)
@@ -32,6 +36,10 @@ export default function Shelf({ title, count, onSeeAll, children }: {
       <div className="mb-2.5 flex items-baseline gap-2.5">
         <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
         {count !== undefined && <span className="text-sm text-base-content/60 tabular-nums">{count}</span>}
+        {note && <span className="text-sm text-base-content/60">{note}</span>}
+        {action && (
+          <button type="button" onClick={action.onClick} aria-label={`${action.label} ${title}`} className="hit relative ml-auto text-sm text-primary hover:underline underline-offset-4">{action.label}</button>
+        )}
         {onSeeAll && (
           <button type="button" onClick={onSeeAll} aria-label={`See all ${title.toLowerCase()}`} className="hit relative ml-auto text-sm text-primary hover:underline underline-offset-4">
             See all
