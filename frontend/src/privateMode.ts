@@ -9,6 +9,8 @@ import { reloadLocked, sayWaiting, showLocking, showUnlocked } from './component
 interface PrivateState {
   set: boolean
   open: boolean
+  /** Seconds until the server ends it, if no page in use asks again; while open. */
+  left?: number
   /** Whether each cast of a private video asks for the passphrase; while open. */
   cast_protection?: boolean
   /** The private storages' ids; while open. */
@@ -17,6 +19,8 @@ interface PrivateState {
 export type SheetMode = 'enter' | 'set' | 'change'
 
 const IDLE_MS = 30 * 60 * 1000
+/** How often an open page asks the server; less than what a closed page leaves another tab (15 s). */
+const ASK_MS = 10_000
 
 /** Left by a page that went away in private mode, for the page a refresh brings. */
 const KEPT = 'sestudio.private'
@@ -38,6 +42,9 @@ const listeners = new Set<() => void>()
 const openHooks = new Set<() => void>()
 const lockHooks = new Set<() => void>()
 let idleTimer: ReturnType<typeof setTimeout> | undefined
+/** When the session ends unless a page in use asks again. */
+let ends = Infinity
+const inUseChecks: (() => boolean)[] = []
 
 const emit = () => listeners.forEach(l => l())
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }
@@ -55,6 +62,15 @@ export function onOpen(cb: () => void): void { openHooks.add(cb) }
 /** Run something as private mode ends, while the page still knows what is private; the page reloads after. */
 export function onLock(cb: () => void): void { lockHooks.add(cb) }
 
+/** Leaving the app does not start the way to the lock while *using* answers true. */
+export function openWhile(using: () => boolean): void { inUseChecks.push(using) }
+
+/** On the screen, or still playing behind another app. */
+function inUse(): boolean {
+  if (typeof document === 'undefined' || !document.hidden) return true
+  return [...document.querySelectorAll('video')].some(v => !v.paused) || inUseChecks.some(c => c())
+}
+
 export const isPrivateCommand = (term: string) => term.trim().toLowerCase() === '/private'
 
 export function openPrivateSheet(mode: SheetMode) { sheet = mode; emit() }
@@ -65,8 +81,8 @@ function set(next: PrivateState) {
   // It ended on the server: the page still has to go.
   if (wasOpen && !next.open) { void leave(true); return }
   state = next
-  if (next.open) armIdle()
-  else clearTimeout(idleTimer)
+  if (!next.open) clearTimeout(idleTimer)
+  else if (!wasOpen) armIdle()
   emit()
   if (!wasOpen && next.open) openHooks.forEach(h => h())
 }
@@ -101,8 +117,11 @@ function armIdle() {
 
 export async function refreshPrivate(): Promise<void> {
   try {
-    const r = await fetch('/api/private/state')
-    if (r.ok) set(await r.json() as PrivateState)
+    const r = await fetch(`/api/private/state${inUse() ? '' : '?away=true'}`)
+    if (!r.ok) return
+    const got = await r.json() as PrivateState
+    if (got.left !== undefined) ends = Date.now() + got.left * 1000
+    set(got)
   } catch { /* offline: keep what we know */ }
 }
 
@@ -207,7 +226,17 @@ if (typeof window !== 'undefined') {
   if (state.open) armIdle()
   void refreshPrivate()
   window.addEventListener('focus', () => { void refreshPrivate() })
-  for (const ev of ['pointerdown', 'keydown'])
+  // In use, asking keeps the session; in the background it only tells when it ended.
+  setInterval(() => {
+    if (!state.open) return
+    if (!inUse() && Date.now() > ends) void lock()
+    else void refreshPrivate()
+  }, ASK_MS)
+  // Back after too long, maybe with no script run since: covered before the server answers.
+  window.document?.addEventListener('visibilitychange', () => {
+    if (!document.hidden && Date.now() > ends) void lock()
+  })
+  for (const ev of ['pointerdown', 'keydown', 'focus'])
     window.addEventListener(ev, () => { if (state.open) armIdle() }, { passive: true })
   window.addEventListener('pagehide', () => {
     if (!state.open) return

@@ -311,7 +311,8 @@ def bump_epoch() -> int:
 # --- live sessions (§3.3): in memory, this process only ----------------------
 
 COOKIE = "sst_p"
-IDLE = 30 * 60
+# Since a page in use last asked (`keep`): the app was left, sleeps, or was killed.
+AWAY = 5 * 60
 LEFT = 15  # long enough for a phone to load the page again after a refresh
 _sessions: dict[str, tuple[int, float]] = {}  # id -> (epoch, last_seen)
 
@@ -323,8 +324,9 @@ def open_session() -> str:
     return sid
 
 
-def session_ok(sid: str | None) -> bool:
-    """Whether *sid* is live; touches it. Unknown, idle or pre-bump ids are dropped."""
+def session_ok(sid: str | None, *, keep: bool = False) -> bool:
+    """Whether *sid* is live; *keep* says a page in use asks, so it lasts AWAY from now.
+    Unknown, ended or pre-bump ids are dropped."""
     if not sid:
         return False
     with _lock:
@@ -332,11 +334,19 @@ def session_ok(sid: str | None) -> bool:
         now = time.monotonic()
         if got is None:
             return False
-        if got[0] < sessions_epoch() or now - got[1] > IDLE:
+        if got[0] < sessions_epoch() or now - got[1] > AWAY:
             del _sessions[sid]
             return False
-        _sessions[sid] = (got[0], now)
+        if keep:
+            _sessions[sid] = (got[0], now)
         return True
+
+
+def session_left(sid: str | None) -> float:
+    """Seconds until *sid* ends, if no page in use keeps it."""
+    with _lock:
+        got = _sessions.get(sid or "")
+        return max(0.0, got[1] + AWAY - time.monotonic()) if got else 0.0
 
 
 def live() -> bool:
@@ -344,16 +354,16 @@ def live() -> bool:
     with _lock:
         now = time.monotonic()
         return bool(_sessions) and any(
-            e >= sessions_epoch() and now - t <= IDLE for e, t in _sessions.values()
+            e >= sessions_epoch() and now - t <= AWAY for e, t in _sessions.values()
         )
 
 
 def leave_session(sid: str | None) -> None:
-    """The page went away: the session ends in LEFT seconds, unless a request touches it."""
+    """The page went away: the session ends in LEFT seconds, unless a page keeps it."""
     with _lock:
         got = _sessions.get(sid or "")
         if got:
-            ends = time.monotonic() - IDLE + LEFT
+            ends = time.monotonic() - AWAY + LEFT
             _sessions[sid or ""] = (got[0], min(got[1], ends))
 
 

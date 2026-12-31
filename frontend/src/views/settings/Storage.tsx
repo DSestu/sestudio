@@ -419,7 +419,7 @@ function PrivateMode({ cards, onAdd }: { cards: ReactNode; onAdd: () => void }) 
         <span className="size-10 rounded-lg bg-base-300 grid place-items-center text-primary shrink-0"><OpenLock /></span>
         <span className="flex-1 min-w-0">
           <span className="block font-semibold">Private mode</span>
-          <span className="block text-xs text-base-content/55">This device · locks after 30 min idle</span>
+          <span className="block text-xs text-base-content/55">This device · locks after 30 min idle, 5 min in the background</span>
         </span>
         <button type="button" onClick={() => { void lock() }} className="btn btn-sm btn-ghost">Lock now</button>
       </div>

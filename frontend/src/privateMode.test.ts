@@ -176,3 +176,80 @@ describe('a page that goes away', () => {
     expect(sendBeacon).not.toHaveBeenCalled()
   })
 })
+
+describe('a page in the background', () => {
+  const MIN = 60_000
+  let hidden: boolean, left: number, asked: string[]
+  const show = (on: boolean) => { hidden = !on; document.dispatchEvent(new Event('visibilitychange')) }
+  beforeEach(async () => {
+    vi.useFakeTimers()
+    hidden = false; left = 300; asked = []
+    const doc = Object.assign(new EventTarget(), { querySelectorAll: () => [] })
+    Object.defineProperty(doc, 'hidden', { get: () => hidden })
+    // `bigLock` draws nothing without a real page.
+    vi.doMock('./components/private/bigLock', () => ({
+      reloadLocked: vi.fn(), sayWaiting: vi.fn(), showLocking: vi.fn(async () => {}), showUnlocked: vi.fn(),
+    }))
+    vi.stubGlobal('document', doc)
+    vi.stubGlobal('window', Object.assign(new EventTarget(), { document: doc }))
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      asked.push(url)
+      return new Response(JSON.stringify({ set: true, open: left > 0, left }))
+    }))
+    vi.resetModules()
+    mode = await import('./privateMode')
+    await mode.tryUnlock('velvet')
+    await vi.advanceTimersByTimeAsync(0)
+    asked = []
+  })
+  afterEach(() => { vi.doUnmock('./components/private/bigLock') })
+  const locks = () => asked.filter(u => u === '/api/private/lock').length
+
+  it('keeps the session only while it is on the screen', async () => {
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(asked).toEqual(['/api/private/state'])
+    show(false)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(asked.at(-1)).toBe('/api/private/state?away=true')
+  })
+  it('locks at the end of its time, even with no answer from the server', async () => {
+    show(false)
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      asked.push(url)
+      if (url !== '/api/private/lock') throw new TypeError('offline')
+      return new Response('{}')
+    }))
+    await vi.advanceTimersByTimeAsync(4 * MIN)
+    expect(locks()).toBe(0)
+    await vi.advanceTimersByTimeAsync(1.5 * MIN)
+    expect(locks()).toBe(1)
+  })
+  it('locks at once when it comes back after a sleep', () => {
+    show(false)
+    vi.setSystemTime(Date.now() + 6 * MIN)
+    show(true)
+    expect(locks()).toBe(1)
+  })
+  it('stays open when it comes back in time', () => {
+    show(false)
+    vi.setSystemTime(Date.now() + 4 * MIN)
+    show(true)
+    expect(locks()).toBe(0)
+  })
+  it('counts as in use while something plays', async () => {
+    let playing = true
+    mode.openWhile(() => playing)
+    show(false)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(asked.at(-1)).toBe('/api/private/state')
+    playing = false
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(asked.at(-1)).toBe('/api/private/state?away=true')
+  })
+  it('still locks after 30 minutes without a tap, though it asks all the time', async () => {
+    await vi.advanceTimersByTimeAsync(29 * MIN)
+    expect(locks()).toBe(0)
+    await vi.advanceTimersByTimeAsync(1.5 * MIN)
+    expect(locks()).toBe(1)
+  })
+})
