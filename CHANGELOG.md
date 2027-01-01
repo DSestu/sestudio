@@ -1,5 +1,47 @@
 # Changelog
 
+## [1.44.0](https://github.com/DSestu/sestudio/compare/v1.43.0...v1.44.0) (2027-01-01)
+
+
+### New features
+
+* **activity:** one row per stream, a channel filter, a grid view and undo ([#918](https://github.com/DSestu/sestudio/issues/918)) ([f7335b7](https://github.com/DSestu/sestudio/commit/f7335b7de5d0d5a8407c0da9a606a04c80e988a2))
+* **library:** a page of its own for Watching, Watchlist and Favourites ([#931](https://github.com/DSestu/sestudio/issues/931)) ([6a9aa72](https://github.com/DSestu/sestudio/commit/6a9aa726f744b7f4930957708042c6313bdc20ba))
+* **library:** local titles play their frames on the Watchlist's posters too ([#933](https://github.com/DSestu/sestudio/issues/933)) ([3a7af09](https://github.com/DSestu/sestudio/commit/3a7af09186e8e6fdf84c9241ad116258ad40dc89))
+* **library:** TMDB scores on Watching, and local videos play their frames ([#932](https://github.com/DSestu/sestudio/issues/932)) ([308845e](https://github.com/DSestu/sestudio/commit/308845ee1ffd3715981f7f40fcd95c62fb6ec7a6))
+* **private:** private mode locks after 5 minutes in the background ([#912](https://github.com/DSestu/sestudio/issues/912)) ([509b2dd](https://github.com/DSestu/sestudio/commit/509b2dd8d4ce4f68cebb3cb53423146a6985bb5c))
+* **voices:** leave lines already in the dub's language to the actor ([#906](https://github.com/DSestu/sestudio/issues/906)) ([96155d3](https://github.com/DSestu/sestudio/commit/96155d387b01e86658af60667462fa3bb93d2a90))
+* **watch:** a YouTube channel's side list mixes in popular and older videos ([#914](https://github.com/DSestu/sestudio/issues/914)) ([9a5de7f](https://github.com/DSestu/sestudio/commit/9a5de7f3a48206d79993245fcc67cd87ff008ea1))
+* **watch:** what else to watch sits beside a video, in one list with labels ([#922](https://github.com/DSestu/sestudio/issues/922)) ([38ac17f](https://github.com/DSestu/sestudio/commit/38ac17fee9e2289da30fb0c1bde48675ab20c8ed))
+* **youtube:** Discover, a channel and a video lead to each other ([#917](https://github.com/DSestu/sestudio/issues/917)) ([758e5ad](https://github.com/DSestu/sestudio/commit/758e5adde10e0e2a4473cb2e61a3f85286601a05))
+
+
+### Bug fixes
+
+* **activity:** the filter bar can be clicked again ([#920](https://github.com/DSestu/sestudio/issues/920)) ([9f55ffe](https://github.com/DSestu/sestudio/commit/9f55ffe35a85fb2c6ab468b2f8028bfd054ab1dd))
+* **activity:** the whole row or card can be clicked ([#919](https://github.com/DSestu/sestudio/issues/919)) ([122a94e](https://github.com/DSestu/sestudio/commit/122a94e90e643199d9f0771ce2ef0b0ddc05796e))
+* **ai-frames:** small movements are drawn, not frozen and then jumped ([#921](https://github.com/DSestu/sestudio/issues/921)) ([cb05d6d](https://github.com/DSestu/sestudio/commit/cb05d6d893d366a9bb623f2071963f7215b39bbe))
+* **bflix:** a film starts at once, its subtitles follow ([#930](https://github.com/DSestu/sestudio/issues/930)) ([88d230c](https://github.com/DSestu/sestudio/commit/88d230c48182c6a80cf769b5ed56c7d6193db649))
+* **bflix:** films play again, video segments named .txt are no longer read as playlists ([#923](https://github.com/DSestu/sestudio/issues/923)) ([b24fd58](https://github.com/DSestu/sestudio/commit/b24fd581dc1af04115048f1fe8f7b9d83d95d446))
+* **build:** install missing frontend packages on Windows ([#908](https://github.com/DSestu/sestudio/issues/908)) ([5f1f8c6](https://github.com/DSestu/sestudio/commit/5f1f8c604337c9ba6ceb0305143439d801ca1ca2))
+* **flows:** an unasked transposition is a last resort again, and older specs match the app ([#928](https://github.com/DSestu/sestudio/issues/928)) ([b4baf54](https://github.com/DSestu/sestudio/commit/b4baf547e25b02246af33efc7776212b85e6d07f))
+* **library:** unticking the last title leaves selection mode ([#926](https://github.com/DSestu/sestudio/issues/926)) ([1e8832a](https://github.com/DSestu/sestudio/commit/1e8832a6d1164463a0212c71bdfcdb29b2bb4d72))
+* **media:** a folder plays in the order it is listed in ([#929](https://github.com/DSestu/sestudio/issues/929)) ([74f5c54](https://github.com/DSestu/sestudio/commit/74f5c54b856c997f318795b322db12ca2c5280b5))
+* **media:** unticking the last file leaves selection mode ([#925](https://github.com/DSestu/sestudio/issues/925)) ([0de8982](https://github.com/DSestu/sestudio/commit/0de898245c0ff492e78871409afd9ec0d9c306b2))
+* **nav:** the search bar no longer slides 8px before it sticks ([#916](https://github.com/DSestu/sestudio/issues/916)) ([7936833](https://github.com/DSestu/sestudio/commit/793683382e1211dcbc4be0ad9710d90de0f1333d))
+* **private:** a playing video holds off the 30-minute lock ([#915](https://github.com/DSestu/sestudio/issues/915)) ([b8f6235](https://github.com/DSestu/sestudio/commit/b8f62351b55a097ed68112138ed772472d433dc1))
+* **private:** a refresh stays in private mode, closing the page ends it ([#911](https://github.com/DSestu/sestudio/issues/911)) ([d834134](https://github.com/DSestu/sestudio/commit/d8341341a3a30bef64ca67b5b3f4779049d39178))
+* **private:** the lock no longer waits for the browser's cache to be wiped ([#910](https://github.com/DSestu/sestudio/issues/910)) ([ff42f5e](https://github.com/DSestu/sestudio/commit/ff42f5e1d7b1cdc961781b4dfc84f069e34bc2d4))
+* **stream:** a lower quality no longer jumps every six seconds on NVIDIA ([#913](https://github.com/DSestu/sestudio/issues/913)) ([d7705a1](https://github.com/DSestu/sestudio/commit/d7705a1ec60b5f163f3a703f4e6a3558da11fbc5))
+* **watch:** a video's Up next starts by itself ([#934](https://github.com/DSestu/sestudio/issues/934)) ([42a6948](https://github.com/DSestu/sestudio/commit/42a6948056105b78d4c4979555f42633d87fb341))
+* **watch:** downloaded titles play when their site page is gone ([#909](https://github.com/DSestu/sestudio/issues/909)) ([7df3254](https://github.com/DSestu/sestudio/commit/7df32545d21e080d5aaff4cca52a15a1a440159d))
+
+
+### Documentation
+
+* harmony theory and modes research, plus the Android sans-serif font ([#927](https://github.com/DSestu/sestudio/issues/927)) ([ed70865](https://github.com/DSestu/sestudio/commit/ed70865309e10270ba20c3ddc24d5d8269651f7e))
+* remove finished plans, old research and unused dmux hooks ([#924](https://github.com/DSestu/sestudio/issues/924)) ([9656163](https://github.com/DSestu/sestudio/commit/965616398ff8e0d998e8ef05e59b75b32aec6084))
+
 ## [1.43.0](https://github.com/DSestu/sestudio/compare/v1.42.0...v1.43.0) (2026-12-28)
 
 
