@@ -2,6 +2,13 @@ import { FOLDER_SOURCE, parseFolderUrl } from './api'
 
 export type WatchRecord = Record<string, string | number | undefined>
 
+/** A show's seasons are separate pages but one title: the view is keyed by the
+ *  title, so moving between its seasons keeps the page (and the player) mounted.
+ *  A video reached by Up next takes over the view of the one before (`view`). */
+export function titleKey(rec: WatchRecord): string {
+  return rec.view ? String(rec.view) : `${rec.src ?? 'fstream'}|${rec.t}`
+}
+
 /** Whether two pages are one, a folder being the same one in whatever order it is listed. */
 function samePage(a: WatchRecord, b: WatchRecord): boolean {
   if (a.u === b.u) return true

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isNewOpening, playerAfter } from './watchOpen'
+import { isNewOpening, playerAfter, titleKey } from './watchOpen'
 
 const file = (f: string, ask: number) => ({ u: 'folder:local|Clips', t: 'Clips', src: 'folder', lang: 'vf', ep: undefined, f, v: undefined, ask })
 
@@ -47,5 +47,20 @@ describe('what must not take the player', () => {
 
   it('anything, with play on open off', () => {
     expect(playerAfter(null, file('a.mp4', 1), false)).toBeNull()
+  })
+})
+
+describe('the view a title is shown in', () => {
+  const a = { u: 'yt/a', t: 'A', src: 'youtube' }
+
+  it('is its own for each title, and one for its seasons', () => {
+    expect(titleKey({ ...a, u: 'yt/b', t: 'B' })).not.toBe(titleKey(a))
+    expect(titleKey({ ...a, u: 'yt/a2' })).toBe(titleKey(a))
+  })
+
+  it('goes on from video to video through Up next, which keeps full screen', () => {
+    const b = { u: 'yt/b', t: 'B', src: 'youtube', view: titleKey(a) }
+    const c = { u: 'tw/c', t: 'C', src: 'twitch', view: titleKey(b) }
+    expect(titleKey(c)).toBe(titleKey(a))
   })
 })
