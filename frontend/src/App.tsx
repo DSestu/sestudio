@@ -51,13 +51,7 @@ import ListenBar from './components/media/listen/ListenBar'
 import ListenView from './views/ListenView'
 import type { FileAsked } from './rowItems'
 import { rememberPages } from './titlePages'
-import { isNewOpening, playerAfter, type WatchRecord } from './watchOpen'
-
-/** A show's seasons are separate pages but one title: the view is keyed by the
- *  title, so moving between its seasons keeps the page (and the player) mounted. */
-function titleKey(rec: WatchRecord): string {
-  return `${rec.src ?? 'fstream'}|${rec.t}`
-}
+import { isNewOpening, playerAfter, titleKey, type WatchRecord } from './watchOpen'
 
 export default function App() {
   const [routed, rawNavigate] = useRoute()
@@ -453,7 +447,7 @@ export default function App() {
               visible={visible}
               playerNode={owner ? playerNode : null}
               onRequestPlayback={(ep, f) => setPlayingWatch(ep === undefined ? rec : { ...rec, ep, f, after: undefined })}
-              onSwitchSeason={params => {
+              onSwitchSeason={(params, samePlayer) => {
                 // The record the route derives from these params, so the playing
                 // title follows the move instead of being left on the old season.
                 if (owner) {
@@ -461,6 +455,7 @@ export default function App() {
                     u: params.u, t: params.t, p: params.p, lang: params.lang, ep: params.ep,
                     // The other sites travel along, on a site switch and on a season's.
                     alt: params.alt, src: params.src, altsrc: params.altsrc,
+                    view: samePlayer ? titleKey(rec) : undefined,
                   })
                 }
                 navigate('watch', params)
@@ -514,7 +509,7 @@ export default function App() {
       {playingWatch && !pipWindow && !(heard && !heard.away) && !(route.view === 'watch' && browsingPlaying) && (
         <MiniPlayer
           node={playerNode}
-          onOpen={() => navigate('watch', { ...playingWatch, ask: undefined }, false)}
+          onOpen={() => navigate('watch', { ...playingWatch, ask: undefined, view: undefined }, false)}
           onClose={() => setPlayingWatch(null)}
         />
       )}
