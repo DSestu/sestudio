@@ -149,8 +149,9 @@ interface Props {
   onRequestPlayback: (episode?: number, file?: string) => void
   /** Move to another season of this show without leaving the page: the route
    *  changes and the playing title follows, but this view stays mounted.
-   *  A video's Up next goes through it too, into a view of its own. */
-  onSwitchSeason: (params: Record<string, string | number | undefined>) => void
+   *  `samePlayer`: another title takes over this view, for a video's Up next:
+   *  the player stays mounted, and so stays full screen. */
+  onSwitchSeason: (params: Record<string, string | number | undefined>, samePlayer?: boolean) => void
 }
 
 /**
@@ -159,7 +160,7 @@ interface Props {
  * old stack of season → player → cast modals.
  */
 export default function WatchView({
-  pageUrl, source: sourceProp, altPageUrls, altSources, seriesName, posterUrl, lang, episode, file, after, openVersion, ask,
+  pageUrl, source: sourceProp, altPageUrls, altSources, seriesName: openedName, posterUrl: openedPoster, lang, episode, file, after, openVersion, ask,
   settings, onUpdateSettings, navigate, jobs, onCancelJob, onJobsCreated, visible, playerNode,
   onRequestPlayback, onSwitchSeason,
 }: Props) {
@@ -175,6 +176,12 @@ export default function WatchView({
     detail, loading, error, activeLang, setActiveLang, langs,
     sourceUrl, sourceId, epLangs, epTitles,
   } = useSeasonDetail(pageUrl, lang, altPageUrls, sourceProp ?? 'fstream', altSources)
+  // Up next puts another video in this view: the one before keeps its name until the
+  // new page is in, or its progress would be saved under the new one's.
+  const [{ seriesName, posterUrl }, setNamed] = useState({ seriesName: openedName, posterUrl: openedPoster })
+  if ((seriesName !== openedName || posterUrl !== openedPoster) && (sourceUrl === pageUrl || seriesName === openedName)) {
+    setNamed({ seriesName: openedName, posterUrl: openedPoster })
+  }
   const isVideo = VIDEO_SOURCES.has(sourceId)
   // A folder of videos played as one season: no site, no TMDB, no watcher.
   const isFolder = sourceId === FOLDER_SOURCE
@@ -363,7 +370,7 @@ export default function WatchView({
   const openCard = (c: ReturnType<typeof videoSeasonCard>) => navigate('watch', cardParams(c))
   const openVideo = (v: VideoInfo) => openCard(videoSeasonCard(v))
   // Up next takes the player along: only opened, it would be browsed while the ended video holds it.
-  const playVideo = (v: VideoInfo) => onSwitchSeason(cardParams(videoSeasonCard(v)))
+  const playVideo = (v: VideoInfo) => onSwitchSeason(cardParams(videoSeasonCard(v)), true)
   const playVideoRef = useRef(playVideo)
   playVideoRef.current = playVideo
 
