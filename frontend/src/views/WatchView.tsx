@@ -148,7 +148,8 @@ interface Props {
    *  Only called while browsing (playerNode === null). */
   onRequestPlayback: (episode?: number, file?: string) => void
   /** Move to another season of this show without leaving the page: the route
-   *  changes and the playing title follows, but this view stays mounted. */
+   *  changes and the playing title follows, but this view stays mounted.
+   *  A video's Up next goes through it too, into a view of its own. */
   onSwitchSeason: (params: Record<string, string | number | undefined>) => void
 }
 
@@ -357,12 +358,14 @@ export default function WatchView({
   const tabs: readonly MobileTab[] = (isSingle ? SINGLE_TABS : MOBILE_TABS)
     .filter(t => t !== 'about' || about)
   const shownTab: MobileTab = tabs.includes(tab) ? tab : tabs[0]
-  const openCard = (c: ReturnType<typeof videoSeasonCard>) => {
-    navigate('watch', { u: c.page_url, t: c.series_name, p: c.poster_url, lang: activeLang, src: c.source })
-  }
+  const cardParams = (c: ReturnType<typeof videoSeasonCard>) =>
+    ({ u: c.page_url, t: c.series_name, p: c.poster_url, lang: activeLang, src: c.source })
+  const openCard = (c: ReturnType<typeof videoSeasonCard>) => navigate('watch', cardParams(c))
   const openVideo = (v: VideoInfo) => openCard(videoSeasonCard(v))
-  const openVideoRef = useRef(openVideo)
-  openVideoRef.current = openVideo
+  // Up next takes the player along: only opened, it would be browsed while the ended video holds it.
+  const playVideo = (v: VideoInfo) => onSwitchSeason(cardParams(videoSeasonCard(v)))
+  const playVideoRef = useRef(playVideo)
+  playVideoRef.current = playVideo
 
   const {
     sources: siteSources,
@@ -679,7 +682,7 @@ export default function WatchView({
   nextVideoRef.current = nextVideo
   const nextVideoUrl = nextVideo?.page_url
   const advanceVideo = useCallback(
-    () => { if (nextVideoRef.current) openVideoRef.current(nextVideoRef.current) },
+    () => { if (nextVideoRef.current) playVideoRef.current(nextVideoRef.current) },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [nextVideoUrl],
   )
