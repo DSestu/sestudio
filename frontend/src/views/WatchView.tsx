@@ -655,6 +655,11 @@ export default function WatchView({
   )
   const index = Math.max(0, playlist.findIndex(e => e.number === currentNumber))
   const current: PlayableEpisode | undefined = playlist[index]
+  // Another episode starts at its own place: a cast sent before it plays must
+  // not go on from where the one before was.
+  const currentKey = current && episodeKey(current)
+  const [positionOf, setPositionOf] = useState(currentKey)
+  if (positionOf !== currentKey) { setPositionOf(currentKey); setPosition(0) }
   // Shuffle: an order drawn when the season opens or shuffle turns on, kept in
   // memory (docs/SPEC-browse-only.md). Unwatched first; Next follows it.
   const shuffleOn = shuffle && playlist.length > 1
@@ -823,7 +828,6 @@ export default function WatchView({
 
   function setCurrent(ep: EpisodeDetail) {
     setCurrentNumber(ep.number)
-    setPosition(0)
   }
 
   /** Play an episode in another language. The season refetches, so the wanted
@@ -838,7 +842,6 @@ export default function WatchView({
       return
     }
     setPendingNumber(ep.number)
-    setPosition(0)
     setActiveLang(next)
   }
 

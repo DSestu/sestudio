@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { PlayableEpisode } from './providers'
 
 const PLAYS = { connected: true, answering: true, state: 'PLAYING', position: 10, duration: 100, volume: 0.5, device: 'Salon', quality: 720, fps: 48 }
 let answer: () => unknown
@@ -84,4 +85,26 @@ it('shows the volume at once, and an answer from before does not move it back', 
   expect(dlna.getDlnaState().volume).toBe(0.8)
   await later(4000)
   expect(dlna.getDlnaState().volume).toBe(0.5)
+})
+
+it('keeps the position of the video before out of the next one\'s progress', async () => {
+  const session = await import('./playbackSession')
+  const watch = await import('./watchState')
+  const ep = (number: number) => ({ number, title: `Ep ${number}`, series_name: 'Sintel', season: 1, page_url: 'p', lang: 'vo', embed_urls: {} }) as unknown as PlayableEpisode
+  answer = () => ({ ...PLAYS, position: 50 })
+  session.startCastSession(ep(1), 'dlna')
+  await dlna.refreshDlna()
+  await later(10_000)
+  expect(watch.getProgress(ep(1))?.position).toBe(50)
+  // The next one is being sent, for as long as that takes.
+  session.updateCastEpisode(ep(2))
+  await later(20_000)
+  expect(watch.getProgress(ep(2))).toBeUndefined()
+  // Taken: the TV may say the old position once more, then its own.
+  session.updateCastEpisode(ep(2), Date.now())
+  await later(2000)
+  expect(watch.getProgress(ep(2))).toBeUndefined()
+  answer = () => ({ ...PLAYS, position: 40 })
+  await later(10_000)
+  expect(watch.getProgress(ep(2))?.position).toBe(40)
 })

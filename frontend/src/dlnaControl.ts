@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { PlayMode } from './api'
 import { castEnded, clearCastQueue } from './castQueue'
 import { paced, reachOf, sayOfCast, type Reach } from './castState'
-import { endCastSession, getCastSession } from './playbackSession'
+import { castSettled, endCastSession, getCastSession } from './playbackSession'
 import { saveProgress } from './watchState'
 
 // Control state for an active DLNA cast session. Unlike Chromecast (which has a
@@ -127,7 +127,7 @@ export async function refreshDlna(): Promise<void> {
     const session = getCastSession()
     const position = Number(d.position) || 0
     const duration = Number(d.duration) || 0
-    if (session?.target === 'dlna' && duration > 0) {
+    if (session?.target === 'dlna' && castSettled() && duration > 0) {
       const now = Date.now()
       if (now - lastProgressSave >= 5000) {
         lastProgressSave = now
