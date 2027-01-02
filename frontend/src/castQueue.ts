@@ -77,6 +77,7 @@ export async function playNext(): Promise<void> {
     // Advance the cast session to the next episode (same target).
     updateCastEpisode(ep)
     await q.cast(ep, pt, url)
+    if (queue === q) updateCastEpisode(ep, Date.now())
   } catch {
     // It did not start: its pass is asked for again.
     if (pt) { q.index--; setLocked(ep) }

@@ -9,7 +9,7 @@ import { pullBackFromTv } from '../../musicCast'
 import { queueActions } from '../../musicQueue'
 import type { Navigate } from '../../nav'
 import { phoneStripRef, usePhoneStrip } from '../../phoneStrip'
-import { sameEpisode, useBrowserSession } from '../../playbackSession'
+import { castSettled, sameEpisode, useBrowserSession } from '../../playbackSession'
 import { pullBackEpisode } from '../../pullback'
 import { useCastPlayback, type CastPlayback } from '../../useCastPlayback'
 import { useMedia } from '../../useMedia'
@@ -114,8 +114,9 @@ function Casting({ play, open, setOpen, wide, navigate }: {
   /** The browser's player, if it is on the same episode, goes on from there. */
   function stop() {
     const at = play.position
+    const own = castSettled()
     play.stop()
-    if (ep && sameEpisode(ep, browser?.episode)) controls?.resumeAt(at)
+    if (own && ep && sameEpisode(ep, browser?.episode)) controls?.resumeAt(at)
   }
 
   const here = music ? { text: 'Listen here', go: () => void pullBackFromTv(music) }

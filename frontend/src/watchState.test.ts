@@ -5,6 +5,7 @@ import {
   dismissMany,
   getProgress,
   hydrateWatch,
+  resumePointFor,
   saveProgress,
   setRenamed,
   setWatched,
@@ -218,4 +219,12 @@ describe('a slowed copy, whose times are not the video’s', () => {
     expect(getProgress(playable())).toMatchObject({ position: 500, watched: false })
     expect(getProgress(playable({ slowed: true }))).toBeUndefined()
   })
+})
+
+it('a position past the end of the video is not one to resume from', () => {
+  const ep = playable({ series_name: 'Short', season: 1, number: 2 })
+  saveProgress(ep, 1500, 3000)
+  expect(resumePointFor(ep)).toBe(1500)
+  expect(resumePointFor(ep, 3000)).toBe(1500)
+  expect(resumePointFor(ep, 1200)).toBeNull()
 })

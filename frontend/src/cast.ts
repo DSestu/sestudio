@@ -14,7 +14,7 @@ import { castLive, type MediaPlan, type Playable } from './api'
 import { castEnded, clearCastQueue } from './castQueue'
 import { paced, sayOfCast } from './castState'
 import { withFps } from './frameRates'
-import { endCastSession, getCastSession } from './playbackSession'
+import { castSettled, endCastSession, getCastSession } from './playbackSession'
 import { endCastPass } from './privateMode'
 import { saveProgress } from './watchState'
 
@@ -120,7 +120,7 @@ function bindRemotePlayer(w: Cast) {
       // Watch-state: persist progress (throttled) for the casting episode
       // while this cast owns the cast session.
       const session = getCastSession()
-      if (session?.target === 'chromecast' && state.connected && state.duration > 0) {
+      if (session?.target === 'chromecast' && castSettled() && state.connected && state.duration > 0) {
         const now = Date.now()
         if (now - lastProgressSave >= 5000) {
           lastProgressSave = now
