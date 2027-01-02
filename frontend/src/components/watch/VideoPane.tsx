@@ -13,9 +13,10 @@ import { useMediaOptions } from '../../useMediaOptions'
 import { setBrowserAiShown, setBrowserSpeed, useBrowserFps, useBrowserQuality, useBrowserSpeed } from '../../browserFps'
 import { SOUND_FROM, withFps } from '../../frameRates'
 import type { PlayableEpisode } from '../../providers'
-import { episodeKey, getProgress, saveProgress, setWatched } from '../../watchState'
+import { episodeKey, resumePointFor, saveProgress, setWatched } from '../../watchState'
 import { endBrowserPlayback, sameEpisode, startBrowserPlayback, updateBrowserPlayback, useCastSession } from '../../playbackSession'
 import { savedLight } from '../../aiAura'
+import { isOnScreen } from './onScreen'
 import { holdPieces, PAUSE_SETTLES_MS, piecesFrom, replaceHere, swapDue, type Hls as SwapHls, type Remade } from '../../aiSwap'
 import { keepsUp } from '../../keepsUp'
 import { LANGUAGE, pickVoices, readAsk, setVoicesState, useVoicesAsk } from '../../aiVoices'
@@ -49,14 +50,6 @@ const STUCK_MS = 20_000
  *  ready this far ahead, each try twice as long after the last as the one before. */
 const BACK_AHEAD_S = 30
 const BACK_EVERY_MS = 60_000
-
-/** Saved position worth resuming from, or null (unwatched and not near the end). */
-function resumePointFor(ep: PlayableEpisode): number | null {
-  const saved = getProgress(ep)
-  return saved && !saved.watched && saved.duration > 0 && saved.position < saved.duration * 0.95
-    ? saved.position
-    : null
-}
 
 interface Props {
   ep: PlayableEpisode
@@ -150,11 +143,13 @@ export default function VideoPane({
   // What plays: a source, and how the server says to play it for the quality
   // and frame rate picked. Kept until the next answer, so the video plays on
   // through a change, and through the search for the next episode's source.
-  const [shown, setShown] = useState<{ source: StreamSource; plan: MediaPlan } | null>(null)
+  const [shown, setShown] = useState<{ key: string; source: StreamSource; plan: MediaPlan } | null>(null)
   // By what is on screen, not by what was picked: until the copy shows, the
   // video itself plays on, and the other way round.
   const slowed = Boolean(shown?.source.slowed)
   const ep = useMemo(() => (slowed ? { ...episode, slowed } : episode), [episode, slowed])
+  const ownKey = episodeKey(episode)
+  const ownScreen = isOnScreen(shown, ownKey, source)
   const playerRef = useRef<MediaPlayerInstance>(null)
   const lastSaveRef = useRef(0)
   const pickingQuality = useRef(false)
@@ -188,7 +183,8 @@ export default function VideoPane({
   const [planFailure, setPlanFailure] = useState<string | null>(null)
   const refusedRef = useRef<() => void>(() => {})
   const epRef = useRef(ep)
-  useEffect(() => { epRef.current = ep })
+  const ownKeyRef = useRef(ownKey)
+  useEffect(() => { epRef.current = ep; ownKeyRef.current = ownKey })
   useEffect(() => {
     refusedRef.current = () => { if (shown?.source !== source) onSourceError() }
   })
@@ -202,7 +198,7 @@ export default function VideoPane({
         if (asked.signal.aborted) return
         const was = playerRef.current?.state
         setStill(!!was && was.started && was.paused && !was.ended && playedKey.current === episodeKey(epRef.current))
-        setShown({ source, plan })
+        setShown({ key: ownKeyRef.current, source, plan })
         setPlanFailure(null)
       })
       .catch((err: Error) => {
@@ -235,7 +231,7 @@ export default function VideoPane({
   // A speed is for the video it was picked on.
   useEffect(() => () => setBrowserSpeed(1), [epKey])
   const [heldAt, setHeldAt] = useState<{ key: string; at: number } | null>(null)
-  const startAt = () => Math.floor((heldAt?.key === epKey ? heldAt.at : resumePointFor(ep)) ?? 0)
+  const startAt = () => Math.floor((heldAt?.key === epKey ? heldAt.at : resumePointFor(ep, shown?.plan.duration)) ?? 0)
   // Re-encoded, the rate a video loads at. A change while it plays goes to the
   // server under the video's own `live` id, as a cast's does, and the player
   // fetches again what it had buffered past the next segment: no reload, no
@@ -610,14 +606,13 @@ export default function VideoPane({
   // A new source for the *same* episode — another audio track, a fallback to a
   // different host, the untouched stream for the re-encoded one or back —
   // reloads the media, and a reload starts at zero: it resumes where it played,
-  // or failing that where progress was last saved. Skipped on the first
-  // source, which the initial state already armed.
+  // or failing that where progress was last saved, now that its length is known.
   const srcKey = mediaUrl
   const [armedSrc, setArmedSrc] = useState(srcKey)
   if (armedSrc !== srcKey) {
     setArmedSrc(srcKey)
-    if (armedSrc && srcKey) {
-      setResumeTo(heldAt?.key === epKey ? heldAt.at : resumePointFor(ep))
+    if (srcKey) {
+      setResumeTo(heldAt?.key === epKey ? heldAt.at : resumePointFor(ep, shown?.plan.duration))
     }
   }
 
@@ -766,9 +761,12 @@ export default function VideoPane({
     })
   }
 
+  /** Whether what the player says is of this episode, not of the one before. */
+  const isOwn = (p: MediaPlayerInstance) => ownScreen && p.state.canPlay && p.state.source?.src === mediaUrl
+
   function handleTimeUpdate() {
     const p = playerRef.current
-    if (!p) return
+    if (!p || !isOwn(p)) return
     updateBrowserPlayback(p.currentTime, p.duration)
     onPosition(p.currentTime)
     // Held to the second, for a reload of this episode (see `armedSrc`).
@@ -784,6 +782,7 @@ export default function VideoPane({
   }
 
   function handleEnded() {
+    if (!playerRef.current || !isOwn(playerRef.current)) return
     setWatched(ep, true)
     if (autoplay && nextTitle) setNextIn(5)
   }

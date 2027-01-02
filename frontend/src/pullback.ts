@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { PlayableEpisode } from './providers'
 import { getCastQueue } from './castQueue'
+import { castSettled } from './playbackSession'
 import { saveProgress } from './watchState'
 
 // TV → browser handoff ("watch here"): a cast controller requests that the
@@ -39,7 +40,7 @@ export function clearPullback(): void {
 /** Hand an episode on the TV back to this browser, resuming where the TV is:
  *  "Watch here" in the casting bar and on the watch page. */
 export function pullBackEpisode(ep: PlayableEpisode, position: number, duration: number, stop: () => unknown): void {
-  saveProgress(ep, position, duration)
+  if (castSettled()) saveProgress(ep, position, duration)
   requestPullback(getCastQueue() ?? { episodes: [ep], index: 0 })
   void stop()
 }
