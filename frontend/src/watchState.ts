@@ -159,13 +159,18 @@ export function getProgress(ep: PlayableEpisode): WatchEntry | undefined {
   return view[keyOf(ep)]
 }
 
+/** How far apart the lengths of one episode's sources can be: past it, the
+ *  progress is another video's, saved under this one by an older version. */
+const SAME_LENGTH = 0.1
+
 /** Saved position worth resuming from in a video *length* seconds long, or null
- *  (watched, near its end, or past it: another video's, saved under this one). */
+ *  (watched, near its end, or saved from a video of another length). */
 export function resumePointFor(ep: PlayableEpisode, length?: number | null): number | null {
   const saved = getProgress(ep)
-  return saved && !saved.watched && saved.duration > 0 && saved.position < (length || saved.duration) * 0.95
-    ? saved.position
-    : null
+  if (!saved || saved.watched || !(saved.duration > 0)) return null
+  const real = length || saved.duration
+  if (Math.abs(saved.duration - real) > real * SAME_LENGTH) return null
+  return saved.position < real * 0.95 ? saved.position : null
 }
 
 /** The identity fields every write carries, so the two writers can't drift. */

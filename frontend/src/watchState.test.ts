@@ -221,10 +221,14 @@ describe('a slowed copy, whose times are not the video’s', () => {
   })
 })
 
-it('a position past the end of the video is not one to resume from', () => {
+it('progress saved from a video of another length is not one to resume from', () => {
   const ep = playable({ series_name: 'Short', season: 1, number: 2 })
   saveProgress(ep, 1500, 3000)
   expect(resumePointFor(ep)).toBe(1500)
-  expect(resumePointFor(ep, 3000)).toBe(1500)
+  // Another source of the same episode, a little longer or shorter.
+  expect(resumePointFor(ep, 2900)).toBe(1500)
+  expect(resumePointFor(ep, 3100)).toBe(1500)
+  // Past its end, or inside a video that is not the one it was saved from.
   expect(resumePointFor(ep, 1200)).toBeNull()
+  expect(resumePointFor(ep, 2400)).toBeNull()
 })
