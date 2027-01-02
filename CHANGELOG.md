@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.45.0](https://github.com/DSestu/sestudio/compare/v1.44.0...v1.45.0) (2027-01-02)
+
+
+### New features
+
+* **watch:** full screen holds from a video to its Up next ([#935](https://github.com/DSestu/sestudio/issues/935)) ([e52ed47](https://github.com/DSestu/sestudio/commit/e52ed47d27ae81d07b5a0d6d4d365c56613396b0))
+
+
+### Bug fixes
+
+* **player:** another video starts at its own place, not where the last one was ([#937](https://github.com/DSestu/sestudio/issues/937)) ([135dae1](https://github.com/DSestu/sestudio/commit/135dae1a3e424820b8e3da126073e35242f5f6b4))
+
 ## [1.44.0](https://github.com/DSestu/sestudio/compare/v1.43.0...v1.44.0) (2027-01-01)
 
 
